@@ -1,0 +1,275 @@
+
+<section class="chap" id="c0" data-vol="序 · 小芯">
+  <div class="vol-h">
+    <div class="k">序</div>
+    <h2>小机长大了</h2>
+    <p>《地基》里的小机只有 8 位、一个 ACC、16 格内存。这一章先看看真正的计算机里有哪几大块，再把小机的设计图放大，变成这本书要搭的“小芯”。</p>
+  </div>
+  <div class="chead">
+    <div class="big">芯</div>
+    <div>
+      <div class="no">序 · 第零章</div>
+      <h2>小芯</h2>
+      <dl><dt>讲什么</dt><dd>计算机组成讲什么；五大部件；小机长大成小芯；位数多一位，能表示的东西多一倍；性能指标：主频、CPI、MIPS、执行时间；把 Python 准备好，装上 Icarus Verilog</dd><dt>装置</dt><dd>多少位才够；性能计算器</dd></dl>
+      <div class="crs" data-c="组成"></div>
+      <div class="lvs"><a data-l="1" href="#c0-1">第一层 · 30 分钟</a><a data-l="2" href="#c0-2">第二层 · 50 分钟</a><a data-l="3" href="#c0-3">第三层 · 25 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>小机我都搭完了，还有什么好搭的？</span></div>
+    <div class="l"><i class="j">舅</i><span>小机做一次乘法要好几十条指令，读一格内存都嫌慢。真的芯片每一样都做得快一百倍。这本书看它是怎么快起来的。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出一台计算机的五大块：运算器、控制器、存储器、输入设备、输出设备，各举一个例子。</li>
+      <li><span class="lg lg1">一</span>说出小芯比小机大在哪儿：16 位、8 个寄存器、65536 格内存。</li>
+      <li><span class="lg lg2">二</span>用“指令条数 × CPI ÷ 主频”算程序的执行时间；算平均 CPI、MIPS；用阿姆达尔定律算加速比。</li>
+      <li><span class="lg lg2">二</span>在 Mac 上装好 Icarus Verilog，仿真一个最小的模块。</li>
+      <li><span class="lg lg3">三</span>说出“体系结构”和“组成”的区别，以及 IBM System/360 为什么要把它们分开。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c0-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：《地基》第一层的小机</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>拆开看一看</h3>
+      <p>你用红石搭过一台小电脑吗？它总有这么几块：一块能做加法的，一块能记住数的，一排拉杆用来输入，一排灯用来显示，还有一些线管着“现在该做哪一步”。</p>
+      <p>真的计算机也一样，有五大块：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>哪一块</th><th>做什么</th><th>红石里像什么</th></tr>
+          <tr><td><b>运算器</b></td><td>加减乘除，比大小</td><td>红石加法器</td></tr>
+          <tr><td><b>控制器</b></td><td>一步一步指挥：现在读哪一格、做哪种运算</td><td>时钟和一串中继器</td></tr>
+          <tr><td><b>存储器</b></td><td>记住数和程序</td><td>一排会记事的锁存器</td></tr>
+          <tr><td><b>输入设备</b></td><td>把外面的东西送进来</td><td>拉杆、按钮</td></tr>
+          <tr><td><b>输出设备</b></td><td>把结果送出去</td><td>红石灯</td></tr>
+        </table>
+      </div>
+      <p>运算器和控制器合在一起，就是 <b>CPU</b>（中央处理器）。键盘、鼠标是输入设备；屏幕、音箱是输出设备。</p>
+      <p>研究这五块怎样搭、怎样连起来，叫<b>计算机组成</b>。</p>
+      <div class="mc">
+        <h5>小机就是这五块</h5>
+        <p>《地基》<a href="../base/two.html#c13">第十三章</a>的小机：ACC 和加法器是运算器；PC、取指、译码是控制器；16 格内存是存储器；装程序是输入，<code>OUT</code> 是输出。五块都有，只是都很小。</p>
+      </div>
+
+      <h3>小机太小了</h3>
+      <p>小机一格只有 8 位，最大存到 255。它只有 16 格内存，程序长一点就放不下。它做乘法，要用加法一遍一遍地加。</p>
+      <p>这本书要把它长大成<b>小芯</b>：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th></th><th>小机</th><th>小芯</th></tr>
+          <tr><td>一格几位</td><td>8 位</td><td>16 位</td></tr>
+          <tr><td>放数的地方</td><td>1 个 ACC</td><td>8 个寄存器</td></tr>
+          <tr><td>内存</td><td>16 格</td><td>65536 格</td></tr>
+          <tr><td>指令</td><td>10 条</td><td>36 条，还会乘除和小数</td></tr>
+          <tr><td>屏幕</td><td>8 × 8 个点</td><td>16 × 10 格，放得下方格岛</td></tr>
+        </table>
+      </div>
+
+      <h3>多一位，多一倍</h3>
+      <p>为什么一格从 8 位变成 16 位，能存的数从 256 个变成 65536 个？</p>
+      <p>想一想拉杆：1 根拉杆有 2 种样子（开、关）。2 根有 4 种。每多一根，样子就多一倍。8 根是 256 种，16 根是 256 × 256 = 65536 种。</p>
+      <p>内存的格子也要编号。用 4 位写号码，只能编 16 个号，所以小机只有 16 格。小芯用 16 位写号码，能编 65536 个号。</p>
+      <div class="fig" id="bitsFig">
+        <div class="fig-label">装置 · 第零章 · 一</div>
+        <h4>多少位才够</h4>
+        <p class="how">拖动“几位”，看能写出多少种样子：能存多大的数，能给多少格内存编号。认一认小机、小芯和你的 Mac 各在哪儿。</p>
+        <label class="lab">几位：<b id="btNO"></b></label>
+        <input type="range" id="btN" min="1" max="64" value="16">
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>开关要时间</h3>
+      <p>小机里，我们只问“对不对”。这本书还要问“快不快”。</p>
+      <p>红石信号走一段中继器要 0.1 秒；芯片里的一个门，信号穿过去也要一点点时间（几十亿分之一秒）。一个加法要穿过几十个门，一条指令要做好几件事，一个程序有几百万条指令。每个地方省一点，整台机器就快很多。</p>
+      <p>这本书每一章都在讲一件事：<b>怎样让某一块快起来</b>。第一部讲运算器（加减乘除和小数），第二部讲存储器，第三部讲控制器，第四部讲输入和输出。</p>
+
+      <h3>主线：从门开始搭</h3>
+      <p>每章末尾有“主线”：用 Python 一步一步搭小芯。第 0 步只要新建一个文件 <code>xin.py</code>，写下小芯的设计图。</p>
+      <div class="try">
+        <div class="th"><b>先确认 Python 能跑</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+          <ol class="steps">
+            <li>打开“终端”，输入下面这行，按回车：</li>
+          </ol>
+<pre class="sh">% python3 --version</pre>
+<pre class="out">Python 3.9.6</pre>
+          <p>看到 Python 3 开头的版本号就行（数字不一样没关系）。没有的话，请大人从 python.org 装一个。主线的代码都只用 Python 自带的东西。</p>
+        </div>
+      </div>
+      <div class="task" data-id="chip-t0a">
+        <div class="th"><b>找一找五大块</b></div>
+        <div class="tb"><p>看看家里的电脑、手机、游戏机，或者你在我的世界里搭过的红石机器。各找出一个输入设备、一个输出设备；说一说，它的“存储器”在哪儿？</p></div>
+      </div>
+      <div class="pass" data-id="chip-q0a">
+        <div class="qq" data-a="1"><p>运算器和控制器合在一起，叫什么？</p><ol><li>内存</li><li>CPU</li><li>屏幕</li></ol><p class="ex">CPU，中央处理器。</p></div>
+        <div class="qq" data-a="2"><p>键盘是哪一块？</p><ol><li>运算器</li><li>输出设备</li><li>输入设备</li></ol><p class="ex">把外面的东西送进来：输入设备。</p></div>
+        <div class="qq" data-in="65536"><p>16 根拉杆，一共能摆出多少种样子？</p><p class="ex">每多一根多一倍：2 的 16 次方 = 65536。</p></div>
+        <div class="qq" data-a="0"><p>小机只有 16 格内存，是因为它用几位写格子的号码？</p><ol><li>4 位</li><li>8 位</li><li>16 位</li></ol><p class="ex">4 位能编 16 个号。</p></div>
+        <div class="qq" data-a="1"><p>这本书每一章最关心的是什么？</p><ol><li>机器好不好看</li><li>某一块怎样快起来</li><li>机器多少钱</li></ol><p class="ex">对，而且要又快又对。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c0-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 组成原理第一章 · 计算机系统概述</span><span class="tm">约 50 分钟</span><span class="sum">冯·诺依曼结构一句话回顾；性能指标：机器字长、数据通路带宽、主存容量、主频、CPI、MIPS、FLOPS；CPU 执行时间公式；平均 CPI；阿姆达尔定律；装 Icarus Verilog。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>冯·诺依曼结构（存储程序、五大部件、指令和数据同等地放在存储器里、按地址访问、顺序执行）和计算机的层次（应用、操作系统、指令集、微体系结构、电路），在《地基》<a href="../base/two.html#c13">第十三章</a>和<a href="../base/">第零章</a>讲过。这一章只补 408 第一章剩下的部分：<b>性能指标</b>。</p>
+      <h3>几个容量和宽度</h3>
+      <ul class="plain">
+        <li><b>机器字长</b>：CPU 一次能处理的二进制位数，通常等于通用寄存器和 ALU 的位数。小芯是 16 位，Apple M1 是 64 位。</li>
+        <li><b>数据通路带宽</b>：数据总线一次并行传送的位数。它可以和字长不一样（8088 内部 16 位、外部数据总线 8 位）。</li>
+        <li><b>主存容量</b>：MAR 的位数决定能编多少个地址，MDR 的位数决定每个存储单元多少位。容量 = 2<sup>MAR 位数</sup> × MDR 位数。小芯：MAR 16 位、按字编址、字长 16 位，2<sup>16</sup> × 16 位 = 128 KB。</li>
+      </ul>
+      <h3>时间：一个公式管全章</h3>
+      <p>主频 f（时钟频率）的倒数是时钟周期 T。一条指令平均要几个时钟周期，叫 <b>CPI</b>（cycles per instruction）。一个程序有 IC 条指令（instruction count），那么</p>
+      <p class="big1" style="text-align:center">CPU 执行时间 = IC × CPI × T = IC × CPI ÷ f</p>
+      <p>这本书的每一章都在动这三个数中的一个：先行进位、桶形移位器让一拍更短（T 变小）；多周期、流水线、旁路、分支预测让 CPI 变小；更好的指令系统让 IC 变小（但常常以 CPI 或 T 为代价）。</p>
+      <ul class="plain">
+        <li><b>平均 CPI</b>：程序里各类指令的 CPI 按出现的比例加权平均：CPI = Σ CPI<sub>i</sub> × p<sub>i</sub>。</li>
+        <li><b>MIPS</b>（每秒百万条指令）= f ÷ (CPI × 10<sup>6</sup>)。只能比较同一种指令系统的机器：一条 CISC 指令可能顶几条 RISC 指令。</li>
+        <li><b>FLOPS</b>（每秒浮点运算次数）：MFLOPS、GFLOPS、TFLOPS，看科学计算和图形的能力。</li>
+        <li><b>吞吐量和响应时间</b>：单位时间做完多少任务，和一个任务从开始到结束要多久。流水线提高的是吞吐量，不缩短单条指令的执行时间（第二十章）。</li>
+      </ul>
+      <div class="fig" id="perfFig">
+        <div class="fig-label">装置 · 第零章 · 二</div>
+        <h4>性能计算器</h4>
+        <p class="how">填一个程序里各类指令的条数和每类的 CPI，再填主频，看平均 CPI、MIPS 和执行时间。下面的按钮把“乘除”的 CPI 砍一半，或把整机主频提高一半，看看哪个更划算（这就是阿姆达尔定律）。</p>
+        <div class="tbl"><table class="t" id="pfT"></table></div>
+        <label class="lab">主频（MHz）<input type="number" id="pfF" value="100" min="1" style="width:6em"></label>
+        <div class="row"><button class="btn" data-x="md">乘除快一倍</button><button class="btn" data-x="clk">主频提高 50%</button><button class="btn" data-x="reset">恢复</button></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <h3>阿姆达尔定律</h3>
+      <p>只把一部分改快，整体能快多少？设被改进部分原来占执行时间的比例为 p，它被加速了 s 倍，那么整体加速比</p>
+      <p class="big1" style="text-align:center">S = 1 ÷ ((1 − p) + p ÷ s)</p>
+      <p>s 再大，S 也不会超过 1 ÷ (1 − p)：没被改进的部分成了天花板。《地基》第九章讲功耗墙时提过“多核加速有上限”，就是它。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某程序在 M1 机器（主频 2 GHz）上运行，指令分四类：运算类 50%（CPI 1）、访存类 30%（CPI 3）、分支类 15%（CPI 2）、乘除类 5%（CPI 12）。（1）平均 CPI 和 MIPS；（2）某改进让访存类 CPI 降到 2，但主频降到 1.8 GHz，值不值？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）CPI = 0.5×1 + 0.3×3 + 0.15×2 + 0.05×12 = 0.5 + 0.9 + 0.3 + 0.6 = 2.3。MIPS = 2000 ÷ 2.3 ≈ 870。</p>
+          <p>（2）新 CPI = 0.5 + 0.6 + 0.3 + 0.6 = 2.0。指令条数不变，比较 CPI ÷ f：原来 2.3 ÷ 2 = 1.15 ns，现在 2.0 ÷ 1.8 ≈ 1.11 ns，快了约 3.5%，值得（但不多）。注意不能只比 CPI，也不能只比主频。</p>
+        </div></details>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>一个程序 80% 的时间在做可以并行的运算。用 4 个核、16 个核、无穷多个核，最多各快几倍？</p>
+        <details><summary>看解答</summary><div><p>S = 1 ÷ (0.2 + 0.8 ÷ n)：n = 4 时 2.5 倍；n = 16 时 4 倍；n → ∞ 时 5 倍。剩下 20% 的串行部分决定了上限。</p></div></details>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“我的 CPU 主频 4 GHz，你的 3 GHz，我的一定快。”怎样反驳？</p>
+        <details><summary>看要点</summary><div><p>执行时间 = IC × CPI ÷ f。主频只是第三个因子：每拍做多少事（CPI 或 IPC）可能差好几倍（宽发射、乱序、更大的缓存），同一个程序在不同指令系统上的指令条数也不同。奔腾 4 追求高主频、流水线拉到二十多级，IPC 反而下降，后来被主频更低的 Core 架构取代，是常举的例子。要比，就比同一个程序的实际运行时间（基准测试）。</p></div></details>
+      </div>
+
+      <h3>在 Mac 上装 Icarus Verilog</h3>
+      <p>第二层的主线会用 Verilog 写硬件。Verilog 是一种<b>硬件描述语言</b>：写的不是“一步一步做什么”，而是“有哪些部件、怎样连起来”。Icarus Verilog 是一个免费的 Verilog 仿真器，在 Mac 上用 Homebrew 装。</p>
+      <div class="try">
+        <div class="th"><b>装好并仿真一个与非门</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+          <ol class="steps">
+            <li>没装过 Homebrew 的，按 brew.sh 首页的那一行命令装（要输入开机密码，请自己输入）。</li>
+            <li>装 Icarus Verilog：</li>
+          </ol>
+<pre class="sh">% brew install icarus-verilog
+% iverilog -V 2&gt;&amp;1 | head -1</pre>
+          <ol class="steps" start="3">
+            <li>新建 <code>hello.v</code>：</li>
+          </ol>
+<pre class="code" data-k="hello.v">module nand2(input a, input b, output y);
+  assign #1 y = ~(a &amp; b);        // 一个与非门，延迟 1 个时间单位
+endmodule
+
+module top;
+  reg a, b; wire y;
+  nand2 g(a, b, y);
+  initial begin
+    $monitor("t=%0t a=%b b=%b y=%b", $time, a, b, y);
+    a = 0; b = 0; #5 a = 1; #5 b = 1; #5 $finish;
+  end
+endmodule</pre>
+          <ol class="steps" start="4">
+            <li>编译并运行：</li>
+          </ol>
+<pre class="sh">% iverilog -o hello hello.v
+% vvp hello</pre>
+<pre class="out">t=0 a=0 b=0 y=x
+t=1 a=0 b=0 y=1
+t=5 a=1 b=0 y=1
+t=10 a=1 b=1 y=1
+t=11 a=1 b=1 y=0</pre>
+          <p>注意第一行 y 是 <code>x</code>（不确定），过了 1 个时间单位才变成 1；最后 b 变成 1 以后，y 也是晚 1 个单位才变成 0。门的延迟，就是第一章的主角。</p>
+        </div>
+      </div>
+      <div class="os"><b>Windows / Linux</b>Linux 用包管理器装 <code>iverilog</code>（Debian 系是 <code>sudo apt install iverilog</code>）；Windows 可以装官方提供的安装包，或者在 WSL 里按 Linux 的办法装。想看波形，可以再装 GTKWave。</div>
+      <div class="pass" data-id="chip-q0b">
+        <div class="qq" data-a="2"><p>CPU 执行时间等于？</p><ol><li>IC × f ÷ CPI</li><li>CPI × f</li><li>IC × CPI ÷ f</li></ol><p class="ex">指令条数 × 每条几拍 × 每拍多久。</p></div>
+        <div class="qq" data-in="1.9"><p>三类指令各占 50%、30%、20%，CPI 分别是 1、2、4，平均 CPI 是多少？</p><p class="ex">0.5×1 + 0.3×2 + 0.2×4 = 0.5 + 0.6 + 0.8 = 1.9。</p></div>
+        <div class="qq" data-a="1"><p>主频 500 MHz，平均 CPI 2.5，MIPS 是？</p><ol><li>1250</li><li>200</li><li>2.5</li></ol><p class="ex">500 ÷ 2.5 = 200。</p></div>
+        <div class="qq" data-a="0"><p>程序 60% 的时间可以被加速 3 倍，整体加速比是？</p><ol><li>1.67</li><li>2</li><li>3</li></ol><p class="ex">1 ÷ (0.4 + 0.6 ÷ 3) = 1 ÷ 0.6 ≈ 1.67。</p></div>
+        <div class="qq" data-a="1"><p>为什么 MIPS 不能拿来比较 x86 和 ARM 的机器？</p><ol><li>它们主频不同</li><li>同一个程序在两种指令系统上的指令条数不同</li><li>MIPS 是一家公司的名字</li></ol><p class="ex">MIPS 只数指令，不管一条指令做了多少事。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c0-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">体系结构和组成、真实的芯片</span><span class="tm">约 25 分钟</span><span class="sum">IBM System/360 第一次把“体系结构”和“实现”分开；一块 Apple M1 上有什么；这本书参考的几本教材。</span></div>
+    <div class="lyb">
+      <h3>体系结构和组成</h3>
+      <div class="story"><h5>一家公司，一套指令</h5><p>1960 年前后，IBM 有好几条互不兼容的产品线：换一台更大的机器，程序就得重写。1964 年发布的 System/360 是一个“家族”：从便宜的小型号到昂贵的大型号，用同一套指令系统，程序可以直接搬过去。设计者阿姆达尔、布劳乌和布鲁克斯在当年的论文里给“体系结构”下了定义：程序员看得见的那些属性（指令、寄存器、寻址、数据格式），而把数据通路怎样搭、用多少位的加法器、要不要微程序叫“实现”。小型号用 8 位的数据通路和微程序一步一步做，大型号用 64 位的数据通路和硬布线，跑的是同一个程序。</p></div>
+      <p>今天的说法基本沿用它：<b>指令集体系结构</b>（ISA，如 ARMv8、x86-64、RISC-V）是软硬件之间的约定；<b>组成</b>或<b>微体系结构</b>是这个约定的一种实现。Apple 的 M1 和高通的芯片都实现 ARMv8，内部完全不同。这本书的小芯也一样：第三部用同一套指令，搭出单周期、多周期、微程序、流水线四种实现，程序一条都不用改。</p>
+      <h3>一块 Apple M1 上有什么</h3>
+      <p>M1（2020 年）约 160 亿个晶体管，台积电 5 纳米工艺。芯片上有：4 个性能核和 4 个能效核（每个核有自己的 L1 指令和数据 Cache，同一类核共享一块 L2），8 核的 GPU，16 核的神经网络引擎，一块给全芯片共用的系统级 Cache，统一内存的控制器，还有视频编解码、安全区域等专用部件。CPU 只占芯片面积的一部分。性能核每拍能译码 8 条指令、同时有几百条指令在乱序窗口里，这些数字来自公开的测评分析，Apple 没有完整公布。第二十二章会回来讲。</p>
+      <div class="try">
+        <div class="th"><b>看看你的 Mac 有几个核</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% sysctl -n machdep.cpu.brand_string
+% sysctl hw.perflevel0.physicalcpu hw.perflevel1.physicalcpu
+% sysctl hw.l1dcachesize hw.cachelinesize</pre>
+          <p>perflevel0 是性能核，perflevel1 是能效核（英特尔的 Mac 没有这两项）。缓存行大小 128 字节，第十一章会用到。</p>
+        </div>
+      </div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>G. M. Amdahl, G. A. Blaauw, F. P. Brooks, “Architecture of the IBM System/360”, <i>IBM Journal of Research and Development</i>, 1964。</li>
+          <li>G. M. Amdahl, “Validity of the single processor approach to achieving large scale computing capabilities”, AFIPS 1967：阿姆达尔定律的出处（原文没有写公式，公式是后人整理的）。</li>
+          <li>D. A. Patterson, J. L. Hennessy,《计算机组成与设计：硬件/软件接口》（有 ARM 版和 RISC-V 版）；J. L. Hennessy, D. A. Patterson,《计算机体系结构：量化研究方法》。</li>
+          <li>唐朔飞《计算机组成原理》；袁春风等《计算机组成与系统结构》：国内 408 常用的教材。</li>
+          <li>D. M. Harris, S. L. Harris,《数字设计和计算机体系结构》；N. Nisan, S. Schocken,《计算机系统要素》（从与非门搭到操作系统的课程，网上叫 Nand2Tetris）。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="0">
+    <div class="mh"><b>主线 · 第 0 步</b><span>设计图</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>一张设计图和几个小工具</i></p>
+      <p>新建 <code>xin.py</code>，写下小芯的样子：16 位、8 个寄存器、65536 格内存、屏幕在 F000。再写三个以后天天用的小工具：<code>wrap</code> 只留 16 位，<code>signed</code> 把 16 位当补码读，<code>hx</code> 写成十六进制。以后每一步都往文件里加一段，加在最后那两行 <code>if __name__ …</code> 的上面。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 xin.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>装 Icarus Verilog（本章第二层），把 <code>hello.v</code> 跑起来；建一个 git 仓库，每做完一步提交一次。再用 C 写同样的 <code>wrap</code> 和 <code>signed</code>，用 <code>uint16_t</code> 和 <code>int16_t</code> 互相转换，对照 Python 的结果。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>计算机组成 <span class="en" data-say="computer organization">computer organization</span></b>一台计算机的几大块怎样搭、怎样连。</div>
+    <div data-l="1"><b>中央处理器 <span class="en" data-say="CPU">CPU</span></b>运算器加控制器。</div>
+    <div data-l="1"><b>寄存器 <span class="en" data-say="register">register</span></b>CPU 里面放数的小格子，最快。</div>
+    <div data-l="2"><b>CPI <span class="en" data-say="cycles per instruction">cycles per instruction</span></b>一条指令平均要几个时钟周期。</div>
+    <div data-l="2"><b>主频 <span class="en" data-say="clock rate">clock rate</span></b>一秒钟时钟跳多少下。</div>
+    <div data-l="3"><b>指令集体系结构 <span class="en" data-say="instruction set architecture">ISA</span></b>软件和硬件之间的约定；同一套约定可以有很多种实现。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>五大块：运算器、控制器、存储器、输入、输出。多一位，多一倍。这本书每一章都在让某一块快起来。</div>
+    <div><i>第二层带走</i>时间 = 条数 × CPI ÷ 主频，三个数要一起看；MIPS 只能同类比；没被改进的部分是加速的天花板。</div>
+    <div><i>第三层带走</i>体系结构是约定，组成是实现；同一套指令，可以有便宜的慢实现，也可以有昂贵的快实现。</div>
+  </div>
+</section>

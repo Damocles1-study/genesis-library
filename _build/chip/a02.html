@@ -1,0 +1,209 @@
+
+<section class="chap" id="c1" data-vol="卷一 · 加 · 门的快慢">
+  <div class="vol-h">
+    <div class="k">卷一</div>
+    <h2>加</h2>
+    <p>运算器里最忙的是加法器：减法、比大小、算地址、PC 加一，都要用它。这一卷先问一个《地基》里没问过的问题：加法要多久？再把它变快，变成一个会加减、会报告结果的 ALU，最后配上一个一拍就能移好几位的移位器。</p>
+  </div>
+  <div class="chead">
+    <div class="big">延</div>
+    <div>
+      <div class="no">卷一 · 第一章</div>
+      <h2>门的快慢</h2>
+      <dl><dt>讲什么</dt><dd>信号穿过一个门要一点时间；门延迟；最慢的那条路叫关键路径；行波进位加法器：进位像传话，一位一位往左传；位数多一倍，时间也多一倍</dd><dt>装置</dt><dd>进位接力</dd></dl>
+      <div class="crs" data-c="组成 物理"></div>
+      <div class="lvs"><a data-l="1" href="#c1-1">第一层 · 30 分钟</a><a data-l="2" href="#c1-2">第二层 · 45 分钟</a><a data-l="3" href="#c1-3">第三层 · 25 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我用红石搭的加法器，按下拉杆，灯要过一会儿才亮全。</span></div>
+    <div class="l"><i class="j">舅</i><span>芯片里也一样，只是“一会儿”是十亿分之一秒。可是一秒要做几十亿次加法，这一会儿就要命了。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出“门延迟”是什么，为什么最慢的那条路决定整个电路的快慢。</li>
+      <li><span class="lg lg1">一</span>说出行波进位加法器为什么慢：最右边的进位要一位一位传到最左边。</li>
+      <li><span class="lg lg2">二</span>写出全加器的和与进位表达式；算出 n 位行波进位加法器的延迟。</li>
+      <li><span class="lg lg2">二</span>用 Verilog 写一个带延迟的全加器，用仿真量出最坏延迟。</li>
+      <li><span class="lg lg3">三</span>说出门延迟从哪里来（电容充放电），为什么今天导线比门还慢。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c1-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：与、或、非、异或；全加器（《地基》第十章）</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>信号要走一会儿</h3>
+      <p>在我的世界里，红石信号每过一个中继器，要等 0.1 秒（1 个红石刻）。红石火把把信号反过来，也要等一下。</p>
+      <p>芯片里的门也一样。输入变了，输出不会马上变，要等一点点时间。这一点点时间叫<b>门延迟</b>。</p>
+      <p>一个门的延迟很短，大约是几十亿分之一秒。但是信号常常要穿过一个门、又一个门、再一个门……加起来就长了。</p>
+
+      <h3>数一数：要穿过几个门</h3>
+      <p>我们不去量秒，只数<b>要穿过几个门</b>。规矩很简单：</p>
+      <ul class="plain">
+        <li>刚从开关接出来的线：时间是 0。</li>
+        <li>每穿过一个门：时间加 1。</li>
+        <li>一个门有两根输入线，要等<b>两根都稳定了</b>，它的输出才稳定。所以取慢的那根，再加 1。</li>
+      </ul>
+      <p>比如异或门，用 4 个与非门搭（《地基》第九章）：最长的那条路要穿过 3 个与非门，所以异或门的输出要等 3。</p>
+
+      <h3>最慢的那条路</h3>
+      <p>一个电路里有很多条路。有的短，有的长。整个电路要等<b>最慢的那根线</b>稳定了，结果才能用。</p>
+      <p>这条最慢的路叫<b>关键路径</b>。就像一群人去郊游，要等最慢的那个人到了，才能开饭。</p>
+      <p>想让电路快，就要让关键路径变短。别的路再快也没用。</p>
+
+      <h3>加法器在传话</h3>
+      <p>《地基》第十章，我们把 8 个全加器排成一排，做出了 8 位加法器。每个全加器管一位：它要等右边那一位告诉它“有没有进位”，才能算出自己这一位。</p>
+      <p>这就像排成一排的人传话：最右边的人算完，把进位告诉左边的人；左边的人算完，再告诉更左边的……这种加法器叫<b>行波进位加法器</b>，进位像水波一样，一位一位往左传。</p>
+      <p>最坏的时候，进位要从最右边一直传到最左边。比如 0111 1111 加 0000 0001：最右边产生一个进位，它让每一位都变成 0、又产生新的进位，一路传到最左边。</p>
+      <div class="fig" id="rippleFig">
+        <div class="fig-label">装置 · 第一章</div>
+        <h4>进位接力</h4>
+        <p class="how">选两个 16 位的数（或点按钮挑一组），拖动“时间”，看每一位什么时候算好。还没算好的位显示 ?。进位那一行就是在传话的人。最后一格是“最慢的那一位要等几个门”。</p>
+        <div class="row"><label class="lab">A <input type="number" id="rpA" value="32767" min="0" max="65535" style="width:6.5em"></label><label class="lab">B <input type="number" id="rpB" value="1" min="0" max="65535" style="width:6.5em"></label></div>
+        <div class="btns" data-m></div>
+        <label class="lab">时间（穿过了几个门）：<b id="rpTO"></b></label>
+        <input type="range" id="rpT" min="0" max="36" value="10">
+        <div class="bits"></div>
+        <div class="say"></div>
+      </div>
+      <p>主线第 1 步算出来：16 位行波进位加法器，最慢的一位要等 <b>36</b> 个门；32 位要等 68 个；64 位要等 132 个。位数多一倍，时间也差不多多一倍。</p>
+      <p>真的 CPU 一秒钟要跳几十亿下，每一下只有不到一纳秒。64 位的加法要等 132 个门，太慢了。下一章，我们想办法让进位不用一个一个地传。</p>
+      <div class="try">
+        <div class="th"><b>红石里量一量</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+          <p>在创造模式里搭一条有 8 个中继器（每个都拨到 1 档）的红石线，一头接拉杆，一头接灯。拉下拉杆，数一数灯过了多久才亮（可以用 F3 看游戏刻，或者心里数）。再加 8 个中继器，时间变成几倍？这就是“串起来的东西越多，越慢”。</p>
+        </div>
+      </div>
+      <div class="task" data-id="chip-t1a">
+        <div class="th"><b>找出最慢的路</b></div>
+        <div class="tb"><p>在纸上画一个全加器（两个异或门、两个与门、一个或门，或者看《地基》第十章的图）。从每个输入走到“进位”输出，有几条路？每条路穿过几个门？哪条最慢？</p></div>
+      </div>
+      <div class="pass" data-id="chip-q1a">
+        <div class="qq" data-a="1"><p>门延迟是什么？</p><ol><li>门坏了</li><li>输入变了，输出要过一会儿才变</li><li>门太多了</li></ol><p class="ex">每个门都要一点点时间才能把输出算好。</p></div>
+        <div class="qq" data-in="3"><p>一个门的两根输入，一根时间是 2，一根时间是 0，它的输出时间是几？</p><p class="ex">取慢的那根（2），再加 1：3。</p></div>
+        <div class="qq" data-a="0"><p>整个电路什么时候能用？</p><ol><li>最慢的那根线稳定了</li><li>最快的那根线稳定了</li><li>一半的线稳定了</li></ol><p class="ex">要等最慢的：关键路径。</p></div>
+        <div class="qq" data-a="2"><p>行波进位加法器为什么慢？</p><ol><li>它用的门太贵</li><li>它只能算小的数</li><li>进位要一位一位地往左传</li></ol><p class="ex">像传话，最左边要等前面所有人传完。</p></div>
+        <div class="qq" data-a="1"><p>16 位变成 32 位，行波进位加法器的时间大约……</p><ol><li>不变</li><li>多一倍</li><li>多十倍</li></ol><p class="ex">36 变成 68，差不多一倍。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c1-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：基本运算部件 · 一位全加器、串行进位加法器</span><span class="tm">约 45 分钟</span><span class="sum">全加器的表达式和门级结构；串行进位的递推；n 位行波进位加法器的延迟；静态时序分析的思路；用 Verilog 写带延迟的全加器并仿真。</span></div>
+    <div class="lyb">
+      <h3>全加器</h3>
+      <p>一位全加器有三个输入 A<sub>i</sub>、B<sub>i</sub>、C<sub>i</sub>（低位来的进位），两个输出：</p>
+      <p class="big1" style="text-align:center">S<sub>i</sub> = A<sub>i</sub> ⊕ B<sub>i</sub> ⊕ C<sub>i</sub>　　C<sub>i+1</sub> = A<sub>i</sub>B<sub>i</sub> + (A<sub>i</sub> ⊕ B<sub>i</sub>)C<sub>i</sub></p>
+      <p>进位的第二种写法 C<sub>i+1</sub> = A<sub>i</sub>B<sub>i</sub> + (A<sub>i</sub> + B<sub>i</sub>)C<sub>i</sub> 也对（两种只在 A = B = 1 时不同，而那时 A<sub>i</sub>B<sub>i</sub> = 1 已经决定了结果）。第二章会把 A<sub>i</sub>B<sub>i</sub> 叫 g（产生），把 A<sub>i</sub> ⊕ B<sub>i</sub> 或 A<sub>i</sub> + B<sub>i</sub> 叫 p（传递）。</p>
+      <h3>延迟怎样算</h3>
+      <p>本书主线用的模型：只有与非门（可以多输入），每个门延迟 1。全加器这样搭：s1 = A ⊕ B（3 级），S = s1 ⊕ C（再 3 级），C<sub>out</sub> = NAND(NAND(A, B), NAND(s1, C))（与或式用两级与非门）。于是：</p>
+      <ul class="plain">
+        <li>s1 在 3 时刻稳定；第 0 位进位 C<sub>0</sub> = 0 在 0 时刻稳定。</li>
+        <li>C<sub>1</sub> = max(3, 0) + 2 = 5；以后每一位的 s1 早就好了，C<sub>i+1</sub> = C<sub>i</sub> + 2。</li>
+        <li>C<sub>n</sub> = 5 + 2(n − 1) = 2n + 3；最高位的和 S<sub>n−1</sub> = C<sub>n−1</sub> + 3 = 2n + 4。</li>
+      </ul>
+      <p>16 位：S<sub>15</sub> 在 36，C<sub>16</sub> 在 35，和主线第 1 步打印的一样。不同课本的模型不同（有的把异或算 1 级、与或算 2 级，得到“进位每位 2ty”的说法），但结论一样：<b>行波进位加法器的延迟和位数 n 成正比</b>，是 O(n)。门的个数也是 O(n)：主线里每位 11 个与非门，16 位 176 个。</p>
+      <div class="pit"><h5>“稳定”不是“变化”</h5><p>这种数法叫静态时序分析：不看具体输入，只看每根线最晚什么时候一定稳定下来。真实电路里，有些输入组合让输出早就稳定，有些会在中途抖几下（毛刺）。时钟周期要按最坏情况定，所以静态的数法正是设计时要的。</p></div>
+      <h3>用 Verilog 写</h3>
+<pre class="code" data-k="rca.v">module fa(input a, b, cin, output s, cout);
+  wire s1;
+  assign #3 s1   = a ^ b;                 // 异或：本书模型里 3 级
+  assign #3 s    = s1 ^ cin;
+  assign #2 cout = (a &amp; b) | (s1 &amp; cin);  // 与或：2 级
+endmodule
+
+module rca16(input [15:0] a, b, output [15:0] s, output cout);
+  wire [16:0] c;
+  assign c[0] = 1'b0;
+  genvar i;
+  generate for (i = 0; i &lt; 16; i = i + 1) begin : bit
+    fa u(a[i], b[i], c[i], s[i], c[i+1]);
+  end endgenerate
+  assign cout = c[16];
+endmodule
+
+module tb;
+  reg [15:0] a, b; wire [15:0] s; wire co;
+  rca16 dut(a, b, s, co);
+  initial begin
+    a = 0; b = 0; #50;
+    a = 16'h7FFF; b = 16'h0001;            // 进位要传遍 15 位
+    #1; while (s !== 16'h8000) #1;
+    $display("最高位在 %0t 个单位后稳定", $time - 50);
+    $finish;
+  end
+endmodule</pre>
+      <p>运行 <code>iverilog -o rca rca.v &amp;&amp; vvp rca</code>，看看延迟是多少，和 2n + 4 对比（这里的 a、b 从 0 变过来，只有一部分路径被激活，数字可能比最坏情况小一点）。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>设与门、或门延迟为 1ty，异或门延迟为 2ty。用全加器（S = A ⊕ B ⊕ C、C<sub>out</sub> = AB + (A ⊕ B)C）组成 32 位串行进位加法器，问最高位的和与最高位的进位分别在多少 ty 后得到？</p>
+        <details><summary>看解答</summary><div>
+          <p>A ⊕ B 在 2ty 得到；AB 在 1ty。C<sub>1</sub> = AB + (A⊕B)C<sub>0</sub>：(A⊕B)C<sub>0</sub> 在 3ty，再或一次 4ty。之后每一位：C<sub>i+1</sub> = C<sub>i</sub> + 2ty（一个与、一个或）。所以 C<sub>32</sub> = 4 + 2 × 31 = 66ty，C<sub>31</sub> = 4 + 2 × 30 = 64ty。最高位的和 S<sub>31</sub> = (A⊕B) ⊕ C<sub>31</sub>，在 C<sub>31</sub> 之后再过一个异或门：64 + 2 = 66ty。两者都是 66ty。</p>
+        </div></details>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么高性能 CPU 不用行波进位加法器？它就一无是处吗？</p>
+        <details><summary>看要点</summary><div><p>延迟 O(n)，64 位时关键路径太长，限制了主频。但它面积最小、功耗低、规则好布线，在不追求速度的地方（低功耗微控制器、多周期里慢慢加的乘法器内部、FPGA 里有专用的快速进位链）仍然常用。答题时可以顺带提出改进方向：先行进位（O(log n) 延迟，面积更大）、进位选择、进位跳跃。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q1b">
+        <div class="qq" data-a="0"><p>全加器的和 S<sub>i</sub> 等于？</p><ol><li>A ⊕ B ⊕ C</li><li>AB + C</li><li>A + B + C</li></ol><p class="ex">三个数异或：1 的个数是奇数时为 1。</p></div>
+        <div class="qq" data-in="35"><p>按本书模型（C<sub>n</sub> = 2n + 3），16 位行波进位加法器最高位的进位 C<sub>16</sub> 在第几级稳定？</p><p class="ex">2 × 16 + 3 = 35。</p></div>
+        <div class="qq" data-a="2"><p>行波进位加法器的延迟随位数 n 怎样增长？</p><ol><li>O(1)</li><li>O(log n)</li><li>O(n)</li></ol><p class="ex">一位一位传，线性。</p></div>
+        <div class="qq" data-a="1"><p>静态时序分析看的是什么？</p><ol><li>某一组输入下的实际延迟</li><li>每根线最晚什么时候一定稳定</li><li>电路的功耗</li></ol><p class="ex">不看具体输入，看最坏情况。</p></div>
+        <div class="qq" data-a="1"><p>Verilog 里 <code>assign #2 y = a &amp; b;</code> 的 #2 是什么意思？</p><ol><li>y 有 2 位</li><li>a 或 b 变了以后，过 2 个时间单位 y 才变</li><li>重复 2 次</li></ol><p class="ex">仿真里的延迟。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c1-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">延迟从哪里来、导线、真实的加法器</span><span class="tm">约 25 分钟</span><span class="sum">门延迟是给电容充放电的时间；扇出和 FO4；工艺越小，导线的延迟越显眼；FPGA 的专用进位链；高性能 CPU 用前缀加法器。</span></div>
+    <div class="lyb">
+      <h3>延迟是充电的时间</h3>
+      <p>《地基》第九章说过，CMOS 门的输出接着下一个门的栅极，栅极像一个小电容。输出从 0 变 1，就是上面的 P 管给这个电容充电；从 1 变 0，是下面的 N 管放电。晶体管导通时有电阻，于是延迟大约和 R × C 成正比。</p>
+      <ul class="plain">
+        <li><b>扇出</b>：一个门的输出接了几个门，电容就是几份，延迟跟着变长。电路设计里常用 <b>FO4 延迟</b>（一个反相器驱动四个同样的反相器的延迟）当尺子：不同工艺的芯片可以用“一拍是多少个 FO4”来比较流水线切得多细。</li>
+        <li><b>多输入的门</b>更慢：4 输入的与非门，下面串着 4 个 N 管，放电电阻大。本书模型把多输入与非门也算 1 级，是简化；第二章的先行进位正是靠多输入门换速度，所以真实设计里一组通常只做 4 位。</li>
+      </ul>
+      <h3>导线也要时间</h3>
+      <p>晶体管越做越小、越来越快，可是连接它们的导线越来越细，单位长度的电阻反而变大。今天的芯片里，长导线的延迟常常比门还长，所以要在长线中间插缓冲器（中继器！），布局时把要频繁说话的部件放得近一些。和红石一样：信号走远了，要加中继器。</p>
+      <div class="story"><h5>FPGA 里的一条快速通道</h5><p>FPGA 用查找表实现任意逻辑（《地基》第十章第三层），如果进位也走普通的查找表和布线，加法会很慢。所以 FPGA 厂商在相邻的逻辑单元之间做了一条<b>专用进位链</b>：硬连好的、极短的进位线。在 FPGA 上写 <code>a + b</code>，综合工具会自动用它；这时候行波进位反而比自己写的先行进位快。</p></div>
+      <p>高性能 CPU 的加法器多用<b>并行前缀加法器</b>（Kogge–Stone、Brent–Kung、Sklansky 等结构），它们把第二章的先行进位推广成一棵树，延迟 O(log n)。不同结构在延迟、面积、布线拥挤之间取舍：Kogge–Stone 最快但线最多，Brent–Kung 线少但多几级。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>N. Weste, D. Harris,《CMOS 超大规模集成电路设计》：门延迟的 RC 模型、逻辑努力（logical effort）、加法器结构的比较。</li>
+          <li>M. Horowitz, R. Ho, K. Mai, “The Future of Wires”, 1999：导线延迟的经典讨论。</li>
+          <li>P. M. Kogge, H. S. Stone, “A Parallel Algorithm for the Efficient Solution of a General Class of Recurrence Equations”, <i>IEEE Transactions on Computers</i>, 1973。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="1">
+    <div class="mh"><b>主线 · 第 1 步</b><span>会数时间的门</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>带时间的与非门、16 位行波进位加法器</i></p>
+      <p>一根线上的信号写成“(值, 时间)”：每过一个门时间加 1。用与非门搭出非、与、或、异或和全加器，再串成 16 位加法器，看最慢的一位要等几个门。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 xin.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>用 Verilog 写全加器和 16 位行波进位加法器（本章第二层），给每个门加 <code>#1</code> 延迟，用仿真量出最坏延迟，和 Python 的数比一比；写一个测试台随机测一万组。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>门延迟 <span class="en" data-say="gate delay">gate delay</span></b>输入变了，输出要过一会儿才变好。</div>
+    <div data-l="1"><b>关键路径 <span class="en" data-say="critical path">critical path</span></b>电路里最慢的那条路，它决定整个电路多快。</div>
+    <div data-l="1"><b>进位 <span class="en" data-say="carry">carry</span></b>这一位满了，往左边送一个 1。</div>
+    <div data-l="2"><b>行波进位加法器 <span class="en" data-say="ripple carry adder">ripple carry adder</span></b>进位一位一位往左传的加法器，延迟 O(n)。</div>
+    <div data-l="2"><b>静态时序分析 <span class="en" data-say="static timing analysis">static timing analysis</span></b>不看具体输入，算每根线最晚什么时候稳定。</div>
+    <div data-l="3"><b>扇出 <span class="en" data-say="fan-out">fan-out</span></b>一个门的输出接了几个门。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>信号穿过每个门都要一点时间；最慢的那条路决定一切；加法器里的进位在传话，位数越多越慢。</div>
+    <div><i>第二层带走</i>全加器 S = A⊕B⊕C、C = AB + (A⊕B)C；行波进位 O(n)；时钟周期按静态的最坏情况定。</div>
+    <div><i>第三层带走</i>门延迟是 RC 充放电；扇出越大越慢；今天导线常比门慢；高性能加法器是 O(log n) 的前缀树。</div>
+  </div>
+</section>

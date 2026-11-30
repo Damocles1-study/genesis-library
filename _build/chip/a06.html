@@ -1,0 +1,202 @@
+
+<section class="chap" id="c5" data-vol="卷二 · 乘除和浮点 · 乘法器">
+  <div class="vol-h">
+    <div class="k">卷二</div>
+    <h2>乘除和浮点</h2>
+    <p>小机做乘法，只能写一个循环，一遍一遍地加。这一卷给小芯装上乘法器、除法器和浮点运算器：先看清楚课本里一拍一拍的做法（408 最爱考的表格），再看真芯片怎样用更多的门把它们压到两三拍。</p>
+  </div>
+  <div class="chead">
+    <div class="big">乘</div>
+    <div>
+      <div class="no">卷二 · 第五章</div>
+      <h2>乘法器</h2>
+      <dl><dt>讲什么</dt><dd>二进制的竖式乘法；一拍看一位：是 1 就加，然后右移；原码一位乘法；负数用布斯算法：看两位，10 减、01 加；阵列乘法器；华莱士树</dd><dt>装置</dt><dd>乘法器一拍一拍</dd></dl>
+      <div class="crs" data-c="组成 数学"></div>
+      <div class="lvs"><a data-l="1" href="#c5-1">第一层 · 35 分钟</a><a data-l="2" href="#c5-2">第二层 · 60 分钟</a><a data-l="3" href="#c5-3">第三层 · 25 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>二进制的乘法表只有一句：1 乘 1 得 1，别的都是 0。那乘法应该很简单吧？</span></div>
+    <div class="l"><i class="j">舅</i><span>乘法表简单，难在加：16 位乘 16 位，要加 16 行。怎样加得快，就是这一章。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用竖式做二进制乘法，说出每一行要么是 0、要么是被乘数挪几格。</li>
+      <li><span class="lg lg1">一</span>照着乘法器的做法，一拍一拍算 13 × 11：看最右一位，是 1 就加，再右移。</li>
+      <li><span class="lg lg2">二</span>画出原码一位乘法和补码一位乘法（布斯算法）的运算过程表，写出部分积和乘数的变化。</li>
+      <li><span class="lg lg2">二</span>说出乘法器的硬件组成；判断乘法溢出；比较迭代乘法器和阵列乘法器。</li>
+      <li><span class="lg lg3">三</span>说出华莱士树和基 4 布斯编码怎样把乘法压到几拍。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c5-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：二进制加法、左移右移（上一章）</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>竖式乘法</h3>
+      <p>先用十进制回想一下 13 × 11 的竖式：13 乘 1 写一行，13 乘 1（十位）再写一行、往左挪一格，两行加起来。</p>
+      <p>二进制也一样，而且更简单：乘数的每一位不是 0 就是 1，所以每一行要么是 0，要么就是被乘数本身（往左挪几格）。13 是 1101，11 是 1011：</p>
+<pre class="out">        1 1 0 1      ← 13（被乘数）
+      × 1 0 1 1      ← 11（乘数）
+      ---------
+        1 1 0 1      ← 乘数最右一位是 1：抄被乘数
+      1 1 0 1        ← 下一位是 1：抄，往左挪一格
+    0 0 0 0          ← 下一位是 0：一行 0
+  1 1 0 1            ← 最左一位是 1：抄，挪三格
+  ---------------
+1 0 0 0 1 1 1 1      ← 加起来：143</pre>
+      <p>乘法变成了两件事：<b>挪</b>和<b>加</b>。挪，上一章会了；加，前三章会了。</p>
+
+      <h3>一拍做一行</h3>
+      <p>机器不会一次把四行都写出来再加。它一拍做一行，而且换了个省事的办法：不是把被乘数往左挪，而是把<b>已经加好的那一堆</b>（叫<b>部分积</b>）往右挪。效果一样。</p>
+      <p>每一拍：</p>
+      <ol class="steps">
+        <li>看乘数<b>最右边</b>一位。</li>
+        <li>是 1：把被乘数加到部分积上；是 0：不加。</li>
+        <li>部分积和乘数<b>一起右移一位</b>：部分积最右边那一位，挪进乘数的最左边。</li>
+      </ol>
+      <p>乘数有几位，就做几拍。最后，部分积和乘数拼在一起，就是积。下面这张表是主线第 5 步打印出来的 13 × 11：</p>
+<pre class="out">  拍  部分积 乘数  这一拍
+   0  00000  1011  开始
+   1  00110  1101  最右是 1：加被乘数，再移位
+   2  01001  1110  最右是 1：加被乘数，再移位
+   3  00100  1111  最右是 0：只移位
+   4  01000  1111  最右是 1：加被乘数，再移位
+  积 = 143 ，加了 3 次</pre>
+      <p>最后一行的部分积 01000 和乘数 1111 拼起来（去掉最左边多留的一位）：1000 1111，就是 143。乘数在每一拍都被挤掉一位，它的位置正好让给积的低半截，一点都不浪费。</p>
+      <div class="fig" id="mulFig">
+        <div class="fig-label">装置 · 第五章</div>
+        <h4>乘法器一拍一拍</h4>
+        <p class="how">填两个数，点“下一拍”，看表格一行一行长出来；黄色的是这一拍要看的那一位。先用“移位加”做无符号数；读第二层时再切到“布斯”，乘数可以是负数。</p>
+        <div class="row"><label class="lab">被乘数 <input type="text" id="muX" value="13" style="width:5em"></label><label class="lab">乘数 <input type="text" id="muY" value="11" style="width:5em"></label></div>
+        <div class="btns" data-w></div>
+        <div class="btns" data-k></div>
+        <div class="row"><button class="btn pri" data-x="step">下一拍</button><button class="btn" data-x="all">一口气做完</button><button class="btn" data-x="re">重来</button></div>
+        <div class="tbl"><table class="t" id="muT"></table></div>
+        <div class="say"></div>
+      </div>
+      <h3>16 拍太慢</h3>
+      <p>小芯是 16 位，这样做一次乘法要 16 拍。加法只要 1 拍，乘法却要 16 拍！所以第三部的多周期 CPU 里，一条乘法指令要 20 拍。</p>
+      <p>想快，又是用门换时间：把 16 行同时摆出来（16 × 16 = 256 个与门，每个算“被乘数的一位 × 乘数的一位”），再用一大堆加法器一起加。第二层和第三层讲怎样加得最快。</p>
+      <div class="task" data-id="chip-t5a">
+        <div class="th"><b>纸上一拍一拍</b></div>
+        <div class="tb"><p>在纸上照着“看最右一位 → 加或不加 → 一起右移”的办法，算 6 × 5（4 位：0110 × 0101）。画出四拍的表，最后拼出积，和 30 对一对。再到装置里检查。</p></div>
+      </div>
+      <div class="pass" data-id="chip-q5a">
+        <div class="qq" data-a="1"><p>二进制竖式里，乘数的某一位是 1，那一行写什么？</p><ol><li>全是 1</li><li>被乘数本身（挪几格）</li><li>乘数本身</li></ol><p class="ex">乘 1 就是抄一遍。</p></div>
+        <div class="qq" data-a="0"><p>乘法器每一拍先看哪一位？</p><ol><li>乘数最右边一位</li><li>被乘数最左边一位</li><li>部分积最左边一位</li></ol><p class="ex">看完它就把它挤出去。</p></div>
+        <div class="qq" data-a="2"><p>看到的那一位是 0，这一拍做什么？</p><ol><li>减被乘数</li><li>停下来</li><li>不加，只右移</li></ol><p class="ex">乘 0 那一行是 0。</p></div>
+        <div class="qq" data-in="16"><p>16 位乘 16 位，用这种一拍一行的办法，要几拍？</p><p class="ex">乘数有几位就几拍。</p></div>
+        <div class="qq" data-a="1"><p>为什么部分积往右挪，而不是被乘数往左挪？</p><ol><li>往左挪会算错</li><li>效果一样，但右移时乘数空出来的位置正好放积的低半截</li><li>往右挪更快</li></ol><p class="ex">一个寄存器两用，省地方。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c5-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：乘法运算的基本原理、乘法电路的基本结构</span><span class="tm">约 60 分钟</span><span class="sum">原码一位乘法：符号异或、绝对值移位加；乘法器的寄存器 A、X、Q 和计数器；补码一位乘法（布斯算法）：双符号位部分积、附加位 y<sub>n+1</sub>、n+1 次累加 n 次移位；整数版和小数版的对应；乘法溢出；阵列乘法器。</span></div>
+    <div class="lyb">
+      <h3>原码一位乘法</h3>
+      <p>[x]<sub>原</sub> × [y]<sub>原</sub>：积的符号 = x<sub>s</sub> ⊕ y<sub>s</sub>；数值部分 = |x| × |y|，按第一层的“看乘数最低位、加或不加、部分积和乘数一起逻辑右移”做 n 次（n 是数值位数）。部分积要比数值多留一位，接住相加时的进位（课本里常写成“部分积取双符号位”或“多一位进位位”）。</p>
+      <p>硬件：寄存器 A 放部分积（初值 0），X 放被乘数，Q 放乘数（乘完放积的低位），一个 n + 1 位的加法器，一个计数器 C<sub>n</sub>（初值 n，每拍减 1，到 0 结束），一个移位控制。每拍由 Q 的最低位 Q<sub>n</sub> 控制“加 X 还是加 0”。积的高位在 A、低位在 Q。</p>
+      <h3>补码一位乘法（布斯算法）</h3>
+      <p>原码乘法要先取绝对值、最后再配符号，补码机器上不方便。布斯算法直接用补码做：</p>
+      <ul class="plain">
+        <li>被乘数 [x]<sub>补</sub>、部分积都取<b>双符号位</b>；乘数 [y]<sub>补</sub> 取单符号位，在最低位后面再添一位附加位 y<sub>n+1</sub>，初值 0。</li>
+        <li>每次看乘数最低两位 y<sub>n</sub>y<sub>n+1</sub>：00 或 11，部分积 + 0；01，部分积 + [x]<sub>补</sub>；10，部分积 + [−x]<sub>补</sub>。然后部分积和乘数一起<b>算术右移</b>一位（补符号位）。</li>
+        <li>一共做 n + 1 次累加、n 次右移：<b>最后一次累加后不再移位</b>（n 是数值位数，乘数连符号位一共 n + 1 位）。</li>
+      </ul>
+      <p>为什么对：y 的补码 y = −y<sub>0</sub>·2<sup>n</sup> + Σ y<sub>i</sub>·2<sup>n−i</sup>，可以改写成 Σ (y<sub>i+1</sub> − y<sub>i</sub>)·2<sup>n−i</sup> 的形式（连续的 1 只在两头各留下一个 +1 和 −1）。每一步的 (y<sub>n+1</sub> − y<sub>n</sub>) 取 −1、0、+1，正好对应“减、不动、加”。一串 1 只要两次加减，所以乘数里有长串 1 时它比原码乘法加得少。</p>
+      <div class="pit"><h5>整数版和小数版</h5><p>主线第 5 步和装置里用的是“整数版”：n 位补码整数（含符号位）做 n 拍，每拍都移位，积是 2n 位整数。408 课本多用“小数版”：[x]<sub>补</sub> = x<sub>0</sub>.x<sub>1</sub>…x<sub>n</sub>，做 n + 1 次累加、n 次移位，最后一次不移位，积是 x<sub>0</sub>.（2n 位）。两者是同一个算法，只是小数点的位置不同：最后一次不移位，正是为了让积的小数点落在符号位后面。答题时按课本的格式写。</p></div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>x = −0.1101，y = 0.1011，用补码一位乘法（布斯算法）求 [x × y]<sub>补</sub>，写出运算过程。</p>
+        <details><summary>看解答</summary><div>
+          <p>[x]<sub>补</sub> = 11.0011（双符号位），[−x]<sub>补</sub> = 00.1101，[y]<sub>补</sub> = 0.1011，附加位 y<sub>5</sub> = 0。数值 4 位：5 次累加、4 次右移。</p>
+<pre class="out">步  部分积 A   乘数 Q  y5  这一步
+0   00.0000    01011   0   开始。Q 的最低位 1、y5 = 0：10 → 加 [−x]补
+  + 00.1101
+    00.1101               加完
+1   00.0110    10101   1   一起算术右移。最低两位 11 → 加 0
+2   00.0011    01010   1   右移。01 → 加 [x]补
+  + 11.0011
+    11.0110               加完
+3   11.1011    00101   0   右移。10 → 加 [−x]补
+  + 00.1101
+    00.1000               加完（最高位的进位丢掉）
+4   00.0100    00010   1   右移。01 → 加 [x]补
+  + 11.0011
+    11.0111               第 5 次累加，加完不再移位</pre>
+          <p>所以 [x × y]<sub>补</sub> = 1.01110001。验算：x × y = −0.1101 × 0.1011 = −(13 × 11)/256 = −143/256 = −0.10001111，补码为 1.01110001。正确。</p>
+          <p>每次右移时，A 的最低位移进 Q 的最高位，Q 的最低位移进 y5。四次右移以后，Q 的高 4 位 0001 是积的低 4 位，最低位是乘数原来的符号位。积 = A 的 1.0111 接上 0001。</p>
+        </div></details>
+      </div>
+      <h3>乘法溢出</h3>
+      <p>n 位乘 n 位，积有 2n 位，一定装得下。但高级语言的 <code>int × int</code> 只留低 n 位（小芯的 MUL 也是）：</p>
+      <ul class="plain">
+        <li>无符号：高 n 位不全为 0 就溢出。</li>
+        <li>有符号：高 n 位不是低 n 位最高位的符号扩展（全 0 或全 1，并且和低 n 位的符号一致）就溢出。x86 的 <code>imul</code> 据此设置 OF 和 CF；ARM 和 RISC-V 要另用一条求高半的指令（<code>smulh</code>、<code>mulh</code>）自己比较。小芯的 MULH 就是求高半。</li>
+      </ul>
+      <h3>阵列乘法器</h3>
+      <p>把 n × n 个部分积位用 n² 个与门同时算出来，再用 n − 1 行加法器逐行累加（每行一个 n 位加法器，进位可以直接斜着传给下一行，叫进位保留），组合电路一次算完。延迟大约是 O(n) 个全加器，面积 O(n²)。对比：迭代的移位加乘法器只有一个加法器，面积 O(n)，但要 n 拍。第三部的单周期 CPU 若要一拍做完乘法，就得用阵列乘法器，时钟周期会被它拖得很长（第十七章会算到：16 行加法器叠起来是 528 级门）。</p>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>怎样判断两个 32 位有符号整数相乘会不会溢出？只能用 32 位运算的话呢？</p>
+        <details><summary>看要点</summary><div><p>有 64 位乘法时：算出 64 位积，看它是否等于“低 32 位符号扩展到 64 位”。只能用 32 位时：若 a ≠ 0，算 p = a × b（用无符号乘法避免未定义行为再转回），检查 p / a == b，并单独处理 a = −1、b = INT_MIN 的情况；或者直接用编译器内建的 <code>__builtin_mul_overflow</code>（《地基》第三章第三层介绍过加法版）。硬件层面：x86 的 imul 置 OF，ARM 用 smull 得到 64 位积再比较高半。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q5b">
+        <div class="qq" data-a="0"><p>原码一位乘法中，积的符号怎样得到？</p><ol><li>x<sub>s</sub> ⊕ y<sub>s</sub></li><li>参与运算</li><li>x<sub>s</sub> + y<sub>s</sub></li></ol><p class="ex">符号单独异或，数值用绝对值相乘。</p></div>
+        <div class="qq" data-a="2"><p>布斯算法中，y<sub>n</sub>y<sub>n+1</sub> = 10 时部分积加什么？</p><ol><li>[x]<sub>补</sub></li><li>0</li><li>[−x]<sub>补</sub></li></ol><p class="ex">y<sub>n+1</sub> − y<sub>n</sub> = −1：减被乘数。</p></div>
+        <div class="qq" data-a="1"><p>布斯算法（小数版、n 位数值）共做几次累加、几次移位？</p><ol><li>n 次累加、n 次移位</li><li>n + 1 次累加、n 次移位</li><li>n + 1 次累加、n + 1 次移位</li></ol><p class="ex">最后一次累加后不移位。</p></div>
+        <div class="qq" data-a="1"><p>布斯算法中部分积右移用哪种移位？</p><ol><li>逻辑右移</li><li>算术右移</li><li>循环右移</li></ol><p class="ex">补码，补符号位。</p></div>
+        <div class="qq" data-a="0"><p>16 位有符号乘法只留低 16 位，什么情况下溢出？</p><ol><li>高 16 位不是低 16 位最高位的符号扩展</li><li>低 16 位最高位是 1</li><li>积是负数</li></ol><p class="ex">高半应该全等于低半的符号位。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c5-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">进位保留加法器、华莱士树、基 4 布斯</span><span class="tm">约 25 分钟</span><span class="sum">三个数加成两个数：进位保留加法器只要一个全加器的延迟；华莱士树把 n 行部分积压成两行要 O(log n) 级；基 4 布斯编码让部分积少一半；乘加融合。</span></div>
+    <div class="lyb">
+      <h3>先不进位</h3>
+      <p>全加器其实是“三个一位数加成两个一位数”（和、进位）。把它并排 n 个，就能把<b>三个 n 位数</b>加成<b>两个 n 位数</b>（一个是各位的和，一个是各位的进位、左移一位），中间不传进位，延迟只有一个全加器。这叫<b>进位保留加法器</b>（CSA，也叫 3:2 压缩器）。</p>
+      <p>乘法有 n 行部分积要加：先每三行用一个 CSA 压成两行，n 行变成约 2n/3 行；再压……每一级行数乘 2/3，约 log<sub>1.5</sub>(n/2) 级后只剩两行，最后用一个快速加法器（第二章）加一次。这棵树叫<b>华莱士树</b>（华莱士 1964 年提出），达达（Dadda）1965 年给了用门更少的排法。64 位乘法大约 8 级 CSA 加一个前缀加法器。</p>
+      <h3>部分积少一半</h3>
+      <p>布斯算法一次看两位、决定 −1、0、+1。<b>基 4 布斯编码</b>（MacSorley 1961）一次看三位（重叠一位），决定 −2、−1、0、+1、+2 倍的被乘数（2 倍就是左移一位，不用乘），于是 n 位乘数只产生约 n/2 行部分积，华莱士树也小一半。今天的高性能乘法器几乎都是“基 4 布斯 + 压缩树 + 快速加法器”，再切成两三级流水。据公开的测试，Apple M1 的整数乘法延迟约 3 拍、每拍能开始不止一个。</p>
+      <p>浮点和机器学习里常见的 a × b + c（乘加），可以把 c 当作多一行部分积塞进压缩树，一次舍入：这叫<b>乘加融合</b>（FMA），比先乘再加更快也更准。第七章会再提到。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>A. D. Booth, “A Signed Binary Multiplication Technique”, <i>Quarterly Journal of Mechanics and Applied Mathematics</i>, 1951。</li>
+          <li>C. S. Wallace, “A Suggestion for a Fast Multiplier”, <i>IEEE Transactions on Electronic Computers</i>, 1964；L. Dadda, “Some Schemes for Parallel Multipliers”, 1965。</li>
+          <li>O. L. MacSorley, “High-Speed Arithmetic in Binary Computers”, <i>Proceedings of the IRE</i>, 1961。</li>
+          <li>B. Parhami,《计算机算术：算法与硬件设计》。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="5">
+    <div class="mh"><b>主线 · 第 5 步</b><span>乘法器</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>移位加乘法器和布斯乘法器</i></p>
+      <p><code>mul_unsigned</code> 一拍看乘数最右一位，是 1 就加被乘数，再一起右移；<code>mul_booth</code> 看最右两位，10 减、01 加。4 位的例子一拍一拍打印出来，和课本的表一样。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 xin.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>用 Verilog 写一个多周期的布斯乘法器（一个加法器、一个计数器、一个状态机），测试台随机测；再写一个 4×4 的阵列乘法器，比较两者的拍数和门数。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>乘法器 <span class="en" data-say="multiplier">multiplier</span></b>做乘法的电路。</div>
+    <div data-l="1"><b>部分积 <span class="en" data-say="partial product">partial product</span></b>已经加好的那一堆，乘完就是积的高半截。</div>
+    <div data-l="2"><b>布斯算法 <span class="en" data-say="Booth's algorithm">Booth's algorithm</span></b>补码乘法：看最低两位，10 减、01 加、00 和 11 只移位。</div>
+    <div data-l="2"><b>阵列乘法器 <span class="en" data-say="array multiplier">array multiplier</span></b>部分积一次全摆出来，一排排加法器一起加。</div>
+    <div data-l="3"><b>进位保留加法器 <span class="en" data-say="carry save adder">carry save adder</span></b>三个数加成两个数，中间不传进位。</div>
+    <div data-l="3"><b>华莱士树 <span class="en" data-say="Wallace tree">Wallace tree</span></b>用一层层进位保留加法器把很多行压成两行。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>乘法 = 挪 + 加。一拍看乘数最右一位：是 1 就加，然后部分积和乘数一起右移。几位就几拍。</div>
+    <div><i>第二层带走</i>原码：符号异或、绝对值移位加；补码布斯：双符号位、附加位、n + 1 次累加 n 次移位；n 位积只留低半就要查溢出。</div>
+    <div><i>第三层带走</i>三个数先加成两个数，不传进位；华莱士树 O(log n) 级；基 4 布斯让部分积少一半。</div>
+  </div>
+</section>

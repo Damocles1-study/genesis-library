@@ -1,0 +1,207 @@
+
+<section class="chap" id="c7" data-vol="卷二 · 乘除和浮点 · 浮点运算器">
+  <div class="chead">
+    <div class="big">浮</div>
+    <div>
+      <div class="no">卷二 · 第七章</div>
+      <h2>浮点运算器</h2>
+      <dl><dt>讲什么</dt><dd>带小数点的数怎样加：先把小数点对齐（对阶），再加，再挪回“一点几”的样子（规格化），再四舍五入（舍入），最后看有没有太大太小（溢出）；浮点乘法；半精度</dd><dt>装置</dt><dd>半精度加法，五步</dd></dl>
+      <div class="crs" data-c="组成 数学"></div>
+      <div class="lvs"><a data-l="1" href="#c7-1">第一层 · 35 分钟</a><a data-l="2" href="#c7-2">第二层 · 60 分钟</a><a data-l="3" href="#c7-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>0.1 加 0.2 为什么不等于 0.3？《地基》说过，可是它到底是在哪一步变的？</span></div>
+    <div class="l"><i class="j">舅</i><span>浮点加法有五步。这一章一步一步看，你会看到那一位是在第四步被舍掉的。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出浮点加法的五步：对阶、尾数相加、规格化、舍入、看溢出。</li>
+      <li><span class="lg lg1">一</span>说出为什么对阶时要让小的那个数挪，而不是大的那个。</li>
+      <li><span class="lg lg2">二</span>按 408 的格式（阶码和尾数用补码）和 IEEE 754 格式各做一道浮点加减；说出左规、右规、四种舍入方式。</li>
+      <li><span class="lg lg2">二</span>说出浮点乘法的步骤，阶码相加时为什么要减偏置；判断上溢和下溢。</li>
+      <li><span class="lg lg3">三</span>说出保护位、舍入位、粘住位为什么够用，乘加融合和非规格化数在硬件上的代价。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c7-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：科学计数法、《地基》第四章的浮点数</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>先用十进制做一遍</h3>
+      <p>《地基》第四章说过，浮点数就是科学计数法：一个“一点几”乘以 2 的几次方。我们先用十进制、只许留 3 位有效数字，算 9.75 × 10<sup>0</sup> 加 4.06 × 10<sup>−1</sup>：</p>
+      <ol class="steps">
+        <li><b>对阶</b>：两个数的“10 的几次方”不一样，不能直接加。把小的那个改成和大的一样：4.06 × 10<sup>−1</sup> = 0.406 × 10<sup>0</sup>。小数点往左挪了一位。</li>
+        <li><b>尾数相加</b>：9.75 + 0.406 = 10.156。</li>
+        <li><b>规格化</b>：10.156 不是“一点几”了，挪回来：1.0156 × 10<sup>1</sup>。</li>
+        <li><b>舍入</b>：只许留 3 位，1.0156 → 1.02（四舍五入）。</li>
+        <li><b>看溢出</b>：10 的次方有没有大到或小到装不下？这里没有。</li>
+      </ol>
+      <p>结果 1.02 × 10<sup>1</sup> = 10.2，而真正的答案是 10.156。差的那一点点，就是在第 4 步被舍掉的。</p>
+
+      <h3>为什么挪小的</h3>
+      <p>对阶时，也可以把大的那个改成小的样子：9.75 = 97.5 × 10<sup>−1</sup>。可是这样它就多了一位，3 位装不下，最前面那位要被扔掉，那就错得离谱了。挪小的那个，扔掉的只是它最后面不要紧的几位。所以规矩是：<b>小阶向大阶看齐</b>。</p>
+
+      <h3>二进制也是这五步</h3>
+      <p>小芯的浮点数是 16 位的“半精度”：1 位符号、5 位阶码、10 位尾数（前面还藏着一个“1.”）。主线第 7 步的 <code>fadd</code> 就照着这五步做。0.1 + 0.2 的过程是这样打印出来的：</p>
+<pre class="out">0.0999755859375 + 0.199951171875：
+   对阶：小阶向大阶看齐，小的那个尾数右移 1 位
+   尾数相加： 100110011001000
+   规格化：尾数右移 1 位，阶码变成 13
+   舍入：扔掉的 4 位是 1000 → 舍掉
+   结果 34CC = 0.2998046875</pre>
+      <p>你看：0.1 和 0.2 一放进 16 位就已经不准了（0.0999… 和 0.1999…）；加完以后，第 4 步又扔掉了几位。最后得到 0.2998，不是 0.3。舍入时扔掉的刚好是“一半”（1000），这时规矩是“取偶数”，所以舍掉了。</p>
+      <div class="fig" id="fpFig">
+        <div class="fig-label">装置 · 第七章</div>
+        <h4>半精度加法，五步</h4>
+        <p class="how">填两个小数，看它们放进 16 位以后变成了什么，再看五步：对阶挪了几位、尾数加出什么、规格化往哪挪、舍入扔掉了哪几位。最后和真正的和比一比。</p>
+        <div class="row"><label class="lab">a <input type="text" id="fpA" value="9.75" style="width:7em"></label><label class="lab">b <input type="text" id="fpB" value="0.40625" style="width:7em"></label></div>
+        <div class="btns" data-m></div>
+        <div class="steps5"></div>
+        <div class="say"></div>
+      </div>
+      <h3>浮点乘法更简单</h3>
+      <p>乘法不用对阶：(1.5 × 2<sup>3</sup>) × (1.25 × 2<sup>2</sup>) = (1.5 × 1.25) × 2<sup>3+2</sup> = 1.875 × 2<sup>5</sup>。阶码相加，尾数相乘（用第五章的乘法器），再规格化、舍入、看溢出。</p>
+      <div class="task" data-id="chip-t7a">
+        <div class="th"><b>十进制做一遍</b></div>
+        <div class="tb"><p>只许留 3 位有效数字，按五步算 6.25 × 10<sup>2</sup> + 3.18 × 10<sup>0</sup>。写出每一步的结果。最后的答案和真正的 628.18 差多少？然后在装置里试试 625 + 3.18。</p></div>
+      </div>
+      <div class="pass" data-id="chip-q7a">
+        <div class="qq" data-a="0"><p>浮点加法第一步做什么？</p><ol><li>对阶：让两个数的阶一样</li><li>舍入</li><li>阶码相加</li></ol><p class="ex">先把小数点对齐。</p></div>
+        <div class="qq" data-a="1"><p>对阶时谁向谁看齐？</p><ol><li>大阶向小阶</li><li>小阶向大阶</li><li>都可以</li></ol><p class="ex">挪小的那个，扔掉的是不要紧的末尾。</p></div>
+        <div class="qq" data-a="2"><p>加完得到 10.156 × 10<sup>0</sup>，规格化以后是？</p><ol><li>10.156 × 10<sup>0</sup></li><li>0.10156 × 10<sup>2</sup></li><li>1.0156 × 10<sup>1</sup></li></ol><p class="ex">挪回“一点几”。</p></div>
+        <div class="qq" data-a="1"><p>0.1 + 0.2 的误差主要在哪一步出现？</p><ol><li>对阶</li><li>放进 16 位时和舍入时</li><li>看溢出</li></ol><p class="ex">0.1 本来就写不尽，加完又舍掉了几位。</p></div>
+        <div class="qq" data-a="0"><p>浮点乘法，阶码怎样算？</p><ol><li>相加</li><li>相乘</li><li>对阶</li></ol><p class="ex">2<sup>3</sup> × 2<sup>2</sup> = 2<sup>5</sup>。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c7-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：浮点数的加减运算、乘除运算</span><span class="tm">约 60 分钟</span><span class="sum">408 格式（阶码、尾数补码、双符号位）的五步；左规、右规；0 舍 1 入法、恒置 1 法；IEEE 754 的四种舍入和就近舍入到偶数；上溢、下溢；浮点乘法和阶码减偏置；一道 408 格式、一道 IEEE 格式的完整例题。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>IEEE 754 的格式（符号、偏置阶码、隐藏位）、规格化数和非规格化数、特殊值、0.1 为什么写不尽，在《地基》<a href="../base/#c4">第四章</a>讲过。408 还考一种“老格式”：浮点数 = 2<sup>E</sup> × M，阶码 E 和尾数 M 都用补码（定点小数），规格化要求尾数的绝对值 ≥ 1/2，即补码尾数的符号位和最高数值位不同（0.1××× 或 1.0×××）。</p>
+      <h3>五步（408 格式）</h3>
+      <ol class="steps">
+        <li><b>对阶</b>：求阶差 ΔE = E<sub>x</sub> − E<sub>y</sub>，阶小的尾数右移 |ΔE| 位（补码算术右移），阶码加 |ΔE|。移出去的位先保留，供舍入用。</li>
+        <li><b>尾数加减</b>：补码加减，尾数用双符号位。</li>
+        <li><b>规格化</b>：
+          <ul class="plain">
+            <li><b>右规</b>：尾数双符号位为 01 或 10（尾数溢出，绝对值 ≥ 1），尾数右移 1 位、阶码加 1。浮点数的尾数溢出不等于浮点数溢出。</li>
+            <li><b>左规</b>：尾数符号位和最高数值位相同（00.0××× 或 11.1×××），尾数左移、阶码减 1，直到不同为止。</li>
+          </ul>
+        </li>
+        <li><b>舍入</b>：<b>0 舍 1 入法</b>（移出的最高位是 1 就在末位加 1，可能引起再次右规）；<b>恒置 1 法</b>（不管移出什么，末位置 1）。</li>
+        <li><b>溢出判断</b>：阶码双符号位为 01 上溢（真正的溢出，要报错）；为 10 下溢（按机器零处理）。</li>
+      </ol>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>x = 2<sup>011</sup> × 0.1101，y = 2<sup>001</sup> × (−0.1010)。阶码 3 位数值、尾数 4 位数值，都用补码（运算时双符号位），舍入用 0 舍 1 入法。求 x + y。</p>
+        <details><summary>看解答</summary><div>
+          <p>[E<sub>x</sub>]<sub>补</sub> = 00,011，[M<sub>x</sub>]<sub>补</sub> = 00.1101；[E<sub>y</sub>]<sub>补</sub> = 00,001，[M<sub>y</sub>]<sub>补</sub> = 11.0110。</p>
+          <p>①对阶：ΔE = 3 − 1 = 2，y 的尾数算术右移 2 位：11.1101|10（竖线后是移出的位），E<sub>y</sub> 变成 011。</p>
+          <p>②尾数相加：00.1101 + 11.1101 = 00.1010，移出的 10 跟在后面：00.1010|10。</p>
+          <p>③规格化：00.1010，符号位 0 和最高数值位 1 不同，已是规格化数。</p>
+          <p>④舍入：移出的最高位是 1，末位加 1：00.1011。</p>
+          <p>⑤阶码 00,011 未溢出。结果 x + y = 2<sup>011</sup> × 0.1011 = 8 × 11/16 = 5.5。真值 6.5 − 1.25 = 5.25，误差来自舍入。</p>
+        </div></details>
+      </div>
+      <h3>IEEE 754 的做法</h3>
+      <p>步骤一样，细节不同：尾数是原码（符号单独放）、有隐藏位 1、阶码用移码（偏置）。对阶时把隐藏位补出来再右移；尾数相加得到的值在 [0, 4) 之间，≥ 2 时右规一位，&lt; 1 时左规（左规最多到阶码为 1，再小就成了非规格化数）。</p>
+      <p>舍入有四种模式：<b>就近舍入到偶数</b>（默认：离谁近取谁，正好一半时取末位为 0 的那个）、向 0 舍入（截断）、向 +∞、向 −∞。为了做就近舍入，对阶右移时要在尾数后面多留三位：<b>保护位 G</b>、<b>舍入位 R</b>、<b>粘住位 S</b>（移出去的所有位只要有一个 1，S 就是 1）。舍入时看 GRS：大于 100 进位，小于 100 舍去，等于 100 看末位是奇数还是偶数。主线第 7 步就是这样做的，随机两万对数和 Python 的结果一位不差。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>用半精度（1 位符号、5 位阶码偏置 15、10 位尾数）计算 9.75 + 0.40625，写出结果的十六进制。</p>
+        <details><summary>看解答</summary><div>
+          <p>9.75 = 1001.11<sub>2</sub> = 1.00111 × 2<sup>3</sup>，阶码 3 + 15 = 18 = 10010，尾数 0011100000。0.40625 = 0.01101<sub>2</sub> = 1.101 × 2<sup>−2</sup>，阶码 13 = 01101，尾数 1010000000。</p>
+          <p>①对阶：ΔE = 5，小数的 1.1010000000 右移 5 位：0.0000110100（移出的全是 0，GRS = 000）。②相加：1.0011100000 + 0.0000110100 = 1.0100010100。③已规格化。④GRS = 000，不舍入。⑤阶码 10010 正常。</p>
+          <p>结果：0 10010 0100010100 = 0100 1001 0001 0100 = <b>0x4914</b>，值为 1.0100010100<sub>2</sub> × 8 = 10.15625。装置里第一组就是这道题。</p>
+        </div></details>
+      </div>
+      <h3>浮点乘除</h3>
+      <ul class="plain">
+        <li><b>乘法</b>：符号异或；阶码相加；尾数相乘（定点乘法，第五章）；规格化（IEEE 尾数积在 [1, 4)，最多右规一位）；舍入；溢出判断。用移码时，E<sub>1</sub> + E<sub>2</sub> 里含了两份偏置，要再减一份：E = E<sub>1</sub> + E<sub>2</sub> − 偏置（主线 <code>fmul</code> 里的 <code>ea + eb - 15</code>）。</li>
+        <li><b>除法</b>：符号异或；阶码相减再加一份偏置；尾数相除（第六章）；规格化（IEEE 尾数商在 (1/2, 2)，最多左规一位）；舍入；溢出判断。408 老格式下，常先检查被除数尾数是否小于除数尾数，否则先右移被除数、阶码加 1（尾数调整），保证商的尾数是小数。</li>
+      </ul>
+      <div class="pit"><h5>不同的溢出</h5><p>尾数溢出（双符号位 01、10）只要右规，不是错误；阶码上溢才是真溢出（IEEE 里结果变成 ±∞ 并置溢出标志）；阶码下溢在 408 老格式里按机器零，在 IEEE 里先变成非规格化数，再小才变成 0（“渐进下溢”）。</p></div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么浮点加法不满足结合律？举一个例子。</p>
+        <details><summary>看要点</summary><div><p>每次加法后都要舍入，舍入误差和运算顺序有关。单精度里 (1e20 + (−1e20)) + 1 = 1，而 1e20 + ((−1e20) + 1) = 0：后者对阶时 1 被移出、全部舍掉。所以编译器默认不能重排浮点加法（除非开 <code>-ffast-math</code>），并行求和的结果会随线程数变化；累加大量数据时可以用 Kahan 补偿求和（《地基》第四章第三层）。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q7b">
+        <div class="qq" data-a="1"><p>408 格式下，补码尾数 11.1011 需要怎样规格化？</p><ol><li>右规</li><li>左规</li><li>不需要</li></ol><p class="ex">符号位和最高数值位都是 1，左规。</p></div>
+        <div class="qq" data-a="0"><p>尾数相加得到 01.0110（双符号位），接下来？</p><ol><li>右规：尾数右移 1 位、阶码加 1</li><li>报溢出</li><li>左规</li></ol><p class="ex">尾数溢出只要右规。</p></div>
+        <div class="qq" data-a="2"><p>IEEE 就近舍入，GRS = 100、末位是 1，怎样处理？</p><ol><li>舍去</li><li>置 1</li><li>进位（变成偶数）</li></ol><p class="ex">正好一半，取偶数：末位 1 加 1 变成 0。</p></div>
+        <div class="qq" data-in="E1+E2-偏置|E1+E2-bias|E1+E2-127|e1+e2-偏置"><p>移码表示的两个阶码 E1、E2 相乘时，结果阶码 E = ？（写成 E1+E2-偏置）</p><p class="ex">相加里有两份偏置，要减掉一份。</p></div>
+        <div class="qq" data-a="1"><p>阶码双符号位为 10，说明？</p><ol><li>上溢</li><li>下溢</li><li>正常</li></ol><p class="ex">10 下溢、01 上溢。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c7-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">三个额外位、乘加融合、非规格化数的代价</span><span class="tm">约 20 分钟</span><span class="sum">为什么 G、R、S 三位就足以让加法正确舍入；IEEE 754 的来历；1990 年 IBM 的乘加融合；非规格化数曾经慢一百倍；机器学习里越来越短的浮点数。</span></div>
+    <div class="lyb">
+      <h3>为什么三位就够</h3>
+      <p>对阶时右移会丢掉很多位，难道不需要把它们全留着吗？分析：若阶差 ≤ 1，丢掉的最多一位，G 就接住了，后面左规时它还能挪回来；若阶差 ≥ 2，相减后最多左规一位，所以只需要 G 用于左规、R 用于判断是否过半、S 记住“后面还有没有非零”以区分“正好一半”和“多一点点”。这个结论在 Goldberg 的经典文章里有证明。乘法不一样：乘积的低半全部参与 S 的计算（主线 <code>fmul</code> 直接用完整的积去舍入）。</p>
+      <div class="story"><h5>一个让所有计算机算得一样的标准</h5><p>1970 年代，各家计算机的浮点格式和舍入方式各不相同，同一个程序在不同机器上会得出不同结果。1977 年起，伯克利的卡汉和英特尔等公司的工程师一起起草了 IEEE 754，1985 年通过。英特尔 8087 协处理器（1980 年）早早按草案实现。卡汉因为这项工作获得 1989 年的图灵奖。2008 年的修订版加入了半精度和乘加融合。</p></div>
+      <h3>乘加融合</h3>
+      <p>a × b + c 先乘、舍入、再加、再舍入，误差两次；FMA 把 c 并进乘法器的压缩树（第五章第三层），只在最后舍入一次，更准，也更快。1990 年 IBM 的 RS/6000（POWER1）第一个把它做进处理器。今天的 GPU 和机器学习加速器，绝大部分运算都是 FMA。</p>
+      <h3>非规格化数和越来越短的浮点</h3>
+      <p>非规格化数没有隐藏位，规格化和舍入的路径都不一样。很多处理器的硬件只做常见情况，遇到非规格化数就交给微码慢慢算，有的慢上百倍，所以音频和图形程序常打开“清零”模式，把它们直接当 0。机器学习则在另一头：训练用 bfloat16（8 位阶码、7 位尾数，《地基》第四章第三层）和半精度，推理用 8 位甚至 4 位浮点。阶码和尾数怎样分，是精度、范围和面积的取舍。</p>
+      <div class="try">
+        <div class="th"><b>非规格化数慢不慢</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="denorm.c">#include &lt;stdio.h&gt;
+#include &lt;time.h&gt;
+int main(void) {
+    float vals[2] = {1.0f, 1e-40f};          /* 第二个是非规格化数 */
+    for (int k = 0; k &lt; 2; k++) {
+        volatile float x = vals[k], s = 0;
+        clock_t t = clock();
+        for (int i = 0; i &lt; 50000000; i++) s = s * 0.5f + x;
+        printf("%-8g  %.2f 秒\n", vals[k], (double)(clock() - t) / CLOCKS_PER_SEC);
+    }
+    return 0;
+}</pre>
+<pre class="sh">% clang -O2 denorm.c -o denorm &amp;&amp; ./denorm</pre>
+          <p>在 Apple Silicon 上两种情况可能差不多（它的浮点单元能直接处理非规格化数）；在一些老的 x86 机器上，第二行会慢很多。结果因机器而异，这正是要量一量的原因。</p>
+        </div>
+      </div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>D. Goldberg, “What Every Computer Scientist Should Know About Floating-Point Arithmetic”, <i>ACM Computing Surveys</i>, 1991。</li>
+          <li>IEEE Std 754-2008 / 754-2019；W. Kahan 关于 IEEE 754 来历的访谈（1998 年）。</li>
+          <li>R. K. Montoye, E. Hokenek, S. L. Runyon, “Design of the IBM RISC System/6000 floating-point execution unit”, <i>IBM Journal of R&amp;D</i>, 1990。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="7">
+    <div class="mh"><b>主线 · 第 7 步</b><span>浮点加法器</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>半精度浮点加法和乘法</i></p>
+      <p><code>fadd</code> 按课本五步做：对阶（小阶向大阶看齐）、尾数加减、规格化、舍入（就近舍入到偶数）、溢出判断。随机两万对数，和 Python 算的半精度一位不差。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 xin.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>用 C 把 <code>fadd</code> 改写成单精度（8 位阶码、23 位尾数），和 C 的 <code>float</code> 加法对拍一百万次；统计有多少次用到了粘住位。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>对阶 <span class="en" data-say="align exponents">align exponents</span></b>让两个数的“2 的几次方”一样；小的向大的看齐。</div>
+    <div data-l="1"><b>规格化 <span class="en" data-say="normalize">normalize</span></b>把尾数挪回“一点几”的样子。</div>
+    <div data-l="1"><b>舍入 <span class="en" data-say="rounding">rounding</span></b>位数不够时，决定扔掉的部分怎么办。</div>
+    <div data-l="2"><b>右规和左规 <span class="en" data-say="right and left normalization">right / left normalization</span></b>尾数太大右移、阶码加一；太小左移、阶码减一。</div>
+    <div data-l="2"><b>就近舍入到偶数 <span class="en" data-say="round to nearest even">round to nearest even</span></b>取最近的；正好一半时取末位是 0 的。</div>
+    <div data-l="3"><b>乘加融合 <span class="en" data-say="fused multiply add">fused multiply-add</span></b>a × b + c 一次算完，只舍入一次。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>对阶（小向大）、尾数加减、规格化、舍入、看溢出。误差藏在放进去的那一刻和舍入那一步。</div>
+    <div><i>第二层带走</i>尾数溢出右规、太小左规；0 舍 1 入和恒置 1；IEEE 用 GRS 做就近舍入到偶数；乘法阶码相加减一份偏置。</div>
+    <div><i>第三层带走</i>三个额外位足以让加法正确舍入；FMA 只舍入一次；非规格化数曾经很慢；浮点数越做越短，是精度和面积的买卖。</div>
+  </div>
+</section>

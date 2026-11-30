@@ -1,0 +1,203 @@
+
+<section class="chap" id="c2" data-vol="卷一 · 加 · 先行进位">
+  <div class="chead">
+    <div class="big">先</div>
+    <div>
+      <div class="no">卷一 · 第二章</div>
+      <h2>先行进位</h2>
+      <dl><dt>讲什么</dt><dd>不等右边传话，自己往右看一眼；“自己产生进位”和“帮忙把进位传过去”；四位先行进位；组和组之间也先行；用门换时间；进位选择</dd><dt>装置</dt><dd>进位什么时候到</dd></dl>
+      <div class="crs" data-c="组成"></div>
+      <div class="lvs"><a data-l="1" href="#c2-1">第一层 · 35 分钟</a><a data-l="2" href="#c2-2">第二层 · 50 分钟</a><a data-l="3" href="#c2-3">第三层 · 25 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>传话太慢，那让每个人自己看一眼右边不就行了？</span></div>
+    <div class="l"><i class="j">舅</i><span>就是这个主意。代价是每个人要看的东西变多了：门要多用很多。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出一位什么时候“自己产生进位”、什么时候“帮忙把进位传过去”。</li>
+      <li><span class="lg lg1">一</span>说出先行进位为什么快：不用等右边一位一位传过来。</li>
+      <li><span class="lg lg2">二</span>写出 4 位先行进位的 C<sub>1</sub>—C<sub>4</sub> 和组的 G、P；算出串行、组内并行组间串行、两级先行三种加法器的延迟。</li>
+      <li><span class="lg lg2">二</span>用 Verilog 写 4 位先行进位单元，和行波进位加法器对拍。</li>
+      <li><span class="lg lg3">三</span>说出巴贝奇的“预见进位”、前缀加法器和进位选择加法器各是怎样的思路。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c2-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：上一章的行波进位</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>每一位，只有三种情况</h3>
+      <p>先看一位（两个数的同一位 A 和 B），不管右边来不来进位：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>A 和 B</th><th>这一位会怎样</th><th>叫什么</th></tr>
+          <tr><td>都是 1</td><td>不管右边，<b>一定</b>往左送进位</td><td>自己产生（g）</td></tr>
+          <tr><td>一个 1 一个 0</td><td>右边来了进位，就往左送；没来，就不送</td><td>帮忙传递（p）</td></tr>
+          <tr><td>都是 0</td><td>不管右边，<b>一定不</b>送</td><td>把进位挡住</td></tr>
+        </table>
+      </div>
+      <p>每一位的 g 和 p，只看自己的 A 和 B，一开始就能算出来，不用等任何人。</p>
+
+      <h3>往右看一眼</h3>
+      <p>现在想一想第 2 位（从右往左数，最右是第 0 位）。它会收到进位吗？有两种可能：</p>
+      <ul class="plain">
+        <li>第 1 位自己产生了进位；</li>
+        <li>或者：第 0 位产生了进位，而且第 1 位帮忙传了过来。</li>
+      </ul>
+      <p>这两件事，都只用到 g 和 p，而 g 和 p 一开始就知道了。所以第 2 位<b>不用等</b>第 1 位算完，自己看一眼右边每一位的 g 和 p，就知道有没有进位。</p>
+      <p>第 3 位也一样，只是要看的多一点：第 2 位产生；或者第 1 位产生、第 2 位传；或者第 0 位产生、第 1、2 位都传……</p>
+      <p>这就是<b>先行进位</b>：不排队传话了，每个人自己往右看一眼。</p>
+
+      <h3>看太远会累</h3>
+      <p>第 15 位要看右边 15 位的情况，要考虑的可能有十几种，要用的门很大、很多。所以真的加法器只让每 4 位一组：组里面的 4 位，同时算出进位。</p>
+      <p>组和组之间怎么办？把每一组当成一个“大位”：这一组也可以说“我自己产生了进位”或者“我帮忙传递”。于是组和组之间，也可以先行：再搭一层同样的电路，一眼算出每一组收到的进位。</p>
+      <div class="fig" id="claFig">
+        <div class="fig-label">装置 · 第二章</div>
+        <h4>进位什么时候到</h4>
+        <p class="how">每一根条是一位收到的进位，条越长，到得越晚（数的是穿过几个门）。比一比三种加法器：排队传话、四个一组、两层都先行。下面还写着一共用了多少个门。换成 32 位、64 位看看。</p>
+        <div class="btns" data-m></div>
+        <div class="growbars"></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <p>主线第 2 步量出来：16 位加法，排队传话要等 36 个门，两层都先行只要 12 个；64 位时是 132 对 18。代价是门多了：16 位从 176 个变成 278 个。<b>用门换时间</b>，是这本书里会一次又一次见到的买卖。</p>
+      <div class="mc">
+        <h5>红石里也能这样做</h5>
+        <p>红石加法器慢，常常不是因为门多，而是因为进位要一格一格地走。红石玩家做快速加法器时，也会把“产生”和“传递”分开先算好，再用并排的线直接送到每一位：这就是先行进位的红石版。</p>
+      </div>
+      <div class="task" data-id="chip-t2a">
+        <div class="th"><b>手算一组 g 和 p</b></div>
+        <div class="tb"><p>A = 1011，B = 0110。从右往左写出每一位的 g（两个都是 1）和 p（一个 1 一个 0）。然后不做加法，只看 g 和 p，说出第 1、2、3、4 位各会不会收到进位。最后真的加一遍，对一对。</p></div>
+      </div>
+      <div class="pass" data-id="chip-q2a">
+        <div class="qq" data-a="0"><p>A 和 B 的这一位都是 1，这一位会怎样？</p><ol><li>一定往左送进位</li><li>一定不送</li><li>看右边</li></ol><p class="ex">自己产生（g）。</p></div>
+        <div class="qq" data-a="2"><p>A 是 1、B 是 0，右边送来了进位，这一位会……</p><ol><li>挡住</li><li>自己产生</li><li>把进位传过去</li></ol><p class="ex">帮忙传递（p）。</p></div>
+        <div class="qq" data-a="1"><p>先行进位为什么快？</p><ol><li>它用的门少</li><li>每一位看一眼右边的 g 和 p 就知道有没有进位，不用等传话</li><li>它只算小的数</li></ol><p class="ex">g 和 p 一开始就知道。</p></div>
+        <div class="qq" data-in="4|4位"><p>真的加法器里，组内先行，通常几位一组？</p><p class="ex">4 位：再多，门就太大了。</p></div>
+        <div class="qq" data-a="1"><p>先行进位付出的代价是什么？</p><ol><li>算错</li><li>门变多了</li><li>只能做减法</li></ol><p class="ex">用门换时间。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c2-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：并行进位加法器、先行进位、组间先行</span><span class="tm">约 50 分钟</span><span class="sum">g = AB、p = A⊕B（或 A+B）；C<sub>1</sub>—C<sub>4</sub> 展开式；组的 G* 和 P*；单级先行（组内并行、组间串行）和两级先行；本书模型下 16、32、64 位的延迟和门数；进位选择；Verilog。</span></div>
+    <div class="lyb">
+      <h3>展开递推式</h3>
+      <p>《地基》第十章第二层写过：令 g<sub>i</sub> = A<sub>i</sub>B<sub>i</sub>，p<sub>i</sub> = A<sub>i</sub> ⊕ B<sub>i</sub>（用 A<sub>i</sub> + B<sub>i</sub> 也可以，只要求和时另用异或），则 C<sub>i+1</sub> = g<sub>i</sub> + p<sub>i</sub>C<sub>i</sub>。把它反复代入：</p>
+      <ul class="plain">
+        <li>C<sub>1</sub> = g<sub>0</sub> + p<sub>0</sub>C<sub>0</sub></li>
+        <li>C<sub>2</sub> = g<sub>1</sub> + p<sub>1</sub>g<sub>0</sub> + p<sub>1</sub>p<sub>0</sub>C<sub>0</sub></li>
+        <li>C<sub>3</sub> = g<sub>2</sub> + p<sub>2</sub>g<sub>1</sub> + p<sub>2</sub>p<sub>1</sub>g<sub>0</sub> + p<sub>2</sub>p<sub>1</sub>p<sub>0</sub>C<sub>0</sub></li>
+        <li>C<sub>4</sub> = g<sub>3</sub> + p<sub>3</sub>g<sub>2</sub> + p<sub>3</sub>p<sub>2</sub>g<sub>1</sub> + p<sub>3</sub>p<sub>2</sub>p<sub>1</sub>g<sub>0</sub> + p<sub>3</sub>p<sub>2</sub>p<sub>1</sub>p<sub>0</sub>C<sub>0</sub></li>
+      </ul>
+      <p>每一个都是“与或式”，可以用两级门（一级与、一级或；或者两级与非）实现，与 i 无关。所以 g、p 好了以后，再过 <b>2 级</b>，C<sub>1</sub>—C<sub>4</sub> 同时得到。代价：C<sub>4</sub> 要一个 5 输入的或门和最多 5 输入的与门，组再大，扇入就受不了了。</p>
+      <p>把 C<sub>4</sub> 写成 C<sub>4</sub> = G* + P*C<sub>0</sub>，其中</p>
+      <p class="big1" style="text-align:center">G* = g<sub>3</sub> + p<sub>3</sub>g<sub>2</sub> + p<sub>3</sub>p<sub>2</sub>g<sub>1</sub> + p<sub>3</sub>p<sub>2</sub>p<sub>1</sub>g<sub>0</sub>　　P* = p<sub>3</sub>p<sub>2</sub>p<sub>1</sub>p<sub>0</sub></p>
+      <p>G* 叫组进位产生函数，P* 叫组进位传递函数。它们和 C<sub>0</sub> 无关。四个组的 (G*, P*) 再送进一个同样的先行进位电路，就得到 C<sub>4</sub>、C<sub>8</sub>、C<sub>12</sub>、C<sub>16</sub>：这就是两级先行。课本里，第一级是 74181 一类的 ALU 芯片（它能输出 G*、P*），第二级是 74182 先行进位部件。</p>
+      <h3>三种 16 位加法器</h3>
+      <p>本书模型（只有与非门、多输入也算 1 级）下，主线第 2 步量出来的数：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>位数</th><th>行波进位</th><th>组内并行、组间串行</th><th>两级先行（每 16 位一块，块间串行）</th></tr>
+          <tr><td>16</td><td>36 级 / 176 门</td><td>14 级 / 232 门</td><td>12 级 / 278 门</td></tr>
+          <tr><td>32</td><td>68 / 352</td><td>22 / 464</td><td>14 / 556</td></tr>
+          <tr><td>64</td><td>132 / 704</td><td>38 / 928</td><td>18 / 1112</td></tr>
+        </table>
+      </div>
+      <p>怎样推出来：g 在 2 级（与 = 与非 + 非），p 在 3 级（异或）。<b>组内并行、组间串行</b>：第一组的 C<sub>4</sub> 在 3 + 2 = 5，以后每组再加 2，16 位的 C<sub>12</sub> 在 9，组内的 C<sub>15</sub> 在 11，最高位的和再过一个异或：14。<b>两级先行</b>：G*、P* 在 5；第二级出 C<sub>4</sub>、C<sub>8</sub>、C<sub>12</sub> 在 7；组内进位在 9；和在 12。</p>
+      <div class="pit"><h5>课本的 ty 模型</h5><p>很多教材用“与门、或门各 1ty，g 和 p 在 1ty 得到”的模型：4 位先行进位的 C<sub>1</sub>—C<sub>4</sub> 在 3ty（g/p 1ty + 与或 2ty），单级先行的 16 位加法器 C<sub>16</sub> 约 9ty，两级先行的 C<sub>16</sub> 约 5ty。答题时要按题目给的门延迟重新数一遍，不要背数字。</p></div>
+      <h3>进位选择</h3>
+      <p>另一种思路：把高 8 位算两遍，一遍假设低位来的进位是 0，一遍假设是 1，两份同时算；等低 8 位的进位真的出来，用一个二选一挑一份。时间约等于“低 8 位的时间 + 一个选择器”，面积约是高半部分的两倍。也可以分成更多段，每段都算两份。</p>
+<pre class="code" data-k="cla4.v">module cla4(input [3:0] g, p, input c0, output [4:1] c, output G, P);
+  assign c[1] = g[0] | p[0]&amp;c0;
+  assign c[2] = g[1] | p[1]&amp;g[0] | p[1]&amp;p[0]&amp;c0;
+  assign c[3] = g[2] | p[2]&amp;g[1] | p[2]&amp;p[1]&amp;g[0] | p[2]&amp;p[1]&amp;p[0]&amp;c0;
+  assign c[4] = G | P&amp;c0;
+  assign G = g[3] | p[3]&amp;g[2] | p[3]&amp;p[2]&amp;g[1] | p[3]&amp;p[2]&amp;p[1]&amp;g[0];
+  assign P = &amp;p;                          // 四位全都传递
+endmodule</pre>
+      <p>用它搭 16 位两级先行加法器：四个 cla4 算组内进位并给出 G、P，第五个 cla4 吃四组的 G、P，输出 c4、c8、c12、c16。写一个测试台，随机两万组，和第一章的 rca16 比结果。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>A = 1101 1010，B = 0101 0110（8 位，低位在右），C<sub>0</sub> = 0。（1）写出各位 g<sub>i</sub>、p<sub>i</sub>（p 用异或）；（2）用先行进位式求低 4 位组的 G*、P* 和 C<sub>4</sub>；（3）求 C<sub>8</sub>。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）从第 0 位起：A = 0,1,0,1, 1,0,1,1；B = 0,1,1,0, 1,0,1,0。g = 0,1,0,0, 1,0,1,0；p = 0,0,1,1, 0,0,0,1。</p>
+          <p>（2）低 4 位：G* = g<sub>3</sub> + p<sub>3</sub>g<sub>2</sub> + p<sub>3</sub>p<sub>2</sub>g<sub>1</sub> + p<sub>3</sub>p<sub>2</sub>p<sub>1</sub>g<sub>0</sub> = 0 + 0 + 1·1·1 + 0 = 1（p<sub>3</sub> = 1、p<sub>2</sub> = 1、g<sub>1</sub> = 1）。P* = p<sub>3</sub>p<sub>2</sub>p<sub>1</sub>p<sub>0</sub> = 0。C<sub>4</sub> = G* + P*C<sub>0</sub> = 1。</p>
+          <p>（3）高 4 位：g<sub>4..7</sub> = 1,0,1,0，p<sub>4..7</sub> = 0,0,0,1。G* = g<sub>7</sub> + p<sub>7</sub>g<sub>6</sub> + … = 0 + 1·1 = 1，C<sub>8</sub> = 1。验算：0xDA + 0x56 = 218 + 86 = 304 = 0x130，确实向第 8 位进位，低 4 位 0xA + 0x6 = 16 也向第 4 位进位。</p>
+        </div></details>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>先行进位为什么不直接做成 64 位一组？</p>
+        <details><summary>看要点</summary><div><p>C<sub>i</sub> 的展开式有 i + 1 项，最长一项是 i + 1 个变量相与：64 位时要几十输入的与门和或门，扇入太大，实际会被拆成多级，速度和面积都不划算；p 信号的扇出也很大（p<sub>0</sub> 出现在后面每一个展开式里）。所以采用分组、分级（树状）结构，延迟 O(log n)，扇入固定。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q2b">
+        <div class="qq" data-a="1"><p>g<sub>i</sub> 等于？</p><ol><li>A<sub>i</sub> + B<sub>i</sub></li><li>A<sub>i</sub>B<sub>i</sub></li><li>A<sub>i</sub> ⊕ B<sub>i</sub></li></ol><p class="ex">两个都是 1 才产生进位。</p></div>
+        <div class="qq" data-a="0"><p>P* 等于？</p><ol><li>p<sub>3</sub>p<sub>2</sub>p<sub>1</sub>p<sub>0</sub></li><li>p<sub>3</sub> + p<sub>2</sub> + p<sub>1</sub> + p<sub>0</sub></li><li>g<sub>3</sub>p<sub>3</sub></li></ol><p class="ex">四位都传递，进位才能穿过整组。</p></div>
+        <div class="qq" data-a="2"><p>74182 在两级先行加法器里做什么？</p><ol><li>算每一位的和</li><li>算 g 和 p</li><li>根据各组的 G*、P* 同时算出组间进位</li></ol><p class="ex">第二级先行进位部件。</p></div>
+        <div class="qq" data-in="12"><p>按本书模型，16 位两级先行加法器最高位的和在第几级稳定？</p><p class="ex">G*、P* 5，组间进位 7，组内进位 9，和 12。</p></div>
+        <div class="qq" data-a="1"><p>进位选择加法器的代价是？</p><ol><li>延迟变成 O(n²)</li><li>高位部分要算两份，面积变大</li><li>结果可能算错</li></ol><p class="ex">两份同时算，最后挑一份。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c2-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">巴贝奇、前缀加法器</span><span class="tm">约 25 分钟</span><span class="sum">巴贝奇为分析机设计的“预见进位”；温伯格和史密斯 1958 年的先行进位；并行前缀：把 (g, p) 的合并看成一个满足结合律的运算。</span></div>
+    <div class="lyb">
+      <div class="story"><h5>齿轮也嫌进位慢</h5><p>19 世纪 30 年代，巴贝奇为他的分析机设计机械加法时就发现：一长串 9 加 1，进位要一个齿轮一个齿轮地传，太慢。他花了很多年设计“预见进位”（anticipating carriage）机构：先找出哪些位是 9（相当于 p），再一下子把进位送过去。他在自传《一个哲学家的生活片段》里说，这是分析机里最费心思的部分之一。电子计算机上的先行进位，一般追溯到温伯格和史密斯 1958 年的报告。</p></div>
+      <h3>(g, p) 可以合并</h3>
+      <p>定义一个运算：(g<sub>h</sub>, p<sub>h</sub>) ∘ (g<sub>l</sub>, p<sub>l</sub>) = (g<sub>h</sub> + p<sub>h</sub>g<sub>l</sub>, p<sub>h</sub>p<sub>l</sub>)，意思是“高的一段和低的一段合起来，整体产生不产生、传递不传递”。它满足结合律（但不满足交换律）。于是“第 0 到第 i 位合起来的 (G, P)”就是一个<b>前缀和</b>问题，和《链与树》里的前缀和同一个形状，只是加法换成了 ∘。</p>
+      <p>求前缀和有很多种并行方法：Kogge–Stone 每一级让每个位置和距离 1、2、4、8……的位置合并，log<sub>2</sub>n 级，最快但线最多；Brent–Kung 先自底向上、再自顶向下，线少，大约 2log<sub>2</sub>n 级；Sklansky 是分治，级数少但某些点扇出很大。真实 CPU 的 64 位加法器常在它们之间折中，再配合动态逻辑。</p>
+      <div class="try">
+        <div class="th"><b>用 Python 验证结合律</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="prefix.py">import itertools
+def op(h, l):
+    return (h[0] | (h[1] &amp; l[0]), h[1] &amp; l[1])
+pairs = list(itertools.product((0, 1), repeat=2))
+ok = all(op(op(a, b), c) == op(a, op(b, c)) for a in pairs for b in pairs for c in pairs)
+swap = all(op(a, b) == op(b, a) for a in pairs for b in pairs)
+print('结合律成立：', ok, '  交换律成立：', swap)</pre>
+          <p>结合律让我们可以随意分组合并（所以能做成树）；不满足交换律提醒我们高低位的顺序不能乱。</p>
+        </div>
+      </div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>A. Weinberger, J. L. Smith, “A Logic for High-Speed Addition”, National Bureau of Standards Circular 591, 1958。</li>
+          <li>C. Babbage, <i>Passages from the Life of a Philosopher</i>, 1864：其中关于分析机进位机构的章节。</li>
+          <li>R. P. Brent, H. T. Kung, “A Regular Layout for Parallel Adders”, <i>IEEE Transactions on Computers</i>, 1982。</li>
+          <li>O. J. Bedrij, “Carry-Select Adder”, <i>IRE Transactions on Electronic Computers</i>, 1962。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="2">
+    <div class="mh"><b>主线 · 第 2 步</b><span>先行进位加法器</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>产生、传递、先行进位、两级先行</i></p>
+      <p>每一位先算“自己会不会产生进位 g”和“会不会把进位传下去 p”，四位一组同时算出进位；再把四组的 G、P 交给第二级。16 位从 36 个门延迟降到 12 个。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 xin.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>用 Verilog 写 4 位先行进位单元和 16 位两级先行加法器，和第 1 步的行波进位加法器对拍；比较综合以后（或数门）的面积和延迟，写一张表。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>先行进位 <span class="en" data-say="carry lookahead">carry lookahead</span></b>不等右边传话，自己看一眼右边每一位，直接算出进位。</div>
+    <div data-l="1"><b>产生 <span class="en" data-say="generate">generate</span></b>两个数这一位都是 1：一定送进位。</div>
+    <div data-l="1"><b>传递 <span class="en" data-say="propagate">propagate</span></b>一个 1 一个 0：右边来了进位就送过去。</div>
+    <div data-l="2"><b>组间先行 <span class="en" data-say="group lookahead">group lookahead</span></b>把每组的 G*、P* 再送进一级先行电路。</div>
+    <div data-l="2"><b>进位选择 <span class="en" data-say="carry select">carry select</span></b>高位按进位 0 和 1 各算一份，最后挑一份。</div>
+    <div data-l="3"><b>前缀加法器 <span class="en" data-say="prefix adder">prefix adder</span></b>把进位看成前缀和，用树来并行算。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>每一位只有三种情况：产生、传递、挡住。g 和 p 一开始就知道，所以进位不必排队传。用门换时间。</div>
+    <div><i>第二层带走</i>C<sub>i+1</sub> = g<sub>i</sub> + p<sub>i</sub>C<sub>i</sub> 展开成两级与或；四位一组出 G*、P*；两级先行把 O(n) 变成近似 O(log n)；延迟要按题目给的门重新数。</div>
+    <div><i>第三层带走</i>(g, p) 的合并满足结合律，所以进位是前缀和，可以用树来算；巴贝奇在齿轮时代就遇到了同一个问题。</div>
+  </div>
+</section>

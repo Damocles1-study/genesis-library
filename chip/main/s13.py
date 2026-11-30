@@ -1,0 +1,1211 @@
+# 第 13 步（共 28 步）的完整代码：包含第 0—13 步
+# 小芯 · 一层一层《芯》主线
+# 运行：在终端里  python3 这个文件的名字.py
+# 上一本《地基》搭了一台 8 位的“小机”：一个 ACC、16 格内存、十条指令。
+# 这一本把它长大成“小芯”：16 位、8 个寄存器、65536 格内存，从门开始一块一块地搭。
+import random
+
+WIDTH = 16
+MASK = 0xFFFF
+
+
+def wrap(v):
+    """只留最右边 16 位：和小芯的寄存器一样，满了就绕回来"""
+    return v & MASK
+
+
+def signed(v):
+    """把 16 位当补码读：最高位是 1 就是负数"""
+    v = wrap(v)
+    if v >= 0x8000:
+        return v - 0x10000
+    return v
+
+
+def bits(v, w=16):
+    return format(v & ((1 << w) - 1), '0%db' % w)
+
+
+def hx(v):
+    return format(v & MASK, '04X')
+
+
+PLAN = [
+    ('一个字', '16 位（小机是 8 位）'),
+    ('寄存器', 'r0 到 r7 一共 8 个；r0 永远是 0，r6 当栈指针，r7 记“回来的地方”'),
+    ('标志位', 'N 负数、Z 是零、C 进位或借位、V 溢出'),
+    ('内存', '65536 格，每格一个字；0000—EFFF 是内存条，F000—FFFF 留给屏幕、键盘这些设备'),
+    ('指令', '每条 16 位；最左边 4 位说做什么，一共 12 种'),
+    ('屏幕', '16 × 10 格，就是方格岛那么大，住在 F000 开始的 160 格里'),
+]
+
+
+def demo():
+    print('小芯，开工！')
+    for k, v in PLAN:
+        print(f'{k:　<4} {v}')
+    print('试一试：48879 写成十六进制是', hx(48879), '；5 写成 16 位二进制是', bits(5), '；FFFF 当补码是', signed(0xFFFF))
+
+# ---------- 第 1 步 · 门有快慢：会数时间的与非门 ----------
+# 一根线上的信号写成 (值, 时间)：值是 0 或 1；时间是“它要等几个门才稳定”。
+# 刚从开关接出来的线，时间是 0。每过一个门，时间加 1。
+COUNT = {'gates': 0}
+ZERO = (0, 0)
+ONE = (1, 0)
+
+
+def NAND(*ins):
+    """与非门：输入全是 1 才输出 0。可以有 2 个、3 个、4 个……输入"""
+    COUNT['gates'] = COUNT['gates'] + 1
+    allone = True
+    t = 0
+    for x in ins:
+        if x[0] == 0:
+            allone = False
+        if x[1] > t:
+            t = x[1]
+    if allone:
+        return (0, t + 1)
+    return (1, t + 1)
+
+
+def NOT(a):
+    return NAND(a)
+
+
+def AND(a, b):
+    return NOT(NAND(a, b))
+
+
+def OR(a, b):
+    return NAND(NOT(a), NOT(b))
+
+
+def XOR(a, b):
+    n = NAND(a, b)
+    return NAND(NAND(a, n), NAND(b, n))
+
+
+def wires(v, n=16):
+    """把一个数变成 n 根线：第 i 根是第 i 位（最右边一位是第 0 根）"""
+    ws = []
+    for i in range(n):
+        ws.append(((v >> i) & 1, 0))
+    return ws
+
+
+def value(ws):
+    """把一排线读回一个数，顺便看最慢的那根线要等几个门"""
+    v = 0
+    t = 0
+    for i in range(len(ws)):
+        v = v + (ws[i][0] << i)
+        if ws[i][1] > t:
+            t = ws[i][1]
+    return v, t
+
+
+def full_add(a, b, c):
+    s1 = XOR(a, b)
+    s = XOR(s1, c)
+    carry = NAND(NAND(a, b), NAND(s1, c))
+    return s, carry
+
+
+def ripple_add(a, b, c=ZERO):
+    """行波进位：进位从最右边一位一位往左传，像排队传话"""
+    out = []
+    for i in range(len(a)):
+        s, c = full_add(a[i], b[i], c)
+        out.append(s)
+    return out, c
+
+
+def measure(adder, n):
+    """量一量 n 位加法器：最慢的那根线要等几个门，一共用了几个与非门"""
+    COUNT['gates'] = 0
+    s, c = adder(wires(0, n), wires(0, n))
+    v, t = value(s + [c])
+    return t, COUNT['gates']
+
+
+def demo():
+    s, c = ripple_add(wires(12345), wires(54321))
+    v, t = value(s)
+    print('12345 + 54321 =', v, '（只留 16 位）  最慢的一位要等', t, '个门')
+    print('位数  门延迟  与非门个数')
+    for n in (4, 8, 16, 32, 64):
+        t, g = measure(ripple_add, n)
+        print(f'{n:4} {t:7} {g:10}')
+    random.seed(1)
+    wrong = 0
+    for k in range(1000):
+        x = random.randrange(65536)
+        y = random.randrange(65536)
+        s, c = ripple_add(wires(x), wires(y))
+        if value(s)[0] != wrap(x + y):
+            wrong = wrong + 1
+    print('随机 1000 道加法，错了', wrong, '道')
+
+# ---------- 第 2 步 · 先行进位：不排队传话 ----------
+def AND_OR(terms):
+    """与或式：好几项“与”再“或”起来，用两层与非门就能做"""
+    firsts = []
+    for term in terms:
+        firsts.append(NAND(*term))
+    return NAND(*firsts)
+
+
+def carries4(g, p, c0):
+    """4 位先行进位：c1 c2 c3 c4 同时算出来，都只要两层门"""
+    c1 = AND_OR([[g[0]], [p[0], c0]])
+    c2 = AND_OR([[g[1]], [p[1], g[0]], [p[1], p[0], c0]])
+    c3 = AND_OR([[g[2]], [p[2], g[1]], [p[2], p[1], g[0]], [p[2], p[1], p[0], c0]])
+    c4 = AND_OR([[g[3]], [p[3], g[2]], [p[3], p[2], g[1]], [p[3], p[2], p[1], g[0]],
+                 [p[3], p[2], p[1], p[0], c0]])
+    return [c1, c2, c3, c4]
+
+
+def group_gp(g, p):
+    """整个 4 位小组的“自己产生进位” G 和“让进位穿过去” P"""
+    G = AND_OR([[g[3]], [p[3], g[2]], [p[3], p[2], g[1]], [p[3], p[2], p[1], g[0]]])
+    P = NOT(NAND(p[0], p[1], p[2], p[3]))
+    return G, P
+
+
+def gen_prop(a, b):
+    g = []
+    p = []
+    for i in range(len(a)):
+        g.append(AND(a[i], b[i]))     # 这一位自己就会产生进位
+        p.append(XOR(a[i], b[i]))     # 这一位会把进来的进位传下去
+    return g, p
+
+
+def cla_ripple(a, b, c=ZERO):
+    """组内先行、组间串行：每 4 位一组同时算，组和组之间还是排队"""
+    g, p = gen_prop(a, b)
+    cs = [c]
+    for k in range(0, len(a), 4):
+        cs = cs + carries4(g[k:k + 4], p[k:k + 4], cs[-1])
+    out = []
+    for i in range(len(a)):
+        out.append(XOR(p[i], cs[i]))
+    return out, cs[-1]
+
+
+def cla_two(a, b, c=ZERO):
+    """两级先行：每 16 位一块，先算 4 个小组的 G 和 P，再用一个 carries4 同时算出组间进位"""
+    g, p = gen_prop(a, b)
+    cs = [None] * (len(a) + 1)
+    cs[0] = c
+    for blk in range(0, len(a), 16):
+        Gs, Ps = [], []
+        for k in range(blk, blk + 16, 4):
+            G, P = group_gp(g[k:k + 4], p[k:k + 4])
+            Gs.append(G)
+            Ps.append(P)
+        outer = carries4(Gs, Ps, cs[blk])            # c4 c8 c12 c16 同时出来
+        ins = [cs[blk]] + outer[:3]
+        for j in range(4):
+            k = blk + 4 * j
+            inner = carries4(g[k:k + 4], p[k:k + 4], ins[j])
+            for i in range(3):
+                cs[k + 1 + i] = inner[i]
+            cs[k + 4] = outer[j]
+    out = []
+    for i in range(len(a)):
+        out.append(XOR(p[i], cs[i]))
+    return out, cs[-1]
+
+
+add16 = cla_two          # 以后的 ALU 用这一个
+
+
+def demo():
+    print('位数 | 行波进位 门延迟/与非门 | 组内先行组间串行 | 两级先行')
+    for n in (16, 32, 64):
+        r = measure(ripple_add, n)
+        q = measure(cla_ripple, n)
+        w = measure(cla_two, n)
+        print(f'{n:4} | {r[0]:4} / {r[1]:5} | {q[0]:4} / {q[1]:5} | {w[0]:4} / {w[1]:5}')
+    random.seed(2)
+    wrong = 0
+    for k in range(1000):
+        x = random.randrange(65536)
+        y = random.randrange(65536)
+        s, c = cla_two(wires(x), wires(y))
+        if value(s)[0] != wrap(x + y) or c[0] != (x + y) >> 16:
+            wrong = wrong + 1
+    print('两级先行加法器，随机 1000 道题错了', wrong, '道')
+
+# ---------- 第 3 步 · ALU：会加会减，还会举手报告 ----------
+ALU_NAMES = ['ADD', 'SUB', 'AND', 'OR', 'XOR', 'SHL', 'SHR', 'SAR']
+
+
+def MUX2(s, a, b):
+    """二选一：s 是 0 选 a，s 是 1 选 b"""
+    return NAND(NAND(a, NOT(s)), NAND(b, s))
+
+
+def MUX(sel, ins):
+    """多选一：sel 是几根选择线（第 0 根是最低位），ins 有 2、4、8……根"""
+    k = 0
+    while len(ins) > 1:
+        nxt = []
+        for i in range(0, len(ins), 2):
+            nxt.append(MUX2(sel[k], ins[i], ins[i + 1]))
+        ins = nxt
+        k = k + 1
+    return ins[0]
+
+
+def OR_ALL(ws):
+    while len(ws) > 1:
+        nxt = []
+        for i in range(0, len(ws) - 1, 2):
+            nxt.append(OR(ws[i], ws[i + 1]))
+        if len(ws) % 2:
+            nxt.append(ws[-1])
+        ws = nxt
+    return ws[0]
+
+
+def shift_unit(op, a, b):
+    """移位器第 4 步才装上，先输出 0"""
+    return [ZERO] * 16
+
+
+def alu_gates(op, a, b):
+    """门搭的 16 位 ALU：op 是 0—7，a、b 是 16 根线；返回 (结果 16 根线, [N, Z, C, V])"""
+    sel = wires(op, 3)
+    sub = NOT(NAND(sel[0], NOT(sel[1]), NOT(sel[2])))      # 只有 op = 1（SUB）时是 1
+    bx = []
+    for i in range(16):
+        bx.append(XOR(b[i], sub))                          # 减法：b 的每一位取反……
+    s, cout = add16(a, bx, sub)                            # ……再从最低位加进一个 1
+    ands, ors, xors = [], [], []
+    for i in range(16):
+        ands.append(AND(a[i], b[i]))
+        ors.append(OR(a[i], b[i]))
+        xors.append(XOR(a[i], b[i]))
+    sh = shift_unit(op, a, b)
+    out = []
+    for i in range(16):
+        out.append(MUX(sel, [s[i], s[i], ands[i], ors[i], xors[i], sh[i], sh[i], sh[i]]))
+    arith = NOT(NAND(NOT(sel[1]), NOT(sel[2])))            # op 是 0 或 1：加减法
+    N = out[15]
+    Z = NOT(OR_ALL(out))
+    C = AND(arith, XOR(cout, sub))                         # 加法：进位；减法：借位
+    same = NOT(XOR(a[15], bx[15]))                         # 两个加数符号相同……
+    V = AND(arith, AND(same, XOR(s[15], a[15])))           # ……结果符号却变了：溢出
+    return out, [N, Z, C, V]
+
+
+def alu(op, x, y):
+    """用门算一次：返回 (结果, (N, Z, C, V), 要等几个门)"""
+    out, f = alu_gates(op, wires(x), wires(y))
+    v = value(out)[0]
+    t = value(out + f)[1]
+    return v, (f[0][0], f[1][0], f[2][0], f[3][0]), t
+
+
+def alu_quick(op, x, y):
+    """同一个 ALU 的“快版本”：不搭门，直接按规矩算。用来检查门版本，以后 CPU 也用它跑得快些"""
+    x, y = wrap(x), wrap(y)
+    c = v = 0
+    if op == 0:
+        r = x + y
+        c = r >> 16
+        r = wrap(r)
+        v = int((x >> 15) == (y >> 15) and (r >> 15) != (x >> 15))
+    elif op == 1:
+        r = wrap(x - y)
+        c = int(x < y)
+        v = int((x >> 15) != (y >> 15) and (r >> 15) != (x >> 15))
+    elif op == 2:
+        r = x & y
+    elif op == 3:
+        r = x | y
+    elif op == 4:
+        r = x ^ y
+    elif op == 5:
+        r = wrap(x << (y & 15))
+    elif op == 6:
+        r = x >> (y & 15)
+    else:
+        r = wrap(signed(x) >> (y & 15))
+    return r, ((r >> 15) & 1, int(r == 0), c, v)
+
+
+def show_flags(f):
+    return 'N%d Z%d C%d V%d' % f
+
+
+def demo():
+    tests = [(0, 30000, 30000), (1, 5, 7), (1, 7, 7), (0, 0xFFFF, 1), (1, 0x8000, 1), (2, 0x0F0F, 0x00FF), (4, 0xAAAA, 0xFFFF)]
+    for op, x, y in tests:
+        r, f, t = alu(op, x, y)
+        print(f'{ALU_NAMES[op]:3} {signed(x):6} {signed(y):6} → {signed(r):6} ({hx(r)})  {show_flags(f)}')
+    print('ALU 最慢要等', alu(0, 0, 0)[2], '个门')
+    random.seed(3)
+    wrong = 0
+    for k in range(1000):
+        op = random.randrange(5)
+        x = random.randrange(65536)
+        y = random.randrange(65536)
+        r, f, t = alu(op, x, y)
+        if (r, f) != alu_quick(op, x, y):
+            wrong = wrong + 1
+    print('门版本和快版本对了 1000 次，不一样的有', wrong, '次')
+
+# ---------- 第 4 步 · 桶形移位器：一拍移几位都行 ----------
+def shift_unit(op, a, b):
+    """op 5 左移、6 逻辑右移（补 0）、7 算术右移（补符号位）；移几位看 b 的最低 4 位"""
+    sel = wires(op, 3)
+    left = AND(sel[0], NOT(sel[1]))            # op = 5
+    arith = AND(sel[0], sel[1])                # op = 7
+    fill = AND(arith, a[15])                   # 右边空出来的位置填什么
+    x = []
+    for i in range(16):                        # 左移：先把线倒过来接，变成右移
+        x.append(MUX2(left, a[i], a[15 - i]))
+    for k in range(4):                         # 四层：移 1、2、4、8 位，要不要看 b 的第 k 位
+        d = 2 ** k
+        y = []
+        for i in range(16):
+            if i + d < 16:
+                far = x[i + d]
+            else:
+                far = fill
+            y.append(MUX2(b[k], x[i], far))
+        x = y
+    out = []
+    for i in range(16):                        # 再倒回来
+        out.append(MUX2(left, x[i], x[15 - i]))
+    return out
+
+
+USE_GATES = False
+
+
+def ALU(op, x, y):
+    """CPU 都调这一个。USE_GATES = True 就真的用门算（慢）"""
+    if USE_GATES:
+        r, f, t = alu(op, x, y)
+        return r, f
+    return alu_quick(op, x, y)
+
+
+def demo():
+    for op, x, y in [(5, 1, 3), (5, 0x00FF, 8), (6, 0x8000, 4), (7, 0x8000, 4), (7, 0x7000, 4), (6, 0xFFFF, 15)]:
+        r, f, t = alu(op, x, y)
+        print(f'{ALU_NAMES[op]} {bits(x)} 移 {y:2} 位 → {bits(r)}')
+    COUNT['gates'] = 0
+    out = shift_unit(5, wires(1), wires(3))
+    print('移位器：', value(out)[1], '层门延迟，', COUNT['gates'], '个与非门')
+    random.seed(4)
+    wrong = 0
+    for k in range(1000):
+        op = random.randrange(8)
+        x = random.randrange(65536)
+        y = random.randrange(65536)
+        r, f, t = alu(op, x, y)
+        if (r, f) != alu_quick(op, x, y):
+            wrong = wrong + 1
+    print('八种运算，门版本和快版本对了 1000 次，不一样的有', wrong, '次')
+
+# ---------- 第 5 步 · 乘法器：移位加，和布斯算法 ----------
+def mul_unsigned(x, y, n=16, show=False):
+    """原码一位乘法（移位加）：每一拍看乘数最右边一位，是 1 就把被乘数加进部分积，再一起右移一位"""
+    P = 0                 # 部分积（积的高半）
+    Y = y                 # 乘数；乘完以后变成积的低半
+    adds = 0
+    if show:
+        print(f'  拍  部分积{"":{n - 3}}乘数{"":{n - 2}}这一拍')
+        print(f'   0  {bits(P, n + 1)}  {bits(Y, n)}  开始')
+    for k in range(n):
+        note = '最右是 0：只移位'
+        if Y & 1:
+            P = P + x     # 用加法器加（这里直接用 Python 的 +，第 2 步已经检查过加法器）
+            adds = adds + 1
+            note = '最右是 1：加被乘数，再移位'
+        Y = (Y >> 1) | ((P & 1) << (n - 1))     # 部分积的最右一位挪进乘数的最左边
+        P = P >> 1
+        if show:
+            print(f'  {k + 1:2}  {bits(P, n + 1)}  {bits(Y, n)}  {note}')
+    return (P << n) | Y, adds
+
+
+def mul_booth(x, y, n=16, show=False):
+    """补码一位乘法（布斯算法）：看乘数最右边两位 (y0, y-1)：10 减被乘数，01 加被乘数，00 和 11 只移位"""
+    M = x - (1 << n) if x >> (n - 1) else x       # 被乘数当补码读
+    A = 0                                         # 部分积（Python 的整数不会溢出，相当于多留了符号位）
+    Q = y                                         # 乘数
+    q1 = 0                                        # 乘数右边补的一位 y-1，开始是 0
+    ops = 0
+    if show:
+        print(f'  拍  部分积{"":{n - 3}}乘数{"":{n - 2}}y-1  这一拍')
+        print(f'   0  {bits(A, n + 1)}  {bits(Q, n)}  {q1}    开始')
+    for k in range(n):
+        pair = (Q & 1, q1)
+        note = f'{pair[0]}{pair[1]}：只移位'
+        if pair == (1, 0):
+            A = A - M
+            ops = ops + 1
+            note = '10：减被乘数，再移位'
+        elif pair == (0, 1):
+            A = A + M
+            ops = ops + 1
+            note = '01：加被乘数，再移位'
+        q1 = Q & 1                                 # 算术右移：A、Q、y-1 连在一起往右挪一位
+        Q = (Q >> 1) | ((A & 1) << (n - 1))
+        A = A >> 1
+        if show:
+            print(f'  {k + 1:2}  {bits(A, n + 1)}  {bits(Q, n)}  {q1}    {note}')
+    return A * (1 << n) + Q, ops
+
+
+def mul16(x, y):
+    """小芯的 MUL 和 MULH：返回 (积的低 16 位, 积的高 16 位)"""
+    p, ops = mul_booth(wrap(x), wrap(y))
+    p = p & 0xFFFFFFFF
+    return p & MASK, p >> 16
+
+
+def demo():
+    print('原码一位乘法：13 × 11（4 位）')
+    p, adds = mul_unsigned(13, 11, 4, show=True)
+    print('  积 =', p, '，加了', adds, '次')
+    print('布斯算法：5 × (-3)（4 位补码，-3 是 1101）')
+    p, ops = mul_booth(5, 0b1101, 4, show=True)
+    print('  积 =', p, '，加减了', ops, '次')
+    random.seed(5)
+    wrong = 0
+    for k in range(2000):
+        x = random.randrange(65536)
+        y = random.randrange(65536)
+        lo, hi = mul16(x, y)
+        want = (signed(x) * signed(y)) & 0xFFFFFFFF
+        if lo != want & MASK or hi != want >> 16:
+            wrong = wrong + 1
+        if mul_unsigned(x, y)[0] != x * y:
+            wrong = wrong + 1
+    print('随机 2000 道乘法（无符号和补码各一遍），错了', wrong, '道')
+
+# ---------- 第 6 步 · 除法器：恢复余数和加减交替 ----------
+def div_restore(x, y, n=16, show=False):
+    """恢复余数法（无符号）：余数左移一位、减去除数；减成负数就再加回去，这一位商 0"""
+    R, Q, ops = 0, x, 0
+    if show:
+        print(f'  拍  余数{"":{n - 1}}商')
+    for k in range(n):
+        R = (R << 1) | ((Q >> (n - 1)) & 1)      # 余数和商一起左移，商的最高位挪进余数
+        Q = (Q << 1) & ((1 << n) - 1)
+        R = R - y
+        ops = ops + 1
+        if R < 0:
+            R = R + y                            # 减多了：恢复
+            ops = ops + 1
+            note = '不够减，商 0，加回去'
+        else:
+            Q = Q | 1
+            note = '够减，商 1'
+        if show:
+            print(f'  {k + 1:2}  {bits(R, n + 1)}  {bits(Q, n)}  {note}')
+    return Q, R, ops
+
+
+def div_nonrestore(x, y, n=16, show=False):
+    """加减交替法（不恢复余数）：减成负数先不加回去，下一拍改成“左移以后加除数”"""
+    R, Q, ops = 0, x, 0
+    if show:
+        print(f'  拍  余数{"":{n - 1}}商')
+    for k in range(n):
+        neg = R < 0
+        R = R * 2 + ((Q >> (n - 1)) & 1)
+        Q = (Q << 1) & ((1 << n) - 1)
+        if neg:
+            R = R + y
+            note = '上一拍是负的：这一拍加除数'
+        else:
+            R = R - y
+            note = '上一拍不是负的：这一拍减除数'
+        ops = ops + 1
+        if R >= 0:
+            Q = Q | 1
+        if show:
+            shown = R if R >= 0 else R + (1 << (n + 1))
+            print(f'  {k + 1:2}  {bits(shown, n + 1)}  {bits(Q, n)}  {note}，商 {Q & 1}')
+    if R < 0:
+        R = R + y                                # 最后余数是负的，要恢复一次
+        ops = ops + 1
+    return Q, R, ops
+
+
+def div16(x, y):
+    """小芯的 DIV 和 REM：补码，商向 0 截断，余数和被除数同号（和 C 语言一样）"""
+    x, y = signed(x), signed(y)
+    if y == 0:
+        return MASK, wrap(x)                     # 除以 0：商全是 1，余数是被除数（和 RISC-V 一样）
+    q, r, ops = div_nonrestore(abs(x), abs(y))
+    if (x < 0) != (y < 0):
+        q = -q
+    if x < 0:
+        r = -r
+    return wrap(q), wrap(r)
+
+
+def md_unit(fn, x, y):
+    """乘除部件：fn 0 MUL、1 MULH、2 DIV、3 REM"""
+    if fn == 0:
+        return mul16(x, y)[0]
+    if fn == 1:
+        return mul16(x, y)[1]
+    if fn == 2:
+        return div16(x, y)[0]
+    return div16(x, y)[1]
+
+
+def demo():
+    print('恢复余数法：13 ÷ 3（4 位）')
+    q, r, ops = div_restore(13, 3, 4, show=True)
+    print('  商', q, '余', r, '，加减了', ops, '次')
+    print('加减交替法：13 ÷ 3（4 位）')
+    q, r, ops = div_nonrestore(13, 3, 4, show=True)
+    print('  商', q, '余', r, '，加减了', ops, '次')
+    random.seed(6)
+    wrong = 0
+    tot_r = tot_n = 0
+    for k in range(2000):
+        x = random.randrange(65536)
+        y = random.randrange(1, 65536)
+        q1, r1, o1 = div_restore(x, y)
+        q2, r2, o2 = div_nonrestore(x, y)
+        tot_r, tot_n = tot_r + o1, tot_n + o2
+        if (q1, r1) != (x // y, x % y) or (q2, r2) != (x // y, x % y):
+            wrong = wrong + 1
+        sx, sy = signed(x), signed(y)
+        q, r = div16(x, y)
+        tq = abs(sx) // abs(sy) * (1 if (sx < 0) == (sy < 0) else -1)
+        if q != wrap(tq) or r != wrap(sx - tq * sy):
+            wrong = wrong + 1
+    print('随机 2000 道除法，错了', wrong, '道；平均加减次数：恢复余数', tot_r / 2000, '，加减交替', tot_n / 2000)
+
+# ---------- 第 7 步 · 浮点加法器：对阶、相加、规格化、舍入 ----------
+# 小芯的浮点数用 16 位“半精度”：1 位符号、5 位阶码（偏移 15）、10 位尾数。
+import struct
+
+
+def f_unpack(h):
+    return h >> 15, (h >> 10) & 31, h & 1023
+
+
+def f_make(s, e, m, fb, show=False):
+    """把“m × 2^(-fb) × 2^(e-15)”变成最近的半精度数（就近舍入，一样近就取偶数）"""
+    if m == 0:
+        return s << 15
+    lead = m.bit_length() - 1                 # 最高的 1 在第几位
+    eb = e + lead - fb                        # 规格化以后的阶码
+    if eb < 1:
+        eb = 1                                # 太小了：变成非规格化数
+    drop = fb - 10 + (eb - e)                 # 尾数只能留 10 位小数，要扔掉几位
+    if show:
+        moved = eb - e
+        print('   规格化：尾数' + ('右移 %d 位' % moved if moved > 0 else '左移 %d 位' % -moved if moved < 0 else '不用挪') + '，阶码变成', eb)
+    if drop > 0:
+        q = m >> drop
+        rest = m & ((1 << drop) - 1)
+        half = 1 << (drop - 1)
+        up = rest > half or (rest == half and q & 1)
+        if show:
+            print('   舍入：扔掉的', drop, '位是', bits(rest, drop), '→', '进 1' if up else '舍掉')
+        if up:
+            q = q + 1
+    else:
+        q = m << -drop
+    if q >= 2048:                             # 舍入进位进到了前面：再右移一位
+        q = q >> 1
+        eb = eb + 1
+    if eb >= 31:
+        if show:
+            print('   阶码超过 30：上溢，变成无穷大')
+        return (s << 15) | 0x7C00
+    if q < 1024:
+        eb = 0                                # 前面那个隐藏的 1 不在了：非规格化数
+    return (s << 15) | (eb << 10) | (q & 1023)
+
+
+def f_special(a, b):
+    sa, ea, ma = f_unpack(a)
+    sb, eb, mb = f_unpack(b)
+    if (ea == 31 and ma) or (eb == 31 and mb):
+        return 0x7E00                          # 有一个不是数（NaN）
+    return None
+
+
+def fadd(a, b, show=False):
+    sp = f_special(a, b)
+    if sp is not None:
+        return sp
+    sa, ea, ma = f_unpack(a)
+    sb, eb, mb = f_unpack(b)
+    if ea == 31 or eb == 31:                  # 无穷大
+        if ea == 31 and eb == 31 and sa != sb:
+            return 0x7E00
+        return a if ea == 31 else b
+    ma = ma | 1024 if ea else ma              # 补上隐藏的 1；非规格化数没有它，阶码按 1 算
+    mb = mb | 1024 if eb else mb
+    ea, eb = max(ea, 1), max(eb, 1)
+    ma, mb = ma << 3, mb << 3                 # 多留 3 位：保护位、舍入位、粘住位
+    if (ea, ma) < (eb, mb):
+        sa, ea, ma, sb, eb, mb = sb, eb, mb, sa, ea, ma
+    d = ea - eb
+    if show:
+        print(f'   对阶：小阶向大阶看齐，小的那个尾数右移 {d} 位')
+    if d > 0:
+        lost = mb & ((1 << min(d, 20)) - 1)
+        mb = (mb >> min(d, 20)) | (1 if lost else 0)     # 移出去的只要有 1，就粘在最低位
+    if sa == sb:
+        m = ma + mb
+    else:
+        m = ma - mb
+    if show:
+        print('   尾数' + ('相加' if sa == sb else '相减') + '：', bits(m, 15))
+    if m == 0:
+        return (sa & sb) << 15
+    return f_make(sa, ea, m, 13, show)
+
+
+def fneg(b):
+    return b ^ 0x8000
+
+
+def fmul(a, b):
+    sp = f_special(a, b)
+    if sp is not None:
+        return sp
+    sa, ea, ma = f_unpack(a)
+    sb, eb, mb = f_unpack(b)
+    s = sa ^ sb
+    if ea == 31 or eb == 31:
+        if (ea == 0 and ma == 0) or (eb == 0 and mb == 0):
+            return 0x7E00                      # 无穷大乘 0
+        return (s << 15) | 0x7C00
+    ma = ma | 1024 if ea else ma
+    mb = mb | 1024 if eb else mb
+    ea, eb = max(ea, 1), max(eb, 1)
+    return f_make(s, ea + eb - 15, ma * mb, 20)       # 阶码相加（减去一个偏移），尾数相乘
+
+
+def h2f(h):
+    return struct.unpack('<e', struct.pack('<H', h))[0]
+
+
+def f2h(x):
+    try:
+        return struct.unpack('<H', struct.pack('<e', x))[0]
+    except OverflowError:
+        return 0xFC00 if x < 0 else 0x7C00
+
+
+def fp_unit(fn, x, y):
+    """浮点部件：fn 0 FADD、1 FSUB、2 FMUL"""
+    if fn == 0:
+        return fadd(x, y)
+    if fn == 1:
+        return fadd(x, fneg(y))
+    return fmul(x, y)
+
+
+def demo():
+    for x, y in [(0.1, 0.2), (1000.0, 0.3), (65504.0, 32.0), (1.5, -1.5)]:
+        a, b = f2h(x), f2h(y)
+        print(f'{h2f(a)} + {h2f(b)}：')
+        r = fadd(a, b, show=True)
+        print(f'   结果 {hx(r)} = {h2f(r)}')
+    random.seed(7)
+    wrong = 0
+    for k in range(20000):
+        a = random.randrange(65536)
+        b = random.randrange(65536)
+        for got, want in [(fadd(a, b), f2h(h2f(a) + h2f(b))), (fmul(a, b), f2h(h2f(a) * h2f(b)))]:
+            if want & 0x7C00 == 0x7C00 and want & 1023:
+                ok = got & 0x7C00 == 0x7C00 and got & 1023
+            else:
+                ok = got == want
+            if not ok:
+                wrong = wrong + 1
+    print('随机 2 万对半精度数，加法和乘法各算一遍，和 Python 不一样的有', wrong, '个')
+
+# ---------- 第 8 步 · 寄存器堆：两个读口，一个写口 ----------
+RF = {'r': [0] * 8, 'wa': 0, 'wd': 0, 'we': 0, 'reads': 0, 'writes': 0}
+
+
+def rf_read(i):
+    """读口：组合逻辑，选好号码马上就有。r0 永远读出 0"""
+    RF['reads'] = RF['reads'] + 1
+    if i == 0:
+        return 0
+    return RF['r'][i]
+
+
+def rf_write(i, v):
+    """写口：先把号码和数放在门口，等时钟沿"""
+    RF['wa'], RF['wd'], RF['we'] = i, wrap(v), 1
+
+
+def rf_tick():
+    """时钟沿：门口的数这时才真的写进去；写 r0 的被丢掉"""
+    if RF['we'] and RF['wa'] != 0:
+        RF['r'][RF['wa']] = RF['wd']
+        RF['writes'] = RF['writes'] + 1
+    RF['we'] = 0
+
+
+def decoder(sel):
+    """译码器：n 根选择线变成 2^n 根，只有一根是 1"""
+    outs = []
+    for k in range(2 ** len(sel)):
+        term = []
+        for i in range(len(sel)):
+            if (k >> i) & 1:
+                term.append(sel[i])
+            else:
+                term.append(NOT(sel[i]))
+        outs.append(NOT(NAND(*term)))
+    return outs
+
+
+def rf_read_gates(i):
+    """用门搭的读口：16 个八选一，选择线就是寄存器号"""
+    sel = wires(i, 3)
+    regs = [wires(0)] + [wires(RF['r'][k]) for k in range(1, 8)]
+    out = []
+    for b in range(16):
+        out.append(MUX(sel, [regs[k][b] for k in range(8)]))
+    return out
+
+
+def demo():
+    en = decoder(wires(5, 3))
+    print('写 r5：写使能 =', ''.join(str(x[0]) for x in reversed(en)), '（从 r7 到 r0）')
+    print('拍  做什么                        读 r3')
+    rf_write(3, 42)
+    print(' 1  门口放好“r3 ← 42”，还没到时钟沿  ', rf_read(3))
+    rf_tick()
+    print(' 1  时钟沿过去了                      ', rf_read(3))
+    rf_write(0, 99)
+    rf_tick()
+    print(' 2  往 r0 写 99，读 r0 还是          ', rf_read(0))
+    COUNT['gates'] = 0
+    v, t = value(rf_read_gates(3))
+    print('门搭的读口读 r3 =', v, '，要等', t, '个门，一个读口用了', COUNT['gates'], '个与非门')
+    print('一共存了 7 × 16 =', 7 * 16, '位（r0 不用存）')
+
+# ---------- 第 9 步 · 主存：用一片片芯片拼出 60K 字 ----------
+# 0000—DFFF：7 行，每行两片 8K×8 的芯片（一片管低 8 位、一片管高 8 位）
+# E000—EFFF：两片 4K×8 的芯片
+# F000—FFFF：不是内存，留给设备
+CHIPS = []
+for _row in range(7):
+    CHIPS.append([[0] * 8192, [0] * 8192])
+SMALL = [[0] * 4096, [0] * 4096]
+USE = {'chip': {}}
+
+
+def chip_of(addr):
+    """片选：3-8 译码器看 A15 A14 A13；第 7 行再看 A12。返回 (芯片名, 片内地址)"""
+    row = addr >> 13
+    if row < 7:
+        return 'R%d' % row, addr & 0x1FFF
+    if (addr >> 12) & 1 == 0:
+        return 'E', addr & 0x0FFF
+    return 'IO', addr & 0x0FFF
+
+
+def ram_read(addr):
+    name, a = chip_of(addr)
+    USE['chip'][name] = USE['chip'].get(name, 0) + 1
+    if name == 'IO':
+        return None
+    pair = SMALL if name == 'E' else CHIPS[int(name[1])]
+    return pair[0][a] | (pair[1][a] << 8)
+
+
+def ram_write(addr, v):
+    name, a = chip_of(addr)
+    USE['chip'][name] = USE['chip'].get(name, 0) + 1
+    if name == 'IO':
+        return
+    pair = SMALL if name == 'E' else CHIPS[int(name[1])]
+    pair[0][a] = v & 255          # 低 8 位那一片
+    pair[1][a] = (v >> 8) & 255   # 高 8 位那一片
+
+
+def refresh_plan(rows=128, period_us=2000, cycle_us=0.5):
+    """动态内存的三种刷新：集中、分散、异步"""
+    print(f'  集中刷新：每 {period_us} 微秒里，连着刷 {rows} 行，有 {rows * cycle_us:g} 微秒不能读写（死时间）')
+    print(f'  分散刷新：每次读写后跟着刷一行，存取周期从 {cycle_us} 变成 {cycle_us * 2} 微秒')
+    print(f'  异步刷新：每隔 {period_us / rows:.1f} 微秒刷一行，每次只停 {cycle_us} 微秒')
+
+
+def demo():
+    print('芯片   地址范围')
+    for row in range(7):
+        print(f'R{row}     {hx(row << 13)}—{hx((row << 13) | 0x1FFF)}   （两片 8K×8）')
+    print('E      E000—EFFF   （两片 4K×8）')
+    print('IO     F000—FFFF   （不是内存：屏幕、键盘……）')
+    for a in (0x0000, 0x1FFF, 0x2000, 0xABCD, 0xE123, 0xF005):
+        print(f'地址 {hx(a)} → 芯片 {chip_of(a)[0]}，片内地址 {format(chip_of(a)[1], "04X")}')
+    random.seed(9)
+    data = {}
+    for k in range(3000):
+        a = random.randrange(0xF000)
+        data[a] = random.randrange(65536)
+        ram_write(a, data[a])
+    bad = 0
+    for a in data:
+        if ram_read(a) != data[a]:
+            bad = bad + 1
+    print('随机写 3000 格再读回来，错了', bad, '格')
+    print('一片 8K×8 的动态内存（128 行），2 毫秒内每行都要刷一遍：')
+    refresh_plan()
+
+# ---------- 第 10 步 · 多体交叉：四个人轮流搬 ----------
+def interleave(addrs, m=4, T=8, r=2, low=True, size=0x10000):
+    """m 个体轮流工作：每个体读一次要忙 T 拍，总线每 r 拍能接走一个数。返回读完要几拍"""
+    free = [0] * m              # 每个体几时空下来
+    bus = 0                     # 总线几时能接下一个
+    last = 0
+    for a in addrs:
+        if low:
+            bank = a % m        # 低位交叉：地址最低几位选体，挨着的地址在不同的体
+        else:
+            bank = a // (size // m)   # 高位交叉：地址最高几位选体，挨着的地址在同一个体
+        start = max(bus, free[bank])
+        free[bank] = start + T
+        bus = start + r
+        last = start + T
+    return last
+
+
+def demo():
+    seq = list(range(0x100, 0x110))
+    stride = list(range(0x100, 0x140, 4))
+    print('读 16 个挨着的字：')
+    print('  只有一个体（不交叉）', interleave(seq, m=1), '拍')
+    print('  四体高位交叉       ', interleave(seq, low=False), '拍')
+    print('  四体低位交叉       ', interleave(seq), '拍   （公式 T + (n-1)r =', 8 + 15 * 2, '）')
+    print('读 16 个隔 4 个的字（全落在同一个体）：')
+    print('  四体低位交叉       ', interleave(stride), '拍')
+    print('  八体低位交叉       ', interleave(stride, m=8), '拍')
+    print('带宽（低位交叉、连续读）：每拍', round(16 / interleave(seq), 2), '个字；不交叉每拍', round(16 / interleave(seq, m=1), 2), '个字')
+
+# ---------- 第 11 步 · Cache：地址切三段 ----------
+def lg(n):
+    return n.bit_length() - 1
+
+
+def cache_new(lines=8, block=4, ways=1, name='Cache'):
+    sets = lines // ways
+    c = {'name': name, 'lines': lines, 'block': block, 'ways': ways, 'sets': sets,
+         'off': lg(block), 'idx': lg(sets), 'tag': 16 - lg(block) - lg(sets),
+         'v': [], 't': [], 'use': [], 'hits': 0, 'miss': 0, 'clock': 0}
+    for s in range(sets):
+        c['v'].append([0] * ways)
+        c['t'].append([0] * ways)
+        c['use'].append([0] * ways)
+    return c
+
+
+def split(c, addr):
+    """地址切三段：标记（tag）、组号（index）、块内地址（offset）"""
+    off = addr % c['block']
+    idx = (addr // c['block']) % c['sets']
+    tag = addr // (c['block'] * c['sets'])
+    return tag, idx, off
+
+
+def cache_access(c, addr, write=False):
+    """访问一次：命中返回 True。没命中就把整块搬进来，挤掉最久没用的那一行（LRU）"""
+    tag, idx, off = split(c, addr)
+    c['clock'] = c['clock'] + 1
+    for w in range(c['ways']):
+        if c['v'][idx][w] and c['t'][idx][w] == tag:
+            c['hits'] = c['hits'] + 1
+            c['use'][idx][w] = c['clock']
+            return True
+    c['miss'] = c['miss'] + 1
+    victim = 0
+    for w in range(c['ways']):
+        if not c['v'][idx][w]:
+            victim = w
+            break
+        if c['use'][idx][w] < c['use'][idx][victim]:
+            victim = w
+    c['v'][idx][victim] = 1
+    c['t'][idx][victim] = tag
+    c['use'][idx][victim] = c['clock']
+    return False
+
+
+def hit_rate(c):
+    n = c['hits'] + c['miss']
+    return c['hits'] / n if n else 0
+
+
+def cache_bits(c):
+    """一共要多少位：每行 = 1 位有效 + 标记 + 数据"""
+    per = 1 + c['tag'] + c['block'] * 16
+    return per, per * c['lines']
+
+
+def run_trace(c, trace):
+    for a in trace:
+        cache_access(c, a)
+    return hit_rate(c)
+
+
+def by_rows(base, n):
+    return [base + i * n + j for i in range(n) for j in range(n)]
+
+
+def by_cols(base, n):
+    return [base + i * n + j for j in range(n) for i in range(n)]
+
+
+def demo():
+    c = cache_new(8, 4, 1)
+    print(f'8 行、每块 4 个字、直接映射：标记 {c["tag"]} 位 | 组号 {c["idx"]} 位 | 块内 {c["off"]} 位')
+    per, tot = cache_bits(c)
+    print(f'每行 {per} 位，一共 {tot} 位，其中数据 {8 * 4 * 16} 位')
+    a = 0x2345
+    print(f'地址 {hx(a)} = {bits(a)} → 标记 {split(c, a)[0]}，第 {split(c, a)[1]} 行，块内第 {split(c, a)[2]} 个')
+    print('16×16 的数组（一行 16 个字），按行读和按列读：')
+    for lines, block, ways in [(8, 4, 1), (8, 4, 2), (8, 4, 8), (16, 16, 1)]:
+        r1 = run_trace(cache_new(lines, block, ways), by_rows(0x2000, 16))
+        r2 = run_trace(cache_new(lines, block, ways), by_cols(0x2000, 16))
+        print(f'  {lines:2} 行 × 每块 {block:2} 字，{ways} 路：按行 {r1:6.1%}  按列 {r2:6.1%}')
+    tr = []
+    for i in range(64):
+        tr += [0x2000 + i, 0x2100 + i]       # A[i] 和 B[i] 刚好差 256 个字
+    for ways in (1, 2):
+        print(f'交替读 A[i]、B[i]，{ways} 路组相联：命中率 {run_trace(cache_new(8, 4, ways), tr):.1%}')
+
+# ---------- 第 12 步 · 换谁出去、写到哪儿：替换策略、写策略、两级 Cache ----------
+MEMSTAT = {'read_words': 0, 'write_words': 0}
+
+
+def cache_new(lines=8, block=4, ways=1, name='Cache', policy='LRU', write='back', alloc=True, lower=None):
+    """policy：LRU（最久没用的出去）、FIFO（最早进来的出去）、RAND（随便挑）
+    write：back（写回：先只写 Cache，被挤出去时整块写回）、through（全写：每次都写到下一层）
+    alloc：写不命中时要不要把块搬进来；lower：下一层（另一块 Cache，没有就是内存）"""
+    sets = lines // ways
+    c = {'name': name, 'lines': lines, 'block': block, 'ways': ways, 'sets': sets,
+         'off': lg(block), 'idx': lg(sets), 'tag': 16 - lg(block) - lg(sets),
+         'policy': policy, 'write': write, 'alloc': alloc, 'lower': lower,
+         'v': [], 't': [], 'use': [], 'born': [], 'dirty': [],
+         'hits': 0, 'miss': 0, 'clock': 0, 'wb': 0, 'rnd': random.Random(12)}
+    for s in range(sets):
+        for k in ('v', 't', 'use', 'born', 'dirty'):
+            c[k].append([0] * ways)
+    return c
+
+
+def lower_read_block(c, base):
+    if c['lower'] is None:
+        MEMSTAT['read_words'] = MEMSTAT['read_words'] + c['block']
+    else:
+        cache_access(c['lower'], base)
+
+
+def lower_write(c, addr, n):
+    if c['lower'] is None:
+        MEMSTAT['write_words'] = MEMSTAT['write_words'] + n
+    else:
+        cache_access(c['lower'], addr, write=True)
+
+
+def pick_victim(c, idx):
+    for w in range(c['ways']):
+        if not c['v'][idx][w]:
+            return w
+    if c['policy'] == 'RAND':
+        return c['rnd'].randrange(c['ways'])
+    key = c['use'] if c['policy'] == 'LRU' else c['born']
+    best = 0
+    for w in range(c['ways']):
+        if key[idx][w] < key[idx][best]:
+            best = w
+    return best
+
+
+def cache_access(c, addr, write=False):
+    tag, idx, off = split(c, addr)
+    c['clock'] = c['clock'] + 1
+    for w in range(c['ways']):
+        if c['v'][idx][w] and c['t'][idx][w] == tag:
+            c['hits'] = c['hits'] + 1
+            c['use'][idx][w] = c['clock']
+            if write:
+                if c['write'] == 'back':
+                    c['dirty'][idx][w] = 1          # 只记一笔“脏了”
+                else:
+                    lower_write(c, addr, 1)         # 全写：马上写到下一层
+            return True
+    c['miss'] = c['miss'] + 1
+    if write and not c['alloc']:
+        lower_write(c, addr, 1)                     # 写不命中、不搬进来：直接写下一层
+        return False
+    w = pick_victim(c, idx)
+    if c['v'][idx][w] and c['dirty'][idx][w]:
+        old = (c['t'][idx][w] * c['sets'] + idx) * c['block']
+        lower_write(c, old, c['block'])             # 被挤出去的块是脏的：整块写回
+        c['wb'] = c['wb'] + 1
+    lower_read_block(c, addr - off)
+    c['v'][idx][w], c['t'][idx][w] = 1, tag
+    c['use'][idx][w] = c['born'][idx][w] = c['clock']
+    c['dirty'][idx][w] = 0
+    if write:
+        if c['write'] == 'back':
+            c['dirty'][idx][w] = 1
+        else:
+            lower_write(c, addr, 1)
+    return False
+
+
+def trace_matmul(n=8, order='ijk'):
+    """C = A × B 的访存顺序。A、B、C 各 n×n 个字，放在 2000、2100、2200"""
+    A, B, C = 0x2000, 0x2100, 0x2200
+    tr = []
+    for i in range(n):
+        if order == 'ijk':
+            for j in range(n):
+                tr.append((C + i * n + j, False))
+                for k in range(n):
+                    tr += [(A + i * n + k, False), (B + k * n + j, False)]
+                tr.append((C + i * n + j, True))
+        else:
+            for k in range(n):
+                tr.append((A + i * n + k, False))
+                for j in range(n):
+                    tr += [(C + i * n + j, False), (B + k * n + j, False), (C + i * n + j, True)]
+    return tr
+
+
+def run_rw(c, tr):
+    for a, w in tr:
+        cache_access(c, a, w)
+    return hit_rate(c)
+
+
+def demo():
+    tr = trace_matmul()
+    print('矩阵乘法（8×8，ijk 顺序）一共访存', len(tr), '次；Cache 16 行、每块 4 字、2 路组相联：')
+    for pol in ('LRU', 'FIFO', 'RAND'):
+        print(f'  {pol:4} 命中率 {run_rw(cache_new(16, 4, 2, policy=pol), tr):.1%}')
+    print('写策略：往内存里写了多少个字')
+    for wr, al, name in [('back', True, '写回 + 写分配'), ('through', True, '全写 + 写分配'), ('through', False, '全写 + 不写分配')]:
+        MEMSTAT['read_words'] = MEMSTAT['write_words'] = 0
+        c = cache_new(16, 4, 2, write=wr, alloc=al)
+        run_rw(c, tr)
+        if wr == 'back':           # 最后还脏着的块，算它们最后都要写回
+            MEMSTAT['write_words'] += sum(sum(row) for row in c['dirty']) * c['block']
+        print(f'  {name:9} 读 {MEMSTAT["read_words"]:5} 字，写 {MEMSTAT["write_words"]:5} 字')
+    print('换个循环顺序（ikj）：命中率', f'{run_rw(cache_new(16, 4, 2), trace_matmul(order="ikj")):.1%}')
+    MEMSTAT['read_words'] = MEMSTAT['write_words'] = 0
+    L2 = cache_new(64, 8, 4, 'L2')
+    L1 = cache_new(8, 4, 1, 'L1', lower=L2)
+    run_rw(L1, tr)
+    m1 = 1 - hit_rate(L1)
+    m2 = 1 - hit_rate(L2)
+    print(f'两级：L1 命中率 {hit_rate(L1):.1%}，L2 局部命中率 {hit_rate(L2):.1%}')
+    print(f'平均访存时间 = 1 + {m1:.3f} × (6 + {m2:.3f} × 40) = {1 + m1 * (6 + m2 * 40):.2f} 拍（只有 L1 是 {1 + m1 * 40:.2f} 拍）')
+
+# ---------- 第 13 步 · 虚拟存储：快表、页表、Cache 连起来 ----------
+# 虚拟地址 16 位 = 页号 6 位 + 页内地址 10 位（一页 1024 个字）
+# 页表放在内存 E000 开始；每个页表项：第 15 位有效、14 位脏、13 位访问过、低 6 位页框号
+PAGE_BITS = 10
+PT_BASE = 0xE000
+PHYS = [0] * 65536
+MMU = {'tlb': [], 'tlb_size': 4, 'clock': 0, 'free': [8, 9, 10, 11], 'fifo': [],
+       'tlb_hit': 0, 'tlb_miss': 0, 'faults': 0, 'disk_writes': 0}
+DCACHE = cache_new(16, 4, 2, 'D')
+
+
+def tlb_find(vpn):
+    for e in MMU['tlb']:
+        if e['vpn'] == vpn:
+            return e
+    return None
+
+
+def tlb_drop(vpn):
+    MMU['tlb'] = [e for e in MMU['tlb'] if e['vpn'] != vpn]
+
+
+def page_fault(vpn):
+    """缺页：找一个空页框；没有空的就按先进先出赶走一页（脏的要先写回硬盘）"""
+    MMU['faults'] = MMU['faults'] + 1
+    if MMU['free']:
+        frame = MMU['free'].pop(0)
+    else:
+        old = MMU['fifo'].pop(0)
+        pte = PHYS[PT_BASE + old]
+        frame = pte & 63
+        if pte & 0x4000:
+            MMU['disk_writes'] = MMU['disk_writes'] + 1
+        PHYS[PT_BASE + old] = 0                # 那一页不在内存里了
+        tlb_drop(old)                          # 快表里的那一条也要作废
+    PHYS[PT_BASE + vpn] = 0x8000 | frame
+    MMU['fifo'].append(vpn)
+    return frame
+
+
+def translate(va, write=False):
+    """一次访存：快表 → 页表 → 物理地址 → Cache。返回 (物理地址, 这一次的记录)"""
+    vpn, off = va >> PAGE_BITS, va & ((1 << PAGE_BITS) - 1)
+    MMU['clock'] = MMU['clock'] + 1
+    log = {'va': va, 'vpn': vpn}
+    e = tlb_find(vpn)
+    if e:
+        MMU['tlb_hit'] = MMU['tlb_hit'] + 1
+        log['tlb'] = '命中'
+        log['pt'] = '—'
+    else:
+        MMU['tlb_miss'] = MMU['tlb_miss'] + 1
+        log['tlb'] = '缺失'
+        pte_addr = PT_BASE + vpn
+        cache_access(DCACHE, pte_addr)         # 页表也在内存里：读它也要过 Cache
+        if PHYS[pte_addr] & 0x8000:
+            log['pt'] = '在内存'
+        else:
+            page_fault(vpn)
+            log['pt'] = '缺页'
+        if len(MMU['tlb']) >= MMU['tlb_size']:
+            oldest = min(MMU['tlb'], key=lambda x: x['use'])
+            MMU['tlb'].remove(oldest)
+        e = {'vpn': vpn, 'frame': PHYS[pte_addr] & 63, 'use': 0}
+        MMU['tlb'].append(e)
+    e['use'] = MMU['clock']
+    pte_addr = PT_BASE + vpn
+    PHYS[pte_addr] = PHYS[pte_addr] | 0x2000 | (0x4000 if write else 0)
+    pa = (e['frame'] << PAGE_BITS) | off
+    log['pa'] = pa
+    log['cache'] = '命中' if cache_access(DCACHE, pa, write) else '缺失'
+    return pa, log
+
+
+def demo():
+    trace = [(0x0010, 0), (0x0011, 0), (0x0402, 1), (0x0010, 0), (0x0805, 0), (0x0C00, 1),
+             (0x1000, 0), (0x0012, 0), (0x1401, 0), (0x0403, 0), (0x0013, 0), (0x1002, 1)]
+    print('虚拟地址  页号  快表  页表    物理地址  Cache')
+    for va, w in trace:
+        pa, g = translate(va, w)
+        print(f'{hx(va)}{"(写)" if w else "    "} {g["vpn"]:3}   {g["tlb"]}  {g["pt"]:4}  {hx(pa)}     {g["cache"]}')
+    n = MMU['tlb_hit'] + MMU['tlb_miss']
+    print(f'快表命中 {MMU["tlb_hit"]}/{n}，缺页 {MMU["faults"]} 次，写回硬盘 {MMU["disk_writes"]} 页；Cache 命中率 {hit_rate(DCACHE):.0%}')
+    print('页表里还在内存的页：', [v for v in range(64) if PHYS[PT_BASE + v] & 0x8000])
+
+if __name__ == '__main__':
+    demo()

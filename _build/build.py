@@ -17,6 +17,7 @@
     python3 _build/build.py block5 block6 block7 block8 block9 block10   # 《一块一块》指南六部
     python3 _build/build.py base1 base2 base3 base4   # 一层一层系列 ·《地基》四部
     python3 _build/build.py tree1 tree2 tree3 tree4   # 一层一层系列 ·《链与树》四部
+    python3 _build/build.py chip1 chip2 chip3 chip4   # 一层一层系列 ·《芯》四部
 """
 import os, re, sys
 
@@ -92,6 +93,11 @@ BOOKS = {
     'tree2': ('tree', 'tree/two.html', ['top2.html', 'css.html', 'bar.html'] + ['b%02d.html' % i for i in range(10)]),
     'tree3': ('tree', 'tree/three.html', ['top3.html', 'css.html', 'bar.html'] + ['c%02d.html' % i for i in range(9)]),
     'tree4': ('tree', 'tree/four.html', ['top4.html', 'css.html', 'bar.html'] + ['d%02d.html' % i for i in range(9)]),
+    # 一层一层 · 第三本《芯》（算 / 存 / 核 / 通），脚本拆在 _build/chip/js/*.js，主线代码在 _build/chip/main/
+    'chip1': ('chip', 'chip/index.html', ['top1.html', 'css.html', 'bar.html'] + ['a%02d.html' % i for i in range(10)]),
+    'chip2': ('chip', 'chip/two.html', ['top2.html', 'css.html', 'bar.html'] + ['b%02d.html' % i for i in range(9)]),
+    'chip3': ('chip', 'chip/three.html', ['top3.html', 'css.html', 'bar.html'] + ['c%02d.html' % i for i in range(10)]),
+    'chip4': ('chip', 'chip/four.html', ['top4.html', 'css.html', 'bar.html'] + ['d%02d.html' % i for i in range(8)]),
 }
 DRAFT = '--draft' in sys.argv  # 写到一半时跳过缺失段落和锚点检查
 

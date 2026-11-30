@@ -1,0 +1,219 @@
+
+<section class="chap" id="c3" data-vol="卷一 · 加 · 加减法器和标志位">
+  <div class="chead">
+    <div class="big">补</div>
+    <div>
+      <div class="no">卷一 · 第三章</div>
+      <h2>加减法器和标志位</h2>
+      <dl><dt>讲什么</dt><dd>减法也用加法器做：每一位取反再加 1；溢出是“符号乱了”；四盏灯 N Z C V；同一串 0 和 1，当无符号数和当有符号数读，结果不一样；ALU 就是几样运算加一个选择器</dd><dt>装置</dt><dd>ALU 和四盏灯</dd></dl>
+      <div class="crs" data-c="组成"></div>
+      <div class="lvs"><a data-l="1" href="#c3-1">第一层 · 35 分钟</a><a data-l="2" href="#c3-2">第二层 · 55 分钟</a><a data-l="3" href="#c3-3">第三层 · 25 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>加法器会了，减法器是不是还要再搭一个？</span></div>
+    <div class="l"><i class="j">舅</i><span>不用。在 b 前面加一排“取反开关”，再从最右边塞进一个 1，加法器就会做减法了。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出加法器怎样做减法：b 每一位取反，再加 1。</li>
+      <li><span class="lg lg1">一</span>说出四盏灯 N、Z、C、V 各在什么时候亮。</li>
+      <li><span class="lg lg2">二</span>画出补码加减运算器；用三种方法判断溢出；写出 OF、SF、ZF、CF 的逻辑表达式。</li>
+      <li><span class="lg lg2">二</span>给两个 8 位数，算出加和减的结果与四个标志，分别按无符号数和有符号数解释。</li>
+      <li><span class="lg lg3">三</span>说出 ARM 和 x86 的进位标志在减法里为什么相反，RISC-V 为什么干脆不要标志。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c3-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：补码（《地基》第三章）</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>减法就是加一个负数</h3>
+      <p>5 − 3 和 5 + (−3) 一样。《地基》第三章说过，负数用<b>补码</b>写：−3 就是把 3 的每一位反过来，再加 1。</p>
+      <p>所以减法器不用另搭。在加法器的 B 那一边，每一根线前面放一个“取反开关”（异或门）：</p>
+      <ul class="plain">
+        <li>做加法时，开关关着，B 原样进去，最右边进来的进位是 0。</li>
+        <li>做减法时，开关打开，B 的每一位反过来；最右边再塞进一个 1。这就是“取反再加 1”。</li>
+      </ul>
+      <p>一根“做减法”的线，同时管着所有取反开关和最右边的进位。主线第 3 步就是这样做的。</p>
+
+      <h3>四盏灯</h3>
+      <p>算完以后，加法器旁边有四盏灯，告诉后面的指令“刚才的结果怎么样”：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>灯</th><th>什么时候亮</th><th>例子（16 位）</th></tr>
+          <tr><td><b>N</b> 负</td><td>结果最左边一位是 1（当补码读是负数）</td><td>5 − 7 = −2</td></tr>
+          <tr><td><b>Z</b> 零</td><td>结果全是 0</td><td>7 − 7 = 0</td></tr>
+          <tr><td><b>C</b> 进位</td><td>加法：最左边还要往外进位，装不下了<br>减法：不够减，借了位</td><td>65535 + 1；5 − 7</td></tr>
+          <tr><td><b>V</b> 溢出</td><td>当补码读，结果的符号不对了</td><td>30000 + 30000 得到负数</td></tr>
+        </table>
+      </div>
+      <p>为什么要这四盏灯？因为后面的指令要做决定：“如果 a 比 b 小，就跳过去”。CPU 先做一次 a − b，再看灯：N 和 V 一起告诉它 a 是不是比 b 小。</p>
+
+      <h3>C 和 V 不一样</h3>
+      <p>同样的 16 个开关，可以当成 0 到 65535 的数（<b>无符号</b>），也可以当成 −32768 到 32767 的数（<b>有符号</b>，补码）。加法器不知道你想怎么读，它只管把 0 和 1 加起来。</p>
+      <ul class="plain">
+        <li>当无符号数读，结果对不对，看 <b>C</b>：亮了就是装不下（加法）或者不够减（减法）。</li>
+        <li>当有符号数读，结果对不对，看 <b>V</b>：两个正数加出负数，或者两个负数加出正数，就是溢出了。</li>
+      </ul>
+      <p>比如 30000 + 30000：无符号是 60000，装得下，C 不亮；有符号最大只到 32767，加出来变成 −5536，V 亮了。</p>
+
+      <h3>ALU：几样运算，挑一样</h3>
+      <p>运算器里除了加减，还要会与、或、异或。最简单的办法是：几样运算<b>同时都算</b>，最后用一个<b>选择器</b>，按“这一次要做什么”挑一个结果送出去。这整个东西叫 <b>ALU</b>（算术逻辑单元）。</p>
+      <p>小芯的 ALU 有 8 种运算，用 3 根线选：0 加、1 减、2 与、3 或、4 异或、5 左移、6 右移、7 算术右移（移位下一章装）。</p>
+      <div class="fig" id="aluFig">
+        <div class="fig-label">装置 · 第三章</div>
+        <h4>ALU 和四盏灯</h4>
+        <p class="how">填两个数（可以写负数），选一种运算，看结果的二进制和四盏灯。结果下面同时写着“当无符号数读”和“当有符号数读”。试试按钮里的几组：它们各让哪盏灯亮？</p>
+        <div class="row"><label class="lab">a <input type="text" id="alA" value="30000" style="width:6.5em"></label><label class="lab">b <input type="text" id="alB" value="30000" style="width:6.5em"></label></div>
+        <div class="btns" data-op></div>
+        <div class="btns" data-m></div>
+        <div class="bits"></div>
+        <div class="lights"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="chip-t3a">
+        <div class="th"><b>四盏灯各亮一次</b></div>
+        <div class="tb"><p>在装置里自己找数（不许用按钮里给的那几组）：让 Z 亮一次；让 N 亮、V 不亮一次；让 C 亮一次；让 V 亮一次。把四组数写下来，说一说为什么会亮。</p></div>
+      </div>
+      <div class="pass" data-id="chip-q3a">
+        <div class="qq" data-a="1"><p>加法器怎样做减法 a − b？</p><ol><li>把 a 取反</li><li>把 b 的每一位取反，再从最右边加 1</li><li>做不了</li></ol><p class="ex">取反再加 1，就是 −b 的补码。</p></div>
+        <div class="qq" data-a="2"><p>7 − 7 以后，哪盏灯亮？</p><ol><li>N</li><li>C</li><li>Z</li></ol><p class="ex">结果是 0。</p></div>
+        <div class="qq" data-a="0"><p>两个正数加出了一个负数，哪盏灯亮？</p><ol><li>V</li><li>Z</li><li>都不亮</li></ol><p class="ex">溢出：当补码读，符号乱了。</p></div>
+        <div class="qq" data-a="1"><p>把结果当成无符号数读，要看哪盏灯判断对不对？</p><ol><li>V</li><li>C</li><li>N</li></ol><p class="ex">无符号看 C，有符号看 V。</p></div>
+        <div class="qq" data-a="2"><p>ALU 里的选择器做什么？</p><ol><li>做加法</li><li>记住结果</li><li>按“这一次要做什么”，从几样同时算好的结果里挑一个</li></ol><p class="ex">几样一起算，最后挑一个。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c3-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：补码加减运算器、溢出判断、标志位；运算器和 ALU</span><span class="tm">约 55 分钟</span><span class="sum">[A−B]补 = [A]补 + [−B]补 和电路；溢出的单符号位、进位位、双符号位三种判断；OF、SF、ZF、CF 的表达式；有符号和无符号比较用不同的标志组合；74181；Verilog ALU。</span></div>
+    <div class="lyb">
+      <h3>补码加减运算器</h3>
+      <p>[A + B]<sub>补</sub> = [A]<sub>补</sub> + [B]<sub>补</sub>，[A − B]<sub>补</sub> = [A]<sub>补</sub> + [−B]<sub>补</sub>（mod 2<sup>n</sup>）。求 [−B]<sub>补</sub>：[B]<sub>补</sub> 连同符号位按位取反、末位加 1（《地基》第三章第二层）。电路上：一个 n 位加法器，B 的每一位经过一个异或门（另一端接控制信号 Sub），Sub 同时接到最低位的进位输入 C<sub>0</sub>。Sub = 0 做加法，Sub = 1 做减法。</p>
+      <p>注意：无符号数的减法也是这个电路，结果的 n 位完全相同，差别只在怎样解释标志。</p>
+      <h3>溢出的三种判断</h3>
+      <p>设两个操作数（减法时指送进加法器的 A 和 B ⊕ Sub）的符号位为 X<sub>s</sub>、Y<sub>s</sub>，和的符号位为 S<sub>s</sub>，最高位（符号位）产生的进位为 C<sub>s</sub>（即 C<sub>n</sub>），次高位进到符号位的进位为 C<sub>1</sub>（即 C<sub>n−1</sub>）：</p>
+      <ul class="plain">
+        <li><b>单符号位法</b>：V = X<sub>s</sub>Y<sub>s</sub>S̄<sub>s</sub> + X̄<sub>s</sub>Ȳ<sub>s</sub>S<sub>s</sub>：同号相加、结果异号。主线第 3 步用的就是这一种。</li>
+        <li><b>进位位法</b>：V = C<sub>s</sub> ⊕ C<sub>1</sub>：符号位的进位和送进符号位的进位不一样。最省门。</li>
+        <li><b>双符号位法</b>（变形补码、模 4 补码）：符号位写两遍，算完看两个符号位 S<sub>s1</sub>S<sub>s2</sub>：00 正、11 负、01 正溢出、10 负溢出。V = S<sub>s1</sub> ⊕ S<sub>s2</sub>，而 S<sub>s1</sub> 总是正确的符号。存储时只存一个符号位，运算器里才用两个。</li>
+      </ul>
+      <h3>四个标志</h3>
+      <p>用 x86 的名字（括号里是小芯和 ARM 的名字）：</p>
+      <ul class="plain">
+        <li><b>ZF</b>（Z）= ¬(F<sub>n−1</sub> + … + F<sub>0</sub>)：结果为零。</li>
+        <li><b>SF</b>（N）= F<sub>n−1</sub>：结果的最高位。</li>
+        <li><b>OF</b>（V）= C<sub>n</sub> ⊕ C<sub>n−1</sub>：有符号溢出。</li>
+        <li><b>CF</b>（C）= C<sub>n</sub> ⊕ Sub：加法时是进位，减法时是借位（A &lt; B，无符号）。减法时加法器的 C<sub>n</sub> = 1 恰恰表示“没有借位”，所以要和 Sub 异或。</li>
+      </ul>
+      <p>比较大小就是做一次减法（CMP），再看标志：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>条件</th><th>无符号（小芯的分支）</th><th>有符号（小芯的分支）</th></tr>
+          <tr><td>A = B</td><td colspan="2">ZF = 1（BEQ）</td></tr>
+          <tr><td>A &lt; B</td><td>CF = 1（BLO）</td><td>SF ⊕ OF = 1（BLT）</td></tr>
+          <tr><td>A ≥ B</td><td>CF = 0（BHS）</td><td>SF ⊕ OF = 0（BGE）</td></tr>
+          <tr><td>A &gt; B</td><td>CF = 0 且 ZF = 0</td><td>SF ⊕ OF = 0 且 ZF = 0</td></tr>
+        </table>
+      </div>
+      <div class="pit"><h5>为什么有符号小于是 SF ⊕ OF</h5><p>没溢出时，A − B 的符号就是答案（负说明 A &lt; B）；溢出了，结果的符号恰好是反的。所以“真正的符号”= SF ⊕ OF。只看 SF 是错的：−30000 − 30000 溢出成正数，SF = 0，但 −30000 明明小于 30000。</p></div>
+      <h3>ALU</h3>
+      <p>运算器 = ALU + 寄存器（暂存操作数和结果）+ 数据通路。ALU 是组合电路：输入两个操作数和操作码，输出结果和标志。经典的 4 位 ALU 芯片 74181 有 16 种逻辑运算和 16 种算术运算，用 S<sub>3</sub>—S<sub>0</sub> 和 M（逻辑/算术）选；它输出 G*、P*，可以和 74182 搭成先行进位的 16 位 ALU（上一章）。</p>
+<pre class="code" data-k="alu.v">module alu(input [2:0] op, input [15:0] a, b, output reg [15:0] y, output N, Z, output reg C, V);
+  wire sub = (op == 3'd1);
+  wire [15:0] bx = b ^ {16{sub}};
+  wire [16:0] s = a + bx + sub;              // 17 位：最高位是 C16
+  always @* begin
+    C = 0; V = 0;
+    case (op)
+      3'd0, 3'd1: begin y = s[15:0]; C = s[16] ^ sub; V = (a[15] == bx[15]) &amp;&amp; (s[15] != a[15]); end
+      3'd2: y = a &amp; b;
+      3'd3: y = a | b;
+      3'd4: y = a ^ b;
+      3'd5: y = a &lt;&lt; b[3:0];
+      3'd6: y = a &gt;&gt; b[3:0];
+      default: y = $signed(a) &gt;&gt;&gt; b[3:0];
+    endcase
+  end
+  assign N = y[15];
+  assign Z = (y == 16'd0);
+endmodule</pre>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>8 位运算器，x = 1001 0110，y = 0110 1100。分别求 x + y 和 x − y 的结果与 ZF、SF、CF、OF；并说明：若 x、y 是无符号数，若 x、y 是有符号数（补码），结果各是否正确。</p>
+        <details><summary>看解答</summary><div>
+          <p>无符号：x = 150，y = 108；有符号：x = −106，y = 108。</p>
+          <p><b>x + y</b>：1001 0110 + 0110 1100 = 1 0000 0010，结果 0000 0010（2），C<sub>8</sub> = 1。ZF = 0，SF = 0，CF = 1，OF：异号相加不会溢出，OF = 0（C<sub>8</sub> = 1，C<sub>7</sub> = 1，异或为 0）。无符号：150 + 108 = 258，装不下，CF = 1 表示错（得到 2）。有符号：−106 + 108 = 2，正确。</p>
+          <p><b>x − y</b>：[−y]<sub>补</sub> = 1001 0100，1001 0110 + 1001 0100 = 1 0010 1010，结果 0010 1010（42），C<sub>8</sub> = 1，所以 CF = C<sub>8</sub> ⊕ 1 = 0。符号位：两个加数都是 1（负），结果是 0（正）：OF = 1。ZF = 0，SF = 0。无符号：150 − 108 = 42，正确（CF = 0，没有借位）。有符号：−106 − 108 = −214，超出 −128，OF = 1，结果错。</p>
+        </div></details>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>C 语言里 <code>unsigned a = 1; int b = -1; if (a &gt; b) …</code> 结果是什么？从硬件标志的角度解释。</p>
+        <details><summary>看要点</summary><div><p>比较时 b 被转换成 unsigned（0xFFFFFFFF），编译器生成一次减法后用无符号条件（CF）跳转：1 − 0xFFFFFFFF 借位，CF = 1，判定 a &lt; b，所以条件为假。同样的位、同样的减法，编译器按类型选择看 CF 还是看 SF ⊕ OF。《地基》第三章第二层讲过有无符号混用的坑。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q3b">
+        <div class="qq" data-a="1"><p>补码加减运算器里，Sub 信号接到哪里？</p><ol><li>只接到 B 的异或门</li><li>B 的每个异或门，以及最低位的进位输入</li><li>只接到最低位的进位输入</li></ol><p class="ex">取反加一，两处都要。</p></div>
+        <div class="qq" data-a="0"><p>进位位法判断溢出：V = ?</p><ol><li>C<sub>n</sub> ⊕ C<sub>n−1</sub></li><li>C<sub>n</sub></li><li>S<sub>n−1</sub></li></ol><p class="ex">符号位的进位和进入符号位的进位不同就溢出。</p></div>
+        <div class="qq" data-a="2"><p>双符号位的结果是 10，说明？</p><ol><li>正数，正确</li><li>正溢出</li><li>负溢出</li></ol><p class="ex">第一个符号位是真符号（负），两位不同就是溢出。</p></div>
+        <div class="qq" data-a="1"><p>有符号比较 A &lt; B，看哪个条件？</p><ol><li>CF = 1</li><li>SF ⊕ OF = 1</li><li>ZF = 1</li></ol><p class="ex">溢出时符号是反的。</p></div>
+        <div class="qq" data-in="1"><p>8 位减法 0x05 − 0x07，CF 等于几？（写 0 或 1）</p><p class="ex">无符号 5 &lt; 7，借位，CF = 1。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c3-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">进位标志的两种约定、没有标志的指令集</span><span class="tm">约 25 分钟</span><span class="sum">x86 的 CF 在减法里表示借位，ARM 的 C 表示“没有借位”；标志寄存器让乱序执行很麻烦，RISC-V 和 MIPS 用比较后分支；Apple 的核对标志也做了重命名。</span></div>
+    <div class="lyb">
+      <h3>同一个 C，两种意思</h3>
+      <p>减法时加法器的最高位进位 C<sub>n</sub> = 1 表示“没借位”。x86（以及 408 课本、小芯）把它取反存进 CF，CF = 1 表示借位；ARM 直接存 C<sub>n</sub>，C = 1 表示没借位。所以 ARM 的“无符号小于”分支是 <code>b.lo</code>（C = 0），x86 是 <code>jb</code>（CF = 1）。《地基》第三章第二层提过这件事；读汇编时要先问清楚是哪一家的约定。带借位的减法（x86 的 <code>sbb</code>、ARM 的 <code>sbc</code>）也因此一个减 CF、一个减 (1 − C)。</p>
+      <h3>不要标志行不行</h3>
+      <p>MIPS 和 RISC-V 没有标志寄存器：比较直接写进通用寄存器（<code>slt rd, rs, rt</code>：rs &lt; rt 则 rd = 1），分支指令自己比较两个寄存器（<code>beq</code>、<code>blt</code>、<code>bltu</code>）。溢出检测要用几条指令自己算（RISC-V 规范里给了推荐的指令序列）。</p>
+      <p>理由之一是流水线和乱序执行：几乎每条算术指令都会写标志，标志成了一个人人都写、偶尔才读的寄存器，制造了大量假的依赖（第二十一章叫“写后写”）。x86 的核要对标志做重命名、甚至把各个标志位分开追踪；Apple 的 ARM 核同样要处理 NZCV 的重命名。AArch64 的设计者让大多数算术指令<b>默认不写</b>标志（<code>add</code> 不写，<code>adds</code> 才写），减少了这种依赖。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上看 adds 和 add</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="cmp.c">int lt(int a, int b) { return a &lt; b; }
+int ltu(unsigned a, unsigned b) { return a &lt; b; }</pre>
+<pre class="sh">% clang -O2 -S cmp.c -o - | grep -E "cmp|cset"</pre>
+          <p>两个函数都会是 <code>cmp w0, w1</code> 加一条 <code>cset</code>：有符号用 <code>lt</code>，无符号用 <code>lo</code>。同一次减法，看不同的标志。</p>
+        </div>
+      </div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>Arm Architecture Reference Manual（Armv8-A）中“Condition flags”和条件码一节。</li>
+          <li>Intel 64 and IA-32 Architectures Software Developer’s Manual，Vol. 1，EFLAGS 一节。</li>
+          <li>The RISC-V Instruction Set Manual, Volume I：整数运算一章关于溢出检测的说明。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="3">
+    <div class="mh"><b>主线 · 第 3 步</b><span>ALU 和标志位</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>一个 16 位 ALU，会报告 N Z C V</i></p>
+      <p>同一个加法器做减法：b 每一位取反、最低位进 1。再加上与、或、异或，用多路选择器按 op 挑一个；最后算四个标志位。门版本和“快版本”对一千次，一次都不差。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 xin.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>用 Verilog 的 <code>case</code> 写 ALU 和标志位，测试台里把四种溢出情况都测到（正加正得负、负加负得正……）；说明 C 在加法和减法里的意思为什么不一样。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>算术逻辑单元 <span class="en" data-say="arithmetic logic unit">ALU</span></b>会做加减、与或、移位的电路，按操作码挑一种结果。</div>
+    <div data-l="1"><b>标志位 <span class="en" data-say="flags">flags</span></b>算完以后的四盏灯：负、零、进位、溢出。</div>
+    <div data-l="1"><b>溢出 <span class="en" data-say="overflow">overflow</span></b>当补码读，结果的符号不对了。</div>
+    <div data-l="2"><b>变形补码 <span class="en" data-say="double sign bit">double sign bit</span></b>运算时符号位写两遍，01 或 10 就是溢出。</div>
+    <div data-l="2"><b>借位 <span class="en" data-say="borrow">borrow</span></b>无符号减法不够减。</div>
+    <div data-l="3"><b>比较后分支 <span class="en" data-say="compare and branch">compare and branch</span></b>不用标志，分支指令自己比较两个寄存器。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>减法是取反再加 1，同一个加法器；N 负、Z 零、C 装不下或不够减、V 符号乱了；无符号看 C，有符号看 V。</div>
+    <div><i>第二层带走</i>溢出三法：单符号位、C<sub>n</sub> ⊕ C<sub>n−1</sub>、双符号位；CF = C<sub>n</sub> ⊕ Sub；有符号小于看 SF ⊕ OF。</div>
+    <div><i>第三层带走</i>ARM 和 x86 的 C 在减法里相反；标志寄存器是乱序执行的麻烦，RISC-V 不要它，AArch64 默认不写它。</div>
+  </div>
+</section>

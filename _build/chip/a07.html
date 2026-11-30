@@ -1,0 +1,194 @@
+
+<section class="chap" id="c6" data-vol="卷二 · 乘除和浮点 · 除法器">
+  <div class="chead">
+    <div class="big">除</div>
+    <div>
+      <div class="no">卷二 · 第六章</div>
+      <h2>除法器</h2>
+      <dl><dt>讲什么</dt><dd>二进制的长除法：够减商 1，不够减商 0；恢复余数法：先减了再说，减多了加回去；加减交替法：减多了不急着加回去，下一拍改成加；补码除法；除以零和 −32768 ÷ −1</dd><dt>装置</dt><dd>除法器一拍一拍</dd></dl>
+      <div class="crs" data-c="组成 数学"></div>
+      <div class="lvs"><a data-l="1" href="#c6-1">第一层 · 30 分钟</a><a data-l="2" href="#c6-2">第二层 · 55 分钟</a><a data-l="3" href="#c6-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>除法是不是就是一直减，减到不够减为止？</span></div>
+    <div class="l"><i class="j">舅</i><span>那样 60000 除以 3 要减两万次。像竖式那样，一位一位地试，16 位只要 16 拍。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用竖式做二进制除法：每一位只问“够不够减”。</li>
+      <li><span class="lg lg1">一</span>说出恢复余数法为什么要“加回去”。</li>
+      <li><span class="lg lg2">二</span>写出原码恢复余数法、加减交替法的运算过程表；说出补码加减交替法的规则。</li>
+      <li><span class="lg lg2">二</span>说出除法器的寄存器组成；处理除以零和溢出；说出 C、x86、ARM、RISC-V 对这些情况的不同做法。</li>
+      <li><span class="lg lg3">三</span>说出 SRT 除法的思路，以及奔腾芯片的除法错误出在哪儿。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c6-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：竖式除法、二进制减法</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>二进制的竖式除法</h3>
+      <p>十进制的竖式除法，每一位要试“商几”：0 到 9 都可能。二进制简单得多：每一位的商只能是 0 或 1，只要问一句——<b>够不够减？</b></p>
+      <p>13 ÷ 3，13 是 1101，3 是 11。从左往右，一位一位拿下来：</p>
+<pre class="out">拿下 1      →  1   比 11 小，不够减，商 0
+再拿下 1    →  11  够减，商 1，减掉 11，剩 0
+再拿下 0    →  0   不够减，商 0
+再拿下 1    →  1   不够减，商 0
+商 0100（4），余 1</pre>
+      <p>13 ÷ 3 = 4 余 1。对了。</p>
+
+      <h3>机器不会“看一眼就知道够不够”</h3>
+      <p>人一眼就能看出 1 比 11 小。机器怎么知道？它只会减：先减了再说，看结果是不是负数。</p>
+      <ul class="plain">
+        <li>减完不是负数：够减，商 1，留着减完的结果。</li>
+        <li>减完是负数：不够减，商 0，<b>再把除数加回去</b>，变回原来的样子。</li>
+      </ul>
+      <p>这叫<b>恢复余数法</b>：减多了，就“恢复”。每一拍：余数左移一位（拿下一位），减除数，看正负，必要时加回去。</p>
+<pre class="out">  拍  余数   商
+   1  00001  1010  不够减，商 0，加回去
+   2  00000  0101  够减，商 1
+   3  00000  1010  不够减，商 0，加回去
+   4  00001  0100  不够减，商 0，加回去
+  商 4 余 1 ，加减了 7 次</pre>
+      <p>这是主线第 6 步打印的表。商一位一位地从右边挤进来，被除数一位一位地从左边挪进余数。</p>
+
+      <h3>加回去太浪费</h3>
+      <p>减了又加，白忙一次。有一个聪明的办法：减多了先<b>不加回去</b>，下一拍左移以后，改成<b>加</b>除数。算出来的结果一模一样（为什么一样，第二层用一行算式说明）。这叫<b>加减交替法</b>：每一拍只做一次加或一次减。</p>
+      <p>主线随机做了两千道 16 位除法：恢复余数法平均要做 31 次加减，加减交替法平均不到 17 次。</p>
+      <div class="fig" id="divFig">
+        <div class="fig-label">装置 · 第六章</div>
+        <h4>除法器一拍一拍</h4>
+        <p class="how">填被除数和除数，选一种办法，点“下一拍”。红色的余数是负的（不够减）。比一比两种办法各做了几次加减。</p>
+        <div class="row"><label class="lab">被除数 <input type="number" id="dvX" value="13" min="0" max="65535" style="width:6em"></label><label class="lab">除数 <input type="number" id="dvY" value="3" min="1" max="65535" style="width:6em"></label></div>
+        <div class="btns" data-w></div>
+        <div class="btns" data-k></div>
+        <div class="row"><button class="btn pri" data-x="step">下一拍</button><button class="btn" data-x="all">一口气做完</button><button class="btn" data-x="re">重来</button></div>
+        <div class="tbl"><table class="t" id="dvT"></table></div>
+        <div class="say"></div>
+      </div>
+      <h3>除以 0 怎么办</h3>
+      <p>除以 0 没有答案。不同的 CPU 做法不一样：有的立刻停下来报错（x86），有的给一个约定好的结果、接着往下做（ARM 给 0，RISC-V 给全是 1 的数）。小芯学 RISC-V：除以 0，商全是 1，余数就是被除数。</p>
+      <div class="task" data-id="chip-t6a">
+        <div class="th"><b>纸上做一道</b></div>
+        <div class="tb"><p>用恢复余数法在纸上算 11 ÷ 2（4 位：1011 ÷ 0010），画出四拍的表，数一数加减了几次。再用装置的加减交替法做同一道题，次数少了几次？</p></div>
+      </div>
+      <div class="pass" data-id="chip-q6a">
+        <div class="qq" data-a="0"><p>二进制除法，每一位的商只要问什么？</p><ol><li>够不够减</li><li>是几</li><li>是不是 0</li></ol><p class="ex">够减商 1，不够减商 0。</p></div>
+        <div class="qq" data-a="1"><p>恢复余数法里，减完是负数，接下来做什么？</p><ol><li>停下</li><li>商 0，把除数加回去</li><li>商 1</li></ol><p class="ex">减多了就恢复。</p></div>
+        <div class="qq" data-a="2"><p>加减交替法比恢复余数法好在哪？</p><ol><li>结果更准</li><li>能除以 0</li><li>每一拍只做一次加或减，不白忙</li></ol><p class="ex">不恢复，下一拍改成加。</p></div>
+        <div class="qq" data-in="4"><p>13 ÷ 3 的商是几？</p><p class="ex">4 余 1。</p></div>
+        <div class="qq" data-a="1"><p>小芯除以 0，商是什么？</p><ol><li>0</li><li>全是 1</li><li>报错停机</li></ol><p class="ex">学 RISC-V 的约定。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c6-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：除法运算的基本原理、除法电路的基本结构</span><span class="tm">约 55 分钟</span><span class="sum">原码恢复余数法和加减交替法（小数版）：R<sub>i</sub> ≥ 0 商 1、2R<sub>i</sub> − |y|；R<sub>i</sub> &lt; 0 商 0、2R<sub>i</sub> + |y|；n + 1 次上商、最后一次余数为负要恢复；补码加减交替法：同号减异号加、末位恒置 1；除法器的寄存器；溢出和除以零。</span></div>
+    <div class="lyb">
+      <h3>为什么可以不恢复</h3>
+      <p>恢复余数法：若 R<sub>i</sub> = 2R<sub>i−1</sub> − y &lt; 0，先恢复成 R<sub>i</sub> + y，下一拍再算 2(R<sub>i</sub> + y) − y = 2R<sub>i</sub> + y。加减交替法跳过恢复，直接算 2R<sub>i</sub> + y：结果完全相同，每拍省一次加法。</p>
+      <h3>原码加减交替法（小数版）</h3>
+      <p>[x]<sub>原</sub> ÷ [y]<sub>原</sub>：商的符号 = x<sub>s</sub> ⊕ y<sub>s</sub>，数值部分用 |x| ÷ |y|。要求 |x| &lt; |y|（否则商的整数位为 1，小数除法溢出）。规则：</p>
+      <ol class="steps">
+        <li>R<sub>0</sub> = |x| − |y|。</li>
+        <li>若 R<sub>i</sub> ≥ 0，上商 1，R<sub>i+1</sub> = 2R<sub>i</sub> − |y|；若 R<sub>i</sub> &lt; 0，上商 0，R<sub>i+1</sub> = 2R<sub>i</sub> + |y|。</li>
+        <li>n 位数值，共上商 n + 1 次（第一次上的是整数位，应为 0），左移 n 次。最后一次上商后若余数为负，加一次 |y| 恢复（余数要乘 2<sup>−n</sup>）。</li>
+      </ol>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>x = 0.1011，y = 0.1101，用原码加减交替法求 x ÷ y 的商和余数（余数和部分余数用双符号位）。</p>
+        <details><summary>看解答</summary><div>
+          <p>|y| = 00.1101，[−|y|]<sub>补</sub> = 11.0011。</p>
+<pre class="out">              部分余数     商      说明
+x − y         11.1110      0       R &lt; 0：商 0（整数位，不溢出）
+左移、+ |y|   00.1001      0.1     R ≥ 0：商 1
+左移、− |y|   00.0101      0.11    R ≥ 0：商 1
+左移、− |y|   11.1101      0.110   R &lt; 0：商 0
+左移、+ |y|   00.0111      0.1101  R ≥ 0：商 1（第 5 次上商，结束）</pre>
+          <p>商 q = 0.1101，余数 r = 0.0111 × 2<sup>−4</sup> = 0.00000111。验算：q × y + r = 13/16 × 13/16 + 7/256 = 169/256 + 7/256 = 176/256 = 11/16 = x。正确。</p>
+        </div></details>
+      </div>
+      <h3>补码加减交替法</h3>
+      <p>直接用补码做，课本的规则：</p>
+      <ul class="plain">
+        <li>第一步：被除数与除数<b>同号</b>，做 [x]<sub>补</sub> − [y]<sub>补</sub>；<b>异号</b>，做 [x]<sub>补</sub> + [y]<sub>补</sub>。</li>
+        <li>每一步：余数与除数<b>同号</b>，上商 1，下一步 2R − [y]<sub>补</sub>；<b>异号</b>，上商 0，下一步 2R + [y]<sub>补</sub>。</li>
+        <li>做 n 次后，<b>末位商恒置 1</b>（一种省事的舍入，最大误差 2<sup>−n</sup>）。商的符号位在过程中自然得到。</li>
+      </ul>
+      <p>主线第 6 步没有用这种办法：它像很多真实的整数除法器一样，先取绝对值、用无符号的加减交替法除，再按规则配符号（商：异号为负；余数：和被除数同号，即 C 语言的“向零截断”）。两种做法得到的商在大多数情况下相同，末位恒置 1 会让小数除法的商有一个最低位的误差。</p>
+      <h3>除法器的硬件</h3>
+      <p>和乘法器几乎一样：A 放余数（初值是被除数的高位或 0），Q 放被除数的低位、做完以后放商，X 放除数；一个加减法器；计数器；控制每拍<b>左移</b>（乘法是右移）。每拍：A、Q 一起左移，A ± X，根据结果的符号把商位写进 Q 的最低位。所以很多机器的乘法和除法共用一套部件（小芯的“乘除部件”）。</p>
+      <h3>溢出和除以零</h3>
+      <ul class="plain">
+        <li><b>整数除法溢出</b>：只有一种情况，最小的负数 ÷ (−1)：16 位里 −32768 ÷ −1 = 32768，装不下。</li>
+        <li><b>除以零</b>：x86 的 <code>div/idiv</code> 产生除法错误异常（#DE），操作系统通常把它变成 SIGFPE，程序崩溃；溢出的那一种也一样。AArch64 的 <code>sdiv/udiv</code> 除以零得 0，不产生异常，溢出得最小负数。RISC-V：除以零商全 1、余数等于被除数；溢出商为最小负数、余数 0。小芯照 RISC-V。C 语言规定这两种情况都是未定义行为。</li>
+      </ul>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>C 里 <code>-7 / 2</code> 和 <code>-7 % 2</code> 是多少？Python 呢？为什么不一样？</p>
+        <details><summary>看要点</summary><div><p>C（C99 起）：商向零截断，−7 / 2 = −3，−7 % 2 = −1（余数和被除数同号）。Python：<code>//</code> 向负无穷取整，−7 // 2 = −4，−7 % 2 = 1（余数和除数同号）。都满足 a = (a/b)·b + a%b。硬件除法器一般给出截断的结果，Python 解释器在上面再修正。这和第四章“算术右移向负无穷、C 的除法向零”是同一个话题。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q6b">
+        <div class="qq" data-a="1"><p>原码加减交替法中，R<sub>i</sub> &lt; 0 时，上商几、下一步做什么？</p><ol><li>上商 1，2R<sub>i</sub> − |y|</li><li>上商 0，2R<sub>i</sub> + |y|</li><li>上商 0，R<sub>i</sub> + |y|</li></ol><p class="ex">不恢复，下一步改成加。</p></div>
+        <div class="qq" data-a="0"><p>小数原码除法，第一次上的商（整数位）是 1，说明？</p><ol><li>溢出</li><li>商为负</li><li>余数为零</li></ol><p class="ex">|x| ≥ |y|，商 ≥ 1，小数表示不了。</p></div>
+        <div class="qq" data-a="2"><p>补码加减交替法，余数与除数异号时？</p><ol><li>上商 1，减除数</li><li>上商 1，加除数</li><li>上商 0，加除数</li></ol><p class="ex">同号上 1 减，异号上 0 加。</p></div>
+        <div class="qq" data-a="1"><p>16 位有符号整数除法，唯一的溢出情况是？</p><ol><li>除数为 1</li><li>−32768 ÷ −1</li><li>被除数为 0</li></ol><p class="ex">32768 装不下。</p></div>
+        <div class="qq" data-a="0"><p>除法器每拍余数和商一起向哪边移？</p><ol><li>左</li><li>右</li><li>不移</li></ol><p class="ex">乘法右移，除法左移。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c6-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">SRT 除法、牛顿迭代、奔腾除法错误</span><span class="tm">约 20 分钟</span><span class="sum">一次多出几位商：SRT 用冗余的商位（−1、0、1 或更多）和查表；1994 年奔腾的浮点除法查表少了五项；浮点除法和开方也可以用牛顿迭代、乘法器来做。</span></div>
+    <div class="lyb">
+      <h3>一次多出几位</h3>
+      <p>加减交替法一拍出一位商。想更快：一拍出两位（基 4）、甚至更多。难点是每一拍都要“猜对”这一位商，而判断余数的符号需要一次完整的加法（进位要传到最高位）。<b>SRT 除法</b>（斯威尼、罗伯逊、托彻在 1958 年前后各自提出）让商位可以取 −1、0、+1（基 4 时取 −2 到 +2），猜得稍微不准也能在下一拍纠正；于是只要看余数和除数的最高几位，查一张小表就能决定商位，余数还可以用进位保留的形式存着，不必每拍都做完整的加法。</p>
+      <div class="story"><h5>表里少了五格</h5><p>1994 年，数学家奈斯利在算孪生素数时发现，奔腾处理器的浮点除法有时从第四位有效数字起就错了。原因是它的基 4 SRT 除法用的查找表里，有五项本该是 2 的地方被写成了 0，极少数操作数会碰到它们。英特尔起初认为普通用户一辈子遇不到，引起强烈不满，最后宣布免费更换芯片，为此计提了约 4.75 亿美元。《地基》第四章第三层提过这件事；这里补上它出在除法器的哪一块。</p></div>
+      <h3>用乘法来除</h3>
+      <p>浮点除法还可以这样做：先求 1/y，再乘 x。1/y 用牛顿迭代：r<sub>k+1</sub> = r<sub>k</sub>(2 − y·r<sub>k</sub>)，每迭代一次有效位数翻倍，从一张小表查出初值后迭代两三次就够；它只用乘法和减法，可以借用很快的乘法器（第五章第三层）。高德施密特（Goldschmidt）算法是它的变体，曾用在 AMD 和 IBM 的浮点单元里。开方也可以这样做。整数除法在多数高性能核上仍然比乘法慢一个数量级（十到几十拍，随实现和操作数而变），所以编译器会把除以常数改写成乘以一个“魔数”再移位。</p>
+      <div class="try">
+        <div class="th"><b>看编译器怎样除以 3</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="div3.c">unsigned d3(unsigned x) { return x / 3; }</pre>
+<pre class="sh">% clang -O2 -S div3.c -o - | grep -vE "^\s*[.;]"</pre>
+          <p>arm64 上一般会看到一个常数 0xAAAAAAAB（约 2<sup>33</sup>/3）、一条乘法取高半（<code>umull</code> 再移位），没有除法指令。x ÷ 3 ≈ x × 0xAAAAAAAB ÷ 2<sup>33</sup>，对所有 32 位无符号数都精确。</p>
+        </div>
+      </div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>J. E. Robertson, “A New Class of Digital Division Methods”, <i>IRE Transactions on Electronic Computers</i>, 1958；K. D. Tocher, “Techniques of Multiplication and Division for Automatic Binary Computers”, 1958。</li>
+          <li>T. Nicely, 1994 年关于奔腾浮点除法错误的公开信；A. Edelman, “The Mathematics of the Pentium Division Bug”, <i>SIAM Review</i>, 1997。</li>
+          <li>T. Granlund, P. L. Montgomery, “Division by Invariant Integers using Multiplication”, PLDI 1994。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="6">
+    <div class="mh"><b>主线 · 第 6 步</b><span>除法器</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>恢复余数法和加减交替法</i></p>
+      <p><code>div_restore</code> 减多了就加回去；<code>div_nonrestore</code> 减多了不急着加，下一拍改成加。随机两千道题都对，加减交替平均少用将近一半的加减法。最后是补码的 DIV 和 REM。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 xin.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>用 C 写 16 位的加减交替除法，和 C 的 <code>/</code>、<code>%</code> 对拍（包括负数和 -32768 ÷ -1）；用 Verilog 写多周期版本。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>除法器 <span class="en" data-say="divider">divider</span></b>做除法的电路。</div>
+    <div data-l="1"><b>余数 <span class="en" data-say="remainder">remainder</span></b>除完剩下的部分。</div>
+    <div data-l="1"><b>恢复余数法 <span class="en" data-say="restoring division">restoring division</span></b>先减，减成负数再加回去。</div>
+    <div data-l="2"><b>加减交替法 <span class="en" data-say="non-restoring division">non-restoring division</span></b>减成负数不恢复，下一拍改成加。</div>
+    <div data-l="2"><b>除以零 <span class="en" data-say="divide by zero">divide by zero</span></b>没有答案；不同的机器有不同的约定。</div>
+    <div data-l="3"><b>SRT 除法 <span class="en" data-say="SRT division">SRT division</span></b>商位可以是负的，看几位就能决定，一拍出好几位。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>二进制除法每一位只问“够不够减”；机器先减再看正负；减多了，恢复余数法加回去，加减交替法下一拍改成加。</div>
+    <div><i>第二层带走</i>R ≥ 0 商 1、2R − y；R &lt; 0 商 0、2R + y；n + 1 次上商；补码：同号减异号加、末位恒置 1；最小负数 ÷ −1 和除以零要单独处理。</div>
+    <div><i>第三层带走</i>SRT 用冗余商位查表一拍出几位，奔腾的表少了五格；浮点除法可以用牛顿迭代借乘法器；编译器把除以常数变成乘魔数。</div>
+  </div>
+</section>

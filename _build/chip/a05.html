@@ -1,0 +1,190 @@
+
+<section class="chap" id="c4" data-vol="卷一 · 加 · 移位器">
+  <div class="chead">
+    <div class="big">移</div>
+    <div>
+      <div class="no">卷一 · 第四章</div>
+      <h2>移位器</h2>
+      <dl><dt>讲什么</dt><dd>左移一位是乘 2，右移一位是除以 2；负数右移要补 1；一拍移好几位：移 1、2、4、8 四层，每层管“移不移”；循环移位；用移位和加法乘一个常数</dd><dt>装置</dt><dd>桶形移位器</dd></dl>
+      <div class="crs" data-c="组成"></div>
+      <div class="lvs"><a data-l="1" href="#c4-1">第一层 · 30 分钟</a><a data-l="2" href="#c4-2">第二层 · 40 分钟</a><a data-l="3" href="#c4-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>移 5 位，就是移 1 位做 5 遍吧？</span></div>
+    <div class="l"><i class="j">舅</i><span>那要 5 拍。5 是 4 加 1：先移 4 位、再移 1 位，两层就够了。移 0 到 15 位，只要四层。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出左移一位为什么是乘 2，算术右移为什么要补符号位。</li>
+      <li><span class="lg lg1">一</span>说出桶形移位器怎样用四层“移不移”，一拍移 0 到 15 位。</li>
+      <li><span class="lg lg2">二</span>算出 n 位桶形移位器的级数和二选一的个数；写出循环移位；把乘常数改写成移位加。</li>
+      <li><span class="lg lg2">二</span>用 Verilog 只用 <code>?:</code> 写一个桶形移位器。</li>
+      <li><span class="lg lg3">三</span>说出 ARM 的“第二操作数免费移位”和位操作扩展指令。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c4-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：二进制、补码；《地基》第七章的移位</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>挪一格</h3>
+      <p>十进制里，在 37 后面添个 0，变成 370，就是乘 10。二进制里，在后面添个 0（所有位往左挪一格），就是乘 2：</p>
+      <div class="binrow"><span class="lb">5</span><b>0</b><b>0</b><b>0</b><b>0</b><b class="on">0</b><b class="on">1</b><b class="on">0</b><b class="on">1</b></div>
+      <div class="binrow"><span class="lb">左移 1 位</span><b>0</b><b>0</b><b>0</b><b class="on">0</b><b class="on">1</b><b class="on">0</b><b class="on">1</b><b class="c">0</b><span class="lb">&nbsp;= 10</span></div>
+      <p>往右挪一格，最右边那一位掉出去，就是除以 2（扔掉余数）。</p>
+
+      <h3>负数往右挪，要补 1</h3>
+      <p>−8 写成 8 位补码是 1111 1000。如果右移时左边补 0，变成 0111 1100，是 124，不是 −4 了。</p>
+      <p>所以有两种右移：</p>
+      <ul class="plain">
+        <li><b>逻辑右移</b>：左边补 0。给无符号数用。</li>
+        <li><b>算术右移</b>：左边补原来的符号位（最左边那一位）。给有符号数用：−8 算术右移一位是 1111 1100，正好 −4。</li>
+      </ul>
+
+      <h3>一拍移好几位</h3>
+      <p>如果移位器只会“移 1 位”，移 15 位就要 15 拍。我们想一拍就移好，不管移几位。</p>
+      <p>办法和上一章的先行进位一样聪明：任何 0 到 15 之间的数，都能写成 8、4、2、1 中几个的和（就是它的二进制！）。比如 13 = 8 + 4 + 1，二进制是 1101。</p>
+      <p>于是搭四层：</p>
+      <ul class="plain">
+        <li>第一层：移 1 位，或者不移（看移位数的第 0 位）；</li>
+        <li>第二层：移 2 位，或者不移（看第 1 位）；</li>
+        <li>第三层：移 4 位，或者不移（看第 2 位）；</li>
+        <li>第四层：移 8 位，或者不移（看第 3 位）。</li>
+      </ul>
+      <p>每一层就是一排“二选一”。四层叠起来，移几位都只穿过四层。这叫<b>桶形移位器</b>。</p>
+      <div class="fig" id="barrelFig">
+        <div class="fig-label">装置 · 第四章</div>
+        <h4>桶形移位器</h4>
+        <p class="how">点上面一排改输入的 16 位；点下面四个开关决定移几位（它们就是移位数的二进制）；选左移、逻辑右移或算术右移。看四层各做了什么，橙色是刚挪过来的位，红色是补进来的。</p>
+        <div class="bitrow" id="brIn"></div>
+        <div class="btns" data-k></div>
+        <div class="row" id="brAmt"></div>
+        <div class="stages"></div>
+        <div class="say"></div>
+      </div>
+      <p>主线第 4 步用门搭了这个移位器：16 位、四层二选一（左右两边再各加一层，用来把左移变成右移），一共 391 个与非门。装上它，小芯的 ALU 八种运算就齐了。</p>
+      <div class="mc">
+        <h5>小蟒里的移位</h5>
+        <p>Python 里 <code>5 &lt;&lt; 1</code> 是 10，<code>-8 &gt;&gt; 1</code> 是 −4（Python 的 <code>&gt;&gt;</code> 是算术右移）。试一试 <code>13 &gt;&gt; 2</code>，再想一想为什么是 3。</p>
+      </div>
+      <div class="task" data-id="chip-t4a">
+        <div class="th"><b>拆成 8、4、2、1</b></div>
+        <div class="tb"><p>把 6、11、15 各写成 8、4、2、1 中几个的和。在装置里分别移这么多位，看是哪几层动了。为什么移 15 位四层都要动，移 8 位只动一层？</p></div>
+      </div>
+      <div class="pass" data-id="chip-q4a">
+        <div class="qq" data-in="40"><p>20 左移一位是多少？</p><p class="ex">乘 2：40。</p></div>
+        <div class="qq" data-a="1"><p>−8 算术右移一位，左边补什么？</p><ol><li>0</li><li>原来的符号位（1）</li><li>随便</li></ol><p class="ex">补符号位，结果是 −4。</p></div>
+        <div class="qq" data-a="0"><p>无符号数右移，用哪一种？</p><ol><li>逻辑右移（补 0）</li><li>算术右移（补符号位）</li></ol><p class="ex">无符号数没有符号位。</p></div>
+        <div class="qq" data-a="2"><p>桶形移位器移 13 位，哪几层要动？</p><ol><li>移 1、2 的两层</li><li>只有移 8 的那层</li><li>移 8、4、1 的三层</li></ol><p class="ex">13 = 8 + 4 + 1。</p></div>
+        <div class="qq" data-in="4"><p>16 位的桶形移位器要几层，就能移 0 到 15 位？</p><p class="ex">四层：1、2、4、8。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c4-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：移位运算（算术、逻辑、循环）、移位器</span><span class="tm">约 40 分钟</span><span class="sum">408 的添补规则一句话回顾；算术左移的溢出；循环移位和带进位的循环；桶形移位器的级数 log₂n 和 n·log₂n 个二选一；用左右翻转共享一个右移器；乘常数改写成移位加；Verilog。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>逻辑移位补 0；算术移位的添补规则（正数补 0；补码负数左移补 0、右移补 1；原码负数补 0；反码负数补 1）、算术右移是向负无穷取整而 C 的除法向零取整，都在《地基》<a href="../base/#c7">第七章第二层</a>讲过。这里只补硬件。</p>
+      <h3>左移也会溢出</h3>
+      <p>算术左移一位相当于乘 2。补码数左移时，如果移出去的位和移完后的符号位不同（也就是原来的最高两位不同），结果就溢出了：0100 0000（64）左移得 1000 0000（−128）。很多机器的算术左移和逻辑左移是同一条指令，溢出要另外判断。</p>
+      <h3>循环移位</h3>
+      <ul class="plain">
+        <li><b>小循环</b>：移出去的位从另一头补回来：ROR 1 把最低位送到最高位。</li>
+        <li><b>大循环（带进位循环）</b>：把 CF 当成第 n + 1 位，一起转：RCR 把 CF 送进最高位、最低位送进 CF。多字长移位就靠它：先移低半，移出的位进 CF，再带进位移高半。</li>
+      </ul>
+      <h3>桶形移位器的规模</h3>
+      <p>n 位（n 是 2 的幂）的对数移位器有 log<sub>2</sub>n 级，每级 n 个二选一：一共 n·log<sub>2</sub>n 个，延迟 log<sub>2</sub>n 个二选一。16 位：4 级 64 个；64 位：6 级 384 个。另一种做法是 n×n 的“交叉开关”（每个输出可以接到任何一个输入），只有一级，但要 n² 个开关，很少用。</p>
+      <p>左移、右移各做一个太浪费。主线第 4 步的办法：左移时先把输入左右翻转（第 i 位接到第 15 − i 位），做右移，再翻转回来。翻转只是两层二选一（选翻不翻），省掉了一整个移位器。循环移位可以在补位处接回另一头：右移 k 位时，第 i 位接第 (i + k) mod n 位。</p>
+<pre class="code" data-k="barrel.v">module barrel(input [15:0] a, input [3:0] k, input left, arith, output [15:0] y);
+  wire fill = arith &amp; a[15];
+  wire [15:0] r0, s1, s2, s4, s8;
+  genvar i;
+  generate for (i = 0; i &lt; 16; i = i + 1) begin : g
+    assign r0[i] = left ? a[15-i] : a[i];                              // 左移先翻转
+    assign s1[i] = k[0] ? (i + 1 &lt; 16 ? r0[i+1] : fill) : r0[i];
+    assign s2[i] = k[1] ? (i + 2 &lt; 16 ? s1[i+2] : fill) : s1[i];
+    assign s4[i] = k[2] ? (i + 4 &lt; 16 ? s2[i+4] : fill) : s2[i];
+    assign s8[i] = k[3] ? (i + 8 &lt; 16 ? s4[i+8] : fill) : s4[i];
+    assign y[i]  = left ? s8[15-i] : s8[i];                            // 再翻回来
+  end endgenerate
+endmodule</pre>
+      <h3>乘一个常数</h3>
+      <p>乘法比加法慢得多（下一章）。乘一个已知的常数时，编译器常常改写成移位和加减：x × 10 = (x &lt;&lt; 3) + (x &lt;&lt; 1)；x × 7 = (x &lt;&lt; 3) − x；x × 9 = (x &lt;&lt; 3) + x。ARM 能在一条指令里做“加上另一个寄存器左移 k 位”，于是 x × 9 只要一条 <code>add x0, x0, x0, lsl #3</code>。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）设计一个 32 位桶形移位器，支持逻辑左移、逻辑右移、算术右移、循环右移，移位数 0—31。至少需要几级？如果用“翻转 + 右移器”的方案，大约要多少个二选一？（2）8 位补码 1101 0110 分别算术左移 1 位、算术右移 2 位、循环右移 3 位，结果是什么？哪个会溢出？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）移位数 5 位，右移器 5 级，每级 32 个二选一：160 个；前后翻转各 32 个：一共约 224 个，延迟 7 级（若用补位端选择“填 0 / 填符号位 / 接回另一头”实现三种右移，还要在每级边界处加少量选择器）。</p>
+          <p>（2）原数 1101 0110 = −42。算术左移 1 位：1010 1100 = −84，最高两位 11 相同，不溢出。算术右移 2 位：1111 0101 = −11（−42 ÷ 4 = −10.5，向负无穷取整为 −11）。循环右移 3 位：低 3 位 110 转到最高位：1101 1010。</p>
+        </div></details>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>不用乘法指令，算 x × 15 和 x / 8（x 是有符号整数，结果和 C 的除法一致）。</p>
+        <details><summary>看要点</summary><div><p>x × 15 = (x &lt;&lt; 4) − x。x / 8：C 向零取整，算术右移向负无穷取整，负数要先加偏置 7：<code>(x + ((x &gt;&gt; 31) &amp; 7)) &gt;&gt; 3</code>（x &gt;&gt; 31 对负数是全 1、对非负数是 0）。clang 对 <code>x / 8</code> 生成的正是这类序列，可以用 <code>clang -O2 -S</code> 看。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q4b">
+        <div class="qq" data-a="1"><p>补码 0110 0000 算术左移一位，结果？</p><ol><li>1100 0000，不溢出</li><li>1100 0000，溢出</li><li>0100 0000</li></ol><p class="ex">96 × 2 = 192 超出 127；原来的最高两位 01 不同，溢出。</p></div>
+        <div class="qq" data-in="6"><p>64 位桶形移位器（对数结构）有几级？</p><p class="ex">log₂64 = 6。</p></div>
+        <div class="qq" data-in="384"><p>它一共要多少个二选一（不算翻转）？</p><p class="ex">64 × 6 = 384。</p></div>
+        <div class="qq" data-a="0"><p>带进位的循环右移把谁送进最高位？</p><ol><li>CF</li><li>最低位</li><li>0</li></ol><p class="ex">CF 当第 n + 1 位，一起转。</p></div>
+        <div class="qq" data-a="2"><p>x × 9 用移位加怎样写？</p><ol><li>(x &lt;&lt; 3) − x</li><li>(x &lt;&lt; 2) + x</li><li>(x &lt;&lt; 3) + x</li></ol><p class="ex">8x + x。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c4-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">ARM 的第二操作数、位操作指令</span><span class="tm">约 20 分钟</span><span class="sum">ARM1（1985）把移位器放在 ALU 的第二个输入前面；漏斗移位；RISC-V 的 Zbb 和 x86 的 BMI 扩展；移位器在功耗和面积上的分量。</span></div>
+    <div class="lyb">
+      <div class="story"><h5>放在 ALU 前面的移位器</h5><p>1985 年第一颗 ARM 芯片（ARM1）就把桶形移位器放在 ALU 第二个输入的前面：几乎每一条数据处理指令都可以顺手把第二个操作数移几位，<code>ADD r0, r1, r2, LSL #3</code> 一条指令算 r1 + r2 × 8。这让数组下标、乘常数、取位段都省了指令。代价是这条路径更长；AArch64 保留了这个特性，但移位数只能是常数。</p></div>
+      <h3>漏斗移位和位操作</h3>
+      <p><b>漏斗移位</b>（funnel shift）把两个寄存器拼成 2n 位，取其中连续的 n 位：x86 的 <code>shld/shrd</code>、ARM 的 <code>extr</code>。循环移位是它的特例（两个输入是同一个寄存器）。很多位操作都能用移位器加少量逻辑实现：取位段（<code>ubfx</code>）、插入位段（<code>bfi</code>）、数前导零（<code>clz</code>，也是规格化浮点数要用的，第七章）、数 1 的个数（<code>popcount</code>，《地基》第七章第三层）。RISC-V 的 Zbb 扩展和 x86 的 BMI 扩展把这些做成了指令。</p>
+      <div class="try">
+        <div class="th"><b>看编译器把乘常数变成什么</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="mulc.c">int m9(int x) { return x * 9; }
+int m10(int x) { return x * 10; }
+int d8(int x) { return x / 8; }</pre>
+<pre class="sh">% clang -O2 -S mulc.c -o - | grep -vE "^\s*[.;]"</pre>
+          <p>arm64 上，<code>m9</code> 多半是一条带 <code>lsl #3</code> 的 <code>add</code>；<code>m10</code> 可能是移位加，也可能直接用乘法（乘法器足够快时，编译器会认为不值得拆）；<code>d8</code> 会出现加偏置再算术右移。</p>
+        </div>
+      </div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>S. Furber,《ARM SoC 体系结构》：ARM1 的数据通路和桶形移位器。</li>
+          <li>H. S. Warren,《算法心得：高效算法的奥秘》（Hacker’s Delight）：移位和位操作技巧、除以常数。</li>
+          <li>The RISC-V Instruction Set Manual：位操作扩展（Zba、Zbb、Zbs）。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="4">
+    <div class="mh"><b>主线 · 第 4 步</b><span>桶形移位器</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>四层多路选择器的移位器</i></p>
+      <p>移 1 位、2 位、4 位、8 位各一层，要不要移看移位数的那一位。左移把线倒过来接，就变成右移；算术右移空出来的位置填符号位。ALU 的八种运算到这里齐了。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 xin.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>用 Verilog 写桶形移位器（不许用 <code>&lt;&lt;</code> 运算符，只用 <code>?:</code>），再加一种循环右移；数一数用了多少个二选一。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>移位 <span class="en" data-say="shift">shift</span></b>所有位一起往左或往右挪。</div>
+    <div data-l="1"><b>算术右移 <span class="en" data-say="arithmetic shift right">arithmetic shift right</span></b>右移时左边补符号位，负数还是负数。</div>
+    <div data-l="1"><b>桶形移位器 <span class="en" data-say="barrel shifter">barrel shifter</span></b>移 1、2、4、8 几层叠起来，一拍移几位都行。</div>
+    <div data-l="2"><b>循环移位 <span class="en" data-say="rotate">rotate</span></b>移出去的位从另一头回来。</div>
+    <div data-l="2"><b>二选一 <span class="en" data-say="multiplexer">multiplexer</span></b>一根选择线，从两个输入里挑一个。</div>
+    <div data-l="3"><b>漏斗移位 <span class="en" data-say="funnel shift">funnel shift</span></b>两个寄存器拼起来，取中间连续的一段。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>左移乘 2、右移除以 2；有符号数右移补符号位；移几位都能拆成 8、4、2、1，四层就够。</div>
+    <div><i>第二层带走</i>对数移位器 log₂n 级、n·log₂n 个二选一；左移可以借右移器；乘常数改写成移位加。</div>
+    <div><i>第三层带走</i>ARM 把移位器放在第二操作数前面；漏斗移位统一了循环和取位段；位操作扩展指令都长在移位器旁边。</div>
+  </div>
+</section>

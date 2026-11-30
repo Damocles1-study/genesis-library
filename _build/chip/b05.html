@@ -1,0 +1,186 @@
+
+<section class="chap" id="c12" data-vol="卷四 · 层次 · 替换和写">
+  <div class="chead">
+    <div class="big">替</div>
+    <div>
+      <div class="no">卷四 · 第十二章</div>
+      <h2>替换和写</h2>
+      <dl><dt>讲什么</dt><dd>抽屉满了，请谁出去：最久没用的、最早进来的、随便挑一个；往 Cache 里写的时候，主存要不要马上跟着改；写回、全写、写缓冲；小抽屉后面再放一个大抽屉：两级 Cache 和平均访存时间</dd><dt>装置</dt><dd>请谁出去；两级 Cache 的账</dd></dl>
+      <div class="crs" data-c="组成"></div>
+      <div class="lvs"><a data-l="1" href="#c12-1">第一层 · 30 分钟</a><a data-l="2" href="#c12-2">第二层 · 55 分钟</a><a data-l="3" href="#c12-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我的书桌只放得下四本书。拿第五本时，我会把最久没翻的那本放回书架。</span></div>
+    <div class="l"><i class="j">舅</i><span>Cache 也这么干，叫 LRU。麻烦的是：你在书上写了笔记，放回去之前，得先把笔记抄到书架上那本里。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出三种请出去的办法：最久没用的（LRU）、最早进来的（FIFO）、随便挑（RAND）。</li>
+      <li><span class="lg lg1">一</span>说出写回和全写的区别，各自好在哪儿。</li>
+      <li><span class="lg lg2">二</span>按 LRU、FIFO 填 408 的替换表，用计数器法实现 LRU；说出四种写策略的搭配和写缓冲。</li>
+      <li><span class="lg lg2">二</span>算两级 Cache 的平均访存时间，区分局部缺失率和全局缺失率。</li>
+      <li><span class="lg lg3">三</span>说出真实硬件用的伪 LRU、包含和非包含的多级 Cache。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c12-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：上一章的块、行、组</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>满了，请谁出去</h3>
+      <p>组相联的一组有好几个座位。新的一块要进来、座位都坐满了，得请一块出去。三种办法：</p>
+      <ul class="plain">
+        <li><b>LRU</b>（最久没用的出去）：像书桌上最久没翻的那本书。最常用，因为“很久没用的，多半以后也不用”。</li>
+        <li><b>FIFO</b>（最早进来的出去）：像排队，先来的先走。简单，可是常常把天天用的那块请走了。</li>
+        <li><b>RAND</b>（随便挑一个）：最省事，不用记任何东西，效果居然也不太差。</li>
+      </ul>
+      <p>直接映射没得选：每块只有一个座位，谁来了就挤走谁。</p>
+
+      <h3>写的时候，主存要不要跟着改</h3>
+      <p>CPU 往 Cache 里写了一个新数。主存里那一格还是旧的。怎么办？</p>
+      <ul class="plain">
+        <li><b>全写</b>：每次写 Cache，同时也写主存。主存永远是新的，简单；可是每次都要去慢慢的主存，很累。</li>
+        <li><b>写回</b>：只写 Cache，在那一行上做个记号“脏了”。等这一行被请出去时，才把整块写回主存。写同一块好多次，只回主存一趟。</li>
+      </ul>
+      <p>就像在借来的书上写笔记：全写是每写一句就跑去书架把那本也改了；写回是先写在手上这本上，还书前一次抄回去。</p>
+
+      <h3>小抽屉后面放大抽屉</h3>
+      <p>Cache 小了不够装，大了又慢。办法是放两层：手边一个很小很快的 L1，后面一个大一点、稍慢的 L2。L1 没有，先去 L2 找；L2 也没有，才去主存。</p>
+      <p>主线第 12 步算了一笔账：只有 L1 时，平均一次访存要 26 拍；加一层 L2，降到 5.5 拍。</p>
+<pre class="out">两级：L1 命中率 37.5%，L2 局部命中率 96.9%
+平均访存时间 = 1 + 0.625 × (6 + 0.031 × 40) = 5.52 拍（只有 L1 是 26.00 拍）</pre>
+      <div class="fig" id="replFig">
+        <div class="fig-label">装置 · 第十二章 · 一</div>
+        <h4>请谁出去</h4>
+        <p class="how">Cache 有几个座位（全相联），程序依次要这些块。选一种办法，看表格里每一步座位上坐着谁、命中（绿）还是缺失（红）。可以改块的顺序（用空格隔开）。</p>
+        <div class="row"><label class="lab">块的顺序 <input type="text" id="rpS" value="1 2 3 4 1 2 5 1 2 3 4 5" style="width:16em"></label><label class="lab">座位 <select id="rpK"><option>2</option><option>3</option><option selected>4</option><option>5</option></select></label></div>
+        <div class="btns" data-m></div>
+        <div class="scroll-x"><table class="pd" id="rpT"></table></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="chip-t12a">
+        <div class="th"><b>书桌实验</b></div>
+        <div class="tb"><p>拿四本书当 Cache 的四个座位，其余的书放在书架上。照着装置里那串顺序“借书”，用 LRU 规则换书，数一数要跑几次书架。再用 FIFO 做一遍。哪个跑得少？</p></div>
+      </div>
+      <div class="pass" data-id="chip-q12a">
+        <div class="qq" data-a="0"><p>LRU 请谁出去？</p><ol><li>最久没用的</li><li>最早进来的</li><li>随便一个</li></ol><p class="ex">很久没用的，多半以后也不用。</p></div>
+        <div class="qq" data-a="2"><p>直接映射需要替换策略吗？</p><ol><li>需要 LRU</li><li>需要 FIFO</li><li>不需要，只有一个座位</li></ol><p class="ex">谁来挤走谁。</p></div>
+        <div class="qq" data-a="1"><p>写回法什么时候写主存？</p><ol><li>每次写都写</li><li>这一行被请出去、而且脏了的时候</li><li>从来不写</li></ol><p class="ex">先做个“脏了”的记号。</p></div>
+        <div class="qq" data-a="0"><p>全写法的好处是？</p><ol><li>主存永远是新的，简单</li><li>写得最快</li><li>不用主存</li></ol><p class="ex">代价是每次都去主存。</p></div>
+        <div class="qq" data-a="1"><p>L1 没找到，下一步去哪儿找？</p><ol><li>硬盘</li><li>L2</li><li>寄存器</li></ol><p class="ex">一层一层往外。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c12-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：Cache 中主存块的替换算法、Cache 写策略、多级 Cache</span><span class="tm">约 55 分钟</span><span class="sum">RAND、FIFO、LRU、LFU；LRU 的计数器法和位数；408 的替换表；全写 + 写缓冲、写回 + 脏位；写分配和非写分配的搭配；两级 Cache 的平均访存时间，局部和全局缺失率。</span></div>
+    <div class="lyb">
+      <h3>替换算法</h3>
+      <ul class="plain">
+        <li><b>RAND</b>：随机选一行，不需要记录，命中率比 LRU 低一点。</li>
+        <li><b>FIFO</b>：替换最早调入的行。只需记调入顺序。没有利用“最近用过”的信息，可能出现<b>Belady 异常</b>（座位多了，命中反而少：装置里 3 个座位命中 3 次，4 个座位只命中 2 次）。</li>
+        <li><b>LRU</b>：替换最久没被访问的行。是堆栈类算法，不会有 Belady 异常。</li>
+        <li><b>LFU</b>：替换访问次数最少的行。要计数器，旧的高频块不容易被换走。</li>
+      </ul>
+      <p><b>LRU 的计数器法</b>（408 课本的做法）：k 路组相联每行一个 log<sub>2</sub>k 位的计数器，同组内计数器值各不相同（0 到 k − 1）。① 命中：该行计数器清 0，原来比它<b>小</b>的计数器加 1，其余不变；② 缺失且有空行：新行置 0，其余有效行加 1；③ 缺失且满：替换计数器最大的那一行，新行置 0，其余加 1。这样计数器的值就是“多久没被用了”的名次。主线第 12 步用的是时间戳（每行记最后一次使用的时刻），效果相同；把它换成计数器法是第二层任务。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>一个 4 行的全相联 Cache，开始为空，CPU 依次访问主存块 1 2 3 4 1 2 5 1 2 3 4 5。分别用 LRU 和 FIFO，求命中次数。若改成 3 行呢？</p>
+        <details><summary>看解答</summary><div>
+          <p>4 行 LRU：前四次缺失；1、2 命中；5 缺失，替换最久没用的 3（Cache 变 1 2 4 5 中按使用先后为 4 1 2 5）；1、2 命中；3 缺失换 4；4 缺失换 5；5 缺失换 1。命中 <b>4</b> 次，命中率 1/3。</p>
+          <p>4 行 FIFO：前四次缺失；1、2 命中；5 缺失换最早进来的 1；1 缺失换 2；2 缺失换 3；3 缺失换 4；4 缺失换 5；5 缺失换 1。命中 <b>2</b> 次。</p>
+          <p>3 行：LRU 命中 2 次；FIFO 命中 3 次。FIFO 在 3 行时比 4 行时命中得多，这就是 Belady 异常。装置里可以一步步看。</p>
+        </div></details>
+      </div>
+      <h3>写策略</h3>
+      <ul class="plain">
+        <li><b>写命中</b>：<b>全写法</b>（写直达）同时写 Cache 和主存，Cache 行被替换时直接丢弃；为了不让 CPU 每次都等主存，加一个<b>写缓冲</b>（FIFO 队列），CPU 写进缓冲就继续，缓冲慢慢写主存；写得太频繁时缓冲会满而阻塞。<b>写回法</b>只写 Cache，每行加一个脏位，被替换时若脏则整块写回。</li>
+        <li><b>写缺失</b>：<b>写分配</b>先把块调入 Cache 再写（利用空间局部性）；<b>非写分配</b>直接写主存，不调块。通常搭配：写回 + 写分配，全写 + 非写分配。</li>
+      </ul>
+      <p>写回不一定写得少：主线第 12 步里，矩阵乘法的结果矩阵每个元素只写一次，可是 A、B、C 在一个小 Cache 里互相挤，C 的脏块被反复整块写回，写回法写了 256 个字，全写法只写了 64 个字。哪种更好，要看访问模式。</p>
+      <h3>多级 Cache</h3>
+      <p>两级时：</p>
+      <p class="big1" style="text-align:center">平均访存时间 = T<sub>L1</sub> + m<sub>L1</sub> × (T<sub>L2</sub> + m<sub>L2局部</sub> × T<sub>主存</sub>)</p>
+      <ul class="plain">
+        <li><b>局部缺失率</b>：L2 自己的缺失次数 ÷ 到达 L2 的访问次数（主线打印的“L2 局部命中率”就是 1 减它）。</li>
+        <li><b>全局缺失率</b>：L2 的缺失次数 ÷ CPU 的全部访问次数 = m<sub>L1</sub> × m<sub>L2局部</sub>。L2 的局部缺失率常常看起来很高（容易命中的都被 L1 截走了），全局缺失率更能说明问题。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>L1 命中时间 1 拍、缺失率 5%；L2 命中时间 10 拍、局部缺失率 20%；主存访问 100 拍。（1）平均访存时间？（2）L2 的全局缺失率？（3）若去掉 L2，平均访存时间？</p>
+        <details><summary>看解答</summary><div><p>（1）1 + 0.05 × (10 + 0.2 × 100) = 1 + 0.05 × 30 = 2.5 拍。（2）0.05 × 0.2 = 1%。（3）1 + 0.05 × 100 = 6 拍。</p></div></details>
+      </div>
+      <div class="fig" id="amatFig">
+        <div class="fig-label">装置 · 第十二章 · 二</div>
+        <h4>两级 Cache 的账</h4>
+        <p class="how">拖动各项，看平均访存时间怎样变。哪一项最值得改？</p>
+        <label class="lab">L1 缺失率 <b id="amM1O"></b></label><input type="range" id="amM1" min="1" max="40" value="5">
+        <label class="lab">L2 局部缺失率 <b id="amM2O"></b></label><input type="range" id="amM2" min="1" max="100" value="20">
+        <label class="lab">L2 命中时间 <b id="amT2O"></b></label><input type="range" id="amT2" min="2" max="40" value="10">
+        <label class="lab">主存访问时间 <b id="amTMO"></b></label><input type="range" id="amTM" min="20" max="400" value="100">
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>多核处理器里，L1 一般用写回还是全写？为什么？</p>
+        <details><summary>看要点</summary><div><p>多数高性能核的 L1 数据 Cache 用写回：写操作极多，全写会把 L2 和互连的带宽吃光。代价是要维护一致性：别的核要读某个脏块时，必须从这个核的 L1 里取或让它先写回（第二十七章的 MESI）。也有设计让 L1 全写、L2 写回，好处是 L1 永远干净，出错和一致性处理简单。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q12b">
+        <div class="qq" data-a="1"><p>哪种替换算法可能出现 Belady 异常？</p><ol><li>LRU</li><li>FIFO</li><li>OPT</li></ol><p class="ex">FIFO 不是堆栈类算法。</p></div>
+        <div class="qq" data-a="2"><p>LRU 计数器法，命中某行时？</p><ol><li>所有计数器加 1</li><li>该行加 1</li><li>该行清 0，比它小的加 1</li></ol><p class="ex">比它大的不变。</p></div>
+        <div class="qq" data-a="0"><p>写回法通常搭配哪种写缺失处理？</p><ol><li>写分配</li><li>非写分配</li></ol><p class="ex">调进来以后在 Cache 里写。</p></div>
+        <div class="qq" data-in="3"><p>L1 1 拍、缺失率 10%；L2 10 拍、局部缺失率 10%；主存 100 拍。平均访存时间几拍？</p><p class="ex">1 + 0.1 × (10 + 0.1 × 100) = 1 + 0.1 × 20 = 3。</p></div>
+        <div class="qq" data-a="1"><p>全局缺失率等于？</p><ol><li>L2 局部缺失率</li><li>L1 缺失率 × L2 局部缺失率</li><li>L1 缺失率 + L2 局部缺失率</li></ol><p class="ex">两层都没命中才算。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c12-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">伪 LRU、插入策略、包含关系</span><span class="tm">约 20 分钟</span><span class="sum">真正的 LRU 路数一多就太贵，硬件用树状伪 LRU；最优的 OPT 只能事后算；新块不一定放在“最近”的位置；多级 Cache 的包含、排他和不强求。</span></div>
+    <div class="lyb">
+      <h3>伪 LRU</h3>
+      <p>k 路的完整 LRU 要记住 k! 种顺序，至少 log<sub>2</sub>(k!) 位，更新还要改很多位。硬件常用<b>树状伪 LRU</b>：k − 1 位排成一棵二叉树，每位指向“最近较少用的那一半”；访问一行时把路径上的位都指向另一边，替换时顺着指向走到叶子。8 路只要 7 位，效果接近 LRU。</p>
+      <p>Belady 1966 年提出的<b>最优替换（OPT）</b>：换出“将来最久才用到”的块。它要预知未来，只能拿来当标准答案，比较别的算法差多少（《地基》第二十七章的页面置换装置里有）。</p>
+      <h3>新来的放哪儿</h3>
+      <p>扫描一个大数组时，每块只用一次，LRU 却把它们当成“最近用过”，把真正常用的块挤走。于是有了插入策略：新块先放在“最近最少用”的位置，再被访问一次才提升（LIP、BIP、DIP），以及按“预计多久再用”打分的 RRIP。英特尔和其他公司的末级 Cache 据公开研究用了这类自适应策略。</p>
+      <h3>包含不包含</h3>
+      <p><b>包含式</b>：L1 里有的 L2 一定有，便于一致性检查（只看 L2 就知道各核有没有），但浪费容量，L2 换出一块还要顺带作废 L1 里的。<b>排他式</b>：同一块只在一层里，总容量大，但搬来搬去。今天的设计常常“不强求”（non-inclusive），按需要折中。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>L. A. Belady, “A Study of Replacement Algorithms for a Virtual-Storage Computer”, <i>IBM Systems Journal</i>, 1966。</li>
+          <li>M. K. Qureshi 等, “Adaptive Insertion Policies for High Performance Caching”, ISCA 2007；A. Jaleel 等, “High Performance Cache Replacement Using Re-Reference Interval Prediction (RRIP)”, ISCA 2010。</li>
+          <li>N. P. Jouppi, “Improving Direct-Mapped Cache Performance by the Addition of a Small Fully-Associative Cache and Prefetch Buffers”, ISCA 1990。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="12">
+    <div class="mh"><b>主线 · 第 12 步</b><span>替换和写回</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>LRU、先进先出、随机；写回和全写；两级 Cache</i></p>
+      <p><code>cache_new</code> 多了替换策略、写策略和下一层。矩阵乘法换个循环顺序，命中率从 72% 到 93%；加一层 L2，平均访存时间从 26 拍降到 5.5 拍。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 xin.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>实现 408 课本里的“计数器法” LRU（每行一个 log₂(路数) 位的计数器），和时间戳法对拍；给写回 Cache 加一个四项的写缓冲，统计 CPU 因为写而等待的次数。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>替换 <span class="en" data-say="replacement">replacement</span></b>满了，请一块出去给新的腾地方。</div>
+    <div data-l="1"><b>写回 <span class="en" data-say="write back">write back</span></b>只写 Cache，被请出去时才写回主存。</div>
+    <div data-l="1"><b>全写 <span class="en" data-say="write through">write through</span></b>每次都同时写 Cache 和主存。</div>
+    <div data-l="2"><b>脏位 <span class="en" data-say="dirty bit">dirty bit</span></b>这一行被改过、和主存不一样了。</div>
+    <div data-l="2"><b>写缓冲 <span class="en" data-say="write buffer">write buffer</span></b>先把要写主存的数排在队里，CPU 不必等。</div>
+    <div data-l="3"><b>伪 LRU <span class="en" data-say="pseudo LRU">pseudo-LRU</span></b>用一棵小二叉树近似地记住谁最久没用。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>满了请最久没用的出去；全写每次都写主存，写回等出去时才写；小抽屉后面放大抽屉。</div>
+    <div><i>第二层带走</i>LRU 计数器法 log₂k 位；FIFO 有 Belady 异常；写回 + 写分配，全写 + 非写分配；平均访存时间按层套进去，分清局部和全局缺失率。</div>
+    <div><i>第三层带走</i>硬件用树状伪 LRU；OPT 是事后的标准答案；插入位置也是策略；多级 Cache 包含与否是取舍。</div>
+  </div>
+</section>

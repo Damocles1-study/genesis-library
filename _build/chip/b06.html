@@ -1,0 +1,174 @@
+
+<section class="chap" id="c13" data-vol="卷四 · 层次 · 虚拟存储的硬件">
+  <div class="chead">
+    <div class="big">虚</div>
+    <div>
+      <div class="no">卷四 · 第十三章</div>
+      <h2>虚拟存储的硬件</h2>
+      <dl><dt>讲什么</dt><dd>程序看到的地址和真实的地址不一样，要翻译；页表项里有哪几位；快表记着最近翻译过的几页；一次访存走完整条路：快表 → 页表 → 物理地址 → Cache → 主存；缺页时硬件做什么；段式和段页式；虚拟存储和 Cache 的异同</dd><dt>装置</dt><dd>一次访存走完整条路</dd></dl>
+      <div class="crs" data-c="组成 系统"></div>
+      <div class="lvs"><a data-l="1" href="#c13-1">第一层 · 15 分钟</a><a data-l="2" href="#c13-2">第二层 · 60 分钟</a><a data-l="3" href="#c13-3">第三层 · 25 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>《地基》第二十七章讲过虚拟内存。这一章还讲什么？</span></div>
+    <div class="l"><i class="j">舅</i><span>那一章是操作系统怎样管页表。这一章是硬件那一半：每一次读写都要翻译，翻译怎样快到几乎不花时间。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出“程序看到的地址要翻译”，快表是翻译的小抄。</li>
+      <li><span class="lg lg2">二</span>说出页表项各位的作用；划分虚拟地址、物理地址和 Cache 地址；按“快表 → 页表 → Cache → 主存”做 408 的综合题。</li>
+      <li><span class="lg lg2">二</span>说出缺页时硬件和操作系统各做什么；比较页式、段式、段页式；比较虚拟存储和 Cache。</li>
+      <li><span class="lg lg3">三</span>说出多级页表遍历的硬件、地址空间标识、大页，以及快表“击落”。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c13-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">可以先跳过</span><span class="tm">约 15 分钟</span></div>
+    <div class="lyb">
+<div class="skip"><b>小学生：这一章可以先跳过</b><p>这一章要同时记住好几张表（快表、页表、Cache）怎样接力，第二层的题目也比较长。建议学过《地基》第二十七章、初中以后再细读。下面几段只讲个大概，读完就去下一章。</p></div>
+      <h3>每个程序都以为自己住在 0 号</h3>
+      <p>电脑里同时开着好多程序。每个程序都以为内存是它一个人的，从 0 号格子开始用。其实它们住在内存条上不同的地方。所以程序报的地址（<b>虚拟地址</b>）要先<b>翻译</b>成内存条上真正的地址（<b>物理地址</b>）。</p>
+      <p>翻译按“页”来：一页是一大段连续的格子（小芯用 1024 格一页，Mac 用 16 KB 一页）。地址的前半截是页号，后半截是页里的第几格。翻译只换页号，后半截原样抄过去。页号怎样换，写在内存里的一张表上，叫<b>页表</b>。</p>
+      <h3>小抄</h3>
+      <p>每读一个数，都要先去内存里查页表，再去读真正的那一格：内存要跑两趟，太慢了。所以 CPU 里有一个很小的“小抄”，叫<b>快表</b>（TLB），记着最近翻译过的几页。大多数时候，小抄上就有，一眨眼就翻译好了。</p>
+      <p>主线第 13 步把这条路走了一遍：先查快表，没有就去查页表（读页表本身也要过 Cache），页不在内存里就“缺页”，最后拿着物理地址去查 Cache。</p>
+      <div class="pass" data-id="chip-q13a">
+        <div class="qq" data-a="1"><p>程序报的地址叫什么？</p><ol><li>物理地址</li><li>虚拟地址</li><li>页表</li></ol><p class="ex">要翻译成物理地址。</p></div>
+        <div class="qq" data-a="0"><p>快表是什么？</p><ol><li>记着最近翻译过的几页的小抄</li><li>一种很快的硬盘</li><li>页表的另一个名字</li></ol><p class="ex">放在 CPU 里，很小很快。</p></div>
+        <div class="qq" data-a="2"><p>翻译地址时，哪一部分不变？</p><ol><li>页号</li><li>整个地址</li><li>页里的第几格</li></ol><p class="ex">只换页号。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c13-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：虚拟存储器（页式、段式、段页式）、TLB</span><span class="tm">约 60 分钟</span><span class="sum">页表项：有效位、页框号、脏位、访问位、保护位；页表基址寄存器；TLB 的组织；一次访存的完整流程和各种命中组合；缺页是一种故障；段式和段页式；虚拟存储和 Cache 的比较；一道综合题。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>页、页表、多级页表、有效访问时间、页面置换算法，在《地基》<a href="../base/four.html#c27">第二十七章</a>讲过，那是操作系统的视角；408 组成原理考的是硬件的视角：地址怎样划分、TLB 和 Cache 怎样配合。</p>
+      <h3>页表项和地址变换</h3>
+      <p>虚拟地址 = 虚页号 | 页内地址；物理地址 = 实页号（页框号）| 页内地址。页表放在主存里，起始地址在<b>页表基址寄存器</b>中（每个进程一份，切换进程时操作系统改它）。页表项（PTE）一般有：</p>
+      <ul class="plain">
+        <li><b>有效位</b>（装入位）：这一页在不在主存。为 0 时访问会产生<b>缺页</b>。</li>
+        <li><b>页框号</b>：在主存中的哪一页。</li>
+        <li><b>脏位</b>（修改位）：这一页被写过没有，换出时决定要不要写回磁盘（虚拟存储一律写回，从不全写，因为写磁盘太慢）。</li>
+        <li><b>访问位</b>（引用位）：最近被访问过没有，给替换算法用（如 CLOCK）。</li>
+        <li><b>保护位</b>：可读、可写、可执行、用户可访问。</li>
+      </ul>
+      <p>主线第 13 步的页表项是 16 位：第 15 位有效、14 位脏、13 位访问、低 6 位页框号。</p>
+      <h3>TLB</h3>
+      <p>TLB 是页表项的 Cache，项数少（几十到几千），常用全相联或组相联；它的“标记”是虚页号（全相联时就是整个虚页号，组相联时是虚页号的高位），内容是页框号和各种位。TLB 缺失时由硬件（x86、ARM：硬件页表遍历）或软件（MIPS：缺失时产生异常，由操作系统填）去读页表。</p>
+      <h3>一次访存的完整路线</h3>
+      <ol class="steps">
+        <li>用虚页号查 TLB。命中：直接得到页框号。</li>
+        <li>TLB 缺失：用“页表基址 + 虚页号 × 页表项长度”访问主存中的页表（这次访问也可能命中 Cache）。页表项有效：取出页框号并填入 TLB。无效：<b>缺页异常</b>，转操作系统。</li>
+        <li>页框号拼上页内地址，得到物理地址，用它访问 Cache（物理地址 Cache）。命中：取数。缺失：访问主存，调块进 Cache。</li>
+      </ol>
+      <p>可能的组合：TLB 命中 + 页表不用查 + Cache 命中（最好，一次主存都不访问）；TLB 缺失 + 页表命中 + Cache 缺失；等等。<b>不可能</b>的组合：TLB 命中而页表里该页无效（TLB 里的项一定在页表里有效，换出页时操作系统会把 TLB 对应项作废）；页表缺页而 Cache 命中（页都不在主存，Cache 里更不可能有）。</p>
+      <p><b>缺页</b>是一种<b>故障</b>（第二十五章）：在指令执行过程中检测到，处理完后要<b>重新执行</b>引起缺页的那条指令（不是下一条），所以硬件要保证能精确地回到那条指令。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>虚拟地址 32 位，物理地址 24 位，页大小 4 KB，按字节编址。TLB 有 4 项，全相联。Cache 为直接映射、64 行、块大小 16 B，按物理地址访问。（1）虚拟地址和物理地址各怎样划分？物理地址在 Cache 中怎样划分？（2）TLB 中有一项：虚页号 00032H、有效、页框号 5C1H。访问虚拟地址 0003 2A8CH，物理地址是什么？它落在 Cache 的哪一行，标记是多少？（3）下面的组合哪些可能发生：①TLB 命中、Cache 缺失；②TLB 缺失、页表缺页、Cache 命中；③TLB 缺失、页表命中、Cache 命中。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）页内地址 12 位；虚页号 20 位；页框号 24 − 12 = 12 位。Cache：块内 4 位、行号 6 位、标记 24 − 10 = 14 位。</p>
+          <p>（2）虚页号 00032H、页内地址 A8CH，TLB 命中，物理地址 = 5C1H 拼 A8CH = <b>5C1A8CH</b>。行号 = 物理地址第 9—4 位 = (A8CH ÷ 16) mod 64 = A8H mod 40H = 28H = 第 40 行；标记 = 物理地址 ÷ 2<sup>10</sup> = 1706H。</p>
+          <p>（3）① 可能。② 不可能：页都不在主存，Cache 里不会有它的数据。③ 可能：页表项在主存中，读到页框号后访问的数据恰好在 Cache 里。</p>
+        </div></details>
+      </div>
+      <div class="fig" id="vmFig">
+        <div class="fig-label">装置 · 第十三章</div>
+        <h4>一次访存走完整条路</h4>
+        <p class="how">用主线第 13 步那台小机器：虚拟地址 16 位（页号 6 位 + 页内 10 位）、快表 4 项、只有 4 个页框。点“下一个地址”，看每一次访问走了哪几站；也可以自己填一个十六进制地址。</p>
+        <div class="row"><label class="lab">虚拟地址 <input type="text" id="vmA" value="0010" style="width:5.5em"></label><button class="btn pri" data-x="go">访问</button><button class="btn" data-x="next">下一个地址</button><button class="btn" data-x="w">写这个地址</button><button class="btn" data-x="re">重来</button></div>
+        <div class="vmpath"></div>
+        <div class="twocol"><div><h5>快表</h5><div class="tbl"><table class="t" id="vmTLB"></table></div></div><div><h5>页表（只列有效的）</h5><div class="tbl"><table class="t" id="vmPT"></table></div></div></div>
+        <div class="say"></div>
+      </div>
+      <h3>段式和段页式</h3>
+      <ul class="plain">
+        <li><b>段式</b>：按程序的逻辑分段（代码、数据、栈），段长可变。虚拟地址 = 段号 | 段内偏移；段表项有段基址、段长（要做越界检查）、权限。便于共享和保护，但会产生外部碎片。</li>
+        <li><b>段页式</b>：先分段，段内再分页。地址 = 段号 | 段内页号 | 页内地址；要查段表得到该段页表的位置，再查页表。兼有两者的好处，代价是多一次查表。x86 的段机制在 64 位模式下基本不用了。</li>
+      </ul>
+      <h3>虚拟存储和 Cache</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th></th><th>Cache</th><th>虚拟存储</th></tr>
+          <tr><td>目的</td><td>解决 CPU 和主存的速度差</td><td>解决主存容量不够、程序隔离</td></tr>
+          <tr><td>单位</td><td>块（几十字节）</td><td>页（几 KB）</td></tr>
+          <tr><td>谁来管</td><td>全部由硬件</td><td>硬件翻译 + 操作系统处理缺页</td></tr>
+          <tr><td>缺失代价</td><td>几十到几百拍</td><td>几百万拍（读磁盘）</td></tr>
+          <tr><td>写策略</td><td>写回或全写</td><td>只用写回</td></tr>
+          <tr><td>映射</td><td>直接、组相联、全相联</td><td>全相联（页可以放到任何页框）</td></tr>
+          <tr><td>对程序员</td><td>透明</td><td>对应用程序透明，操作系统要管</td></tr>
+        </table>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>进程切换以后，TLB 里的内容还能用吗？</p>
+        <details><summary>看要点</summary><div><p>不同进程的同一个虚页号对应不同的物理页，旧的 TLB 项不能直接用。办法一：切换时清空 TLB（简单，但切换后要重新缺失一大片）；办法二：每个 TLB 项带一个地址空间标识（ASID，ARM 和 x86 的 PCID），只有标识匹配才算命中，切换时不必清空。内核的映射在所有进程里相同，可以标成全局项。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q13b">
+        <div class="qq" data-a="1"><p>页表项中，替换算法 CLOCK 主要用哪一位？</p><ol><li>脏位</li><li>访问位</li><li>保护位</li></ol><p class="ex">最近被访问过没有。</p></div>
+        <div class="qq" data-a="2"><p>下列哪种组合不可能发生？</p><ol><li>TLB 缺失、页表命中、Cache 缺失</li><li>TLB 命中、Cache 命中</li><li>TLB 命中、页表缺页</li></ol><p class="ex">TLB 里有的页一定在主存中。</p></div>
+        <div class="qq" data-in="20"><p>虚拟地址 32 位、页大小 4 KB，虚页号几位？</p><p class="ex">32 − 12 = 20。</p></div>
+        <div class="qq" data-a="0"><p>缺页处理完以后，返回到？</p><ol><li>引起缺页的那条指令，重新执行</li><li>下一条指令</li><li>程序开头</li></ol><p class="ex">缺页是故障。</p></div>
+        <div class="qq" data-a="1"><p>虚拟存储为什么只用写回？</p><ol><li>写回比较简单</li><li>写磁盘太慢，不能每次都写</li><li>磁盘不能写</li></ol><p class="ex">缺失代价巨大。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c13-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">页表遍历硬件、大页、TLB 击落</span><span class="tm">约 25 分钟</span><span class="sum">四级页表一次缺失要访存四次，硬件用页表遍历缓存；大页让一个 TLB 项管 2 MB；改页表时要通知所有核作废 TLB；Apple Silicon 的 16 KB 页。</span></div>
+    <div class="lyb">
+      <h3>四次访存</h3>
+      <p>64 位系统一般用四级（甚至五级）页表：TLB 缺失时，要依次读四级页表项才找到页框号，最坏访存四次。硬件的<b>页表遍历器</b>会把上层页表项缓存起来（页表遍历缓存、分页结构缓存），常常只需读最后一级；页表项本身也走数据 Cache。虚拟机里还要再翻译一层（客户机物理地址 → 主机物理地址），最坏要访存二十多次，所以硬件又加了专门的嵌套翻译缓存。</p>
+      <h3>大页和 16 KB 的页</h3>
+      <p>TLB 项数有限，它能覆盖的内存 = 项数 × 页大小。4 KB 的页、1536 项的 L2 TLB 只能覆盖 6 MB，大数据程序的 TLB 缺失会很多。办法是大页：x86 的 2 MB、1 GB 页，一个 TLB 项管一大片。Apple Silicon 上的 macOS 用 16 KB 作为基本页，每个 TLB 项覆盖的范围是 4 KB 页的四倍，页表也少一级（第十一章第三层说过，它还让 L1 可以做得更大）。代价是小文件、小分配会浪费更多内存（内部碎片）。</p>
+      <h3>改了页表，要通知所有人</h3>
+      <p>多核时，每个核都有自己的 TLB。操作系统改了某个页表项（比如换出一页、改权限），别的核的 TLB 里可能还存着旧的翻译。于是要发处理器间中断，让每个核作废那一项，这叫 <b>TLB 击落</b>（shootdown），开销不小。ARM 提供了广播式的 TLB 作废指令，可以一条指令通知同一个域里的所有核。</p>
+      <div class="try">
+        <div class="th"><b>页有多大</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% pagesize
+% sysctl vm.pagesize</pre>
+          <p>Apple Silicon 上是 16384。在 Linux 里可以用 <code>getconf PAGESIZE</code>，一般是 4096。</p>
+        </div>
+      </div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>T. W. Barr, A. L. Cox, S. Rixner, “Translation Caching: Skip, Don’t Walk (the Page Table)”, ISCA 2010。</li>
+          <li>A. Bhattacharjee, D. Lustig,《Architectural and Operating System Support for Virtual Memory》, 2017。</li>
+          <li>Arm Architecture Reference Manual：TLB 维护指令（TLBI）与广播。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="13">
+    <div class="mh"><b>主线 · 第 13 步</b><span>快表和页表</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>一次访存走完整条路</i></p>
+      <p><code>translate</code> 先查快表；没有就去内存里读页表（这一次也要过 Cache）；不在内存就缺页，按先进先出赶走一页。十二次访问，打印每一步命中还是缺失。</p>
+      <div class="who1"><b>第一层</b>这一章第一层可以先跳过；这一步也可以直接下载完整文件运行，看看输出就好。</div>
+      <div class="who2"><b>第二层</b>把快表改成 2 路组相联，页表改成两级；对同一串访问，统计访存次数，算出有效访问时间，和 408 的公式对照。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>虚拟地址 <span class="en" data-say="virtual address">virtual address</span></b>程序看到的地址，要翻译。</div>
+    <div data-l="1"><b>快表 <span class="en" data-say="TLB">TLB</span></b>记着最近翻译过的几页，在 CPU 里。</div>
+    <div data-l="2"><b>页表项 <span class="en" data-say="page table entry">page table entry</span></b>一页的翻译和它的几个记号。</div>
+    <div data-l="2"><b>缺页 <span class="en" data-say="page fault">page fault</span></b>要访问的页不在主存，要操作系统去磁盘调。</div>
+    <div data-l="2"><b>段页式 <span class="en" data-say="segmented paging">segmented paging</span></b>先分段，段里再分页。</div>
+    <div data-l="3"><b>击落 <span class="en" data-say="TLB shootdown">TLB shootdown</span></b>改了页表，通知别的核作废旧的快表项。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>程序的地址要翻译；翻译只换页号；快表是翻译的小抄。</div>
+    <div><i>第二层带走</i>TLB → 页表 → 物理地址 → Cache → 主存；TLB 命中的页一定在主存，缺页的数据一定不在 Cache；缺页是故障，回来重做那条指令。</div>
+    <div><i>第三层带走</i>多级页表要硬件遍历和缓存；大页和 16 KB 页扩大 TLB 覆盖；改页表要击落别的核的 TLB。</div>
+  </div>
+</section>

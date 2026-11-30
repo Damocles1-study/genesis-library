@@ -1,0 +1,158 @@
+
+<section class="chap" id="c10" data-vol="卷三 · 主存 · 多体并行">
+  <div class="chead">
+    <div class="big">交</div>
+    <div>
+      <div class="no">卷三 · 第十章</div>
+      <h2>多体并行</h2>
+      <dl><dt>讲什么</dt><dd>一片内存读完一次要歇一会儿；四片轮流工作，挨着的地址分给不同的片，连续读快好几倍；可是如果要的地址全在同一片上，就白搭；两扇门的内存；一次多拿几个字</dd><dt>装置</dt><dd>四个体轮流读</dd></dl>
+      <div class="crs" data-c="组成"></div>
+      <div class="lvs"><a data-l="1" href="#c10-1">第一层 · 30 分钟</a><a data-l="2" href="#c10-2">第二层 · 45 分钟</a><a data-l="3" href="#c10-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>内存慢，那就买一片快的呀。</span></div>
+    <div class="l"><i class="j">舅</i><span>快的太贵。用四片慢的，让它们轮流干活，也能快差不多四倍。就像搬砖，一个人来回跑太慢，四个人排一排轮流递。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出“存取周期”是什么：一片内存读完一次，要过一会儿才能再读。</li>
+      <li><span class="lg lg1">一</span>说出低位交叉为什么让连续读变快，什么时候不管用。</li>
+      <li><span class="lg lg2">二</span>区分单体多字、高位交叉、低位交叉；用 T + (n − 1)r 算时间和带宽；判断一串地址会不会冲突。</li>
+      <li><span class="lg lg2">二</span>说出双端口 RAM 的冲突和忙信号。</li>
+      <li><span class="lg lg3">三</span>说出 DRAM 的 bank、通道和地址打散，GPU 为什么要“合并访问”。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c10-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：上一章的芯片和片选</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>读完要歇一会儿</h3>
+      <p>一片内存，你报一个地址，它要过一会儿才把数送出来；送完以后，它还要再歇一会儿（动态内存要把读坏的那一行写回去），才能接下一个地址。从这一次开始到能开始下一次，这段时间叫<b>存取周期</b>。</p>
+      <p>主线第 10 步假设：一个存取周期 8 拍；总线每 2 拍能接走一个数。只有一片内存时，连续读 16 个字要 16 × 8 = 128 拍，总线大部分时间在干等。</p>
+
+      <h3>四个人轮流</h3>
+      <p>把内存分成 4 块，叫 4 个<b>体</b>（也叫模块），每个体各管一部分地址。怎么分？</p>
+      <ul class="plain">
+        <li><b>高位交叉</b>：第 0 个体管前四分之一的地址，第 1 个体管下一段……挨着的地址都在同一个体里。连续读的时候，还是一个体在忙，另外三个闲着：128 拍。</li>
+        <li><b>低位交叉</b>：地址 0 给第 0 个体，地址 1 给第 1 个体，地址 2 给第 2 个体，地址 3 给第 3 个体，地址 4 又给第 0 个体……看地址的最低两位决定去哪个体。连续读时，第 0 个体刚开始忙，第 1 个体就能接着开始，四个体错开一点点同时干活：只要 38 拍。</li>
+      </ul>
+      <p>像四个人排成一排递砖：第一块砖要等一会儿，后面的每隔一小会儿就来一块。</p>
+
+      <h3>四个人也会撞车</h3>
+      <p>可是，如果程序要的地址是 0、4、8、12……（隔 4 个要一个），它们全在第 0 个体里，另外三个人帮不上忙：又回到 128 拍。主线第 10 步的结果：</p>
+<pre class="out">读 16 个挨着的字：
+  只有一个体（不交叉） 128 拍
+  四体高位交叉        128 拍
+  四体低位交叉        38 拍   （公式 T + (n-1)r = 38 ）
+读 16 个隔 4 个的字（全落在同一个体）：
+  四体低位交叉        128 拍
+  八体低位交叉        66 拍</pre>
+      <p>换成 8 个体，隔 4 个读就分到了两个体上，又快了一倍。</p>
+      <div class="fig" id="ilvFig">
+        <div class="fig-label">装置 · 第十章</div>
+        <h4>四个体轮流读</h4>
+        <p class="how">一行是一个体，色块是它在忙（数字是第几个地址）。选体的个数、交叉方式和要读的地址，看总共要几拍。试试“隔 4 个”，再把体的个数换成 8。</p>
+        <div class="btns" data-n></div>
+        <div class="btns" data-k></div>
+        <div class="btns" data-p></div>
+        <div class="tl"></div>
+        <div class="say"></div>
+      </div>
+      <h3>两扇门</h3>
+      <p>还有一种办法：给一片内存开两扇门（两套地址线和数据线），两个人可以同时从两扇门进出，这叫<b>双端口</b>内存。只有两个人同时要同一格、而且有人要写时，才得排队。</p>
+      <div class="task" data-id="chip-t10a">
+        <div class="th"><b>递砖游戏</b></div>
+        <div class="tb"><p>找三四个人，每人拿一本书当“一个体”。规定：每个人从接到请求到递出书要数到 8，递完马上能接下一个。你当总线，每数 2 下喊一个地址。先按“0、1、2、3……”喊，再按“0、4、8、12……”喊，比比谁更快。</p></div>
+      </div>
+      <div class="pass" data-id="chip-q10a">
+        <div class="qq" data-a="1"><p>存取周期是什么？</p><ol><li>读一个字的时间</li><li>从这次开始到能开始下一次的时间</li><li>一秒钟读几次</li></ol><p class="ex">读完还要歇一会儿。</p></div>
+        <div class="qq" data-a="0"><p>低位交叉时，地址 6 在四个体里的第几个？</p><ol><li>第 2 个</li><li>第 1 个</li><li>第 6 个</li></ol><p class="ex">6 除以 4 余 2。</p></div>
+        <div class="qq" data-a="2"><p>连续读的时候，哪种分法快？</p><ol><li>高位交叉</li><li>不分</li><li>低位交叉</li></ol><p class="ex">挨着的地址在不同的体里。</p></div>
+        <div class="qq" data-a="1"><p>四体低位交叉，隔 4 个读一次，会怎样？</p><ol><li>更快</li><li>全落在同一个体，和不分一样慢</li><li>出错</li></ol><p class="ex">撞车了。</p></div>
+        <div class="qq" data-a="0"><p>双端口内存什么时候要排队？</p><ol><li>两边同时访问同一格且有人写</li><li>两边访问不同的格</li><li>永远不排队</li></ol><p class="ex">只有冲突时才等。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c10-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：双端口 RAM 和多模块存储器</span><span class="tm">约 45 分钟</span><span class="sum">双端口 RAM 的冲突和 BUSY#；单体多字；多体并行：高位交叉（顺序方式）和低位交叉（交叉方式）；流水线方式 T = m·r；连续读 n 个字的时间 T + (n − 1)r；带宽；模块冲突的判断。</span></div>
+    <div class="lyb">
+      <h3>双端口 RAM</h3>
+      <p>两套独立的地址线、数据线、读写控制，可以同时访问。冲突情况：两个端口同时访问同一单元，且至少一个在写（同时读同一单元没问题）。这时由仲裁逻辑让一个端口先做，向另一个端口发出 BUSY#，它要等待。常用在多处理器之间共享数据、或 CPU 和显示控制器共享显存。</p>
+      <h3>多模块存储器</h3>
+      <ul class="plain">
+        <li><b>单体多字</b>：一个存储体，但每个单元存 m 个字，一次读出 m 个字送进 m 字宽的数据寄存器，总线再一个一个取走。要求指令和数据连续存放；遇到转移就浪费。</li>
+        <li><b>高位交叉（顺序方式）</b>：高位地址选模块、低位地址选模块内单元。连续地址在同一模块。好处是扩容方便、某个模块坏了不影响别的；主要用来扩大容量，不提高连续访问的速度（不同程序放在不同模块时可以并行）。</li>
+        <li><b>低位交叉（交叉方式）</b>：低位地址选模块（m 个模块用 log<sub>2</sub>m 位），连续地址分在不同模块。各模块按 r = T/m 错开启动（流水线方式），T 是存取周期，r 是总线传送周期。连续读 n 个字的时间 = T + (n − 1)r；读 m 个字只需 T + (m − 1)r，而不是 mT。</li>
+      </ul>
+      <p>理想条件：m ≥ T/r（交叉存储器的模块数至少等于存取周期和总线周期之比），否则总线要等模块。带宽 = 每次传送的位数 ÷ 平均每字的时间。</p>
+      <p><b>模块冲突</b>：低位交叉时，若某个访问的模块号和它前面 m − 1 次访问中的某个相同（那个模块还没歇完），就要等。判断方法：看地址 mod m，相邻 m 个以内有没有重复。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>4 个模块交叉存储，每个模块存取周期 T = 200 ns，总线传送周期 r = 50 ns，字长 16 位。（1）连续读 8 个字，低位交叉和高位交叉各要多少时间？低位交叉的带宽？（2）低位交叉时，访问地址序列 0, 1, 5, 9, 2, 6, 3（十进制），哪些访问会和前面的冲突？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）低位交叉：200 + 7 × 50 = 550 ns；高位交叉（连续地址在同一模块）：8 × 200 = 1600 ns。带宽 = 8 × 16 位 ÷ 550 ns ≈ 2.33 × 10<sup>8</sup> 位/秒（约 29 MB/s）。</p>
+          <p>（2）模块号 = 地址 mod 4：0→0、1→1、5→1、9→1、2→2、6→2、3→3。每个访问看它前面 3 次以内有没有同一模块：5 和前面的 1 同在模块 1，冲突；9 和前面的 5、1 同在模块 1，冲突；6 和前面的 2 同在模块 2，冲突。</p>
+        </div></details>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>二维数组按列访问为什么在交叉存储（以及后面的 Cache）里都吃亏？有什么补救？</p>
+        <details><summary>看要点</summary><div><p>按列访问的步长是一行的长度；若行长是模块数（或 bank 数）的倍数，连续的访问全打在同一个模块上，失去并行。补救：给每行多留几个空位（填充，使行长不是 2 的幂），或者换循环顺序、分块；硬件上用地址异或打散（第三层）。GPU 共享内存的“bank 冲突”也是同一件事，常用的解法同样是填充一列。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q10b">
+        <div class="qq" data-a="2"><p>4 模块低位交叉，T = 400 ns，r = 100 ns，连续读 4 个字要多久？</p><ol><li>1600 ns</li><li>400 ns</li><li>700 ns</li></ol><p class="ex">400 + 3 × 100。</p></div>
+        <div class="qq" data-a="0"><p>高位交叉的主要作用是？</p><ol><li>扩大容量</li><li>提高连续访问速度</li><li>减少刷新</li></ol><p class="ex">连续地址在同一模块。</p></div>
+        <div class="qq" data-in="4"><p>T = 200 ns、r = 50 ns，要达到最大带宽至少要几个模块？</p><p class="ex">m ≥ T/r = 4。</p></div>
+        <div class="qq" data-a="1"><p>双端口 RAM 两个端口同时读同一单元，会怎样？</p><ol><li>冲突，一个要等</li><li>不冲突</li><li>数据损坏</li></ol><p class="ex">只读不冲突；有写才冲突。</p></div>
+        <div class="qq" data-a="1"><p>单体多字存储器的缺点是？</p><ol><li>不能读</li><li>遇到转移或数据不连续时，一次读出的字浪费</li><li>要刷新</li></ol><p class="ex">要求连续存放。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c10-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">bank、通道、地址打散</span><span class="tm">约 20 分钟</span><span class="sum">一片 DRAM 内部有多个 bank，一条内存通道上有多片，一台机器有多个通道；控制器用异或把地址打散，避免步长冲突；GPU 的合并访问和 bank 冲突。</span></div>
+    <div class="lyb">
+      <h3>交叉无处不在</h3>
+      <p>今天的“多体”有好几层：一片 DDR 颗粒里有 8 到 32 个 bank（DDR4 起还分 bank group），可以各自激活不同的行；一条通道上有多片（rank）；一台机器有多个通道，每个通道有自己的控制器。Apple 的 M 系列把很多个窄的 LPDDR 通道并在一起，换来很高的总带宽。地址怎样分到通道、rank、bank、行、列上，是内存控制器的设计：简单取低位会让 2 的幂步长的访问撞车，所以常把几段地址位异或起来再选 bank（异或打散），让各种步长都比较均匀。</p>
+      <h3>GPU 的合并访问</h3>
+      <p>GPU 一次让 32 个线程执行同一条读指令。如果它们读的地址挨在一起，硬件把它们合并成一两次大的访问；如果东一个西一个，就要拆成很多次。GPU 片上的共享内存分成 32 个 bank，同一拍里多个线程访问同一个 bank 的不同地址要排队（bank 冲突），老办法是给二维数组每行多加一列。这和第二层面试题是同一个道理。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>B. Jacob, S. Ng, D. Wang,《Memory Systems: Cache, DRAM, Disk》第 10—13 章。</li>
+          <li>Z. Zhang, Z. Zhu, X. Zhang, “A Permutation-based Page Interleaving Scheme to Reduce Row-buffer Conflicts”, MICRO 2000。</li>
+          <li>NVIDIA, <i>CUDA C++ Programming Guide</i>：全局内存合并访问与共享内存 bank 冲突。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="10">
+    <div class="mh"><b>主线 · 第 10 步</b><span>多体交叉</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>四个体轮流工作</i></p>
+      <p><code>interleave</code> 让每个体忙 T 拍、总线每 r 拍接走一个数。连续读 16 个字：不交叉 128 拍，低位交叉 38 拍；可是隔 4 个读一次，四个体又挤成一个。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 xin.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>把模拟器改成能读一串真实程序的访存地址（第 16 步以后有），统计不同交叉体数下的平均等待；推导“隔 k 个读”时冲突的条件（k 和 m 的最大公约数）。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>存取周期 <span class="en" data-say="memory cycle time">memory cycle time</span></b>开始一次访问到能开始下一次的最短时间。</div>
+    <div data-l="1"><b>低位交叉 <span class="en" data-say="low-order interleaving">low-order interleaving</span></b>地址最低几位选体，挨着的地址在不同的体。</div>
+    <div data-l="1"><b>双端口 <span class="en" data-say="dual-port">dual-port</span></b>一片内存开两扇门，两边可以同时访问。</div>
+    <div data-l="2"><b>模块冲突 <span class="en" data-say="bank conflict">bank conflict</span></b>要访问的体还在忙，只好等。</div>
+    <div data-l="2"><b>单体多字 <span class="en" data-say="wide memory">wide memory</span></b>一个单元存几个字，一次读出几个字。</div>
+    <div data-l="3"><b>合并访问 <span class="en" data-say="coalescing">coalescing</span></b>很多个挨着的小访问合成一个大访问。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>内存读完要歇；几个体轮流干，挨着的地址分给不同的体，就快好几倍；要的东西全挤在一个体上，就白搭。</div>
+    <div><i>第二层带走</i>低位交叉连续读 n 个字 T + (n − 1)r；m ≥ T/r；冲突看地址 mod m 在 m 个以内重不重复；双端口有写才冲突。</div>
+    <div><i>第三层带走</i>bank、rank、通道层层交叉；控制器用异或打散地址；GPU 要合并访问、避开 bank 冲突。</div>
+  </div>
+</section>

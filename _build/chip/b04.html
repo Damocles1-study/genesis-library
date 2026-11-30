@@ -1,0 +1,202 @@
+
+<section class="chap" id="c11" data-vol="卷四 · 层次 · Cache 的定量计算">
+  <div class="vol-h">
+    <div class="k">卷四</div>
+    <h2>层次</h2>
+    <p>主存又大又慢，寄存器又小又快。中间垫上几层 Cache，最近用过的放手边；再往外，是程序以为自己独占的“虚拟”内存，和断电也不忘的磁盘、固态硬盘。这一卷把每一层都算清楚：多大、多快、命中多少、错过了要等多久。</p>
+  </div>
+  <div class="chead">
+    <div class="big">映</div>
+    <div>
+      <div class="no">卷四 · 第十一章</div>
+      <h2>Cache 的定量计算</h2>
+      <dl><dt>讲什么</dt><dd>Cache 一次搬一整块；地址切成三段：标记、组号、块内地址；直接映射像固定座位，组相联像一排里随便坐；Cache 除了数据还要存标记和几位记号，一共多少位；照着程序算命中率：按行读和按列读差多少</dd><dt>装置</dt><dd>Cache 模拟器</dd></dl>
+      <div class="crs" data-c="组成"></div>
+      <div class="lvs"><a data-l="1" href="#c11-1">第一层 · 35 分钟</a><a data-l="2" href="#c11-2">第二层 · 60 分钟</a><a data-l="3" href="#c11-3">第三层 · 25 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>《地基》里说 Cache 是手边的小抽屉。抽屉怎么知道里面放的是哪一格的数？</span></div>
+    <div class="l"><i class="j">舅</i><span>每一格抽屉上贴一张小纸条，写着“我装的是哪一块”。这张纸条也要占地方，这一章就算它占多少。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出 Cache 为什么一次搬一整块，地址为什么要切成三段。</li>
+      <li><span class="lg lg1">一</span>说出按行读数组为什么比按列读快很多。</li>
+      <li><span class="lg lg2">二</span>给定 Cache 和主存的参数，写出三种映射方式的地址结构，算出 Cache 的总位数（含有效位、脏位、替换位）。</li>
+      <li><span class="lg lg2">二</span>照着一段程序算命中率，判断两个数组会不会互相挤掉。</li>
+      <li><span class="lg lg3">三</span>说出虚拟索引物理标记、Cache 大小和页大小的关系，以及非阻塞 Cache、预取器。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c11-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：《地基》第十六章的存储层次和缓存</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>一次搬一整块</h3>
+      <p>你从图书馆借书，不会只借一页，而是借一整本：因为看完这一页，多半要看下一页。内存也一样：用了一个数，多半很快要用它旁边的数（这叫<b>空间局部性</b>）；用过的数，多半很快还要再用（<b>时间局部性</b>）。</p>
+      <p>所以 Cache 每次从主存搬东西，不是搬一个字，而是搬<b>一整块</b>（比如 4 个挨着的字）。Cache 里放块的地方叫<b>行</b>。</p>
+
+      <h3>地址切三段</h3>
+      <p>小芯的 Cache 有 8 行，每块 4 个字，一块只能放进固定的一行（<b>直接映射</b>，像电影院的固定座位）。一个 16 位地址这样切：</p>
+      <div class="fmt"><span class="f0" style="flex:11"><b>标记 11 位</b><small>是哪一块</small></span><span class="f1" style="flex:3"><b>行号 3 位</b><small>坐第几行</small></span><span class="f2" style="flex:2"><b>块内 2 位</b><small>块里第几个</small></span></div>
+      <ul class="plain">
+        <li>最右 2 位：这个字在块里是第几个（4 个字要 2 位）。</li>
+        <li>中间 3 位：这一块该坐第几行（8 行要 3 位）。</li>
+        <li>剩下的 11 位：<b>标记</b>。很多块都会坐到同一行，标记就是贴在抽屉上的纸条，说明现在坐着的是谁。</li>
+      </ul>
+      <p>找一个数：先看中间那 3 位，走到那一行；再看那一行的纸条和地址的标记一样不一样。一样就是<b>命中</b>，不一样就是<b>缺失</b>，要去主存搬。</p>
+      <p>纸条也要存：每一行除了 4 × 16 = 64 位数据，还要 11 位标记，再加 1 位“这一行有没有装东西”（有效位）。主线第 11 步算出：8 行一共 608 位，其中数据只有 512 位。</p>
+
+      <h3>按行读，按列读</h3>
+      <p>一个 16 × 16 的数组，一行 16 个字，挨着放在内存里。</p>
+      <ul class="plain">
+        <li><b>按行读</b>（一行读完再读下一行）：每块 4 个字，第一个缺失、搬进来，后面 3 个都命中。命中率 75%。</li>
+        <li><b>按列读</b>（先读每一行的第 0 个，再读每一行的第 1 个……）：每次跳 16 个字，跳到别的块；8 行的抽屉很快就被挤满、挤掉。等回头读第 1 列时，刚才搬进来的块早被挤走了。命中率 0%！</li>
+      </ul>
+      <p>同一个程序，换一个循环顺序，快慢差好几倍。主线第 11 步的结果：</p>
+<pre class="out">   8 行 × 每块  4 字，1 路：按行  75.0%  按列   0.0%
+   8 行 × 每块  4 字，2 路：按行  75.0%  按列   0.0%
+  16 行 × 每块 16 字，1 路：按行  93.8%  按列  93.8%
+交替读 A[i]、B[i]，1 路组相联：命中率 0.0%
+交替读 A[i]、B[i]，2 路组相联：命中率 75.0%</pre>
+      <p>最后两行：两个数组的地址刚好差 256，每对 A[i]、B[i] 都抢同一行座位，你挤我、我挤你，一次都不命中。改成<b>两路组相联</b>（每一组有两个座位，随便坐），两个人各坐一个，就好了。</p>
+      <div class="fig" id="cacheFig">
+        <div class="fig-label">装置 · 第十一章</div>
+        <h4>Cache 模拟器</h4>
+        <p class="how">选 Cache 的样子（几行、每块几个字、几路）和程序，看地址怎样切、每一次访问是命中（绿）还是缺失（红），最后的命中率和 Cache 一共要多少位。</p>
+        <div class="row"><label class="lab">行数 <select id="ccL"><option>4</option><option selected>8</option><option>16</option><option>32</option></select></label><label class="lab">每块几个字 <select id="ccB"><option>1</option><option>2</option><option selected>4</option><option>8</option><option>16</option></select></label><label class="lab">几路 <select id="ccW"><option selected>1</option><option>2</option><option>4</option><option>8</option></select></label></div>
+        <div class="btns" data-p></div>
+        <div class="fmt" id="ccFmt"></div>
+        <div class="memgrid" id="ccG"></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="chip-t11a">
+        <div class="th"><b>改循环顺序</b></div>
+        <div class="tb"><p>在装置里，先用“按列读”，记下命中率。只改“每块几个字”，从 1 改到 16，命中率怎样变？再改“行数”，要多少行，按列读才开始有命中？想一想为什么。</p></div>
+      </div>
+      <div class="pass" data-id="chip-q11a">
+        <div class="qq" data-a="1"><p>Cache 为什么一次搬一整块？</p><ol><li>因为一个字太小搬不动</li><li>用了一个数，多半很快要用它旁边的数</li><li>为了省电</li></ol><p class="ex">空间局部性。</p></div>
+        <div class="qq" data-in="2"><p>每块 4 个字，地址最右边要几位表示块内第几个？</p><p class="ex">4 = 2 的 2 次方。</p></div>
+        <div class="qq" data-a="2"><p>标记是做什么的？</p><ol><li>表示块内第几个</li><li>表示坐第几行</li><li>说明这一行现在坐的是哪一块</li></ol><p class="ex">贴在抽屉上的纸条。</p></div>
+        <div class="qq" data-in="75|75%"><p>每块 4 个字，按行读数组，命中率大约是百分之几？</p><p class="ex">1 次缺失、3 次命中。</p></div>
+        <div class="qq" data-a="0"><p>两个数组老抢同一行，可以怎样改 Cache？</p><ol><li>改成两路组相联</li><li>把块变小</li><li>去掉有效位</li></ol><p class="ex">一组两个座位，各坐一个。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c11-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：Cache 和主存的映射方式、Cache 的总容量、命中率计算</span><span class="tm">约 60 分钟</span><span class="sum">三种映射的地址结构；每行的位数 = 有效位 + 脏位 + 替换位 + 标记 + 数据；按字节编址时的换算；照着程序算命中率：按行、按列、两个数组冲突；块大小的取舍。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>命中率、平均访问时间、三种映射的思想在《地基》<a href="../base/two.html#c16">第十六章第二层</a>讲过。这一章专门做 408 的定量题：位数和命中率。</p>
+      <h3>地址结构</h3>
+      <p>设主存地址 m 位，块大小 2<sup>b</sup> 字节（按字节编址），Cache 共 2<sup>c</sup> 行：</p>
+      <ul class="plain">
+        <li><b>直接映射</b>：标记 m − c − b | 行号 c | 块内地址 b。</li>
+        <li><b>k 路组相联</b>（2<sup>c</sup>/k = 2<sup>s</sup> 组）：标记 m − s − b | 组号 s | 块内地址 b。路数翻倍，组号少一位、标记多一位。</li>
+        <li><b>全相联</b>：标记 m − b | 块内地址 b。要同时和所有行的标记比较（比较器个数 = 行数），组相联要 k 个比较器。</li>
+      </ul>
+      <h3>Cache 一共多少位</h3>
+      <p>每行 = 有效位 1 + 标记 + 数据 2<sup>b</sup> × 8，再加：写回法要 1 位<b>脏位</b>（第十二章）；LRU 替换要 log<sub>2</sub>k 位<b>替换位</b>（计数器法，第十二章；直接映射不需要）。<b>总容量</b> = 行数 × 每行位数。题目说“Cache 的数据区多大”时，标记等不算在内；说“Cache 总容量”或“共需多少位”时要全算。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>主存地址 32 位，按字节编址；Cache 数据区 8 KB，块大小 32 B，写回法。（1）直接映射时，地址如何划分？Cache 共需多少位？（2）改为 4 路组相联、LRU 替换，再答一遍。</p>
+        <details><summary>看解答</summary><div>
+          <p>块内地址 5 位；共 8 KB ÷ 32 B = 256 行。</p>
+          <p>（1）行号 8 位，标记 32 − 8 − 5 = 19 位。每行 = 有效 1 + 脏 1 + 标记 19 + 数据 256 = 277 位，共 256 × 277 = 70912 位。</p>
+          <p>（2）64 组，组号 6 位，标记 21 位。每行 = 1 + 1 + LRU 2 + 21 + 256 = 281 位，共 256 × 281 = 71936 位。</p>
+        </div></details>
+      </div>
+      <h3>照着程序算命中率</h3>
+      <p>套路：① 每个数组元素占几字节、数组从哪个地址开始、按行优先存放；② 一块装几个元素；③ 按循环顺序写出访问的地址，看每块第一次访问时缺失、后面是否还在 Cache 里；④ 冲突时看两个地址的行号（组号）是否相同。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>接上题的直接映射 Cache（8 KB、块 32 B）。<code>int a[256][256];</code>（int 4 字节）从地址 0 开始，行优先存放，Cache 开始为空，只考虑数组 a 的访问。（1）程序 A 按 <code>for i for j: s += a[i][j]</code> 求和，命中率多少？（2）程序 B 按 <code>for j for i: s += a[i][j]</code> 求和，命中率多少？（3）若数组改成 <code>int a[256][257]</code> 呢？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）一块 32 B 装 8 个 int。按行访问，每块第一个缺失、后 7 个命中：7/8 = 87.5%。</p>
+          <p>（2）a[i][j] 的地址 = (256i + j) × 4，块号 = (256i + j) / 8 = 32i + j/8，行号 = 块号 mod 256 = (32i + ⌊j/8⌋) mod 256。固定 j，i 从 0 到 255，行号只有 8 种取值（32i mod 256 每 8 个 i 循环一次），256 个块抢 8 行；轮到 j + 1 时，同一块早被挤走。每次都缺失：命中率 0。</p>
+          <p>（3）每行 257 个 int，块号 = (257i + j) / 8，相邻两行在 Cache 里的位置错开了，一列的 256 个元素分散在约 256 个不同的行（257 × 4 = 1028 字节，不是 Cache 大小的约数）。第一遍 j = 0 时每块缺失一次，之后 j = 1…7 时这些块大多还在：命中率接近 7/8。这就是“填充一列”的用意（第十章面试题）。</p>
+        </div></details>
+      </div>
+      <h3>块多大合适</h3>
+      <p>块变大：空间局部性用得更好，缺失率先下降；但 Cache 总容量不变时行数变少，冲突变多，缺失率后来又上升；而且每次缺失要搬的字更多，缺失代价变大。所以存在一个最合适的块大小（通常 32—128 字节）。主线第 11 步的第二层任务就是画这条曲线。</p>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么矩阵乘法要“分块”？</p>
+        <details><summary>看要点</summary><div><p>朴素的 i-j-k 三重循环里，B 按列访问，每次换列都可能缺失；矩阵大于 Cache 时，算 C 的一行要把整个 B 扫一遍，B 反复被挤出去。分块把矩阵切成能放进 Cache 的小块，在小块内部把所有乘加做完再换块，每个元素被搬进 Cache 一次就用很多次（提高时间局部性）。主线第 12 步还会看到：只把循环换成 i-k-j，命中率就从 72% 升到 93%。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q11b">
+        <div class="qq" data-in="17"><p>主存地址 32 位、按字节编址，Cache 512 行、块 64 B，直接映射，标记几位？</p><p class="ex">块内 6 位，行号 9 位，标记 32 − 9 − 6 = 17 位。</p></div>
+        <div class="qq" data-a="1"><p>直接映射改成 2 路组相联（行数不变），标记位数怎样变？</p><ol><li>少 1 位</li><li>多 1 位</li><li>不变</li></ol><p class="ex">组号少 1 位，标记多 1 位。</p></div>
+        <div class="qq" data-a="0"><p>8 路组相联、LRU，每行要几位替换位（计数器法）？</p><ol><li>3</li><li>8</li><li>1</li></ol><p class="ex">log₂8 = 3。</p></div>
+        <div class="qq" data-a="2"><p>块大小从 16 B 一路增大到 1 KB（容量不变），缺失率一般怎样变？</p><ol><li>一直下降</li><li>一直上升</li><li>先降后升</li></ol><p class="ex">先用上空间局部性，后来行太少、冲突增多。</p></div>
+        <div class="qq" data-a="1"><p>全相联 Cache 有 64 行，查找时需要几个比较器？</p><ol><li>1</li><li>64</li><li>6</li></ol><p class="ex">要和每一行的标记同时比较。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c11-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">虚拟索引物理标记、真实的 L1、非阻塞和预取</span><span class="tm">约 25 分钟</span><span class="sum">L1 一边查快表一边用页内地址选组；所以 L1 容量 ≤ 页大小 × 路数；Apple 用 16 KB 的页，L1 就能做到 128 KB；没命中时不必停下来等：非阻塞 Cache；预取器猜你下一步要哪块。</span></div>
+    <div class="lyb">
+      <h3>一边翻译，一边查</h3>
+      <p>程序用的是虚拟地址，Cache 按物理地址存（第十三章）。若先查快表翻译、再查 L1，就多了一段时间。常见做法是<b>虚拟索引、物理标记</b>（VIPT）：组号只取自页内地址（虚拟和物理一样，不用翻译），在查快表的同时就选好组、读出各路的标记，快表一出结果马上比较。条件是“组号 + 块内地址”的位数不超过页内地址的位数，即 <b>每路的大小 ≤ 页大小</b>，所以 L1 容量 ≤ 页大小 × 路数。4 KB 的页、8 路，L1 最多 32 KB，这正是很多 x86 处理器 L1 数据 Cache 长期停在 32—48 KB 的原因之一。Apple Silicon 的 macOS 用 16 KB 的页，公开分析认为它的性能核 L1 数据 Cache 为 128 KB、8 路，正好满足这个关系。</p>
+      <h3>不停下来等</h3>
+      <p>简单的 Cache 一缺失就让流水线停住（主线第 23 步就是这样）。高性能核用<b>非阻塞 Cache</b>：缺失时记在一张表里（MSHR），后面不相关的访问照常进行，同时可以有十几个、几十个缺失在路上；还会把缺失的那个字先送回来（关键字优先）。<b>预取器</b>观察访问规律（顺序、固定步长、甚至链表指针），提前把下一块搬进来。所以按行读数组在真机上几乎不缺失，而按列读、随机读就快不起来。</p>
+      <div class="try">
+        <div class="th"><b>量一量按行和按列</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="rowcol.c">#include &lt;stdio.h&gt;
+#include &lt;time.h&gt;
+#define N 4096
+static int a[N][N];
+int main(void) {
+    long s = 0; clock_t t = clock();
+    for (int i = 0; i &lt; N; i++) for (int j = 0; j &lt; N; j++) s += a[i][j];
+    printf("按行 %.3f 秒\n", (double)(clock() - t) / CLOCKS_PER_SEC); t = clock();
+    for (int j = 0; j &lt; N; j++) for (int i = 0; i &lt; N; i++) s += a[i][j];
+    printf("按列 %.3f 秒  (%ld)\n", (double)(clock() - t) / CLOCKS_PER_SEC, s);
+    return 0;
+}</pre>
+<pre class="sh">% clang -O1 rowcol.c -o rowcol &amp;&amp; ./rowcol</pre>
+          <p>按列常常慢上好几倍到十几倍（因机器而异）。把 N 改成 4097 再试，看看“填充一列”有没有帮助。《地基》第十六章第三层有量出 Cache 大小的程序。</p>
+        </div>
+      </div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>A. J. Smith, “Cache Memories”, <i>ACM Computing Surveys</i>, 1982。</li>
+          <li>D. Kroft, “Lockup-free Instruction Fetch/Prefetch Cache Organization”, ISCA 1981：非阻塞 Cache。</li>
+          <li>J. L. Hennessy, D. A. Patterson,《计算机体系结构：量化研究方法》第二章：存储层次设计。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="11">
+    <div class="mh"><b>主线 · 第 11 步</b><span>Cache 地址三段</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>一块可以配置的 Cache</i></p>
+      <p><code>split</code> 把地址切成标记、组号、块内地址；<code>cache_access</code> 查一组里的几行，没命中就整块搬进来。按行读数组 75%，按列读 0%；两个数组撞在同一组，两路组相联就救回来了。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 xin.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>用 C 写同样的 Cache 模拟器，读入一个地址文件；用《地基》第十六章的程序生成真实的访存序列，画出“块大小—命中率”曲线，找出最好的块大小。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>块 <span class="en" data-say="block">block</span></b>Cache 一次搬的一段挨着的数据，也叫行。</div>
+    <div data-l="1"><b>标记 <span class="en" data-say="tag">tag</span></b>贴在每一行上的纸条：这一行装的是哪一块。</div>
+    <div data-l="1"><b>命中 <span class="en" data-say="hit">hit</span></b>要的东西已经在 Cache 里。</div>
+    <div data-l="2"><b>组相联 <span class="en" data-say="set associative">set associative</span></b>每块可以放进某一组里的任意一行。</div>
+    <div data-l="2"><b>有效位 <span class="en" data-say="valid bit">valid bit</span></b>这一行有没有装东西。</div>
+    <div data-l="3"><b>预取 <span class="en" data-say="prefetching">prefetching</span></b>猜下一步要哪块，提前搬进来。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>一次搬一整块；地址切成标记、行号、块内；纸条也占地方；按行读快、按列读慢；老抢座位就多给几个座位。</div>
+    <div><i>第二层带走</i>每行位数 = 有效 + 脏 + 替换 + 标记 + 数据；路数翻倍标记多一位；算命中率先写清地址和块号，再看谁挤谁。</div>
+    <div><i>第三层带走</i>VIPT 让 L1 容量受“页大小 × 路数”限制；非阻塞 Cache 和预取器让顺序访问几乎不缺失。</div>
+  </div>
+</section>

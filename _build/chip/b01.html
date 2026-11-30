@@ -1,0 +1,190 @@
+
+<section class="chap" id="c8" data-vol="卷三 · 主存 · 寄存器堆">
+  <div class="vol-h">
+    <div class="k">卷三</div>
+    <h2>主存</h2>
+    <p>从 CPU 自己身上的寄存器开始，往外走到内存条：寄存器堆怎样一拍读两个写一个；内存怎样用一片片小芯片拼成大的、怎样接到 CPU 上；几个存储体怎样轮流工作，让连续读快好几倍。</p>
+  </div>
+  <div class="chead">
+    <div class="big">寄</div>
+    <div>
+      <div class="no">卷三 · 第八章</div>
+      <h2>寄存器堆</h2>
+      <dl><dt>讲什么</dt><dd>CPU 自己的小格子，最快；为什么是 8 个；r0 永远是 0；两个读口、一个写口；译码器选“写哪个”，多路选择器选“读哪个”；同一拍里又读又写，读到旧的还是新的</dd><dt>装置</dt><dd>寄存器堆</dd></dl>
+      <div class="crs" data-c="组成"></div>
+      <div class="lvs"><a data-l="1" href="#c8-1">第一层 · 30 分钟</a><a data-l="2" href="#c8-2">第二层 · 45 分钟</a><a data-l="3" href="#c8-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>小机只有一个 ACC，什么都往里放。小芯为什么要 8 个？</span></div>
+    <div class="l"><i class="j">舅</i><span>算 a + b 的时候，a、b 和结果都得有地方放。只有一个格子，就要不停地往内存里搬来搬去，内存慢呀。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出寄存器为什么快、为什么不能做得很多。</li>
+      <li><span class="lg lg1">一</span>说出寄存器堆的“两个读口一个写口”是什么意思，写进去的数什么时候才算数。</li>
+      <li><span class="lg lg2">二</span>列出 CPU 里的各种寄存器，说出哪些程序员看得见；算出寄存器堆的选择器和译码器规模。</li>
+      <li><span class="lg lg2">二</span>用 Verilog 写一个两读一写的寄存器堆，测出“同一拍先读到旧值”。</li>
+      <li><span class="lg lg3">三</span>说出零寄存器、寄存器窗口和物理寄存器堆（重命名）各是怎么回事。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c8-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：锁存器和寄存器（《地基》第十一章）</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>手边的格子</h3>
+      <p>《地基》第十一章，两个门交叉一接，就能记住一个比特；16 个并排，就是一个 16 位的寄存器。寄存器就长在 CPU 里面，ALU 旁边，读它几乎不要时间。</p>
+      <p>那为什么不在 CPU 里放一万个寄存器，把内存都省了？</p>
+      <ul class="plain">
+        <li>寄存器多了，CPU 就变大、变贵、变热。</li>
+        <li>更要紧的是：指令里要写“用第几个寄存器”。8 个寄存器，号码用 3 位就够；一万个，每次都要写 14 位，指令就装不下了。</li>
+      </ul>
+      <p>所以小芯有 8 个寄存器，叫 r0 到 r7。其中 <b>r0 永远是 0</b>：读它总是 0，往里写什么都会被扔掉。这听起来很浪费，其实很好用：想把 r1 抄到 r2，就写 “r2 = r1 + r0”；想比较 r1 是不是 0，就拿它和 r0 比。</p>
+
+      <h3>两个读口，一个写口</h3>
+      <p>一条加法指令 “r3 = r1 + r2”，要<b>同时</b>读出 r1 和 r2，算完再写进 r3。所以 8 个寄存器装在一起，开了三个“口”：</p>
+      <ul class="plain">
+        <li><b>读口 A</b>：报一个号码，马上送出那个寄存器的数；</li>
+        <li><b>读口 B</b>：再报一个号码，同时送出另一个；</li>
+        <li><b>写口</b>：报一个号码和一个数，等时钟一跳，才写进去。</li>
+      </ul>
+      <p>这一整套叫<b>寄存器堆</b>。</p>
+
+      <h3>谁来管号码</h3>
+      <p>写口用一个<b>译码器</b>：3 根线进去，8 根线出来，只有号码对应的那一根是 1，那个寄存器才打开“门”收下新数。</p>
+      <p>读口用<b>多路选择器</b>：8 个寄存器的数都摆在它面前，它按号码挑一个送出去。16 位要 16 个这样的选择器并排，每个管一位。</p>
+      <div class="mc">
+        <h5>红石里的寄存器堆</h5>
+        <p>红石电脑里常见一排排的“内存格”，每一格是几个锁存器。地址线经过一个红石译码器，只点亮要写的那一格；读的时候，每一格的输出都接到一条总线上，只有被选中的那一格打开中继器，把信号送出去。这就是一个只有一个读口的寄存器堆。</p>
+      </div>
+
+      <h3>写进去的数，什么时候算数</h3>
+      <p>写口不会马上改寄存器。它先把号码和数放在“门口”，等时钟跳的那一下（时钟沿），才真正写进去。所以，如果同一拍里又写 r3、又读 r3，读到的还是<b>旧的</b>数。主线第 8 步就是这样：</p>
+<pre class="out">拍  做什么                        读 r3
+ 1  门口放好“r3 ← 42”，还没到时钟沿   0
+ 1  时钟沿过去了                       42
+ 2  往 r0 写 99，读 r0 还是           0</pre>
+      <p>这一点到第三部的流水线会变得很要紧：前一条指令刚算出来的数，后一条马上要读，读到的是旧的还是新的？第二十章再说。</p>
+      <div class="fig" id="regFig">
+        <div class="fig-label">装置 · 第八章</div>
+        <h4>寄存器堆</h4>
+        <p class="how">选两个读口要读的号码，再选写口要写的号码和数，点“时钟沿”。蓝框是正在被读的，绿框是正在被写的。试试：读口 A 和写口都选同一个寄存器，时钟沿前后读到的数一样吗？再试试往 r0 写数。</p>
+        <div class="row"><label class="lab">读口 A <select id="rgA"></select></label><label class="lab">读口 B <select id="rgB"></select></label><label class="lab">写口 <select id="rgW"></select></label><label class="lab">写的数 <input type="number" id="rgV" value="42" style="width:6em"></label></div>
+        <div class="row"><button class="btn pri" data-x="tick">时钟沿</button><button class="btn" data-x="re">清零</button></div>
+        <div class="regs"></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="chip-t8a">
+        <div class="th"><b>用 r0 做三件事</b></div>
+        <div class="tb"><p>只用小芯的加法、减法和 r0，写出三条指令：把 r1 抄到 r2；把 r3 变成 0；判断 r4 是不是 0（提示：做一次减法，结果不要，只看 Z 灯，结果写到哪儿？）。</p></div>
+      </div>
+      <div class="pass" data-id="chip-q8a">
+        <div class="qq" data-a="1"><p>为什么寄存器不能做一万个？</p><ol><li>它太慢了</li><li>指令里写号码要太多位，芯片也会太大</li><li>它记不住数</li></ol><p class="ex">8 个用 3 位，一万个要 14 位。</p></div>
+        <div class="qq" data-in="0"><p>往小芯的 r0 写 99，再读 r0，读到几？</p><p class="ex">r0 永远是 0。</p></div>
+        <div class="qq" data-a="2"><p>“r3 = r1 + r2”为什么要两个读口？</p><ol><li>为了写得快</li><li>为了多存一个数</li><li>要同时读出 r1 和 r2</li></ol><p class="ex">一拍里读两个，写一个。</p></div>
+        <div class="qq" data-a="0"><p>写口用什么决定“写进哪一个”？</p><ol><li>译码器</li><li>加法器</li><li>移位器</li></ol><p class="ex">3 根线进，8 根线出，只有一根是 1。</p></div>
+        <div class="qq" data-a="1"><p>同一拍里写 r3 又读 r3，在小芯里读到的是？</p><ol><li>新的</li><li>旧的</li><li>0</li></ol><p class="ex">时钟沿到了才真正写进去。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c8-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：CPU 的寄存器、数据通路中的寄存器堆</span><span class="tm">约 45 分钟</span><span class="sum">CPU 里的寄存器和可见性一句话回顾；寄存器堆的结构：存储阵列、读口（多路选择器或三态总线）、写口（译码器 + 写使能）；端口的代价；前半拍写后半拍读；寄存器个数怎样影响指令格式；Verilog。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>CPU 里的寄存器分两类：程序员看得见的（通用寄存器、PC、程序状态字 PSW/标志），和看不见的（IR、MAR、MDR、暂存器、微程序里的 μPC），见《地基》<a href="../base/two.html#c13">第十三章第二层</a>。408 常考“汇编程序员可见的是哪些”：通用寄存器、PC、PSW 可见；MAR、MDR、IR、暂存器不可见。</p>
+      <h3>寄存器堆的结构</h3>
+      <p>n 个 w 位的寄存器，k 个读口、1 个写口：</p>
+      <ul class="plain">
+        <li><b>存储</b>：n × w 个 D 触发器（小芯 r0 不用存，7 × 16 = 112 位）。</li>
+        <li><b>读口</b>：每个读口是 w 个 n 选 1 的多路选择器，选择线是寄存器号（log<sub>2</sub>n 位）。一个 n 选 1 用 n − 1 个二选一，所以一个读口要 w(n − 1) 个二选一；小芯一个读口 16 × 7 = 112 个二选一（主线用门搭出来是 448 个与非门、7 级延迟）。也可以每个寄存器经三态门挂到一条读总线上，由译码器打开其中一个。</li>
+        <li><b>写口</b>：一个 log<sub>2</sub>n → n 的译码器，输出和“写使能”相与，决定哪个寄存器在时钟沿装入。</li>
+      </ul>
+      <p>端口越多越贵：每加一个读口，多一套选择器；在用 SRAM 单元做的大寄存器堆里，每个存储单元要多接一对字线和位线，面积大约随端口数的平方增长。这是宽发射处理器（第二十二章）要付的代价之一。</p>
+      <h3>前半拍写，后半拍读</h3>
+      <p>主线的寄存器堆是“时钟沿写、读出组合逻辑”，同一拍读到旧值。流水线里常希望写回段刚写的值，译码段同一拍就能读到：做法是让寄存器堆在时钟的<b>前半拍写、后半拍读</b>（或者加一条从写口直通读口的旁路，叫“写优先”）。第二十章的流水线模拟器正是这样：先做写回段，再做译码段。</p>
+<pre class="code" data-k="regfile.v">module regfile(input clk, we, input [2:0] ra, rb, wa, input [15:0] wd, output [15:0] qa, qb);
+  reg [15:0] r [1:7];                         // r0 不存
+  assign qa = (ra == 0) ? 16'd0 : r[ra];      // 读口：组合逻辑
+  assign qb = (rb == 0) ? 16'd0 : r[rb];
+  always @(posedge clk)                        // 写口：时钟沿
+    if (we &amp;&amp; wa != 0) r[wa] &lt;= wd;
+endmodule</pre>
+      <p>测试台里：在时钟沿之前把 we、wa = 3、wd = 42 放好，同时让 ra = 3，打印 qa；过了时钟沿再打印一次。改成“写优先”：<code>assign qa = (ra == 0) ? 0 : (we &amp;&amp; wa == ra) ? wd : r[ra];</code>，再看一遍。</p>
+      <h3>寄存器的个数和指令格式</h3>
+      <p>寄存器越多，编译器越能把变量留在寄存器里、少访存；但每个寄存器号要多一位，三地址指令要多三位，函数调用和进程切换时要保存的也越多。小芯 16 位指令、三个寄存器字段，只能给 8 个；ARMv8 和 RISC-V 用 32 位指令，有 31 或 32 个通用寄存器；x86-64 是 16 个（历史原因，最初 8086 只有 8 个，2023 年英特尔公布的 APX 扩展又把它扩到 32 个）。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某 CPU 有 32 个 32 位通用寄存器，组成两读一写的寄存器堆。（1）三地址的寄存器型指令中，寄存器字段共占几位？（2）用二选一多路选择器实现读口，共需多少个？（3）写口的译码器有几个输入、几个输出？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）每个寄存器号 log<sub>2</sub>32 = 5 位，三个字段共 15 位。（2）一个 32 选 1 要 31 个二选一，一个读口 32 位要 32 × 31 = 992 个，两个读口 1984 个。（3）5 个输入、32 个输出（再和写使能相与；若 0 号寄存器恒为 0，可以不接第 0 个输出）。</p>
+        </div></details>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么很多 RISC 指令集都有一个恒为 0 的寄存器？它不浪费吗？</p>
+        <details><summary>看要点</summary><div><p>浪费一个寄存器号，换来很多“免费”的指令：MOV = ADD rd, rs, zero；比较和 0 相关的分支、丢弃结果（写到零寄存器）、读 0 常数、NOP。指令集更规整，译码更简单。MIPS 的 $0、RISC-V 的 x0、AArch64 的 XZR/WZR（和 SP 共用编号，按指令区分）都是例子；x86 没有，常用 <code>xor eax, eax</code> 清零。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q8b">
+        <div class="qq" data-a="2"><p>下列哪个寄存器汇编程序员看不见？</p><ol><li>PC</li><li>通用寄存器</li><li>MAR</li></ol><p class="ex">MAR、MDR、IR、暂存器对程序员透明。</p></div>
+        <div class="qq" data-in="112"><p>小芯一个读口（16 位、8 选 1）要多少个二选一？</p><p class="ex">16 × (8 − 1) = 112。</p></div>
+        <div class="qq" data-a="0"><p>写口的译码器输出要和什么相与？</p><ol><li>写使能</li><li>读口地址</li><li>ALU 结果</li></ol><p class="ex">不写的时候谁也不能改。</p></div>
+        <div class="qq" data-a="1"><p>流水线希望写回段的值同一拍就能被译码段读到，常用的办法是？</p><ol><li>多加一个写口</li><li>前半拍写、后半拍读，或写优先旁路</li><li>把寄存器换成内存</li></ol><p class="ex">第二十章会用到。</p></div>
+        <div class="qq" data-in="18"><p>64 个寄存器、三地址指令，寄存器字段共几位？</p><p class="ex">每个号 log₂64 = 6 位，三个 18 位。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c8-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">寄存器窗口、物理寄存器堆</span><span class="tm">约 20 分钟</span><span class="sum">伯克利 RISC 和 SPARC 的寄存器窗口；乱序执行的核里，程序看到的 31 个寄存器背后是几百个物理寄存器；寄存器堆的分组和端口的取舍。</span></div>
+    <div class="lyb">
+      <div class="story"><h5>一圈一圈的窗口</h5><p>1980 年代初，伯克利的 RISC I 和 RISC II 发现函数调用时保存、恢复寄存器很费事，于是做了大量寄存器（RISC I 有 78 个），每个函数只看见其中一个“窗口”：调用时窗口往下滑，上一个函数的输出寄存器正好变成下一个函数的输入寄存器，参数不用搬。SPARC 继承了这个设计。缺点是窗口用完时要一次性把一大块写回内存，进程切换时要保存的寄存器也多；后来的指令集大多没有沿用。</p></div>
+      <h3>看得见的 31 个，看不见的几百个</h3>
+      <p>乱序执行的核（第二十二章）为了消除“写后读”以外的假依赖，把程序里的每个目的寄存器都换成一个新的<b>物理寄存器</b>：程序看到的 x0—x30 只是名字，背后是一个大得多的物理寄存器堆，配一张“名字 → 物理号”的映射表。公开的分析估计 Apple 的性能核有几百个整数物理寄存器。这样的寄存器堆要有很多读口和写口（每拍发射几条指令就要几倍的端口），所以常被分组（按功能单元分成几块，各有自己的端口），或者加一层小的寄存器缓存。</p>
+      <div class="try">
+        <div class="th"><b>编译器怎样用寄存器</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="regs.c">int f(int a, int b, int c, int d) { return (a + b) * (c - d); }</pre>
+<pre class="sh">% clang -O2 -S regs.c -o - | grep -vE "^\s*[.;]"</pre>
+          <p>arm64 上参数放在 w0—w3，结果放在 w0，三条指令做完，一次内存都不访问。再把 <code>-O2</code> 改成 <code>-O0</code>，看看不优化时有多少 <code>str</code>/<code>ldr</code> 在寄存器和栈之间搬来搬去。</p>
+        </div>
+      </div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>D. A. Patterson, C. H. Séquin, “RISC I: A Reduced Instruction Set VLSI Computer”, ISCA 1981。</li>
+          <li>J. L. Hennessy, D. A. Patterson,《计算机体系结构：量化研究方法》第三章：寄存器重命名。</li>
+          <li>Intel, “Advanced Performance Extensions (APX) Architecture Specification”, 2023。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="8">
+    <div class="mh"><b>主线 · 第 8 步</b><span>寄存器堆</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>两读一写的 8 个寄存器</i></p>
+      <p><code>rf_read</code> 选好号码马上读出（r0 永远是 0）；<code>rf_write</code> 只是把数放在门口，<code>rf_tick</code> 时钟沿到了才写进去。再用门搭一个读口：16 个八选一。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 xin.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>用 Verilog 写 8×16 的寄存器堆（两个组合读口、一个时钟沿写口），测试台验证“同一拍先读到旧值”；再改成“写优先”（读到正在写的新值），说明流水线为什么喜欢它。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>寄存器堆 <span class="en" data-say="register file">register file</span></b>一组寄存器装在一起，有读口和写口。</div>
+    <div data-l="1"><b>译码器 <span class="en" data-say="decoder">decoder</span></b>n 根线进去，2<sup>n</sup> 根线出来，只有一根是 1。</div>
+    <div data-l="1"><b>读口 <span class="en" data-say="read port">read port</span></b>报一个号码，送出那个寄存器的数。</div>
+    <div data-l="2"><b>写使能 <span class="en" data-say="write enable">write enable</span></b>为 1 时，时钟沿才会写入。</div>
+    <div data-l="2"><b>零寄存器 <span class="en" data-say="zero register">zero register</span></b>读出永远是 0、写入被丢弃的寄存器。</div>
+    <div data-l="3"><b>物理寄存器 <span class="en" data-say="physical register">physical register</span></b>乱序核里真正存数的寄存器，比程序看到的多得多。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>寄存器最快，但不能多：号码要写进指令。两个读口一个写口；译码器管写，选择器管读；时钟沿到了才真正写进去。</div>
+    <div><i>第二层带走</i>读口 = w 个 n 选 1；写口 = 译码器 + 写使能；端口越多越贵；流水线要前半拍写后半拍读。</div>
+    <div><i>第三层带走</i>寄存器窗口省了调用开销却难以切换；乱序核用几百个物理寄存器加映射表，把名字和存储分开。</div>
+  </div>
+</section>

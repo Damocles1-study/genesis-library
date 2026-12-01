@@ -1,0 +1,229 @@
+<section class="chap" id="c16" data-vol="卷六 · 分配">
+  <div class="chead">
+    <div class="big">页</div>
+    <div>
+      <div class="no">卷六 · 第十六章</div>
+      <h2>分页</h2>
+      <dl><dt>讲什么</dt><dd>把程序和内存都切成一样大的页；页表：第几页放在第几格；一个地址拆成页号和页内偏移；408 的基本分页：页面大小、逻辑地址结构、页表项、页表寄存器、地址变换的步骤和两次访存、页表有多大；Apple Silicon 的 16 KB 页、大页</dd><dt>装置</dt><dd>翻译一个地址；页表有多大</dd></dl>
+      <div class="crs" data-c="系统 组成"></div>
+      <div class="lvs"><a data-l="1" href="#c16-1">第一层 · 30 分钟</a><a data-l="2" href="#c16-2">第二层 · 50 分钟</a><a data-l="3" href="#c16-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>非得连着放吗？把程序撕成几块，哪儿有空就塞哪儿，不行吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>行，只要记住每一块塞在哪儿。这本记事本，就叫页表。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出页、页框、页表各是什么。</li>
+      <li><span class="lg lg1">一</span>把小芯的一个地址拆成页号和页内偏移，查页表算出物理地址。</li>
+      <li><span class="lg lg2">二</span>写出基本分页的地址变换步骤；算出逻辑地址的结构、页表项的长度和页表的大小。</li>
+      <li><span class="lg lg2">二</span>说出页面大小怎样影响页表大小和内部碎片。</li>
+      <li><span class="lg lg3">三</span>说出 Apple Silicon 为什么用 16 KB 的页，大页有什么好处。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c16-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十五章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <p>《地基》<a href="../base/four.html#c27">第二十七章</a>讲过“虚拟地址”和“地址翻译”的大意。这一章在小芯上把它真的做出来。</p>
+      <h3>撕成一页一页</h3>
+      <p>上一章的麻烦，都来自“必须连着放”。那就不连着放：</p>
+      <ul class="plain">
+        <li>把每个程序切成一样大的小块，叫<b>页</b>。小芯上一页是 256 个字。</li>
+        <li>把内存也切成一样大的格子，叫<b>页框</b>，也是 256 个字一格。</li>
+        <li>程序的每一页，哪儿有空页框就放哪儿，不用挨着。</li>
+      </ul>
+      <p>这样就没有“加起来够、却放不下”的事了：只要空页框的个数够，就放得下。</p>
+      <h3>页表：一本记事本</h3>
+      <p>撕开放，就要记住每一页放在哪儿。每个进程有一本记事本，叫<b>页表</b>：第 0 页放在第几号页框，第 1 页放在第几号页框……</p>
+      <div class="mc">
+        <h5>像图书馆的书架</h5>
+        <p>一套十本的书，没法放在一起：第 1 本在 3 号架，第 2 本在 17 号架。图书管理员有一张卡片记着“第几本在几号架”。找书时先看卡片，再去书架。页表就是那张卡片。</p>
+      </div>
+      <h3>一个地址拆成两半</h3>
+      <p>小芯的地址是 16 位，写成十六进制正好四位，比如 <code>0105</code>。分页以后，它被拆成两半：</p>
+      <ul class="plain">
+        <li>前两位（高 8 位）是<b>页号</b>：<code>01</code>，第 1 页；</li>
+        <li>后两位（低 8 位）是<b>页内偏移</b>：<code>05</code>，这一页里的第 5 个字。</li>
+      </ul>
+      <p>翻译时：用页号查页表，得到页框号，比如 <code>11</code>；页内偏移不变，拼在后面：物理地址就是 <code>1105</code>。</p>
+      <p>一页是 256 个字，正好是两位十六进制能数到的数，所以拆起来特别方便。真的电脑也一样，页的大小总是 2 的几次方。</p>
+<pre class="out">A 的页表（页号→页框号）： 00→10，01→11，02→12，03→13，BC→14，BD→15，BE→16，BF→17……
+B 的页表： 00→18，BC→19，BD→1A，BE→1B，BF→1C，D0→0E
+  A 的地址 0003：页号 00、偏移 03 → 页框 10 → 物理地址 1003
+  B 的地址 0003：页号 00、偏移 03 → 页框 18 → 物理地址 1803
+  A 的地址 D000：页号 D0、偏移 00 → 页框 0E → 物理地址 0E00
+  B 的地址 D000：页号 D0、偏移 00 → 页框 0E → 物理地址 0E00
+  A 的地址 5000：页表里没有第 50 页 → 越界</pre>
+      <p>A 和 B 的同一个地址 0003，翻译到不同的地方；而 D000 那一页，两张页表都指向同一个页框 0E：第九章的“共享的一页”，现在只是页表里普通的一项。页表里没有的页，一碰就报错。</p>
+      <div class="fig" id="pagFig">
+        <div class="fig-label">装置 · 第十六章 · 一</div>
+        <h4>翻译一个地址</h4>
+        <p class="how">选一个进程，拖动地址（十六进制）。看它怎样拆成页号和偏移、在页表里查哪一行、最后落到内存的哪一格。</p>
+        <div class="row" data-k="p"></div>
+        <label class="lab">地址：<b id="pgVO"></b></label><input type="range" id="pgV" min="0" max="65535" step="1" value="261">
+        <div class="pagv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="try">
+        <div class="th"><b>你的 Mac 一页有多大</b><span class="tm">2 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% pagesize</pre>
+          <p>Apple Silicon 的 Mac 打印 <code>16384</code>（16 KB），英特尔的 Mac 打印 <code>4096</code>。小芯一页 256 个字，真的电脑一页大得多。</p>
+        </div>
+      </div>
+      <div class="task" data-id="sched-t16a">
+        <div class="th"><b>手算三个地址</b></div>
+        <div class="tb"><p>用上面 A 的页表，手算 A 的地址 <code>0201</code>、<code>03FF</code>、<code>BE10</code> 各翻译到哪个物理地址。再到装置里对一对。</p></div>
+      </div>
+      <div class="pass" data-id="sched-q16a">
+        <div class="qq" data-in="页框"><p>内存切成的一个个格子叫什么？（两个字）</p><p class="ex">页框。程序切成的叫页。</p></div>
+        <div class="qq" data-a="1"><p>页表记的是什么？</p><ol><li>每个进程用了多少 CPU</li><li>每一页放在哪个页框</li><li>每个文件在哪儿</li></ol><p class="ex">页号 → 页框号。</p></div>
+        <div class="qq" data-in="03"><p>小芯的地址 0315，页号是多少？（两位十六进制）</p><p class="ex">前两位：03。</p></div>
+        <div class="qq" data-in="2A15"><p>地址 0315 的第 03 页放在页框 2A，物理地址是多少？</p><p class="ex">页框号拼上偏移：2A15。</p></div>
+        <div class="qq" data-a="0"><p>分页以后，还会有“空页框加起来够、却放不下”的事吗？</p><ol><li>不会</li><li>常常会</li><li>只在晚上会</li></ol><p class="ex">每一页可以放进任何一个空页框。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c16-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：基本分页存储管理</span><span class="tm">约 50 分钟</span><span class="sum">页面大小；逻辑地址结构；页表项和页表；页表寄存器；地址变换的步骤和越界检查；两次访存；页表有多大、页表项要几个字节；两道原创计算题。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>页表项的各位（有效、读写、访问、修改）和地址翻译的大意，在《地基》<a href="../base/four.html#c27-2">第二十七章第二层</a>；快表、页表、Cache 在硬件里怎样连成一条路，在《芯》<a href="../chip/two.html#c13-2">第十三章第二层</a>。这里按 408 的“基本分页”写全。</p>
+      <h3>基本概念</h3>
+      <ul class="plain">
+        <li><b>页</b>（页面）和<b>页框</b>（页帧、物理块）：进程的逻辑地址空间和内存都划成同样大小的块。页面大小是 2 的整数幂，这样逻辑地址可以直接按位拆开，不用做除法。</li>
+        <li><b>逻辑地址结构</b>：页面大小 2<sup>k</sup> 字节时，低 k 位是页内偏移 W，其余高位是页号 P。逻辑地址 A 的页号 P = A ÷ L（取整），偏移 W = A mod L，L 是页面大小。</li>
+        <li><b>页表</b>：每个进程一张，一项对应一页，记这一页所在的物理块号。页表项里的页号是<b>隐含</b>的（就是表项的下标），不占空间。</li>
+        <li><b>页表寄存器</b>（PTR）：存放当前进程页表在内存中的起始地址 F 和页表长度 M。进程不运行时，这两个数存在它的 PCB 里，切换时装入。</li>
+      </ul>
+      <h3>地址变换的步骤</h3>
+      <ol class="plain">
+        <li>算页号 P 和页内偏移 W；</li>
+        <li>比较页号 P 和页表长度 M，若 P ≥ M，产生<b>越界中断</b>；</li>
+        <li>页表项地址 = 页表起始地址 F + P × 页表项长度，取出物理块号 b；</li>
+        <li>物理地址 E = b × L + W。</li>
+      </ol>
+      <p>一次存取数据要访问内存<b>两次</b>：一次读页表项，一次读数据。下一章的快表就是为了省掉第一次。注意越界检查比较的是页号和页表长度（而不是地址和限长），因为页内偏移不可能越界。</p>
+      <h3>页表有多大</h3>
+      <p>页表项至少要放下物理块号：物理内存 2<sup>m</sup> 字节、页面 2<sup>k</sup> 字节时，块号要 m − k 位，再按字节向上取整（实际还要放有效位、保护位等，常取 4 字节）。页表项个数 = 2<sup>逻辑地址位数 − k</sup>。</p>
+      <div class="fig" id="ptcFig">
+        <div class="fig-label">装置 · 第十六章 · 二</div>
+        <h4>页表有多大</h4>
+        <p class="how">选逻辑地址位数、物理内存大小、页面大小，看页号几位、偏移几位、块号几位，一张单级页表有多大。</p>
+        <label class="lab">逻辑地址：<b id="pcLO"></b></label><input type="range" id="pcL" min="16" max="48" step="1" value="32">
+        <label class="lab">物理内存：<b id="pcMO"></b></label><input type="range" id="pcM" min="16" max="40" step="1" value="30">
+        <label class="lab">页面大小：<b id="pcKO"></b></label><input type="range" id="pcK" min="8" max="21" step="1" value="12">
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某系统按字节编址，逻辑地址 32 位，页面大小 8 KB，物理内存 1 GB。（1）逻辑地址怎样划分？（2）页表项至少几字节？若取最少的整数字节，一个进程的页表最大多大？（3）页面大小改成 4 KB，页表变成多大？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）8 KB = 2<sup>13</sup>，页内偏移 13 位，页号 32 − 13 = 19 位。</p>
+          <p>（2）1 GB = 2<sup>30</sup>，块数 2<sup>30 − 13</sup> = 2<sup>17</sup>，块号 17 位，至少 3 字节。页表最多 2<sup>19</sup> 项 × 3 B = 1.5 MB。</p>
+          <p>（3）偏移 12 位，页号 20 位，块号 30 − 12 = 18 位，仍是 3 字节；2<sup>20</sup> × 3 B = 3 MB，翻倍了。页越小，页表越大；页越大，内部碎片越多（平均每个进程浪费半页）。</p>
+        </div></details>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某进程的页表如下（页面大小 1 KB，按字节编址）：页 0 → 块 5，页 1 → 块 9，页 2 → 块 2，页 3 → 块 7，页表长度 4。把逻辑地址 1500、3000、5000 转换成物理地址。</p>
+        <details><summary>看解答</summary><div>
+          <p>1500：P = 1500 ÷ 1024 = 1，W = 476；块 9，物理地址 9 × 1024 + 476 = 9692。</p>
+          <p>3000：P = 2，W = 3000 − 2048 = 952；块 2，物理地址 2048 + 952 = 3000（碰巧一样）。</p>
+          <p>5000：P = 4 ≥ 页表长度 4，<b>越界中断</b>。</p>
+          <p>用十六进制做更快：1500 = 0x5DC，1 KB 偏移 10 位，P = 0x5DC &gt;&gt; 10 = 1，W = 0x1DC = 476。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Linux 里：页的大小和一个进程的地图</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="where.c">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;unistd.h&gt;
+int g;
+int main(void) {
+    int local; int *heap = malloc(4);
+    long ps = sysconf(_SC_PAGESIZE);
+    printf("页大小 %ld\n", ps);
+    printf("全局 %p  页号 %#lx  偏移 %#lx\n", (void *)&amp;g, (unsigned long)&amp;g / ps, (unsigned long)&amp;g % ps);
+    printf("堆   %p\n栈   %p\n", (void *)heap, (void *)&amp;local);
+    char cmd[64]; snprintf(cmd, sizeof cmd, "cat /proc/%d/maps", getpid()); system(cmd);
+    return 0;
+}</pre>
+<pre class="sh">$ gcc where.c -o where &amp;&amp; ./where
+$ getconf PAGESIZE</pre>
+          <p>Lima 里的 Linux 一般是 4096 字节一页（arm64 的 Linux 也可以编成 16 KB 或 64 KB）。<code>/proc/&lt;pid&gt;/maps</code> 每一行是一段连续的虚拟地址区域：起止地址都是页的整数倍，后面写着权限（r w x）和对应的文件。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“页面大小选大一点好还是小一点好？”</p>
+        <details><summary>看要点</summary><div><p>大页：页表小、快表能覆盖更大的内存（快表命中率高）、磁盘一次读一页更划算；但内部碎片多（平均半页）、换进换出的单位大，可能把用不到的数据也读进来。小页：反过来。所以现在常见的是“默认一个中等的页，再支持大页”：4 KB 或 16 KB 做默认，数据库、虚拟机这类用大块内存的程序用 2 MB 甚至 1 GB 的大页。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q16b">
+        <div class="qq" data-a="1"><p>页面大小为什么取 2 的整数幂？</p><ol><li>好记</li><li>逻辑地址可以直接按位拆成页号和偏移</li><li>省电</li></ol><p class="ex">不用做除法。</p></div>
+        <div class="qq" data-a="2"><p>基本分页里，越界检查比较的是？</p><ol><li>逻辑地址和页面大小</li><li>偏移和页面大小</li><li>页号和页表长度</li></ol><p class="ex">偏移不可能越界。</p></div>
+        <div class="qq" data-in="2"><p>基本分页（没有快表）存取一个数据要访问内存几次？</p><p class="ex">一次页表、一次数据。</p></div>
+        <div class="qq" data-in="20"><p>32 位逻辑地址、4 KB 页，页号几位？</p><p class="ex">偏移 12 位，页号 20 位。</p></div>
+        <div class="qq" data-a="0"><p>页表项里需要存页号吗？</p><ol><li>不需要，下标就是页号</li><li>需要</li><li>只存一半</li></ol><p class="ex">页号是隐含的。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c16-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">页有多大</span><span class="tm">约 15 分钟</span><span class="sum">Apple Silicon 选了 16 KB；Rosetta 2 怎样跑 4 KB 页的程序；Linux 的透明大页。</span></div>
+    <div class="lyb">
+      <h3>16 KB 的页</h3>
+      <p>x86 的基本页一直是 4 KB。ARMv8 允许三种“粒度”：4 KB、16 KB、64 KB。苹果在 iOS 上早就用 16 KB，Apple Silicon 的 Mac 也一样。页大了四倍，同样大小的快表能覆盖四倍的内存，页表也浅一级，地址翻译更快；第一层量过的 <code>pagesize</code> 就是它。代价是内部碎片大一些，以及一些假定“页一定是 4 KB”的老程序要改。在 Rosetta 2 下跑的 x86 程序以为页是 4 KB，系统要在翻译层里替它把这个差别掩盖起来（细节来自公开的分析，苹果没有完整公布）。</p>
+      <h3>大页</h3>
+      <p>Linux 在 x86-64 上支持 2 MB 和 1 GB 的大页（页表少走一两级）。程序可以显式申请（hugetlbfs），也可以让内核自己判断：<b>透明大页</b>（THP，2011 年进入内核）在一段内存够大、对齐时，自动用一个 2 MB 的大页代替 512 个小页。数据库厂商常常建议关掉它：后台合并大页时偶尔会造成延迟抖动。</p>
+      <div class="try">
+        <div class="th"><b>在 Linux 里看透明大页</b><span class="tm">2 分钟</span></div>
+        <div class="tb">
+<pre class="sh">$ cat /sys/kernel/mm/transparent_hugepage/enabled
+$ grep -i huge /proc/meminfo</pre>
+        </div>
+      </div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>OSTEP 第 18 章“Paging: Introduction”。</li>
+          <li>Arm, “Learn the architecture: AArch64 memory management”（转换粒度）。</li>
+          <li>Linux 内核文档 <code>Documentation/admin-guide/mm/transhuge.rst</code>。</li>
+          <li>Apple Developer, “Addressing Architectural Differences in Your macOS Code”（页大小差异的说明）。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="16">
+    <div class="mh"><b>主线 · 第 16 步</b><span>页表</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>每个进程一张页表、页框分配、共享页成了页表的一项</i></p>
+      <p>用户区切成 224 个页框，每个进程的程序页、数据页、栈页各找一个空页框，页表记“页号 → 页框号”。<code>xlate</code> 拆出页号查表，偏移原样拼上；页表里没有的页报“越界”。两个进程的同一个地址翻译到不同页框，D000 那一页两张页表都指向 0E。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 kern.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>在 Lima 里打印一个 C 程序里全局变量、堆、栈的地址和 <code>/proc/self/maps</code>；给 <code>xlate</code> 写测试：随机地址翻译以后，页内偏移一定不变。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>页 <span class="en" data-say="page">page</span></b>程序切成的一样大的小块。</div>
+    <div data-l="1"><b>页框 <span class="en" data-say="page frame">page frame</span></b>内存切成的一样大的格子。</div>
+    <div data-l="1"><b>页表 <span class="en" data-say="page table">page table</span></b>每一页放在哪个页框的记事本。</div>
+    <div data-l="1"><b>偏移 <span class="en" data-say="offset">offset</span></b>一页里面的第几个。</div>
+    <div data-l="2"><b>页表寄存器 <span class="en" data-say="page table base register">page table base register</span></b>放当前页表的起始地址和长度。</div>
+    <div data-l="3"><b>大页 <span class="en" data-say="huge page">huge page</span></b>2 MB 甚至 1 GB 的一页。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>程序撕成页，内存切成页框，哪儿有空放哪儿。页表记第几页在第几格。地址前一半是页号，后一半是偏移，偏移原样抄过去。</div>
+    <div><i>第二层带走</i>页号 ≥ 页表长度就越界；页表项地址 = F + P × 项长；物理地址 = b × L + W；访存两次。页表大小 = 项数 × 项长，页越小表越大。</div>
+    <div><i>第三层带走</i>Apple Silicon 用 16 KB 的页；大页让快表覆盖更多，透明大页有时会抖。</div>
+  </div>
+</section>

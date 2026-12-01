@@ -2372,6 +2372,1031 @@ def demo():
     print('检测：可用 [0, 0, 1]，三个进程各拿着一些、还要一些 → 死锁的进程',
           ['P%d' % i for i in detect([0, 0, 1], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[0, 1, 0], [1, 0, 0], [0, 0, 1]])])
 
+#>> 15
+# ---------- 第 15 步 · 动态分区 ----------
+# 不再切成一样大的 4096 字分区：进程要多大就给多大。用户区里的空闲块记在 HOLES 里（起点, 大小），
+# 按 K['fit'] 选：first 首次适应、next 邻近适应、best 最佳适应、worst 最坏适应。实在放不下，就“紧凑”：把大家挪到一头。
+HOLES = [[USER_LO, USER_HI - USER_LO]]
+K.update(fit='first', rover=USER_LO, compactions=0, failed=0)
+
+
+def mem_alloc(size):
+    fit = K['fit']
+    cands = [h for h in HOLES if h[1] >= size]
+    if not cands:
+        return None
+    if fit == 'best':
+        h = min(cands, key=lambda h: (h[1], h[0]))
+    elif fit == 'worst':
+        h = max(cands, key=lambda h: (h[1], -h[0]))
+    elif fit == 'next':                         # 从上次放下的地方往后找，找到头再从头找
+        later = [x for x in cands if x[0] >= K['rover']]
+        h = later[0] if later else cands[0]
+    else:
+        h = cands[0]
+    start = h[0]
+    h[0] += size
+    h[1] -= size
+    if h[1] == 0:
+        HOLES.remove(h)
+    K['rover'] = start + size
+    return start
+
+
+def mem_free(start, size):
+    """还回一块：插进空闲表，和前后相邻的空闲块合并"""
+    HOLES.append([start, size])
+    HOLES.sort()
+    i = 0
+    while i < len(HOLES) - 1:
+        a, b = HOLES[i], HOLES[i + 1]
+        if a[0] + a[1] == b[0]:
+            a[1] += b[1]
+            HOLES.pop(i + 1)
+        else:
+            i += 1
+
+
+def compact():
+    """紧凑：把还活着的进程一个挨一个挪到用户区的开头，空闲合成一大块"""
+    mms = []
+    for t in PROCS.values():
+        if t['state'] != 'done' and t['mm'] not in mms:
+            mms.append(t['mm'])
+    mms.sort(key=lambda m: m['base'])
+    at = USER_LO
+    for mm in mms:
+        if mm['base'] != at:
+            MEM[at:at + mm['limit']] = MEM[mm['base']:mm['base'] + mm['limit']]
+            mm['base'] = at                     # 程序里的地址不变，只改基址寄存器
+        at += mm['limit']
+    HOLES[:] = [[at, USER_HI - at]] if at < USER_HI else []
+    K['compactions'] += 1
+
+
+def new_task(name, src, size=None):
+    prog = asm(src)
+    need = max(prog['mem']) + 1 + 512            # 程序 + 至少 512 字的栈
+    size = max(size or 0, need)
+    size = (size + 15) // 16 * 16
+    base = mem_alloc(size)
+    if base is None and sum(h[1] for h in HOLES) >= size:
+        compact()
+        base = mem_alloc(size)
+    if base is None:
+        K['failed'] += 1
+        return None
+    MEM[base:base + size] = [0] * size
+    load_prog(prog, base)
+    pid = K['next_pid']
+    K['next_pid'] += 1
+    t = {'pid': pid, 'name': name, 'state': 'new', 'ppid': 0, 'code': None, 'why': None,
+         'regs': {'pc': prog['start'], 'r': [0, 0, 0, 0, 0, 0, size, 0], 'f': (0, 0, 0, 0)},
+         'mm': {'base': base, 'limit': size, 'users': 1},
+         'cpu': 0, 'sys': 0, 'arrive': CLK['now'], 'start': None, 'end': None}
+    PROCS[pid] = t
+    set_state(t, 'ready')
+    return t
+
+
+def free_mm(mm):
+    mm['users'] -= 1
+    if mm['users'] == 0:
+        mem_free(mm['base'], mm['limit'])
+
+
+def spawn(name, src, est=100, prio=0, size=None):
+    t = new_task(name, src, size)
+    if t:
+        t.update(tau=est, prio=prio, level=0, burst=0, wait=0, slept=0)
+        sched_add(t)
+    return t
+
+
+_reset14 = reset
+
+
+def reset():
+    _reset14()
+    HOLES[:] = [[USER_LO, USER_HI - USER_LO]]
+    K.update(rover=USER_LO, compactions=0, failed=0)
+
+
+def holes_str():
+    return ' '.join(f'[{hx(s)} {sz}]' for s, sz in HOLES)
+
+
+# 一串申请和释放（单位：字）。用户区一共 57344 字
+REQS = [('A', 6000), ('B', 2000), ('C', 14000), ('D', 2000), ('E', 9000), ('F', 2000), ('G', 12000),
+        ('-A', 0), ('-C', 0), ('-E', 0), ('H', 5000), ('I', 9000), ('J', 14000), ('K', 6000)]
+
+
+def alloc_trace(fit, show=False):
+    reset()
+    K['fit'] = fit
+    where, fails = {}, []
+    for name, size in REQS:
+        if name[0] == '-':
+            s, sz = where.pop(name[1:])
+            mem_free(s, sz)
+        else:
+            s = mem_alloc(size)
+            if s is None:
+                fails.append(name)
+            else:
+                where[name] = (s, size)
+        if show:
+            print(f'  {name:>3} {size or "":>6}  空闲块：{holes_str()}')
+    return fails, len(HOLES), sum(h[1] for h in HOLES)
+
+
+def demo():
+    print('首次适应，一步一步：')
+    alloc_trace('first', show=True)
+    print('同一串申请，四种算法：')
+    for fit, cn in (('first', '首次'), ('next', '邻近'), ('best', '最佳'), ('worst', '最坏')):
+        fails, n, free = alloc_trace(fit)
+        print(f'  {cn}适应：放不下的 {",".join(fails) or "无"}；最后剩 {n} 个空闲块，一共 {free} 字')
+    reset()
+    K['policy'] = 'RR'
+    a = spawn('A', p_count('a', 3), size=20000)
+    b = spawn('B', p_count('b', 3), size=20000)
+    c = spawn('C', p_count('c', 3), size=15000)
+    finish(a, 0)
+    finish(c, 0)
+    print(f'A、C 先走了，空闲块：{holes_str()}；B 在 {hx(b["mm"]["base"])}')
+    d = spawn('D', p_count('d', 3), size=30000)
+    print(f'来一个要 30000 字的 D：哪一块都不够大，可加起来够。紧凑以后 B 挪到了 {hx(b["mm"]["base"])}，D 放在 {hx(d["mm"]["base"])}')
+    run()
+    print('B 和 D 照样跑完：', console())
+
+#>> 16
+# ---------- 第 16 步 · 页表 ----------
+# 内存切成一页一页（256 个字一页），物理内存的一格叫“页框”。每个进程一张页表：页号 → 页框号。
+# 程序的每一页可以放在任何一个空页框里，不用连在一起。地址 = 页号（高 8 位）+ 页内偏移（低 8 位）。
+PAGE = 256
+STACK_TOP = 0xC000                          # 栈从这里往下长
+STACK_PAGES = 4                             # 栈先给 4 页（4 个线程各 256 字）
+SHM_FRAME = SHM_PA >> 8                     # 第 9 步那一页共享内存，现在是每张页表里都有的一项
+K.update(frames=deque(range(USER_LO >> 8, USER_HI >> 8)), fref={}, next_mm=1)
+
+
+def pte_new(f, w=1):
+    return {'v': 1, 'f': f, 'w': w, 'a': 0, 'd': 0, 't': 0, 'cow': 0, 'home': None, 'shared': 0}
+
+
+def alloc_frame():
+    if not K['frames']:
+        return None
+    f = K['frames'].popleft()
+    K['fref'][f] = 1
+    MEM[f << 8:(f + 1) << 8] = [0] * PAGE
+    return f
+
+
+def release_frame(f):
+    K['fref'][f] -= 1
+    if K['fref'][f] == 0:
+        del K['fref'][f]
+        K['frames'].append(f)
+
+
+def new_mm():
+    mm = {'id': K['next_mm'], 'pt': {}, 'users': 1, 'limit': STACK_TOP}
+    K['next_mm'] += 1
+    sh = pte_new(SHM_FRAME)
+    sh['shared'] = 1
+    mm['pt'][SHM_VA >> 8] = sh
+    return mm
+
+
+def walk(mm, vpn):
+    """查页表（第 17 步会先查快表）"""
+    return mm['pt'].get(vpn)
+
+
+def xlate(va, kind):
+    if CPU['mode'] == 'kernel':
+        return va
+    mm = K['cur']['mm']
+    pte = walk(mm, va >> 8)
+    if pte is None:
+        raise Fault('越界', va)                 # 页表里根本没有这一页
+    if not pte['v']:
+        raise Fault('缺页', va)                 # 有这一页，可它现在不在内存里（第 19 步）
+    if kind == 'w' and not pte['w']:
+        raise Fault('写保护', va)
+    pte['a'] = 1
+    pte['t'] = CLK['now']
+    if kind == 'w':
+        pte['d'] = 1
+    return (pte['f'] << 8) | (va & 0xFF)
+
+
+def make_pcb(name, mm, pc):
+    pid = K['next_pid']
+    K['next_pid'] += 1
+    t = {'pid': pid, 'name': name, 'state': 'new', 'ppid': 0, 'code': None, 'why': None,
+         'regs': {'pc': pc, 'r': [0, 0, 0, 0, 0, 0, STACK_TOP, 0], 'f': (0, 0, 0, 0)},
+         'mm': mm, 'cpu': 0, 'sys': 0, 'arrive': CLK['now'], 'start': None, 'end': None}
+    PROCS[pid] = t
+    set_state(t, 'ready')
+    return t
+
+
+def image_pages(prog):
+    pages = {}
+    for a, w in prog['mem'].items():
+        pages.setdefault(a >> 8, [0] * PAGE)[a & 0xFF] = w
+    return pages
+
+
+def new_task(name, src, size=None):
+    """建进程：程序的每一页各找一个空页框；栈也是几页；数据区（size 个字）先清零分好"""
+    prog = asm(src)
+    mm = new_mm()
+    pages = image_pages(prog)
+    if size:
+        for vpn in range(max(pages) + 1, max(pages) + 1 + (size + PAGE - 1) // PAGE):
+            pages.setdefault(vpn, [0] * PAGE)
+    for vpn in range((STACK_TOP >> 8) - STACK_PAGES, STACK_TOP >> 8):
+        pages[vpn] = [0] * PAGE
+    if len(pages) > len(K['frames']):
+        K['failed'] += 1
+        return None
+    for vpn, words in sorted(pages.items()):
+        f = alloc_frame()
+        MEM[f << 8:(f + 1) << 8] = words
+        mm['pt'][vpn] = pte_new(f)
+    return make_pcb(name, mm, prog['start'])
+
+
+def free_mm(mm):
+    mm['users'] -= 1
+    if mm['users'] == 0:
+        for pte in mm['pt'].values():
+            if pte['v'] and not pte['shared']:
+                release_frame(pte['f'])
+
+
+_reset15 = reset
+
+
+def reset():
+    _reset15()
+    K.update(frames=deque(range(USER_LO >> 8, USER_HI >> 8)), fref={}, next_mm=1)
+
+
+def show_pt(t, limit=8):
+    rows = sorted(t['mm']['pt'].items())
+    return '，'.join(f'{vpn:02X}→{p["f"]:02X}' for vpn, p in rows[:limit] if p['v']) + ('……' if len(rows) > limit else '')
+
+
+def demo():
+    reset()
+    K['policy'] = 'RR'
+    a = spawn('A', p_count('a', 3), size=600)
+    b = spawn('B', p_count('b', 3))
+    print('A 的页表（页号→页框号）：', show_pt(a))
+    print('B 的页表：', show_pt(b))
+    for t, va in ((a, 0x0003), (b, 0x0003), (a, 0x0105), (a, 0xBFFF), (a, 0xD000), (b, 0xD000)):
+        K['cur'] = t
+        CPU['mode'] = 'user'
+        pa = xlate(va, 'r')
+        print(f'  {t["name"]} 的地址 {hx(va)}：页号 {va >> 8:02X}、偏移 {va & 255:02X} → 页框 {pa >> 8:02X} → 物理地址 {hx(pa)}')
+    try:
+        K['cur'] = a
+        xlate(0x5000, 'r')
+    except Fault as e:
+        print(f'  A 的地址 5000：页表里没有第 50 页 → {e.kind}')
+    CPU['mode'] = 'kernel'
+    K['cur'] = None
+    run()
+    print('两个进程跑完：', console(), f' 空页框 {len(K["frames"])} 个（一共 {(USER_HI - USER_LO) >> 8} 个）')
+
+#>> 17
+# ---------- 第 17 步 · 快表 ----------
+# 每次访存都要先读页表，等于多访问一次内存。快表（TLB）记住最近用过的几项“页号 → 页框”。
+# 快表里的每一项带一个地址空间号（ASID = mm 的编号）；不带的话，每次换进程都得把快表清空。
+TLB_SIZE = 8
+K.update(tlb=[], tlb_hit=0, tlb_miss=0, asid=True, last_mm=None)
+
+
+def walk(mm, vpn):
+    asid = mm['id']
+    for e in K['tlb']:
+        if e[1] == vpn and (e[0] == asid or not K['asid']):
+            K['tlb_hit'] += 1
+            K['tlb'].remove(e)
+            K['tlb'].append(e)                  # 最近用过的放到最后（替换时赶走最前面的）
+            return e[2]
+    K['tlb_miss'] += 1
+    pte = mm['pt'].get(vpn)
+    if pte is not None and pte['v']:
+        if len(K['tlb']) >= TLB_SIZE:
+            K['tlb'].pop(0)
+        K['tlb'].append((asid, vpn, pte))
+    return pte
+
+
+def tlb_drop(mm, vpn):
+    K['tlb'][:] = [e for e in K['tlb'] if not (e[0] == mm['id'] and e[1] == vpn)]
+
+
+_load4 = load
+
+
+def load(t):
+    if not K['asid'] and K['last_mm'] is not t['mm']:
+        K['tlb'].clear()                        # 没有地址空间号：换了地址空间，快表全作废
+    K['last_mm'] = t['mm']
+    _load4(t)
+
+
+_reset16 = reset
+
+
+def reset():
+    _reset16()
+    K.update(tlb=[], tlb_hit=0, tlb_miss=0, last_mm=None)
+
+
+def p_sum_pages(pages, rounds):
+    """把数据区每一页的第一个字加起来，转好几圈"""
+    return f'''
+start:  SET r4, {rounds}
+round:  SET r5, data
+        LLI r3, {pages}
+pg:     LW r1, 0(r5)
+        ADD r2, r2, r1
+        SET r1, 256
+        ADD r5, r5, r1
+        ADDI r3, r3, -1
+        BNE pg
+        ADDI r4, r4, -1
+        BNE round
+        SYS 0
+        .org 0x100
+data:   .word 1
+'''
+
+
+def demo():
+    global QUANTUM
+    print('两个进程各在 6 页数据上转 20 圈（快表 8 项）：')
+    for asid, q in ((True, 50), (False, 50), (True, 10), (False, 10)):
+        QUANTUM = q
+        print(f'  时间片 {q}：', end='')
+        reset()
+        K['policy'] = 'RR'
+        K['asid'] = asid
+        spawn('A', p_sum_pages(6, 20), size=6 * PAGE)
+        spawn('B', p_sum_pages(6, 20), size=6 * PAGE)
+        run()
+        h = K['tlb_hit'] / (K['tlb_hit'] + K['tlb_miss'])
+        print(f'{"带地址空间号" if asid else "换进程就清空"}：命中 {K["tlb_hit"]}、没命中 {K["tlb_miss"]}，命中率 {h:.1%}；切换 {K["switches"]} 次；有效访问时间 {100 * h + 200 * (1 - h):.1f} 纳秒')
+    QUANTUM = 50
+    print('（有效访问时间假设访存 100 纳秒、查快表不花时间：命中率 × 100 + (1 − 命中率) × 200）')
+
+#>> 18
+# ---------- 第 18 步 · 写时复制 ----------
+# fork（22 号）复制出一个一模一样的子进程。可是不真的复制内存：父子的页表指向同样的页框，都标成“只读 + 写时复制”。
+# 谁先写某一页，硬件报“写保护”；内核这才复制那一页给它，再让它把那条指令重做一遍。wait（24 号）等一个孩子结束。
+K.update(cow_copies=0)
+
+
+def handle_fault(t, kind, va):
+    """能补救的访问错误：补好返回 True（那条指令会重做）；补不了返回 False"""
+    pte = t['mm']['pt'].get(va >> 8)
+    if kind == '写保护' and pte and pte['cow']:
+        f = pte['f']
+        if K['fref'][f] > 1:                     # 还有别人在用这一页框：给自己复制一份
+            nf = alloc_frame()
+            if nf is None:
+                return False
+            MEM[nf << 8:(nf + 1) << 8] = MEM[f << 8:(f + 1) << 8]
+            release_frame(f)
+            pte['f'] = nf
+            fo = K.get('fowner')
+            if fo is not None:                  # 第 19 步以后：记下新页框归谁
+                if f in fo and fo[f][0] is t['mm']:
+                    del fo[f]
+                fo[nf] = (t['mm'], va >> 8)
+                K['fifo'].append(nf)
+            K['cow_copies'] += 1
+        pte['w'], pte['cow'] = 1, 0             # 只剩自己了：直接改成可写
+        tlb_drop(t['mm'], va >> 8)
+        return True
+    return False
+
+
+def trap(t, ev):
+    if ev[0] == 'sys':
+        do_syscall(t, ev[1])
+    elif ev[0] == 'fault':
+        if not handle_fault(t, ev[1], ev[2]):
+            kill(t, f'{WHY["fault"]} {hx(ev[2])}（{ev[1]}）')
+    elif ev[0] in WHY:
+        kill(t, f'{WHY[ev[0]]}（{dis(ev[1])}）')
+
+
+def uread(va):
+    mode = CPU['mode']
+    CPU['mode'] = 'user'
+    try:
+        try:
+            return pread(xlate(wrap(va), 'r'))
+        except Fault as e:
+            if handle_fault(K['cur'], e.kind, e.addr):
+                return pread(xlate(wrap(va), 'r'))
+            raise
+    finally:
+        CPU['mode'] = mode
+
+
+def uwrite(va, v):
+    mode = CPU['mode']
+    CPU['mode'] = 'user'
+    try:
+        try:
+            pwrite(xlate(wrap(va), 'w'), v)
+        except Fault as e:
+            if handle_fault(K['cur'], e.kind, e.addr):
+                pwrite(xlate(wrap(va), 'w'), v)
+            else:
+                raise
+    finally:
+        CPU['mode'] = mode
+
+
+def copy_pte(p):
+    q = dict(p)
+    return q
+
+
+@syscall(22, 'fork')
+def sys_fork(t):
+    child = new_mm()
+    for vpn, p in t['mm']['pt'].items():
+        if p['shared']:
+            continue
+        if p['v']:
+            p['w'], p['cow'] = 0, 1             # 父亲这一页也变成只读
+            K['fref'][p['f']] += 1
+            tlb_drop(t['mm'], vpn)
+        child['pt'][vpn] = copy_pte(p)
+    c = make_pcb(t['name'] + '子', child, CPU['pc'])
+    c['regs'] = {'pc': CPU['pc'], 'r': CPU['r'][:], 'f': CPU['f']}
+    c['regs']['r'][1] = 0                      # 孩子看到 fork 返回 0
+    c['ppid'] = t['pid']
+    c.update(tau=t.get('tau', 50), prio=t.get('prio', 0), level=0, burst=0, wait=0, slept=0)
+    for fd, end in fds(t).items():             # 打开的东西也继承下来
+        if end != CONSOLE:
+            install(c, fd, end)
+    sched_add(c)
+    CPU['r'][1] = c['pid']                     # 父亲看到孩子的编号
+
+
+@syscall(24, 'wait')
+def sys_wait(t):
+    want = CPU['r'][1]
+    kids = [c for c in PROCS.values() if c['ppid'] == t['pid'] and not c.get('reaped')]
+    if want != 0:
+        kids = [c for c in kids if c['pid'] == want]
+    if not kids:
+        CPU['r'][1] = MASK
+        return
+    done = [c for c in kids if c['state'] == 'done']
+    if done:
+        c = done[0]
+        c['reaped'] = True                     # 收走孩子的“尸体”（第二十八章：僵尸进程）
+        CPU['r'][1] = c['pid']
+        CPU['r'][2] = wrap(c['code'])
+        return
+    t['waitfor'] = want
+    block(t, ('wait', want), retry=True)
+
+
+_finish13 = finish
+
+
+def finish(t, code, why=None):
+    _finish13(t, code, why)
+    p = PROCS.get(t['ppid'])
+    if p and p['state'] == 'blocked' and p.get('blk') and p['blk'][0] == 'wait' and p['waitfor'] in (0, t['pid']):
+        wake(p)
+
+
+_reset17 = reset
+
+
+def reset():
+    _reset17()
+    K.update(cow_copies=0)
+
+
+P_FORK = '''
+; 数据区有 4 页。fork 以后，孩子只改数据页的一个字；父亲等孩子结束，再看自己那一页变了没有
+start:  SYS 22                ; fork
+        CMP r1, r0
+        BEQ child
+        SYS 24                ; 父亲：wait(任意一个孩子)，r1 = 孩子编号，r2 = 退出码
+        MOV r1, r2
+        SYS 2                 ; 打印孩子的退出码
+        SET r5, data
+        LW r1, 0(r5)          ; 父亲看自己的数据页
+        SYS 2
+        LLI r1, 0
+        SYS 0
+child:  SET r5, data
+        LLI r1, 99
+        SW r1, 0(r5)          ; 孩子写数据页：触发写时复制
+        LW r1, 0(r5)
+        SYS 2                 ; 孩子看到 99
+        LLI r1, 7
+        SYS 0                 ; exit(7)
+        .org 0x100
+data:   .word 1
+'''
+
+
+def shared_frames():
+    return sum(1 for f, n in K['fref'].items() if n > 1)
+
+
+def demo():
+    reset()
+    K['policy'] = 'RR'
+    p = spawn('父', P_FORK, size=4 * PAGE)
+    used0 = (USER_HI - USER_LO) // PAGE - len(K['frames'])
+    while not K['calls'].get('fork'):
+        run(1)
+    print(f'fork 刚做完：父子共用 {shared_frames()} 个页框，一共占 {(USER_HI - USER_LO) // PAGE - len(K["frames"])} 个（fork 之前 {used0} 个）')
+    run()
+    print('屏幕（孩子打印 99；父亲打印孩子的退出码 7，和自己那一页上原来的 1）：', console())
+    print(f'写时复制真的复制了 {K["cow_copies"]} 页；孩子', PROCS[2]['state'], '，被父亲收走了：', PROCS[2].get('reaped'))
+
+#>> 19
+# ---------- 第 19 步 · 请求调页 ----------
+# 建进程时一页也不放进内存：页表项先标成“不在”，记下这一页的内容从哪儿来（程序映像、全零、交换区）。
+# 程序第一次碰到它，硬件报“缺页”；内核找一个空页框（没有就赶走一页），从磁盘读进来——这要等，进程先睡；
+# 读好了叫醒它，把那条指令重做一遍。
+DISK_LAT = 120                              # 从磁盘读或写一页要多少拍
+K.update(swap={}, swap_next=0, faults=0, pageins=0, writebacks=0, fowner={}, fifo=deque(), flog=[], disk_free=0, repl='FIFO')
+
+
+def set_frames(n):
+    """只给用户程序 n 个页框（演示用：页框少了，才会有置换）"""
+    K['frames'] = deque(range(USER_LO >> 8, (USER_LO >> 8) + n))
+
+
+def new_task(name, src, size=None):
+    prog = asm(src)
+    mm = new_mm()
+    pages = image_pages(prog)
+    hi = max(pages) + 1
+    for vpn, words in pages.items():
+        p = pte_new(0)
+        p['v'], p['home'] = 0, ('img', words)
+        mm['pt'][vpn] = p
+    extra = (size + PAGE - 1) // PAGE if size else 0
+    for vpn in list(range(hi, hi + extra)) + list(range((STACK_TOP >> 8) - STACK_PAGES, STACK_TOP >> 8)):
+        if vpn not in mm['pt']:
+            p = pte_new(0)
+            p['v'], p['home'] = 0, ('zero',)
+            mm['pt'][vpn] = p
+    return make_pcb(name, mm, prog['start'])
+
+
+def victim():
+    """挑一个页框赶走：这一步先用先进先出（第 20 步可以换）"""
+    while K['fifo']:
+        f = K['fifo'].popleft()
+        if f in K['fowner'] and K['fref'].get(f) == 1:
+            return f
+    return None
+
+
+def evict(f):
+    mm, vpn = K['fowner'].pop(f)
+    p = mm['pt'][vpn]
+    if p['d'] or p['home'][0] != 'img':         # 改过的（或者本来就没有别处存着的）：写到交换区
+        key = K['swap_next']
+        K['swap_next'] += 1
+        K['swap'][key] = MEM[f << 8:(f + 1) << 8]
+        p['home'] = ('swap', key)
+        K['writebacks'] += 1
+        cost = DISK_LAT
+    else:
+        cost = 0                                # 没改过的程序页：直接扔掉，要用时再从程序映像读
+    p['v'], p['a'], p['d'] = 0, 0, 0
+    tlb_drop(mm, vpn)
+    release_frame(f)
+    return cost
+
+
+def get_frame():
+    f = alloc_frame()
+    cost = 0
+    if f is None:
+        v = victim()
+        if v is None:
+            return None, 0
+        cost = evict(v)
+        f = alloc_frame()
+    return f, cost
+
+
+def page_in(t, vpn):
+    """把 t 的第 vpn 页调进内存，返回要等多少拍（0 表示不用等磁盘）"""
+    mm = t['mm']
+    p = mm['pt'][vpn]
+    f, cost = get_frame()
+    if f is None:
+        return None
+    kind = p['home'][0]
+    if kind == 'img':
+        MEM[f << 8:(f + 1) << 8] = p['home'][1]
+        cost += DISK_LAT
+    elif kind == 'swap':
+        MEM[f << 8:(f + 1) << 8] = K['swap'].pop(p['home'][1])
+        cost += DISK_LAT
+    p.update(v=1, f=f, a=1, d=0, t=CLK['now'], w=0 if p['cow'] else 1)   # 刚调进来：算它刚被用过
+    if kind == 'swap':
+        p['d'] = 1                              # 交换区里那份已经收走了，这一页只有内存里有
+    K['fowner'][f] = (mm, vpn)
+    if f in K['fifo']:
+        K['fifo'].remove(f)
+    K['fifo'].append(f)
+    K['pageins'] += 1
+    return cost
+
+
+def disk_wait(cost):
+    """磁盘一次只做一件事：排在前面的做完才轮到你"""
+    start = max(CLK['now'], K['disk_free'])
+    K['disk_free'] = start + cost
+    return K['disk_free']
+
+
+_handle_fault18 = handle_fault
+
+
+def handle_fault(t, kind, va, sync=False):
+    vpn = va >> 8
+    p = t['mm']['pt'].get(vpn)
+    if kind == '缺页' and p is not None:
+        K['faults'] += 1
+        src = {'img': '程序映像', 'zero': '全零页（清零就行）', 'swap': '交换区'}[p['home'][0]]
+        cost = page_in(t, vpn)
+        if cost is None:
+            return False
+        if len(K['flog']) < 6:
+            K['flog'].append(f'{CLK["now"]:6d}  {t["name"]} 访问 {hx(va)}：缺页 → 第 {vpn:02X} 页从{src}调进页框 {p["f"]:02X}，{"要等磁盘 " + str(cost) + " 拍" if cost else "不用等磁盘"}')
+        if cost and not sync:
+            t['pagein_at'] = CLK['now']
+            block(t, ('page', vpn))
+            at(disk_wait(cost), 'wake', t)
+            t['sleep_at'] = CLK['now']
+        elif cost:
+            charge(cost)
+        return True
+    return _handle_fault18(t, kind, va)
+
+
+def uread(va):
+    mode = CPU['mode']
+    CPU['mode'] = 'user'
+    try:
+        for k in range(3):
+            try:
+                return pread(xlate(wrap(va), 'r'))
+            except Fault as e:
+                if not handle_fault(K['cur'], e.kind, e.addr, sync=True):
+                    raise
+        raise Fault('缺页', va)
+    finally:
+        CPU['mode'] = mode
+
+
+def uwrite(va, v):
+    mode = CPU['mode']
+    CPU['mode'] = 'user'
+    try:
+        for k in range(3):
+            try:
+                pwrite(xlate(wrap(va), 'w'), v)
+                return
+            except Fault as e:
+                if not handle_fault(K['cur'], e.kind, e.addr, sync=True):
+                    raise
+        raise Fault('缺页', va)
+    finally:
+        CPU['mode'] = mode
+
+
+def free_mm(mm):
+    mm['users'] -= 1
+    if mm['users'] == 0:
+        for p in mm['pt'].values():
+            if p['shared']:
+                continue
+            if p['v']:
+                if p['f'] in K['fowner'] and K['fowner'][p['f']][0] is mm:
+                    del K['fowner'][p['f']]
+                release_frame(p['f'])
+            elif p['home'] and p['home'][0] == 'swap':
+                K['swap'].pop(p['home'][1], None)
+
+
+def copy_pte(p):
+    q = dict(p)
+    if not p['v'] and p['home'] and p['home'][0] == 'swap':     # 在交换区里的页：给孩子另存一份
+        key = K['swap_next']
+        K['swap_next'] += 1
+        K['swap'][key] = list(K['swap'][p['home'][1]])
+        q['home'] = ('swap', key)
+    return q
+
+
+_reset18 = reset
+
+
+def reset():
+    _reset18()
+    K.update(swap={}, swap_next=0, faults=0, pageins=0, writebacks=0, fowner={}, fifo=deque(), flog=[], disk_free=0)
+
+
+def p_touch(pages, rounds, work=10, write=True):
+    """数据区有 pages 页，一页一页地碰（读、加一、写回去），转 rounds 圈"""
+    return f'''
+start:  SET r4, {rounds}
+round:  SET r5, data
+        LLI r3, {pages}
+pg:     LW r1, 0(r5)
+        ADDI r1, r1, 1
+        {'SW r1, 0(r5)' if write else 'NOP'}
+        LLI r2, {work}
+w:      ADDI r2, r2, -1
+        BNE w
+        SET r2, 256
+        ADD r5, r5, r2
+        ADDI r3, r3, -1
+        BNE pg
+        ADDI r4, r4, -1
+        BNE round
+        SYS 0
+        .org 0x100
+data:   .word 0
+'''
+
+
+def p_hot(pages, rounds, work=10):
+    """有“常用页”的程序：每碰一页别的，都先碰一下数据区的第一页"""
+    return f'''
+start:  SET r4, {rounds}
+round:  SET r5, data
+        LLI r3, {pages - 1}
+pg:     SET r6, data
+        LW r1, 0(r6)          ; 常用的那一页
+        ADDI r1, r1, 1
+        SW r1, 0(r6)
+        SET r2, 256
+        ADD r5, r5, r2
+        LW r1, 0(r5)          ; 下一页
+        ADDI r1, r1, 1
+        SW r1, 0(r5)
+        LLI r2, {work}
+w:      ADDI r2, r2, -1
+        BNE w
+        ADDI r3, r3, -1
+        BNE pg
+        ADDI r4, r4, -1
+        BNE round
+        SYS 0
+        .org 0x100
+data:   .word 0
+'''
+
+
+def demo():
+    reset()
+    K['policy'] = 'RR'
+    set_frames(8)
+    t = spawn('甲', p_touch(10, 3), size=10 * PAGE)
+    print(f'甲建好了：页表里有 {len(t["mm"]["pt"])} 项，在内存里的 {sum(1 for p in t["mm"]["pt"].values() if p["v"])} 项（只有共享页）')
+    run()
+    print('头几次缺页：')
+    for line in K['flog']:
+        print(line)
+    print(f'只给 8 个页框，甲要碰 1 页程序 + 10 页数据，转 3 圈：缺页 {K["faults"]} 次，调入 {K["pageins"]} 次，写回交换区 {K["writebacks"]} 次')
+    print(f'用了 {CLK["now"]} 拍，其中 CPU 闲着（大家都在等磁盘）{K["idle"]} 拍')
+    reset()
+    K['policy'] = 'RR'
+    set_frames(8)
+    a = spawn('甲', p_touch(10, 3), size=10 * PAGE)
+    b = spawn('乙', p_burn(2000))
+    run()
+    print(f'再加一个只算不碰内存的乙：甲等磁盘的时候乙在跑，CPU 闲着的只剩 {K["idle"]} 拍（一共 {CLK["now"]} 拍）')
+
+#>> 20
+# ---------- 第 20 步 · 页面置换 ----------
+# 没有空页框时赶走谁？K['repl']：FIFO 先进先出、LRU 最近最久没用、CLOCK 时钟（看访问位）、ECLOCK 改进型时钟（看访问位和修改位）。
+# 另写一个 refsim：给一串页号，算出五种算法（再加上 OPT 最佳）各缺页几次，和 408 的题一样。
+K.update(hand=0)
+
+
+def resident():
+    return sorted(K['fowner'])
+
+
+def victim():
+    alg = K['repl']
+    fr = [f for f in resident() if K['fref'].get(f) == 1]
+    if not fr:
+        return None
+    pte = lambda f: K['fowner'][f][0]['pt'][K['fowner'][f][1]]
+    if alg == 'LRU':
+        return min(fr, key=lambda f: pte(f)['t'])
+    if alg in ('CLOCK', 'ECLOCK'):
+        n = len(fr)
+        if alg == 'CLOCK':
+            for k in range(2 * n + 1):
+                f = fr[K['hand'] % n]
+                K['hand'] += 1
+                if pte(f)['a']:
+                    pte(f)['a'] = 0             # 给它第二次机会
+                else:
+                    return f
+        else:
+            for rnd in range(4):
+                for k in range(n):
+                    f = fr[(K['hand'] + k) % n]
+                    p = pte(f)
+                    if rnd % 2 == 0 and p['a'] == 0 and p['d'] == 0:
+                        K['hand'] += k + 1
+                        return f
+                    if rnd % 2 == 1:
+                        if p['a'] == 0 and p['d'] == 1:
+                            K['hand'] += k + 1
+                            return f
+                        p['a'] = 0
+        return fr[0]
+    while K['fifo']:                            # FIFO
+        f = K['fifo'].popleft()
+        if f in K['fowner'] and K['fref'].get(f) == 1:
+            return f
+    return fr[0]
+
+
+def refsim(refs, n, alg):
+    """纯粹按一串页号算：返回 (缺页次数, 每一步页框里的样子, 每一步缺没缺)"""
+    frames, order, use, abit, hand, faults, rows, miss = [], [], {}, {}, 0, 0, [], []
+    for i, r in enumerate(refs):
+        hit = r in frames
+        if hit:
+            use[r] = i
+            abit[r] = 1
+        else:
+            faults += 1
+            if len(frames) < n:
+                frames.append(r)
+            else:
+                if alg == 'FIFO':
+                    out = order.pop(0)
+                elif alg == 'LRU':
+                    out = min(frames, key=lambda p: use[p])
+                elif alg == 'OPT':
+                    fut = refs[i + 1:]
+                    out = max(frames, key=lambda p: fut.index(p) if p in fut else 10 ** 9)
+                else:                           # CLOCK：指针转到第一个访问位为 0 的
+                    while abit[frames[hand]]:
+                        abit[frames[hand]] = 0
+                        hand = (hand + 1) % n
+                    out = frames[hand]
+                k = frames.index(out)
+                frames[k] = r
+                if out in order:
+                    order.remove(out)
+                if alg == 'CLOCK':
+                    hand = (k + 1) % n
+            order.append(r)
+            use[r] = i
+            abit[r] = 1
+        rows.append(list(frames))
+        miss.append(not hit)
+    return faults, rows, miss
+
+
+def demo():
+    refs = [3, 1, 4, 1, 5, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3, 2, 3, 8, 4, 6]   # 圆周率的头二十位
+    print('页号串', ' '.join(map(str, refs)), '（圆周率的头二十位），3 个页框：')
+    for alg in ('OPT', 'FIFO', 'LRU', 'CLOCK'):
+        f, rows, miss = refsim(refs, 3, alg)
+        print(f'  {alg:<5} 缺页 {f:>2} 次，缺页率 {f / len(refs):.0%}')
+    belady = [1, 2, 3, 4, 1, 2, 5, 1, 2, 3, 4, 5]
+    print('FIFO 的怪事（贝拉迪异常）：', ' '.join(map(str, belady)))
+    for n in (3, 4):
+        print(f'  {n} 个页框：缺页 {refsim(belady, n, "FIFO")[0]} 次')
+    print('真的跑起来：三个进程各有 5 页数据（第一页最常用），转 4 圈，一共只有 12 个页框：')
+    for alg in ('FIFO', 'LRU', 'CLOCK', 'ECLOCK'):
+        reset()
+        K['policy'] = 'RR'
+        K['repl'] = alg
+        set_frames(12)
+        for n in '甲乙丙':
+            spawn(n, p_hot(5, 4), size=5 * PAGE)
+        run()
+        print(f'  {alg:<6} 缺页 {K["faults"]:>3} 次，写回 {K["writebacks"]:>3} 次，一共 {CLK["now"]:>6} 拍')
+
+#>> 21
+# ---------- 第 21 步 · 工作集和抖动 ----------
+# 进程越多，每个分到的页框越少；少到装不下各自最近常用的那几页（工作集），大家就不停地缺页、等磁盘，CPU 反而闲下来：这叫抖动。
+# 办法是中级调度：内核估计每个进程的工作集，总和超过页框数，就先把一些进程挂起，等别人做完再放它进来。
+K.update(ws=False, susp=deque(), ws_est={})
+
+
+def ws_size(t, delta):
+    """最近 delta 拍里碰过的页有几个（工作集的大小）"""
+    return sum(1 for p in t['mm']['pt'].values() if p['v'] and not p['shared'] and p['t'] >= CLK['now'] - delta)
+
+
+def admit(t):
+    """工作集模式下：放进来以后大家的工作集加起来会不会超过页框数？"""
+    if not K['ws']:
+        return True
+    active = [x for x in PROCS.values() if x['state'] in ('ready', 'running', 'blocked') and x is not t]
+    need = sum(K['ws_est'].get(x['pid'], 0) for x in active) + K['ws_est'].get(t['pid'], 0)
+    return need <= K['nframes']
+
+
+def spawn(name, src, est=100, prio=0, size=None, ws=None):
+    t = new_task(name, src, size)
+    if not t:
+        return None
+    t.update(tau=est, prio=prio, level=0, burst=0, wait=0, slept=0)
+    K['ws_est'][t['pid']] = ws or ((size or 0) // PAGE + 2)
+    if admit(t):
+        sched_add(t)
+    else:
+        set_state(t, 'suspended')               # 先挂起：在外面等
+        K['susp'].append(t)
+    return t
+
+
+_finish18 = finish
+
+
+def finish(t, code, why=None):
+    _finish18(t, code, why)
+    while K['susp'] and admit(K['susp'][0]):    # 有人做完了，看看能不能放一个进来
+        sched_add(K['susp'].popleft())
+
+
+def set_frames(n):
+    K['frames'] = deque(range(USER_LO >> 8, (USER_LO >> 8) + n))
+    K['nframes'] = n
+
+
+_reset20 = reset
+
+
+def reset():
+    _reset20()
+    K.update(susp=deque(), ws_est={}, hand=0)
+
+
+def thrash(n, ws_mode, frames=24, pages=6):
+    reset()
+    K['policy'] = 'RR'
+    K['repl'] = 'LRU'
+    K['ws'] = ws_mode
+    set_frames(frames)
+    for i in range(n):
+        spawn('进' + str(i), p_touch(pages, 6, work=20), size=pages * PAGE, ws=pages + 1)
+    run(2000000)
+    busy = CLK['now'] - K['idle']
+    return busy / CLK['now'], K['faults'], CLK['now']
+
+
+def demo():
+    print('24 个页框；每个进程常用 6 页数据 + 1 页程序，转 6 圈。进程越来越多：')
+    print('  进程数   CPU 利用率   缺页次数    一共多少拍')
+    for n in (1, 2, 3, 4, 5, 6, 8):
+        u, f, T = thrash(n, False)
+        print(f'  {n:>5}    {u:>8.1%}   {f:>7}   {T:>9}')
+    print('打开工作集控制（工作集加起来超过 24 页，后来的先挂起）：')
+    for n in (4, 6, 8):
+        u, f, T = thrash(n, True)
+        print(f'  {n:>5}    {u:>8.1%}   {f:>7}   {T:>9}')
+    reset()
+    K['policy'] = 'RR'
+    K['repl'] = 'LRU'
+    set_frames(24)
+    t = spawn('甲', p_touch(6, 6, work=20), size=6 * PAGE)
+    run(4000)
+    print(f'跑到第 4000 拍时，甲最近 1000 拍的工作集是 {ws_size(t, 1000)} 页，最近 100 拍是 {ws_size(t, 100)} 页')
+
 #>> 0
 if __name__ == '__main__':
     demo()

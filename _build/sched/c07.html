@@ -1,0 +1,230 @@
+<section class="chap" id="c21" data-vol="卷七 · 虚拟">
+  <div class="chead">
+    <div class="big">抖</div>
+    <div>
+      <div class="no">卷七 · 第二十一章</div>
+      <h2>工作集和抖动</h2>
+      <dl><dt>讲什么</dt><dd>教室里人太多，每张桌子都太小；程序越多 CPU 越闲；最近常用的那几页：工作集；先让一些进程在外面等；408 的抖动、工作集、缺页率法、内存映射文件、影响虚拟存储器性能的因素（按行按列访问数组）；Linux 的内存回收和 OOM 杀手、macOS 的内存压缩</dd><dt>装置</dt><dd>抖动曲线；算工作集</dd></dl>
+      <div class="crs" data-c="系统"></div>
+      <div class="lvs"><a data-l="1" href="#c21-1">第一层 · 25 分钟</a><a data-l="2" href="#c21-2">第二层 · 55 分钟</a><a data-l="3" href="#c21-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>同时开的东西越多，电脑越卡，最后卡得连鼠标都动不了。是 CPU 太忙了吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>恰恰相反，CPU 闲着：大家都在等磁盘把页搬来搬去。这叫抖动。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出为什么进程太多时 CPU 反而闲下来。</li>
+      <li><span class="lg lg1">一</span>说出“工作集”是什么，内核怎样用它防止抖动。</li>
+      <li><span class="lg lg2">二</span>对一串页号和窗口大小算出工作集；说出缺页率法的做法；说出内存映射文件的好处。</li>
+      <li><span class="lg lg2">二</span>说出页面大小、页框数、置换算法、程序的局部性怎样影响虚拟存储器的性能，会算按行和按列访问数组的缺页次数。</li>
+      <li><span class="lg lg3">三</span>说出 Linux 内存不够时的三道防线和 macOS 的内存压缩。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c21-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十九、二十章</span><span class="tm">约 25 分钟</span></div>
+    <div class="lyb">
+      <h3>教室里人太多</h3>
+      <p>一间教室有 24 张桌面。每个同学写作业，要摊开 7 本书。来 3 个同学，每人 7 本，21 张桌面，够用。</p>
+      <p>来了第 4 个同学，28 本书，桌面不够了。每个人都只能摊开一部分，要用的书总是刚被收回书架，于是大家都在书架和桌子之间来回跑，谁也没写几个字。</p>
+      <p>电脑里也一样。主线这一步：24 个页框，每个进程常用 7 页。进程一个个加上去：</p>
+<pre class="out">  进程数   CPU 利用率   缺页次数    一共多少拍
+      1       90.5%         7        2503
+      2       94.6%        14        5689
+      3       95.3%        21        8487
+      4       36.2%       144       30182
+      5       36.5%       184       38237
+      8       35.1%       304       62724</pre>
+      <p>3 个进程时 CPU 有 95% 的时间在干活；第 4 个一来，缺页一下子翻了好几倍，CPU 只有三分之一的时间在干活，其余时间大家都在等磁盘。这种“越多越慢、忙着换页而不干正事”的样子，叫<b>抖动</b>。</p>
+      <h3>工作集：最近常用的那几页</h3>
+      <p>每个程序在一段时间里，常用的就那么几页（循环在转的代码、正在处理的数据）。这几页叫它的<b>工作集</b>。主线里的甲，最近 1000 拍碰过 7 页，最近 100 拍只碰过 2 页：看的时间越短，工作集越小。</p>
+      <p>防止抖动的办法很朴素：<b>大家的工作集加起来超过了页框数，就先让一些进程在外面等着</b>（挂起，第三章的中级调度），等别人做完了再放它进来。</p>
+<pre class="out">打开工作集控制（工作集加起来超过 24 页，后来的先挂起）：
+      4       95.6%        28       10884
+      6       96.8%        42       16749
+      8       97.6%        56       22145</pre>
+      <p>同样 8 个进程，挂起一些、让它们排队，反而快了将近三倍（22145 拍对 62724 拍）。</p>
+      <div class="fig" id="thrFig">
+        <div class="fig-label">装置 · 第二十一章 · 一</div>
+        <h4>抖动曲线</h4>
+        <p class="how">这是主线第 21 步真的跑出来的数。横轴是同时运行的进程数，柱子是 CPU 利用率。点一下切换“工作集控制”。</p>
+        <div class="row"><button class="btn on" data-m="0">不控制</button><button class="btn" data-m="1">工作集控制</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 200" role="img" aria-label="CPU 利用率和进程数"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="try">
+        <div class="th"><b>看你的 Mac 的内存压力</b><span class="tm">3 分钟</span></div>
+        <div class="tb">
+          <p>打开活动监视器，点“内存”标签，看最下面的“内存压力”曲线：绿色是不紧张，黄色是开始紧张，红色就是快要抖动了。在终端里也能看：</p>
+<pre class="sh">% memory_pressure | tail -3</pre>
+          <p>最后一行写着系统还剩多少可用内存的百分比。</p>
+        </div>
+      </div>
+      <div class="task" data-id="sched-t21a">
+        <div class="th"><b>给教室加桌子</b></div>
+        <div class="tb"><p>在第 21 步的 <code>thrash</code> 里，把 <code>frames=24</code> 改成 <code>frames=32</code>，运行。抖动从几个进程开始？为什么？</p></div>
+      </div>
+      <div class="pass" data-id="sched-q21a">
+        <div class="qq" data-a="1"><p>抖动的时候，CPU 在做什么？</p><ol><li>拼命计算</li><li>大部分时间闲着，大家都在等磁盘换页</li><li>关机</li></ol><p class="ex">忙着换页，不干正事。</p></div>
+        <div class="qq" data-in="工作集"><p>一个程序最近一段时间常用的那几页，叫什么？（三个字）</p><p class="ex">工作集。</p></div>
+        <div class="qq" data-a="2"><p>工作集加起来超过页框数，内核怎么做？</p><ol><li>多开几个进程</li><li>什么也不做</li><li>先挂起一些进程，让它们在外面等</li></ol><p class="ex">中级调度。</p></div>
+        <div class="qq" data-a="0"><p>看的时间越短，工作集会？</p><ol><li>越小</li><li>越大</li><li>不变</li></ol><p class="ex">最近 100 拍只碰了 2 页。</p></div>
+        <div class="qq" data-in="4"><p>24 个页框，每个进程常用 7 页，从第几个进程开始抖动？</p><p class="ex">3 × 7 = 21 够，4 × 7 = 28 不够。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c21-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：抖动和工作集、内存映射文件、虚拟存储器性能影响因素</span><span class="tm">约 55 分钟</span><span class="sum">抖动的原因；工作集 W(t, Δ) 的计算和用法；缺页率法；内存映射文件；页面大小、页框数、置换算法和程序编写方式的影响；按行按列访问数组的原创题；用 mmap 读文件。</span></div>
+    <div class="lyb">
+      <h3>抖动</h3>
+      <p>刚换出的页马上又要换入，刚换入的页马上又被换出，这种频繁的页面调度叫<b>抖动</b>（颠簸）。根本原因是：同时运行的进程太多，分给每个进程的页框太少，不能满足它正常运行的基本需求，于是频繁缺页。进程把大部分时间花在换页上，CPU 利用率急剧下降；如果调度程序看见 CPU 利用率低，又调入更多进程来“提高利用率”，就更糟了。</p>
+      <h3>工作集</h3>
+      <p><b>工作集</b> W(t, Δ)：在时刻 t 之前、最近 Δ 次访问中所访问过的页的集合。Δ 叫窗口尺寸。工作集的大小可能小于窗口尺寸（有重复访问）。</p>
+      <p><b>工作集策略</b>：给每个进程分配的页框数（驻留集）至少要等于它的工作集大小；操作系统跟踪每个进程的工作集，把不在工作集里的页换出；若所有进程的工作集之和超过可用页框总数，就挂起某个进程（换出它的全部页），把页框分给别人。主线第 21 步的 <code>admit</code> 就是这样做的（用“最近若干拍碰过的页”近似最近 Δ 次访问）。</p>
+      <div class="fig" id="wsFig">
+        <div class="fig-label">装置 · 第二十一章 · 二</div>
+        <h4>算工作集</h4>
+        <p class="how">一串页号（可以改），拖动“时刻 t”和“窗口 Δ”，看 W(t, Δ) 是哪几页。下面画出每个时刻工作集的大小。</p>
+        <label class="lab">页号串 <input type="text" id="wsS" value="2 6 1 5 7 7 7 7 5 1 6 2 3 4 1 2 3 4 4 4 3 4 3 4 4 4 1 3 2 3" style="width:22em"></label>
+        <label class="lab">时刻 t（第几次访问之后）：<b id="wsTO"></b></label><input type="range" id="wsT" min="1" max="30" value="10">
+        <label class="lab">窗口 Δ：<b id="wsDO"></b></label><input type="range" id="wsD" min="1" max="12" value="5">
+        <div class="wsv"></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 100" role="img" aria-label="每个时刻工作集的大小"></svg></div>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某进程的页面访问串为（从 1 开始编号）：2, 6, 1, 5, 7, 7, 7, 7, 5, 1, 6, 2, 3, 4, 1, 2, 3, 4, 4, 4。窗口 Δ = 5。求第 10 次访问之后和第 20 次访问之后的工作集。</p>
+        <details><summary>看解答</summary><div>
+          <p>第 10 次之后，最近 5 次是第 6—10 次：7, 7, 7, 5, 1 → W = {1, 5, 7}，大小 3。</p>
+          <p>第 20 次之后，最近 5 次是第 16—20 次：2, 3, 4, 4, 4 → W = {2, 3, 4}，大小 3。</p>
+          <p>中间第 15 次之后，最近 5 次是 6, 2, 3, 4, 1 → W = {1, 2, 3, 4, 6}，大小 5：程序正在从一组页“搬家”到另一组页时，工作集会暂时变大。</p>
+        </div></details>
+      </div>
+      <h3>缺页率法</h3>
+      <p>跟踪工作集要记录每次访问，开销大。更省事的办法是直接看<b>缺页率</b>：给每个进程设一个上限和下限，缺页率高于上限就多给它页框，低于下限就收回一些；如果没有空闲页框可给，就挂起一个进程。这就是第十九章的“可变分配、局部置换”。</p>
+      <h3>内存映射文件</h3>
+      <p>进程可以用一个系统调用（<code>mmap</code>）把磁盘上的一个文件“映射”到自己的一段虚拟地址上。之后读写这段内存，就是读写这个文件：</p>
+      <ul class="plain">
+        <li>不用再调用 read、write：访问到哪一页，缺页时内核就把文件的那一页读进来（请求分页），改过的页由内核在合适的时候写回文件；</li>
+        <li>多个进程映射同一个文件，可以共享同一组物理页框，这也是一种共享内存的办法；</li>
+        <li>程序的代码段和动态库，就是这样映射进来的（第十九章第三层的“文件页”）。</li>
+      </ul>
+      <h3>影响性能的因素</h3>
+      <ul class="plain">
+        <li><b>页面大小</b>：大了页表小、缺页次数少，但内部碎片多、一次读进来的可能有很多用不到；</li>
+        <li><b>页框数</b>：太少会抖动；多到超过工作集以后，再多也没多大用；</li>
+        <li><b>置换算法</b>：好的算法（接近 LRU）缺页少；</li>
+        <li><b>程序的写法</b>：局部性好的程序缺页少。最典型的就是按行还是按列访问一个二维数组。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某系统页面大小 512 B，按字节编址。int（4 B）数组 <code>int a[256][128]</code> 按行优先存放，从一页的开头开始，程序代码另放一页且始终在内存。只给数组分配 1 个页框，开始时页框空。分别求下面两段程序的缺页次数：<br>A：<code>for (i = 0; i &lt; 256; i++) for (j = 0; j &lt; 128; j++) a[i][j] = 0;</code><br>B：<code>for (j = 0; j &lt; 128; j++) for (i = 0; i &lt; 256; i++) a[i][j] = 0;</code></p>
+        <details><summary>看解答</summary><div>
+          <p>一行 128 × 4 = 512 B，正好一页，数组共 256 页。</p>
+          <p>A 按行访问：每一行（一页）连续访问 128 次，只在第一次缺页，共 256 次。</p>
+          <p>B 按列访问：内层循环 i 变化，每次访问都换到下一行，也就是下一页；只有 1 个页框，每次都缺页，共 128 × 256 = 32768 次。</p>
+          <p>同样的事，写法不同，缺页差 128 倍。《地基》<a href="../base/two.html#c16">第十六章</a>讲 Cache 时是同一个道理：一个是缓存行，一个是页。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Linux 里：用 mmap 读一个文件</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="mm.c">#include &lt;stdio.h&gt;
+#include &lt;fcntl.h&gt;
+#include &lt;sys/mman.h&gt;
+#include &lt;sys/stat.h&gt;
+#include &lt;unistd.h&gt;
+int main(int argc, char **argv) {
+    int fd = open(argc &gt; 1 ? argv[1] : "/etc/passwd", O_RDONLY);
+    struct stat st; fstat(fd, &amp;st);
+    char *p = mmap(NULL, st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);   /* 整个文件变成一段内存 */
+    long lines = 0;
+    for (off_t i = 0; i &lt; st.st_size; i++) if (p[i] == '\n') lines++;  /* 像读数组一样读文件 */
+    printf("%ld 行，%ld 字节\n", lines, (long)st.st_size);
+    munmap(p, st.st_size); close(fd);
+    return 0;
+}</pre>
+<pre class="sh">$ gcc mm.c -o mm &amp;&amp; ./mm &amp;&amp; wc -l /etc/passwd
+$ cat /proc/self/maps | grep -E 'r-xp|libc' | head -4</pre>
+          <p>程序里没有一次 read。第二行看 <code>cat</code> 自己的地址空间：带 <code>r-xp</code> 的行就是被映射进来的代码，后面写着文件名。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“mmap 和 read 读文件有什么区别？什么时候用 mmap？”</p>
+        <details><summary>看要点</summary><div><p>read：内核把数据从页缓存拷贝到用户给的缓冲区，每次读一段要一次系统调用。mmap：把页缓存里的页直接映射进进程地址空间，没有这次拷贝，访问到哪一页才缺页读入，适合随机访问大文件、多进程共享只读数据（数据库、搜索引擎的索引）。缺点：建立和拆除映射本身有开销，小文件反而不划算；缺页的时机不可控，延迟不稳定；文件被别人截短时访问会收到 SIGBUS；32 位系统上地址空间不够大。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q21b">
+        <div class="qq" data-a="1"><p>抖动的根本原因是？</p><ol><li>磁盘太慢</li><li>同时运行的进程太多，每个分到的页框太少</li><li>CPU 太慢</li></ol><p class="ex">分到的页框装不下各自的工作集。</p></div>
+        <div class="qq" data-in="3"><p>访问串 …, 7, 7, 7, 5, 1（最后 5 次），Δ = 5，工作集有几页？</p><p class="ex">{1, 5, 7}，3 页。</p></div>
+        <div class="qq" data-a="2"><p>工作集大小和窗口尺寸的关系？</p><ol><li>一定相等</li><li>一定大于</li><li>小于等于</li></ol><p class="ex">有重复访问时更小。</p></div>
+        <div class="qq" data-a="0"><p>内存映射文件的好处<b>不包括</b>？</p><ol><li>读写文件不会缺页</li><li>不用 read、write 系统调用</li><li>多个进程可以共享同一组页框</li></ol><p class="ex">访问到不在内存的页照样缺页。</p></div>
+        <div class="qq" data-in="32768"><p>典型题里，按列访问（程序 B）缺页几次？</p><p class="ex">128 × 256。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c21-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">内存不够了怎么办</span><span class="tm">约 20 分钟</span><span class="sum">邓宁 1968 年的工作集；Linux 的后台回收、直接回收和 OOM 杀手；macOS 的内存压缩；手机上直接杀后台。</span></div>
+    <div class="lyb">
+      <h3>工作集从哪儿来</h3>
+      <p>1960 年代的分时系统常常莫名其妙地变得极慢。邓宁（Peter Denning）在 1968 年的论文里解释了这个现象（他叫它 thrashing），并提出了工作集模型：只有工作集能装进内存的进程，才应该被允许运行。这个思想后来体现在几乎所有操作系统的内存管理里。</p>
+      <h3>Linux 的三道防线</h3>
+      <ol class="plain">
+        <li><b>后台回收</b>：空闲页框低于一条“水位线”时，内核线程 <code>kswapd</code> 在后台按第二十章的链表回收页：丢掉干净的文件页、写回脏页、把匿名页换到交换区。<code>/proc/sys/vm/swappiness</code> 决定更愿意回收文件页还是换出匿名页。</li>
+        <li><b>直接回收</b>：分配内存时发现低于更低的水位线，申请内存的进程自己停下来回收，这时程序会明显卡顿。</li>
+        <li><b>OOM 杀手</b>：实在回收不出来，内核按一个打分（主要看占多少内存）挑一个进程杀掉。<code>dmesg</code> 里会留下“Out of memory: Killed process ……”。</li>
+      </ol>
+      <div class="try">
+        <div class="th"><b>在 Linux 里看水位和交换</b><span class="tm">3 分钟</span></div>
+        <div class="tb">
+<pre class="sh">$ free -h
+$ cat /proc/sys/vm/swappiness
+$ vmstat 1 5</pre>
+          <p><code>vmstat</code> 的 <code>si</code>、<code>so</code> 两列是每秒换入换出的量，抖动时它们会一直很大，而 <code>us</code>、<code>sy</code>（CPU 在用户态、内核态的比例）很小、<code>wa</code>（等 I/O）很大。</p>
+        </div>
+      </div>
+      <h3>macOS：先压缩，再换出</h3>
+      <p>2013 年的 OS X Mavericks 起，macOS 内存紧张时不急着把页写到磁盘，而是先把不常用的页<b>压缩</b>后放在内存的一块区域里（压缩器）。压缩和解压比读写磁盘快得多，很多页能压到原来的几分之一。压缩器也装不下了，才把压缩后的页写进磁盘上的交换文件。活动监视器里的“已压缩”就是它；<code>vm_stat</code> 里叫 “Pages stored in compressor”。</p>
+      <p>手机的办法更直接：iOS 和安卓在内存紧张时会直接终止后台的应用（下次打开时重新启动并恢复界面），而不是让前台的应用抖动。所以手机上“后台被杀”是常事。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>P. J. Denning, “The Working Set Model for Program Behavior”, <i>CACM</i>, 1968；“Thrashing: Its Causes and Prevention”, AFIPS 1968。</li>
+          <li>Linux 内核文档 <code>Documentation/admin-guide/sysctl/vm.rst</code>；M. Gorman,《Understanding the Linux Virtual Memory Manager》第 10、13 章。</li>
+          <li>Apple, “OS X Mavericks Core Technology Overview”（2013），Compressed Memory 一节。</li>
+          <li>OSTEP 第 22 章末尾“Thrashing”一节。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="21">
+    <div class="mh"><b>主线 · 第 21 步</b><span>工作集</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>抖动实验、工作集估计、挂起和放行</i></p>
+      <p>24 个页框、每个进程常用 7 页：3 个进程利用率 95%，第 4 个一来掉到 36%。打开工作集控制以后，工作集加起来超过 24 页的进程先挂起，有人做完再放进来，8 个进程快了将近三倍。<code>ws_size</code> 数最近若干拍碰过几页。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>在 Lima 里开几个分配大内存的进程，用 <code>vmstat 1</code> 看 si、so、wa 怎样变化；读 <code>dmesg</code> 里 OOM 杀手的记录（如果触发了）。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>抖动 <span class="en" data-say="thrashing">thrashing</span></b>忙着换页，不干正事。</div>
+    <div data-l="1"><b>工作集 <span class="en" data-say="working set">working set</span></b>最近一段时间常用的那几页。</div>
+    <div data-l="2"><b>缺页率 <span class="en" data-say="page fault frequency">page fault frequency</span></b>多少次访问里缺一次页。</div>
+    <div data-l="2"><b>内存映射文件 <span class="en" data-say="memory-mapped file">memory-mapped file</span></b>把文件映射成一段内存来读写。</div>
+    <div data-l="3"><b>内存压缩 <span class="en" data-say="memory compression">memory compression</span></b>把不常用的页压缩后留在内存里。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>人太多、桌子太小，大家都在跑书架：进程太多，CPU 反而闲。工作集是最近常用的几页；加起来装不下，就先让一些进程在外面等。</div>
+    <div><i>第二层带走</i>W(t, Δ) 是最近 Δ 次访问到的页；驻留集至少等于工作集；缺页率法按上下限调页框；mmap 让文件变成内存；同样的数组，按列比按行可能多缺上百倍的页。</div>
+    <div><i>第三层带走</i>Linux 后台回收、直接回收、OOM 杀手；macOS 先压缩再换出；手机直接杀后台。</div>
+  </div>
+</section>

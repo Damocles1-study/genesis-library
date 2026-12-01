@@ -1,0 +1,216 @@
+<section class="chap" id="c15" data-vol="卷六 · 分配">
+  <div class="vol-h">
+    <div class="k">卷六 · 分配</div>
+    <h2>内存怎样分</h2>
+    <p>四章。第十五章是最朴素的办法：要多大给多大，连着放；第十六章把内存切成一页一页，用页表翻译；第十七章让翻译变快、让页表变小；第十八章换一种切法（分段），再看保护、共享和写时复制。</p>
+  </div>
+  <div class="chead">
+    <div class="big">分</div>
+    <div>
+      <div class="no">卷六 · 第十五章</div>
+      <h2>连续分配</h2>
+      <dl><dt>讲什么</dt><dd>长车要连着的车位；固定分区和要多少给多少；四种找空地的办法；碎片和紧凑；408 的内存保护（两种寄存器）、覆盖和交换、单一连续、固定分区和分区说明表、动态分区的四种算法和回收的四种情况；Linux 的伙伴系统和 slab</dd><dt>装置</dt><dd>找一块空地；伙伴系统</dd></dl>
+      <div class="crs" data-c="系统 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c15-1">第一层 · 30 分钟</a><a data-l="2" href="#c15-2">第二层 · 50 分钟</a><a data-l="3" href="#c15-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>每人一块 4096 格，小程序用不完，大程序又放不下，好浪费。</span></div>
+    <div class="l"><i class="j">舅</i><span>那就要多少给多少。可这样一来，空地会被切得东一块西一块。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出“要多少给多少”比固定分区好在哪儿，又带来了什么麻烦（碎片）。</li>
+      <li><span class="lg lg1">一</span>说出首次适应、最佳适应、最坏适应各怎样找空地；说出“紧凑”是什么。</li>
+      <li><span class="lg lg2">二</span>说出内存保护的两种寄存器做法；分清覆盖和交换；写出分区回收的四种情况。</li>
+      <li><span class="lg lg2">二</span>比较四种适应算法的特点，对一串申请和释放手算空闲分区表。</li>
+      <li><span class="lg lg3">三</span>说出 Linux 的伙伴系统怎样分页框、slab 怎样分小对象。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c15-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第三章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <p>《地基》<a href="../base/three.html#c21">第二十一章</a>讲过程序向分配器要一块内存（malloc）时怎样找空地。内核给进程分内存，是同一件事，只是大得多。</p>
+      <h3>长车要连着的车位</h3>
+      <p>第三章给每个进程一块一样大的地：4096 格。一个只要 50 格的小程序也占 4096 格，浪费；一个要 6000 格的大程序，放不下。</p>
+      <p>这一章改成：<b>要多少，给多少</b>。可是有一个规矩没变：一个进程的内存必须<b>连在一起</b>（因为小芯只有一个基址寄存器，物理地址 = 基址 + 程序里的地址）。</p>
+      <p>就像停车场里来了一辆大巴车，要连着的好几个车位。</p>
+      <h3>空地被切碎了</h3>
+      <p>进程来来去去。一开始内存是一整块空地；过一会儿，A 走了留下一个洞，C 走了又留下一个洞……空地被切成了东一块西一块。</p>
+      <p>这时来了一个大进程：所有空地<b>加起来</b>够它用，可是<b>没有一块</b>大到放得下。这些用不上的小空地，叫<b>碎片</b>。</p>
+      <h3>挑哪一块空地</h3>
+      <p>来了一个进程，有好几块空地都够大，挑哪一块？四种办法：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>办法</th><th>怎么挑</th><th>像什么</th></tr>
+          <tr><td><b>首次适应</b></td><td>从头找，第一块够大的就用</td><td>进停车场，看到第一个能停的位就停</td></tr>
+          <tr><td><b>邻近适应</b></td><td>从上次停下的地方接着往后找</td><td>接着上次的位置往里找</td></tr>
+          <tr><td><b>最佳适应</b></td><td>在够大的里面，挑最小的</td><td>挑一个刚刚好的位置</td></tr>
+          <tr><td><b>最坏适应</b></td><td>挑最大的那一块</td><td>专挑最宽敞的地方停</td></tr>
+        </table>
+      </div>
+      <p>主线里同样一串申请和释放，最佳适应全放下了，另外三种都有一个大的放不下。可换一串申请，结果可能反过来：没有哪种永远最好。</p>
+      <div class="fig" id="fitFig">
+        <div class="fig-label">装置 · 第十五章 · 一</div>
+        <h4>找一块空地</h4>
+        <p class="how">内存一共 64 格。下面是一串事件：“A 20”是 A 来了要 20 格，“−A”是 A 走了（可以改）。选一种找空地的办法，点“下一件事”。放不下时，可以点“紧凑”。</p>
+        <label class="lab">事件 <input type="text" id="ftS" value="A 20, B 8, C 14, D 6, -A, -C, E 12, F 16, G 10, H 9" style="width:22em"></label>
+        <div class="row" data-k="alg"></div>
+        <div class="row"><button class="btn" data-x="next">下一件事</button><button class="btn" data-x="all">做完</button><button class="btn" data-x="compact">紧凑</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 90" role="img" aria-label="内存里的分区和空闲块"></svg></div>
+        <div class="say"></div>
+      </div>
+      <h3>紧凑：大家挪一挪</h3>
+      <p>碎片太多怎么办？把还在的进程一个挨一个挪到一头去，空地就合成了一整块。这叫<b>紧凑</b>。挪的时候要把进程的内容整个搬一遍，再改它的基址寄存器（程序里的地址不用改）。</p>
+<pre class="out">A、C 先走了，空闲块：[1000 20000] [AC40 17344]；B 在 5E20
+来一个要 30000 字的 D：哪一块都不够大，可加起来够。紧凑以后 B 挪到了 1000，D 放在 5E20</pre>
+      <p>紧凑很费时间（要搬好多内存）。下一章的分页，从根上解决了这个问题。</p>
+      <div class="task" data-id="sched-t15a">
+        <div class="th"><b>找一串让最坏适应赢的事件</b></div>
+        <div class="tb"><p>在装置里改事件，试着找出一串：用最坏适应能全放下、用最佳适应却放不下。提示：最佳适应会留下很多特别小的碎片。</p></div>
+      </div>
+      <div class="pass" data-id="sched-q15a">
+        <div class="qq" data-a="1"><p>这一章里，一个进程的内存要满足什么？</p><ol><li>分成很多块</li><li>连在一起</li><li>放在最后面</li></ol><p class="ex">只有一个基址寄存器，物理地址 = 基址 + 程序里的地址。</p></div>
+        <div class="qq" data-in="碎片"><p>加起来够、却没有一块够大的那些小空地，叫什么？（两个字）</p><p class="ex">碎片。</p></div>
+        <div class="qq" data-a="2"><p>在够大的空地里挑最小的，叫？</p><ol><li>首次适应</li><li>最坏适应</li><li>最佳适应</li></ol><p class="ex">刚刚好的那一块。</p></div>
+        <div class="qq" data-a="0"><p>紧凑的时候要改什么？</p><ol><li>被挪动的进程的基址寄存器</li><li>程序里所有的地址</li><li>什么都不用改</li></ol><p class="ex">程序里的地址不变，基址变。</p></div>
+        <div class="qq" data-a="1"><p>首次适应从哪儿开始找？</p><ol><li>从上次停下的地方</li><li>从内存的开头</li><li>从最大的空地</li></ol><p class="ex">从头找。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c15-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：内存管理的基本概念、连续分配管理方式</span><span class="tm">约 50 分钟</span><span class="sum">内存保护的两种做法；覆盖和交换；单一连续分配；固定分区和分区说明表；动态分区：四种算法的特点、回收的四种情况；内部碎片和外部碎片；一道空闲分区表的原创题。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>逻辑地址和物理地址、绝对装入、可重定位装入（静态重定位）、动态运行时装入（动态重定位）、三种链接，在《地基》<a href="../base/three.html#c23-2">第二十三章第二层</a>；动态分区的四种适应算法、内外碎片、紧凑，在<a href="../base/three.html#c21-2">第二十一章第二层</a>讲过。这里补考纲剩下的部分。</p>
+      <h3>内存保护</h3>
+      <p>保证每个进程只能访问自己的内存，两种做法：</p>
+      <ul class="plain">
+        <li><b>上、下限寄存器</b>：存放这个进程在物理内存中的最低和最高地址，每次访问检查 下限 ≤ 物理地址 ≤ 上限。</li>
+        <li><b>重定位寄存器</b>（基址寄存器）和<b>界地址寄存器</b>（限长寄存器）：重定位寄存器放起始物理地址，界地址寄存器放逻辑地址的最大值。先检查<b>逻辑地址</b> &lt; 界地址，再加上重定位寄存器得到物理地址。主线第 3 步和第 15 步就是这样做的（<code>va &gt;= mm['limit']</code> 就越界）。</li>
+      </ul>
+      <p>这两个寄存器只能由内核用特权指令修改（第二章），进程切换时由内核装入新进程的值。</p>
+      <h3>覆盖和交换</h3>
+      <ul class="plain">
+        <li><b>覆盖</b>：把一个程序分成常驻内存的部分和几个“覆盖段”，不会同时用到的覆盖段轮流用同一块内存。要程序员自己声明覆盖结构，对用户<b>不透明</b>；是同一个作业内部的事。早期内存很小时用，今天已经淘汰。</li>
+        <li><b>交换</b>：把暂时不能运行的整个进程换出到磁盘的<b>交换区</b>，把具备运行条件的进程换入内存（这就是第三章的挂起和中级调度）。由操作系统完成，对用户透明；是不同进程之间的事。交换区通常用连续分配，追求换入换出的速度。</li>
+      </ul>
+      <h3>连续分配的三种</h3>
+      <ul class="plain">
+        <li><b>单一连续分配</b>：内存分系统区和用户区，用户区只放一道程序。无外部碎片，有内部碎片；只能单道。</li>
+        <li><b>固定分区分配</b>：用户区事先划成若干个分区（可以大小相等，也可以不等），每个分区放一道作业。内核用一张<b>分区说明表</b>记录每个分区的起始地址、大小和状态。程序比分区小，分区里剩下的就浪费了，这是<b>内部碎片</b>；程序比最大的分区还大就放不下。主线第 3 步就是大小相等的固定分区。</li>
+        <li><b>动态分区分配</b>：进程装入时按实际需要分配。没有内部碎片，但会产生<b>外部碎片</b>（分区之外、太小用不上的空闲块），可以靠<b>紧凑</b>解决（需要动态重定位的支持）。用<b>空闲分区表</b>或<b>空闲分区链</b>记录空闲块。</li>
+      </ul>
+      <h3>四种算法的特点</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>算法</th><th>空闲分区怎样排</th><th>特点</th></tr>
+          <tr><td>首次适应</td><td>按地址递增</td><td>综合看性能最好，查找开销小；低地址部分会留下许多小碎片，每次都要从头经过它们</td></tr>
+          <tr><td>邻近适应（循环首次适应）</td><td>按地址递增，循环查找</td><td>空闲块分布均匀，但高地址的大块也会被切小，往往缺少大的空闲块</td></tr>
+          <tr><td>最佳适应</td><td>按容量递增</td><td>每次留下的剩余最小，结果产生最多、最小、最难利用的外部碎片</td></tr>
+          <tr><td>最坏适应</td><td>按容量递减</td><td>剩下的块还比较大、能用；但大块很快被用光，后来的大作业放不下</td></tr>
+        </table>
+      </div>
+      <h3>回收的四种情况</h3>
+      <p>释放一个分区时，看它和前后的空闲块挨不挨着：</p>
+      <ol class="plain">
+        <li><b>前面挨着空闲块</b>：合并到前一块，前一块的大小加上它，表项不增加；</li>
+        <li><b>后面挨着空闲块</b>：合并成一块，起始地址改成回收区的地址，大小相加；</li>
+        <li><b>前后都挨着</b>：三块合成一块，用前一块的起始地址，表项减少一项；</li>
+        <li><b>都不挨着</b>：新建一个表项，按地址插入。</li>
+      </ol>
+      <p>主线的 <code>mem_free</code> 先按地址插入，再把相邻的合并，一下子处理了四种情况。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某系统用动态分区，用户区从 0 开始共 640 KB。依次发生：作业 1 申请 150 KB，作业 2 申请 100 KB，作业 3 申请 120 KB，作业 4 申请 60 KB，作业 1 释放，作业 3 释放，作业 5 申请 110 KB，作业 6 申请 140 KB，作业 7 申请 200 KB。分别用首次适应和最佳适应，写出每次分配的位置和最后的空闲分区表（起始地址、大小）。</p>
+        <details><summary>看解答</summary><div>
+          <p>前四个分配后：作业 1 [0,150)、作业 2 [150,250)、作业 3 [250,370)、作业 4 [370,430)，空闲 [430,640) 210。作业 1、3 释放后，空闲分区：150 KB @0、120 KB @250、210 KB @430。</p>
+          <p><b>首次适应</b>：作业 5（110）放在 0，剩 [110,150) 40；作业 6（140）：40、120 都不够，放在 430，剩 [570,640) 70；作业 7（200）：40、120、70 都不够，<b>分配失败</b>。最后空闲分区表：(110, 40)、(250, 120)、(570, 70)，一共 230 KB，却放不下 200 KB。</p>
+          <p><b>最佳适应</b>：作业 5（110）挑够大的里最小的 120 @250，剩 [360,370) 10；作业 6（140）挑 150 @0，剩 [140,150) 10；作业 7（200）放在 430，剩 [630,640) 10。全部分配成功，最后空闲分区表：(140, 10)、(360, 10)、(630, 10)，三块都只有 10 KB：这就是最佳适应留下的“最小、最难用”的碎片。</p>
+        </div></details>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“内部碎片和外部碎片有什么区别？各在什么方案里出现？”</p>
+        <details><summary>看要点</summary><div><p>内部碎片：分给了进程、但进程用不上的部分，在分配单位“里面”，出现在固定分区（分区比程序大）和分页（最后一页用不满，平均半页）。外部碎片：没有分给任何人、但太小用不上的空闲块，在分配单位“之间”，出现在动态分区和分段。外部碎片可以靠紧凑消除，代价是搬内存；分页消除了外部碎片，代价是页表和平均半页的内部碎片。malloc 里两种都有。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q15b">
+        <div class="qq" data-a="0"><p>用重定位寄存器和界地址寄存器做保护时，先比较的是？</p><ol><li>逻辑地址和界地址寄存器</li><li>物理地址和界地址寄存器</li><li>物理地址和重定位寄存器</li></ol><p class="ex">先查逻辑地址越没越界，再加基址。</p></div>
+        <div class="qq" data-a="1"><p>对用户透明、在不同进程之间进行的是？</p><ol><li>覆盖</li><li>交换</li><li>两者都是</li></ol><p class="ex">覆盖要程序员声明结构，在一个作业内部。</p></div>
+        <div class="qq" data-a="2"><p>固定分区会产生？</p><ol><li>只有外部碎片</li><li>没有碎片</li><li>内部碎片</li></ol><p class="ex">分区里用不完的部分。</p></div>
+        <div class="qq" data-a="2"><p>产生最多最小碎片的算法是？</p><ol><li>首次适应</li><li>最坏适应</li><li>最佳适应</li></ol><p class="ex">每次都剩最小的一点。</p></div>
+        <div class="qq" data-a="1"><p>回收区前后都挨着空闲块，空闲分区表的项数？</p><ol><li>加一</li><li>减一</li><li>不变</li></ol><p class="ex">三块合成一块。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c15-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">内核自己怎样分内存</span><span class="tm">约 20 分钟</span><span class="sum">Linux 的伙伴系统：按 2 的幂分页框，释放时和“伙伴”合并；slab：同样大小的小对象一批批分。</span></div>
+    <div class="lyb">
+      <h3>伙伴系统</h3>
+      <p>用户进程的内存今天都用分页了，可内核自己还常常需要<b>物理上连续</b>的几个页框（比如给 DMA 用的缓冲区）。Linux 管理物理页框用的是<b>伙伴系统</b>：</p>
+      <ul class="plain">
+        <li>空闲块的大小都是 2 的幂个页框（1、2、4、8……），每种大小一条空闲链；</li>
+        <li>要 n 页，就向上取整到 2<sup>k</sup>，在第 k 条链上找；没有，就去更大的链上拿一块，对半劈开，一半给出去、一半挂到小一级的链上（这两半互为“伙伴”）；</li>
+        <li>释放时看它的伙伴是不是也空着，空着就合并成大一级的块，再接着看。伙伴的地址只差一位，用异或就能算出来。</li>
+      </ul>
+      <p>它查找快、合并快，外部碎片少；代价是内部碎片：要 5 页也给 8 页。</p>
+      <div class="fig" id="buddyFig">
+        <div class="fig-label">装置 · 第十五章 · 二</div>
+        <h4>伙伴系统</h4>
+        <p class="how">一共 16 个页框。点按钮申请几页（会向上取整到 2 的幂），点已分配的块释放它，看它怎样劈开、怎样和伙伴合并。</p>
+        <div class="row"><button class="btn" data-n="1">要 1 页</button><button class="btn" data-n="2">要 2 页</button><button class="btn" data-n="3">要 3 页</button><button class="btn" data-n="5">要 5 页</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 70" role="img" aria-label="伙伴系统的页框"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Linux 里看伙伴系统</b><span class="tm">3 分钟</span></div>
+        <div class="tb">
+<pre class="sh">$ cat /proc/buddyinfo
+$ sudo cat /proc/slabinfo | head -5</pre>
+          <p><code>buddyinfo</code> 每一行从左到右是 1、2、4、8……页的空闲块各有几个。<code>slabinfo</code> 列出内核里各种小对象（进程卡片 <code>task_struct</code>、索引节点、目录项）的缓存。</p>
+        </div>
+      </div>
+      <h3>slab：同样大小的东西一起放</h3>
+      <p>内核里更多的是几十到几百字节的小对象：进程卡片、文件、网络包头。为每个都去伙伴系统要一页太浪费。1994 年邦威克在 Solaris 里提出 <b>slab 分配器</b>：给每种对象一个缓存，从伙伴系统要来几页，切成一格格同样大小的槽；对象释放了槽还留着，下次直接用，连初始化都能省掉一部分。Linux 后来用的 SLUB 是它的简化版。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>D. E. Knuth,《计算机程序设计艺术》第 1 卷 2.5 节（动态存储分配和伙伴系统）。</li>
+          <li>J. Bonwick, “The Slab Allocator: An Object-Caching Kernel Memory Allocator”, USENIX 1994。</li>
+          <li>M. Gorman,《Understanding the Linux Virtual Memory Manager》第 6、8 章。</li>
+          <li>OSTEP 第 17 章“Free-Space Management”。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="15">
+    <div class="mh"><b>主线 · 第 15 步</b><span>动态分区</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>空闲块表、四种适应算法、紧凑</i></p>
+      <p><code>HOLES</code> 记着用户区里的空闲块；<code>mem_alloc</code> 按首次、邻近、最佳、最坏四种办法挑一块，<code>mem_free</code> 还回来时和前后相邻的合并。同一串申请，最佳适应全放下了，另外三种都放不下最后那个大的。A、C 走了以后来一个大进程，哪一块都不够、加起来够，内核就紧凑：把 B 挪到开头，只改它的基址。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 kern.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>用 C 写同一个分配器（空闲链表、四种算法、合并），随机生成一万次申请和释放，统计四种算法的失败次数和平均空闲块个数；再写一个伙伴系统对比。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>连续分配 <span class="en" data-say="contiguous allocation">contiguous allocation</span></b>一个进程的内存连在一起。</div>
+    <div data-l="1"><b>碎片 <span class="en" data-say="fragmentation">fragmentation</span></b>用不上的小块空地。</div>
+    <div data-l="1"><b>首次适应 <span class="en" data-say="first fit">first fit</span></b>从头找，第一块够大的就用。</div>
+    <div data-l="1"><b>紧凑 <span class="en" data-say="compaction">compaction</span></b>把进程挪到一头，空地合成一块。</div>
+    <div data-l="2"><b>交换 <span class="en" data-say="swapping">swapping</span></b>把整个进程换到磁盘上，再换回来。</div>
+    <div data-l="3"><b>伙伴系统 <span class="en" data-say="buddy system">buddy system</span></b>按 2 的幂分块，释放时和伙伴合并。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>要多少给多少，可一定要连着。进程来来去去，空地被切碎。找空地四种办法，没有永远最好的；碎片多了就紧凑，可紧凑很慢。</div>
+    <div><i>第二层带走</i>保护：先比逻辑地址和界地址，再加重定位寄存器。覆盖不透明、作业内；交换透明、进程间。固定分区有内部碎片，动态分区有外部碎片；回收看前后挨不挨着。</div>
+    <div><i>第三层带走</i>内核要物理连续的页框时用伙伴系统，小对象用 slab。</div>
+  </div>
+</section>

@@ -1,0 +1,183 @@
+<section class="chap" id="c17" data-vol="卷六 · 分配">
+  <div class="chead">
+    <div class="big">快</div>
+    <div>
+      <div class="no">卷六 · 第十七章</div>
+      <h2>快表和多级页表</h2>
+      <dl><dt>讲什么</dt><dd>查页表太慢：贴几张便利贴；便利贴上写名字（地址空间号）；页表太大：目录的目录；408 的快表和有效访问时间、两级页表、多级页表的位数怎样分、反置页表；arm64 和 x86-64 的四级、五级页表，16 KB 页的三级页表</dd><dt>装置</dt><dd>便利贴；页表分几级</dd></dl>
+      <div class="crs" data-c="系统 组成"></div>
+      <div class="lvs"><a data-l="1" href="#c17-1">第一层 · 25 分钟</a><a data-l="2" href="#c17-2">第二层 · 50 分钟</a><a data-l="3" href="#c17-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>每读一个数都要先去内存里查页表，岂不是慢了一倍？</span></div>
+    <div class="l"><i class="j">舅</i><span>所以 CPU 旁边贴了几张便利贴，记着刚查过的几页。大部分时候看一眼便利贴就够了。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用便利贴说出快表是什么，为什么大部分时候能命中。</li>
+      <li><span class="lg lg1">一</span>说出页表太大时，“目录的目录”怎样省地方。</li>
+      <li><span class="lg lg2">二</span>算有快表时的有效访问时间；按页面大小和页表项长度划分多级页表的位数；算出没命中时要访存几次。</li>
+      <li><span class="lg lg2">二</span>说出反置页表的做法和好坏。</li>
+      <li><span class="lg lg3">三</span>说出 arm64、x86-64 的页表各有几级，切换进程时快表怎么办。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c17-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十六章</span><span class="tm">约 25 分钟</span></div>
+    <div class="lyb">
+      <h3>便利贴</h3>
+      <p>上一章，每读一个数，小芯都要先到内存里查页表，再去读那个数：等于跑了两趟。</p>
+      <p>可是程序有个习惯：刚用过的那一页，马上还会再用（一个循环在同一页里转好多圈）。所以 CPU 旁边放几张“便利贴”，记着最近查过的几行：“第 01 页 → 页框 11”。下次先看便利贴，有就不用跑去查页表了。</p>
+      <p>这几张便利贴叫<b>快表</b>（TLB）。它很小（小芯给了 8 张），可是非常快。在便利贴上找到了，叫<b>命中</b>。</p>
+      <h3>便利贴上写名字</h3>
+      <p>换了一个进程，它的第 01 页和上一个进程的第 01 页可不是一回事。以前的办法是：一换进程，便利贴全撕掉。</p>
+      <p>更好的办法是在每张便利贴上写上它属于哪个进程（<b>地址空间号</b>）。换进程时不用撕，各看各的。主线里两种都试了：</p>
+<pre class="out">  时间片 10：带地址空间号：命中 1884、没命中 242，命中率 88.6%
+  时间片 10：换进程就清空：命中 1750、没命中 376，命中率 82.3%</pre>
+      <p>换人越频繁，撕便利贴的损失就越大。</p>
+      <div class="fig" id="tlbFig">
+        <div class="fig-label">装置 · 第十七章 · 一</div>
+        <h4>便利贴</h4>
+        <p class="how">一个程序在几页之间来回跑（下面那串数是它依次用到的页号）。拖动便利贴的张数，点“走完”，看每一次命中（绿）还是没命中（红）。便利贴满了，就撕掉最久没看的那张。</p>
+        <div class="row" data-k="seq"></div>
+        <label class="lab">便利贴几张：<b id="tbNO"></b></label><input type="range" id="tbN" min="1" max="8" value="4">
+        <div class="tlbv"></div>
+        <div class="say"></div>
+      </div>
+      <h3>页表太大了</h3>
+      <p>小芯的地址只有 16 位，一张页表最多 256 行，不算大。可你的 Mac 的地址有 48 位左右，要是一页 16 KB、每个进程一张整的页表，会有好几十亿行！而大部分行都是空的：程序只用了开头一点和结尾一点。</p>
+      <p>办法是<b>目录的目录</b>：一本很厚的书，先有一个“总目录”，告诉你第几章的分目录在哪儿；分目录再告诉你每一页在哪儿。没用到的章，连分目录都不用印。这就是<b>多级页表</b>。</p>
+      <div class="task" data-id="sched-t17a">
+        <div class="th"><b>让命中率掉下来</b></div>
+        <div class="tb"><p>在装置里选“跳着跑”那一串，把便利贴调成 4 张，看命中率；再调成 5 张、6 张。为什么多一张会差这么多？（提示：数一数这一串里一共有几个不同的页号。）</p></div>
+      </div>
+      <div class="pass" data-id="sched-q17a">
+        <div class="qq" data-in="快表"><p>CPU 旁边记着最近查过的几行页表的“便利贴”叫什么？（两个字）</p><p class="ex">快表，英文缩写 TLB。</p></div>
+        <div class="qq" data-a="1"><p>快表为什么常常能命中？</p><ol><li>它很大</li><li>程序刚用过的页，马上还会再用</li><li>每次都先清空</li></ol><p class="ex">局部性。</p></div>
+        <div class="qq" data-a="0"><p>在快表的每一项上写地址空间号，有什么好处？</p><ol><li>换进程时不用清空快表</li><li>快表变大</li><li>不用页表了</li></ol><p class="ex">各看各的。</p></div>
+        <div class="qq" data-a="2"><p>多级页表省地方，是因为？</p><ol><li>页变大了</li><li>不用页表了</li><li>没用到的部分，连下一级的表都不用建</li></ol><p class="ex">没用到的章，不印分目录。</p></div>
+        <div class="qq" data-a="1"><p>快表没命中时，要做什么？</p><ol><li>杀掉进程</li><li>去内存里查页表，再把这一行记到快表上</li><li>重新开机</li></ol><p class="ex">查完记一张新便利贴。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c17-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：具有快表的地址变换、两级页表</span><span class="tm">约 50 分钟</span><span class="sum">有快表时的地址变换和有效访问时间（串行、并行两种算法）；两级页表的结构；多级页表每级几位、访存几次；反置页表；三道原创计算题。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>快表的有效访问时间公式和两级页表的大意，在《地基》<a href="../base/four.html#c27-2">第二十七章第二层</a>；快表在硬件里的组相联结构和替换，在《芯》<a href="../chip/two.html#c13-2">第十三章第二层</a>。这里讲考纲常考的两种算法和多级页表的位数划分。</p>
+      <h3>有快表时的地址变换</h3>
+      <p>CPU 给出逻辑地址后，硬件拿页号去快表里比较：找到了，直接取出块号，和偏移拼成物理地址，<b>只访问一次内存</b>；没找到，再到内存里查页表，取出块号的同时把这一项写进快表（快表满了按某种算法换掉一项），这次要访问两次内存。</p>
+      <p>设快表命中率为 a，查快表时间 t，访问一次内存时间 m：</p>
+      <ul class="plain">
+        <li><b>先查快表、没命中再查页表</b>（多数题的默认）：EAT = a(t + m) + (1 − a)(t + 2m)；</li>
+        <li><b>同时查快表和页表</b>（题目会说明“并行”）：EAT = a(t + m) + (1 − a)(2m)。</li>
+      </ul>
+      <p>没有快表时 EAT = 2m。多级页表时，没命中要多访问几次：k 级页表没命中是 t + (k + 1)m。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某系统查快表 10 ns，访问内存 100 ns，快表命中率 95%，单级页表。（1）有效访问时间多少？比没有快表快多少？（2）若改成三级页表、命中率不变呢？（3）三级页表下，命中率至少多少，有效访问时间才不超过 120 ns？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）0.95 × 110 + 0.05 × 210 = 104.5 + 10.5 = 115 ns；没有快表是 200 ns，快了约 42.5%。</p>
+          <p>（2）没命中要 10 + 4 × 100 = 410 ns：0.95 × 110 + 0.05 × 410 = 104.5 + 20.5 = 125 ns。</p>
+          <p>（3）a × 110 + (1 − a) × 410 ≤ 120，即 410 − 300a ≤ 120，a ≥ 96.7%。</p>
+        </div></details>
+      </div>
+      <h3>两级页表</h3>
+      <p>单级页表有两个毛病：要<b>连续</b>占一大片内存；而且绝大部分表项是空的也得占着。把页表本身也分页：页表被切成很多页，每页放在一个页框里；再建一张<b>外层页表</b>（页目录）记每一页页表在哪个页框。逻辑地址变成三段：外层页号、外层页内地址（二级页号）、页内偏移。</p>
+      <p>划分的原则：<b>每一级的页表正好占一个页面</b>。页面 2<sup>k</sup> 字节、页表项 2<sup>e</sup> 字节时，一页能放 2<sup>k − e</sup> 项，所以每级 k − e 位。32 位地址、4 KB 页、4 B 页表项：一页放 1024 项，每级 10 位，地址划成 10 + 10 + 12。</p>
+      <p>两级页表的好处：只有用到的部分才需要建二级页表（进程只用了开头和结尾，就只要两三页二级页表）；二级页表不必连续，也可以不在内存（请求分页）。代价是没命中时多访问一次内存。</p>
+      <div class="fig" id="mlFig">
+        <div class="fig-label">装置 · 第十七章 · 二</div>
+        <h4>页表分几级</h4>
+        <p class="how">选逻辑地址位数、页面大小、页表项大小。看每级几位、要几级才能让每一级都放进一页，快表没命中时要访存几次；再看一个只用了“开头 1 MB 和结尾 1 MB”的进程，单级页表和多级页表各要多少内存。</p>
+        <label class="lab">逻辑地址：<b id="mlLO"></b></label><input type="range" id="mlL" min="20" max="57" value="32">
+        <label class="lab">页面大小：<b id="mlKO"></b></label><input type="range" id="mlK" min="10" max="16" value="12">
+        <div class="row" data-k="e"></div>
+        <div class="mlv"></div>
+        <div class="kv"></div>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某系统逻辑地址 40 位，页面 4 KB，页表项 4 B，要求每级页表正好放在一个页面里。（1）需要几级页表？逻辑地址怎样划分？（2）快表没命中时，取一个数据要访问内存几次？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）偏移 12 位，页号 28 位；一页放 4096 ÷ 4 = 1024 项，每级最多 10 位；28 = 8 + 10 + 10，需要 3 级。通常让最高一级“不满”：划分为 8 / 10 / 10 / 12（顶级页表只有 256 项）。</p>
+          <p>（2）三级页表各读一次，再读数据：4 次。</p>
+        </div></details>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>32 位地址、4 KB 页、4 B 页表项、两级页表（10 + 10 + 12）。某进程只用了逻辑地址最低的 4 MB 和最高的 4 MB。它的页表一共占多少内存？如果用单级页表呢？</p>
+        <details><summary>看解答</summary><div>
+          <p>一张二级页表 1024 项，管 1024 × 4 KB = 4 MB。最低 4 MB 用一张二级页表，最高 4 MB 用一张；再加一张页目录：3 页 × 4 KB = 12 KB。单级页表要 2<sup>20</sup> × 4 B = 4 MB。</p>
+        </div></details>
+      </div>
+      <h3>反置页表</h3>
+      <p>另一种省地方的办法是反过来：不按页号建表，而按<b>物理页框</b>建表，整个系统只有一张，每个页框一项，记“这个页框里装的是哪个进程（pid）的哪一页”。表的大小只和物理内存有关。翻译时要按 (pid, 页号) 去找，一项项比太慢，所以配一张散列表（《链与树》<a href="../tree/four.html#c23">第二十三章</a>）。坏处是查找慢、不好实现共享（一个页框只能写一个主人）。PowerPC 和 IA-64 用过它。</p>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“进程切换时，快表要不要清空？”</p>
+        <details><summary>看要点</summary><div><p>如果快表项不带地址空间标识，必须清空（或标记全部无效），否则新进程会用到旧进程的翻译，既错误又不安全；这正是进程切换比线程切换贵的原因之一（间接代价）。现代处理器给快表项加上地址空间号（ARM 叫 ASID，x86 叫 PCID），切换时只换“当前地址空间号”，旧的项还能留着，切回来时可能还命中。内核的页（所有进程共用的映射）可以标成“全局”，切换时也不清。多核上修改了页表，还要通知别的核清掉相应的快表项（快表击落）。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q17b">
+        <div class="qq" data-in="115"><p>快表 10 ns、内存 100 ns、命中率 95%、单级页表、先查快表，有效访问时间是几 ns？</p><p class="ex">0.95 × 110 + 0.05 × 210 = 115。</p></div>
+        <div class="qq" data-a="1"><p>32 位地址、4 KB 页、4 B 页表项，两级页表每级几位？</p><ol><li>8</li><li>10</li><li>12</li></ol><p class="ex">一页 1024 项。</p></div>
+        <div class="qq" data-in="4"><p>三级页表、快表没命中，取一个数据访存几次？</p><p class="ex">三次页表加一次数据。</p></div>
+        <div class="qq" data-a="2"><p>反置页表的大小取决于？</p><ol><li>进程个数</li><li>逻辑地址空间</li><li>物理内存的大小</li></ol><p class="ex">每个页框一项。</p></div>
+        <div class="qq" data-a="0"><p>划分多级页表时的原则是？</p><ol><li>每一级的页表正好放在一个页面里</li><li>每一级一样多位</li><li>级数越多越好</li></ol><p class="ex">这样每一级都能单独放进一个页框。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c17-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实的页表</span><span class="tm">约 15 分钟</span><span class="sum">x86-64 和 arm64 的四级页表；16 KB 页只要三级；五级页表；页表遍历缓存；快表击落。</span></div>
+    <div class="lyb">
+      <h3>几级</h3>
+      <ul class="plain">
+        <li><b>x86-64</b>：4 KB 页、8 B 页表项，一页 512 项，每级 9 位：9 + 9 + 9 + 9 + 12 = 48 位，四级。2019 年起英特尔的部分处理器支持五级页表（57 位，128 PB），给内存极大的服务器用。</li>
+        <li><b>arm64、4 KB 粒度</b>：同样是 48 位四级。</li>
+        <li><b>arm64、16 KB 粒度</b>（Apple Silicon）：偏移 14 位，一页 2048 项、每级 11 位：14 + 11 + 11 + 11 = 47 位，三级就够了，比 4 KB 粒度少走一级。</li>
+      </ul>
+      <p>快表没命中时，硬件自己去走这几级页表（“页表遍历”）。为了不每次都从顶走到底，处理器还缓存上面几级的表项（页表遍历缓存），走一级常常就到了。</p>
+      <h3>改了页表以后</h3>
+      <p>多核上，某个核改了一个映射（比如第二十章把一页换出去），别的核的快表里可能还留着旧的翻译。内核要给它们发处理器间中断，让它们各自清掉那一项，叫<b>快表击落</b>（TLB shootdown），这在大服务器上很贵。ARM 提供了能直接广播到所有核的清除指令（<code>TLBI ... IS</code>），减轻了这件事。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>OSTEP 第 19 章“Paging: Faster Translations (TLBs)”和第 20 章“Paging: Smaller Tables”。</li>
+          <li>Intel, <i>5-Level Paging and 5-Level EPT</i>（白皮书，2017）。</li>
+          <li>Arm, <i>Arm Architecture Reference Manual</i>：转换表格式与 TLB 维护指令。</li>
+          <li>Linux 内核文档 <code>Documentation/mm/page_tables.rst</code>。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="17">
+    <div class="mh"><b>主线 · 第 17 步</b><span>快表</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>8 项快表、地址空间号、命中率</i></p>
+      <p><code>walk</code> 先查快表（最近用过的放最后，满了赶走最前面的），没命中再查页表并记一项。快表项带上 mm 的编号就是地址空间号；关掉它，换进程时就清空快表。时间片 10 时，命中率从 88.6% 掉到 82.3%。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 kern.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>在 Lima 里用 <code>perf stat -e dTLB-load-misses</code>（虚拟机里不一定有这个计数器）比较按行和按列遍历大数组；推导快表命中率和有效访问时间的关系。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>快表 <span class="en" data-say="translation lookaside buffer">TLB</span></b>记着最近查过的几行页表的小而快的缓存。</div>
+    <div data-l="1"><b>命中 <span class="en" data-say="hit">hit</span></b>在快表里找到了。</div>
+    <div data-l="1"><b>多级页表 <span class="en" data-say="multi-level page table">multi-level page table</span></b>目录的目录。</div>
+    <div data-l="2"><b>有效访问时间 <span class="en" data-say="effective access time">EAT</span></b>平均访问一次内存要多久。</div>
+    <div data-l="2"><b>反置页表 <span class="en" data-say="inverted page table">inverted page table</span></b>每个页框一项的全系统页表。</div>
+    <div data-l="3"><b>快表击落 <span class="en" data-say="TLB shootdown">TLB shootdown</span></b>通知别的核清掉旧的快表项。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>快表是 CPU 旁边的几张便利贴，刚用过的马上还会用，所以常常命中。写上地址空间号，换进程不用撕。页表太大，就建目录的目录。</div>
+    <div><i>第二层带走</i>EAT = a(t + m) + (1 − a)(t + 2m)，并行时没命中项是 2m。每级页表正好一页：每级 k − e 位；k 级没命中访存 k + 1 次。反置页表按页框建、要散列。</div>
+    <div><i>第三层带走</i>x86-64 和 4 KB 的 arm64 四级，16 KB 的 arm64 三级；改了页表要击落别的核的快表。</div>
+  </div>
+</section>

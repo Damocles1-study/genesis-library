@@ -2494,7 +2494,7 @@ const grp = (s, k) => s.replace(new RegExp('(.{' + (k || 4) + '})(?=.)', 'g'), '
 const BOOK = 'sched';   // 系列共用的本机记录里，id 前缀是 sched-
 const PFILE = ['index', 'two', 'three', 'four'];
 const PAGE = (() => { const m = location.pathname.match(/\/(two|three|four)\.html/); return m ? PFILE.indexOf(m[1]) + 1 : 1; })();
-const READY = 2; // 已经写好的部数
+const READY = 3; // 已经写好的部数
 const PURL = {}; PFILE.forEach((f, i) => PURL[i + 1] = i ? f + '.html' : './');
 const PARTS = [
   {k: '轮', s: '内核、系统调用、进程、上下文切换、时钟中断、调度算法、线程、公平调度 · 九章'},
@@ -2871,6 +2871,39 @@ dev('#toolFig', fig => {
     say.innerHTML = q[1] + ' 去读：' + q[2].map(id => { const c = chapList.find(x => x.id === id); return '<a href="' + href(id) + '">第' + id.slice(1) + '章 ' + c.t + '</a>'; }).join('、') + '。';
   });
   say.innerHTML = '点上面一种情况。';
+});
+
+/* ---------- 第三部封面：连续放，还是一页一页放 ---------- */
+dev('#vsFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  const N = 32, EV = [['A', 8], ['B', 6], ['C', 7], ['D', 5], ['-B'], ['-D'], ['E', 9], ['F', 4], ['-A'], ['G', 10], ['H', 6]];
+  let k, cont, pag, msg;
+  const NAMES = 'ABCDEFGH';
+  function reset(){ k = 0; cont = Array(N).fill(null); pag = Array(N).fill(null); msg = '内存空着。'; }
+  function step(){
+    if (k >= EV.length) return false;
+    const e = EV[k++];
+    if (e[0][0] === '-') { const n = e[0][1]; cont = cont.map(x => x === n ? null : x); pag = pag.map(x => x === n ? null : x); msg = n + ' 走了，它的格子空出来。'; return true; }
+    const [n, sz] = e; let a = '', b = '';
+    let run = 0, at = -1;
+    for (let i = 0; i < N; i++) { run = cont[i] === null ? run + 1 : 0; if (run === sz) { at = i - sz + 1; break; } }
+    if (at >= 0) { for (let i = at; i < at + sz; i++) cont[i] = n; a = '连续：放在第 ' + at + '—' + (at + sz - 1) + ' 格。'; }
+    else { const free = cont.filter(x => x === null).length; a = '<b style="color:var(--red)">连续：放不下！</b>空格一共 ' + free + ' 个' + (free >= sz ? '，够，可是没有一段连着的有 ' + sz + ' 个' : '，不够') + '。'; }
+    const free2 = pag.map((x, i) => x === null ? i : -1).filter(i => i >= 0);
+    if (free2.length >= sz) { free2.slice(0, sz).forEach(i => pag[i] = n); b = '分页：分成 ' + sz + ' 页，放进任意 ' + sz + ' 个空格。'; }
+    else b = '<b style="color:var(--red)">分页：也放不下</b>（空格总数不够）。';
+    msg = n + ' 来了，要 ' + sz + ' 格。' + a + b; return true;
+  }
+  function draw(){
+    const X0 = 64, cw = 17.5;
+    const row = (arr, y, lab) => txt(X0 - 8, y + 16, lab, {a: 'end', s: 12}) + arr.map((x, i) => '<rect x="' + (X0 + i * cw) + '" y="' + y + '" width="' + (cw - 1.5) + '" height="24" rx="2" fill="' + (x ? JOBC[NAMES.indexOf(x) % JOBC.length] : 'var(--paper-2)') + '"/>' + (x ? txt(X0 + i * cw + cw / 2 - 1, y + 16, x, {s: 10, c: 'var(--paper)', halo: false}) : '')).join('');
+    let h = row(cont, 18, '连续') + row(pag, 70, '分页');
+    h += txt(X0, 120, '下一件事：' + (k < EV.length ? (EV[k][0][0] === '-' ? EV[k][0][1] + ' 要走' : EV[k][0] + ' 要来，要 ' + EV[k][1] + ' 格') : '没有了'), {a: 'start', s: 12, c: 'var(--ink-2)'});
+    svg.innerHTML = h;
+    say.innerHTML = msg;
+  }
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x; if (x === 'next') step(); if (x === 'all') while (step()); if (x === 'reset') reset(); draw(); });
+  reset(); draw();
 });
 
 /* ---------- 主线：在小芯上写一个内核，一章一步 ----------
@@ -4286,6 +4319,364 @@ dev('#ragFig', fig => {
   }
   fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; if (b.dataset.x === 'step') step(); else reset(); draw(); });
   reset(); draw();
+});
+
+/* ---------- 第十五章：连续分配 ---------- */
+dev('#fitFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  const N = 64, ALG = [['首次适应', 'first'], ['邻近适应', 'next'], ['最佳适应', 'best'], ['最坏适应', 'worst']];
+  let alg = 0, S;
+  btnRow($('[data-k="alg"]', fig), ALG.map(a => a[0]), 0, i => { alg = i; reset(); draw(); });
+  const parse = () => ($('#ftS').value || '').split(/[,，]/).map(x => x.trim()).filter(Boolean).map(x => { const m = x.match(/^(-|−)?\s*([A-Za-z]\w*)\s*(\d+)?$/); return m ? {free: !!m[1], n: m[2], sz: +(m[3] || 0)} : null; }).filter(Boolean);
+  function reset(){ S = {k: 0, blocks: [], rover: 0, msg: '内存一共 ' + N + ' 格，空着。', fails: []}; }
+  const holes = () => { const h = []; let at = 0; S.blocks.slice().sort((a, b) => a.s - b.s).forEach(b => { if (b.s > at) h.push({s: at, z: b.s - at}); at = b.s + b.z; }); if (at < N) h.push({s: at, z: N - at}); return h; };
+  function step(){
+    const ev = parse(); if (S.k >= ev.length) return false;
+    const e = ev[S.k++];
+    if (e.free) { const i = S.blocks.findIndex(b => b.n === e.n); if (i >= 0) { S.blocks.splice(i, 1); S.msg = e.n + ' 走了，它那块和前后的空地合在一起。'; } else S.msg = '没有叫 ' + e.n + ' 的。'; return true; }
+    const hs = holes().filter(h => h.z >= e.sz), a = ALG[alg][1];
+    let h = null;
+    if (hs.length) {
+      if (a === 'best') h = hs.reduce((x, y) => y.z < x.z ? y : x);
+      else if (a === 'worst') h = hs.reduce((x, y) => y.z > x.z ? y : x);
+      else if (a === 'next') h = hs.find(x => x.s >= S.rover) || hs[0];
+      else h = hs[0];
+    }
+    if (!h) { S.fails.push(e.n); const tot = holes().reduce((s, x) => s + x.z, 0); S.msg = '<b style="color:var(--red)">' + e.n + ' 要 ' + e.sz + ' 格，放不下！</b>空地加起来 ' + tot + ' 格' + (tot >= e.sz ? '，够，可是被切碎了。试试“紧凑”，再从这一步重来。' : '，本来就不够。'); return true; }
+    S.blocks.push({n: e.n, s: h.s, z: e.sz}); S.rover = h.s + e.sz;
+    S.msg = e.n + ' 要 ' + e.sz + ' 格：' + ALG[alg][0] + '挑了从第 ' + h.s + ' 格开始、有 ' + h.z + ' 格的那块空地' + (h.z > e.sz ? '，剩下 ' + (h.z - e.sz) + ' 格。' : '，正好。');
+    return true;
+  }
+  function compact(){ let at = 0; S.blocks.sort((a, b) => a.s - b.s).forEach(b => { b.s = at; at += b.z; }); S.msg = '紧凑：大家挪到一头，空地合成一整块（' + (N - at) + ' 格）。'; if (S.fails.length) { S.k--; S.fails.pop(); S.msg += ' 刚才放不下的那件事，再做一次。'; } }
+  function draw(){
+    const X0 = 10, cw = 620 / N;
+    let h = '<rect x="' + X0 + '" y="14" width="620" height="34" fill="var(--paper-2)" stroke="var(--rule)"/>';
+    S.blocks.forEach(b => { const j = 'ABCDEFGHIJKLMNOP'.indexOf(b.n[0].toUpperCase()); h += '<rect x="' + (X0 + b.s * cw) + '" y="14" width="' + (b.z * cw - 1) + '" height="34" fill="' + JOBC[(j < 0 ? 0 : j) % JOBC.length] + '"/>' + txt(X0 + (b.s + b.z / 2) * cw, 36, b.n + ' ' + b.z, {s: 11, c: 'var(--paper)', halo: false}); });
+    holes().forEach(x => { h += txt(X0 + (x.s + x.z / 2) * cw, 66, x.z, {s: 10.5, c: 'var(--ink-3)'}); });
+    for (let x = 0; x <= N; x += 16) h += txt(X0 + x * cw, 84, x, {s: 10, c: 'var(--ink-3)'});
+    svg.innerHTML = h;
+    const ev = parse();
+    say.innerHTML = S.msg + (S.k < ev.length ? ' 下一件：' + (ev[S.k].free ? ev[S.k].n + ' 走' : ev[S.k].n + ' 要 ' + ev[S.k].sz + ' 格') + '。' : ' 事件做完了。') + (S.fails.length ? ' 放不下的：' + S.fails.join('、') + '。' : '');
+  }
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x; if (x === 'next') step(); if (x === 'all') while (step()); if (x === 'compact') compact(); if (x === 'reset') reset(); draw(); });
+  $('#ftS').addEventListener('change', () => { reset(); draw(); });
+  reset(); draw();
+});
+dev('#buddyFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  const N = 16;
+  let free, used, next, msg;
+  function reset(){ free = {16: [0], 8: [], 4: [], 2: [], 1: []}; used = []; next = 0; msg = '一整块 16 页，空着。'; }
+  function alloc(n){
+    let k = 1; while (k < n) k *= 2;
+    let s = k; while (s <= N && !free[s].length) s *= 2;
+    if (s > N) { msg = '<b style="color:var(--red)">要 ' + n + ' 页（取整成 ' + k + ' 页），没有够大的空闲块了。</b>'; return; }
+    const at = free[s].sort((a, b) => a - b).shift(), steps = [];
+    while (s > k) { s /= 2; free[s].push(at + s); steps.push('把 ' + (s * 2) + ' 页的块劈成两个 ' + s + ' 页，后一半挂起来'); }
+    const name = 'ABCDEFGHIJKL'[next++ % 12];
+    used.push({n: name, s: at, z: k, want: n});
+    msg = name + ' 要 ' + n + ' 页 → 取整成 ' + k + ' 页。' + (steps.length ? steps.join('；') + '。' : '') + '给它第 ' + at + '—' + (at + k - 1) + ' 页' + (k > n ? '（浪费 ' + (k - n) + ' 页：内部碎片）' : '') + '。';
+  }
+  function release(i){
+    const b = used.splice(i, 1)[0]; let at = b.s, z = b.z; const steps = [];
+    while (z < N) { const bud = at ^ z, j = free[z].indexOf(bud); if (j < 0) break; free[z].splice(j, 1); steps.push('伙伴 ' + bud + '—' + (bud + z - 1) + ' 也空着，合成 ' + (2 * z) + ' 页'); at = Math.min(at, bud); z *= 2; }
+    free[z].push(at);
+    msg = b.n + ' 还回第 ' + b.s + '—' + (b.s + b.z - 1) + ' 页。' + (steps.length ? steps.join('；') + '。' : '它的伙伴还在用，不能合并。');
+  }
+  function draw(){
+    const X0 = 10, cw = 620 / N;
+    let h = '';
+    Object.entries(free).forEach(([z, list]) => list.forEach(s => { h += '<rect x="' + (X0 + s * cw) + '" y="10" width="' + (z * cw - 2) + '" height="30" rx="3" fill="var(--paper-2)" stroke="var(--rule)"/>' + txt(X0 + (s + z / 2) * cw, 30, '空 ' + z, {s: 10.5, c: 'var(--ink-3)'}); }));
+    used.forEach((b, i) => { h += '<g data-i="' + i + '" style="cursor:pointer"><rect x="' + (X0 + b.s * cw) + '" y="10" width="' + (b.z * cw - 2) + '" height="30" rx="3" fill="' + JOBC[i % JOBC.length] + '"/>' + txt(X0 + (b.s + b.z / 2) * cw, 30, b.n + ' ' + b.want + '/' + b.z, {s: 10.5, c: 'var(--paper)', halo: false}) + '</g>'; });
+    for (let x = 0; x <= N; x += 4) h += txt(X0 + x * cw, 58, x, {s: 10, c: 'var(--ink-3)'});
+    svg.innerHTML = h; say.innerHTML = msg + ' （点一块已分配的，释放它。）';
+  }
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (b) { alloc(+b.dataset.n); draw(); return; } const g = e.target.closest('[data-i]'); if (g) { release(+g.dataset.i); draw(); return; } if (e.target.closest('[data-x="reset"]')) { reset(); draw(); } });
+  reset(); draw();
+});
+
+/* ---------- 第十六章：分页 ---------- */
+dev('#pagFig', fig => {
+  const view = $('.pagv', fig), say = $('.say', fig);
+  const PT = [
+    {n: 'A', pt: {0x00: 0x10, 0x01: 0x11, 0x02: 0x12, 0x03: 0x13, 0xBC: 0x14, 0xBD: 0x15, 0xBE: 0x16, 0xBF: 0x17, 0xD0: 0x0E}},
+    {n: 'B', pt: {0x00: 0x18, 0xBC: 0x19, 0xBD: 0x1A, 0xBE: 0x1B, 0xBF: 0x1C, 0xD0: 0x0E}}
+  ];
+  let p = 0, va = 0x105;
+  btnRow($('[data-k="p"]', fig), PT.map(x => '进程 ' + x.n), 0, i => { p = i; draw(); });
+  const h2 = v => ('0' + v.toString(16).toUpperCase()).slice(-2);
+  function draw(){
+    const P = PT[p], vpn = va >> 8, off = va & 255, f = P.pt[vpn];
+    const rows = Object.keys(P.pt).map(Number).sort((a, b) => a - b).map(k => '<tr' + (k === vpn ? ' style="background:color-mix(in srgb,var(--l2) 20%,transparent)"' : '') + '><td>' + h2(k) + '</td><td>' + h2(P.pt[k]) + (P.pt[k] === 0x0E ? '（共享）' : '') + '</td></tr>').join('');
+    view.innerHTML = '<div class="qline" style="font-size:18px;font-family:var(--f-mono)"><span class="k">地址</span><b style="color:var(--l2)">' + h2(vpn) + '</b><b style="color:var(--ter)">' + h2(off) + '</b><span class="k" style="margin-left:1em">页号</span><b style="color:var(--l2)">' + h2(vpn) + '</b><span class="k">偏移</span><b style="color:var(--ter)">' + h2(off) + '</b></div>' +
+      '<div class="tbl"><table class="t" style="max-width:260px"><tr><th>页号</th><th>页框号</th></tr>' + rows + '</table></div>' +
+      '<div class="qline" style="font-size:18px;font-family:var(--f-mono)"><span class="k">物理地址</span>' + (f === undefined ? '<b style="color:var(--red)">越界</b>' : '<b style="color:var(--l1)">' + h2(f) + '</b><b style="color:var(--ter)">' + h2(off) + '</b>') + '</div>';
+    say.innerHTML = f === undefined ? '进程 ' + P.n + ' 的页表里没有第 ' + h2(vpn) + ' 页：小芯报“越界”，内核会把它杀掉（到第十九章，有的“不在”的页是可以调进来的）。' : '页号 ' + h2(vpn) + ' 查页表得页框 ' + h2(f) + '，偏移 ' + h2(off) + ' 原样拼在后面。' + (f === 0x0E ? '这是两个进程共用的那一页。' : '');
+  }
+  slider('pgV', v => ('000' + v.toString(16).toUpperCase()).slice(-4), v => { va = v; draw(); });
+});
+dev('#ptcFig', fig => {
+  const kvb = $('.kv', fig), say = $('.say', fig);
+  let L = 32, M = 30, K = 12;
+  const sz = b => { const u = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']; let i = 0, v = Math.pow(2, b); while (v >= 1024 && i < 5) { v /= 1024; i++; } return (+v.toFixed(2)) + ' ' + u[i]; };
+  const go = () => {
+    const off = K, vpn = Math.max(0, L - K), pfn = Math.max(0, M - K), bytes = Math.max(1, Math.ceil(pfn / 8)), tbl = vpn + Math.log2(bytes);
+    kv(kvb, [['页内偏移', off + ' 位'], ['页号', vpn + ' 位'], ['物理块号', pfn + ' 位'], ['页表项至少', bytes + ' 字节'], ['页表项个数', '2^' + vpn], ['一张页表', sz(tbl)]]);
+    say.innerHTML = tbl > 22 ? '一个进程一张这么大的页表，而且要连续放在内存里：太大了。下一章用多级页表解决。' : '页表不算大。';
+  };
+  slider('pcL', v => v + ' 位', v => { L = v; go(); });
+  slider('pcM', v => sz(v), v => { M = v; go(); });
+  slider('pcK', v => sz(v), v => { K = v; go(); });
+});
+
+/* ---------- 第十七章：快表和多级页表 ---------- */
+dev('#tlbFig', fig => {
+  const view = $('.tlbv', fig), say = $('.say', fig);
+  const SEQ = [['一个循环', [0, 1, 0, 1, 0, 1, 2, 0, 1, 0, 1, 2, 0, 1]], ['跳着跑', [0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1, 2, 3, 4]], ['换了个地方', [0, 1, 0, 1, 5, 6, 5, 6, 5, 6, 0, 1, 0, 1]]];
+  let s = 0, n = 4;
+  btnRow($('[data-k="seq"]', fig), SEQ.map(x => x[0]), 0, i => { s = i; draw(); });
+  function draw(){
+    const seq = SEQ[s][1], tlb = [], marks = [];
+    let hit = 0;
+    seq.forEach(p => { const i = tlb.indexOf(p); if (i >= 0) { hit++; tlb.splice(i, 1); tlb.push(p); marks.push(1); } else { if (tlb.length >= n) tlb.shift(); tlb.push(p); marks.push(0); } });
+    view.innerHTML = '<div class="qline"><span class="k">用到的页</span>' + seq.map((p, i) => '<span class="t" style="background:' + (marks[i] ? 'color-mix(in srgb,var(--grn) 30%,var(--card))' : 'color-mix(in srgb,var(--red) 25%,var(--card))') + '">' + p + '</span>').join('') + '</div><div class="qline"><span class="k">最后的便利贴</span>' + tlb.map(p => '<span class="t">第 ' + p + ' 页</span>').join('') + '</div>';
+    say.innerHTML = '命中 ' + hit + ' 次，没命中 ' + (seq.length - hit) + ' 次，命中率 ' + (hit / seq.length * 100).toFixed(0) + '%。' + (s === 1 && n < 5 ? '五个页轮着用，可便利贴只有 ' + n + ' 张：每次要的那一页刚好是刚被撕掉的那张，一次也命中不了。' : '');
+  }
+  slider('tbN', v => v + ' 张', v => { n = v; draw(); });
+});
+dev('#mlFig', fig => {
+  const view = $('.mlv', fig), kvb = $('.kv', fig);
+  let L = 32, K = 12, E = 2;
+  btnRow($('[data-k="e"]', fig), ['页表项 4 字节', '页表项 8 字节'], 0, i => { E = i ? 3 : 2; go(); });
+  const sz = b => { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0, v = Math.pow(2, b); while (v >= 1024 && i < 4) { v /= 1024; i++; } return (+v.toFixed(2)) + ' ' + u[i]; };
+  function go(){
+    const vpn = Math.max(0, L - K), per = K - E, lv = Math.max(1, Math.ceil(vpn / per)), top = vpn - per * (lv - 1);
+    const parts = [top].concat(Array(lv - 1).fill(per)).concat([K]);
+    const cols = ['var(--l3)', 'var(--l2)', 'var(--ter)', 'var(--l1)', 'var(--main)', 'var(--gold)'];
+    view.innerHTML = '<div class="qline" style="font-family:var(--f-mono)">' + parts.map((b, i) => '<span class="t" style="border-color:' + (i === parts.length - 1 ? 'var(--ink-3)' : cols[i % cols.length]) + ';flex:' + Math.max(b, 2) + ' 1 0;text-align:center">' + (i === parts.length - 1 ? '偏移 ' : '第 ' + (i + 1) + ' 级 ') + b + '</span>').join('') + '</div>';
+    /* 只用开头 1 MB 和结尾 1 MB：第 l 级的一张表管 2^(偏移 + 它和下面各级的位数) 字节 */
+    const R = Math.pow(2, 20), ws = parts.slice(0, -1);
+    let tables = 0;
+    ws.forEach((w, l) => { const cov = Math.pow(2, K + ws.slice(l).reduce((a, b) => a + b, 0)); tables += l === 0 ? 1 : 2 * Math.ceil(R / cov); });
+    const single = Math.pow(2, vpn + E), multi = lv === 1 ? single : tables * Math.pow(2, K);
+    kv(kvb, [['页号', vpn + ' 位'], ['一页放几项', '2^' + per + ' = ' + Math.pow(2, per)], ['要几级', lv + ' 级'], ['快表没命中访存', (lv + 1) + ' 次'], ['单级页表要', sz(vpn + E)], ['多级页表要（这个进程）', '约 ' + sz(Math.log2(multi))]]);
+  }
+  slider('mlL', v => v + ' 位', v => { L = v; go(); });
+  slider('mlK', v => sz(v), v => { K = v; go(); });
+});
+
+/* ---------- 第十八章：分段、共享和保护 ---------- */
+dev('#cowFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  let S;
+  function reset(){ S = {forked: false, pt: {p: [0, 1, 2, 3], c: null}, ro: {p: [0, 0, 0, 0], c: null}, frames: [{n: 1}, {n: 1}, {n: 1}, {n: 1}], copies: 0, msg: '一个进程，4 页数据，各占一个页框。'}; }
+  function fork(){
+    if (S.forked) { S.msg = '这个演示只 fork 一次。'; return; }
+    S.forked = true; S.pt.c = S.pt.p.slice(); S.ro.p = [1, 1, 1, 1]; S.ro.c = [1, 1, 1, 1];
+    S.frames.forEach(f => f.n++);
+    S.msg = 'fork：只复制页表。孩子的 4 行指向同样的 4 个页框；父子两边都临时标成只读（锁头），每个页框的引用计数变成 2。一个页框也没多占。';
+  }
+  function write(who, k){
+    if (who === 'c' && !S.forked) { S.msg = '还没有孩子，先点 fork。'; return; }
+    const pt = S.pt[who], ro = S.ro[who], f = pt[k], name = who === 'p' ? '父亲' : '孩子';
+    if (!ro[k]) { S.msg = name + '写第 ' + k + ' 页：这一页可以写，直接写，不用内核插手。'; return; }
+    if (S.frames[f].n > 1) {
+      S.frames[f].n--; S.frames.push({n: 1}); pt[k] = S.frames.length - 1; ro[k] = 0; S.copies++;
+      S.msg = name + '写第 ' + k + ' 页：小芯报“写保护”。内核一看是写时复制、引用计数 2：给' + name + '复印一个新页框（' + pt[k] + ' 号），改成能写，再把那条写指令重做一遍。';
+    } else { ro[k] = 0; S.msg = name + '写第 ' + k + ' 页：报“写保护”。可这个页框只剩' + name + '自己在用（计数 1），不用复制，直接改成能写。'; }
+  }
+  function draw(){
+    const fx = i => 125 + i * 50, used = S.frames.filter(f => f.n > 0).length;
+    let h = '';
+    const pt = (who, x, lab) => {
+      if (!S.pt[who]) return '';
+      let s = txt(x + 40, 16, lab, {s: 12, w: 1});
+      S.pt[who].forEach((f, k) => { const y = 26 + k * 36; s += '<rect x="' + x + '" y="' + y + '" width="80" height="28" rx="3" fill="var(--card)" stroke="var(--rule)"/>' + txt(x + 24, y + 19, '第 ' + k + ' 页', {s: 11}) + (S.ro[who][k] ? txt(x + 64, y + 19, '🔒', {s: 12, halo: false}) : '');
+        const tx = fx(f) + 20, ty = 165, sx0 = who === 'p' ? x + 80 : x;
+        s += '<path d="M' + sx0 + ' ' + (y + 14) + ' C ' + (who === 'p' ? sx0 + 40 : sx0 - 40) + ' ' + (y + 14) + ', ' + tx + ' ' + (ty - 40) + ', ' + tx + ' ' + ty + '" fill="none" stroke="' + (who === 'p' ? 'var(--l2)' : 'var(--ter)') + '" stroke-width="1.4" opacity=".8"/>'; });
+      return s;
+    };
+    S.frames.forEach((f, i) => { if (!f.n) return; h += '<rect x="' + fx(i) + '" y="165" width="40" height="40" rx="4" fill="' + (f.n > 1 ? 'color-mix(in srgb,var(--l1) 35%,var(--card))' : 'var(--card)') + '" stroke="var(--main)" stroke-width="1.5"/>' + txt(fx(i) + 20, 183, i + '号', {s: 11}) + txt(fx(i) + 20, 198, '计数 ' + f.n, {s: 9.5, c: 'var(--ink-3)'}); });
+    h += txt(fx(0) - 8, 190, '页框', {a: 'end', s: 12, c: 'var(--ink-3)'}); h += '' + txt(0, 0, '', {a: 'start', s: 12, c: 'var(--ink-3)'});
+    h += pt('p', 20, '父亲的页表') + pt('c', 540, '孩子的页表');
+    svg.innerHTML = h;
+    say.innerHTML = S.msg + ' 现在一共占 ' + used + ' 个页框，真的复制了 ' + S.copies + ' 页。';
+  }
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x],[data-w]'); if (!b) return; if (b.dataset.x === 'fork') fork(); else if (b.dataset.x === 'reset') reset(); else write(b.dataset.w[0], +b.dataset.w[1]); draw(); });
+  reset(); draw();
+});
+
+/* ---------- 第十九章：请求分页 ---------- */
+dev('#pfFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  let k = 0, full = false;
+  /* 每一步：[说明, 进程状态, 页表项（v、页框）, 高亮的部件] */
+  const steps = () => [
+    ['甲执行 LW r1, 0(r5)，要读地址 0300（第 03 页）。', '运行', [0, '—'], 'cpu'],
+    ['小芯查页表：第 03 页的状态位是 0，“不在”。它不做这条指令，PC 留在原地，举手：缺页。', '运行', [0, '—'], 'pte'],
+    ['内核接手：地址 0300 在甲的页表里，是合法的（只是不在），不是越界。', '运行', [0, '—'], 'kern'],
+    full ? ['没有空页框了：按置换算法挑一页（比如乙的第 07 页）。它被改过（修改位 1），先写回交换区；把乙那一行改成“不在”，清掉快表里那一项。', '运行', [0, '—'], 'disk'] : ['有空页框：拿 2A 号页框。', '运行', [0, '—'], 'frame'],
+    ['请磁盘把第 03 页读进 2A 号页框。磁盘要好几毫秒，甲先去睡觉（阻塞），CPU 交给乙。', '阻塞', [0, '—'], 'disk'],
+    ['磁盘读好了，发一个中断。内核把页表这一行改成：状态位 1，页框 2A。', '阻塞', [1, '2A'], 'pte'],
+    ['甲被叫醒，回到就绪队列排着。', '就绪', [1, '2A'], 'kern'],
+    ['轮到甲：重新执行 LW r1, 0(r5)。这一次页表说“在 2A”，读到物理地址 2A00。缺页处理完了。', '运行', [1, '2A'], 'cpu']
+  ];
+  function draw(){
+    const S = steps(), st = S[Math.min(k, S.length - 1)], on = n => st[3] === n;
+    const box = (x, y, w, h, t, n, sub) => '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="6" fill="' + (on(n) ? 'color-mix(in srgb,var(--l2) 25%,var(--card))' : 'var(--card)') + '" stroke="' + (on(n) ? 'var(--l2)' : 'var(--rule)') + '" stroke-width="2"/>' + txt(x + w / 2, y + 22, t, {s: 13, w: 1}) + (sub ? txt(x + w / 2, y + 42, sub, {s: 11.5, c: 'var(--ink-2)'}) : '');
+    let h = box(10, 20, 130, 60, 'CPU', 'cpu', '甲：' + st[1]);
+    h += box(170, 20, 150, 60, '甲的页表 · 第 03 页', 'pte', '状态位 ' + st[2][0] + '　页框 ' + st[2][1]);
+    h += box(350, 20, 130, 60, '内核', 'kern', '缺页处理程序');
+    h += box(170, 100, 150, 56, '内存', 'frame', k >= 5 ? '2A 号页框：第 03 页' : '2A 号页框：空');
+    h += box(350, 100, 130, 56, '磁盘', 'disk', full ? '交换区 + 程序文件' : '程序文件');
+    h += box(510, 20, 120, 136, '', 'none', '');
+    h += txt(570, 44, '第 ' + (Math.min(k, S.length - 1) + 1) + ' / ' + S.length + ' 步', {s: 12, c: 'var(--ink-3)'}) + txt(570, 90, st[1], {s: 20, w: 1, c: st[1] === '阻塞' ? 'var(--red)' : 'var(--l1)'}) + txt(570, 112, '甲的状态', {s: 11, c: 'var(--ink-3)'});
+    svg.innerHTML = h;
+    say.innerHTML = st[0];
+    const b = $('[data-x="full"]', fig); b.textContent = '内存满了：' + (full ? '开' : '关'); b.classList.toggle('on', full);
+  }
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x; if (x === 'next') k = Math.min(k + 1, steps().length - 1); if (x === 'reset') k = 0; if (x === 'full') { full = !full; k = 0; } draw(); });
+  draw();
+});
+dev('#eatFig', fig => {
+  const kvb = $('.kv', fig), say = $('.say', fig);
+  slider('efP', v => '10 的 ' + v.toFixed(1) + ' 次方（约 ' + Math.round(Math.pow(10, v)).toLocaleString() + ' 次）', v => {
+    const p = 1 / Math.pow(10, v), eat = (1 - p) * 100 + p * 8e6;
+    kv(kvb, [['缺页率', p < 1e-3 ? p.toExponential(2) : (p * 100).toFixed(3) + '%'], ['平均每次访问', eat >= 1e4 ? (eat / 1000).toFixed(1) + ' 微秒' : eat.toFixed(1) + ' 纳秒'], ['比不缺页慢', (eat / 100).toFixed(2) + ' 倍']]);
+    say.innerHTML = eat / 100 > 2 ? '缺页太多：一次缺页要等 8 毫秒，是访问内存的八万倍，偶尔几次就把平均时间拖垮了。' : eat / 100 > 1.1 ? '还是慢了一成以上。' : '缺页足够少，几乎感觉不到。这要靠程序的局部性。';
+  });
+});
+
+/* ---------- 第二十章：页面置换 ---------- */
+/* 按一串页号算：返回 {faults, rows, miss}（和主线的 refsim 一样） */
+function refsimJS(refs, n, alg){
+  let frames = [], order = [], use = {}, abit = {}, hand = 0, faults = 0;
+  const rows = [], miss = [];
+  refs.forEach((r, i) => {
+    const hit = frames.includes(r);
+    if (hit) { use[r] = i; abit[r] = 1; }
+    else {
+      faults++;
+      if (frames.length < n) frames.push(r);
+      else {
+        let out;
+        if (alg === 'FIFO') out = order.shift();
+        else if (alg === 'LRU') out = frames.reduce((a, b) => use[b] < use[a] ? b : a);
+        else if (alg === 'OPT') { const fut = refs.slice(i + 1); out = frames.reduce((a, b) => { const fa = fut.indexOf(a), fb = fut.indexOf(b); return (fb < 0 ? 1e9 : fb) > (fa < 0 ? 1e9 : fa) ? b : a; }); }
+        const k = frames.indexOf(out); frames[k] = r; order = order.filter(x => x !== out);
+      }
+      order.push(r); use[r] = i; abit[r] = 1;
+    }
+    rows.push(frames.slice()); miss.push(!hit);
+  });
+  return {faults, rows, miss};
+}
+dev('#deskFig', fig => {
+  const view = $('.deskv', fig), say = $('.say', fig);
+  const REFS = [3, 1, 4, 1, 5, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3, 2, 3, 8, 4, 6], N = 3;
+  let S;
+  const reset = () => { S = {i: 0, desk: [], faults: 0, log: [], need: false, last: {}}; advance(); };
+  function advance(){
+    while (S.i < REFS.length) {
+      const r = REFS[S.i];
+      if (S.desk.includes(r)) { S.last[r] = S.i; S.log.push('·'); S.i++; continue; }
+      if (S.desk.length < N) { S.desk.push(r); S.last[r] = S.i; S.faults++; S.log.push('*'); S.i++; continue; }
+      S.need = true; return;
+    }
+    S.need = false;
+  }
+  function choose(k){ if (!S.need) return; const r = REFS[S.i]; S.desk[k] = r; S.last[r] = S.i; S.faults++; S.log.push('*'); S.i++; S.need = false; advance(); }
+  function draw(){
+    const seq = REFS.map((r, i) => '<span class="t" style="' + (i === S.i ? 'border-color:var(--red);border-width:2.5px;' : '') + (i < S.i ? 'background:' + (S.log[i] === '*' ? 'color-mix(in srgb,var(--red) 22%,var(--card))' : 'color-mix(in srgb,var(--grn) 25%,var(--card))') : '') + '">' + r + '</span>').join('');
+    const desk = S.desk.map((b, k) => '<button class="btn" data-k="' + k + '" style="min-width:4.2em;font-size:18px"' + (S.need ? '' : ' disabled') + '>📕 ' + b + '</button>').join('');
+    view.innerHTML = '<div class="qline"><span class="k">要用的书</span>' + seq + '</div><div class="qline"><span class="k">书桌</span>' + desk + '</div>';
+    const ref = n => refsimJS(REFS, N, n).faults;
+    if (S.i >= REFS.length) say.innerHTML = '做完了！你一共缺了 <b>' + S.faults + '</b> 次（红色是缺）。比一比：先来先走 ' + ref('FIFO') + ' 次，最久没看的先走 ' + ref('LRU') + ' 次，看未来 ' + ref('OPT') + ' 次（不可能更少了）。';
+    else say.innerHTML = '现在要用 <b>' + REFS[S.i] + '</b> 号书，桌上没有，桌子也满了。点桌上的一本，把它放回书架。已经缺了 ' + S.faults + ' 次。';
+  }
+  fig.addEventListener('click', e => {
+    const b = e.target.closest('[data-k]'); if (b) { choose(+b.dataset.k); draw(); return; }
+    const x = e.target.closest('[data-x]'); if (!x) return;
+    if (x.dataset.x === 'reset') reset();
+    if (x.dataset.x === 'auto') { while (S.need) { const k = S.desk.reduce((a, bk, j) => S.last[bk] < S.last[S.desk[a]] ? j : a, 0); choose(k); } }
+    draw();
+  });
+  reset(); draw();
+});
+dev('#eclkFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  let S;
+  const reset = () => { S = {pages: [{p: 'A', a: 1, m: 0}, {p: 'B', a: 1, m: 1}, {p: 'C', a: 0, m: 1}, {p: 'D', a: 1, m: 0}], hand: 0, next: 5, mark: -1, msg: '四个页框都满了。指针指着 A。'}; };
+  const NEW = 'EFGHIJKL';
+  $('[data-k="ref"]', fig).innerHTML = [0, 1, 2, 3].map(i => '<button class="btn" data-r="' + i + '">读第 ' + (i + 1) + ' 格</button><button class="btn" data-w="' + i + '">写第 ' + (i + 1) + ' 格</button>').join('');
+  function evict(){
+    const n = 4, P = S.pages, log = [];
+    for (let round = 0; round < 4; round++) {
+      const want = round % 2 === 0 ? '(0,0)' : '(0,1)';
+      for (let k = 0; k < n; k++) {
+        const i = (S.hand + k) % n, p = P[i];
+        if (round % 2 === 0 ? (p.a === 0 && p.m === 0) : (p.a === 0 && p.m === 1)) {
+          log.push('第 ' + (round + 1) + ' 轮找 ' + want + '：' + p.p + ' 正是，淘汰它' + (p.m ? '（改过，先写回磁盘）' : '（没改过，直接丢）') + '。');
+          const nm = NEW[(S.next++ - 5) % NEW.length]; P[i] = {p: nm, a: 1, m: 0}; S.hand = (i + 1) % n; S.mark = i;
+          S.msg = log.join(' ') + ' 新页 ' + nm + ' 放进这一格，指针指向下一格。'; return;
+        }
+        if (round % 2 === 1) p.a = 0;
+      }
+      log.push('第 ' + (round + 1) + ' 轮找 ' + want + '：扫了一圈没有' + (round % 2 === 1 ? '，顺手把所有访问位清成 0' : '') + '。');
+    }
+  }
+  function draw(){
+    const cx = 320, cy = 105, R = 72;
+    let h = '<circle cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="none" stroke="var(--rule)" stroke-dasharray="4 4"/>';
+    S.pages.forEach((p, i) => { const ang = -Math.PI / 2 + i * Math.PI / 2, x = cx + R * Math.cos(ang), y = cy + R * Math.sin(ang);
+      h += '<rect x="' + (x - 34) + '" y="' + (y - 22) + '" width="68" height="44" rx="6" fill="' + (i === S.mark ? 'color-mix(in srgb,var(--l1) 30%,var(--card))' : 'var(--card)') + '" stroke="var(--main)" stroke-width="1.5"/>' + txt(x, y - 3, '第 ' + (i + 1) + ' 格：' + p.p, {s: 11.5, w: 1}) + txt(x, y + 14, '(' + p.a + ', ' + p.m + ')', {s: 12, mono: 1, c: p.a ? 'var(--red)' : 'var(--ink-2)'}); });
+    const ang = -Math.PI / 2 + S.hand * Math.PI / 2;
+    h += '<line x1="' + cx + '" y1="' + cy + '" x2="' + (cx + (R - 30) * Math.cos(ang)) + '" y2="' + (cy + (R - 30) * Math.sin(ang)) + '" stroke="var(--red)" stroke-width="3" stroke-linecap="round"/><circle cx="' + cx + '" cy="' + cy + '" r="4" fill="var(--red)"/>';
+    h += txt(20, 200, '(访问位 A, 修改位 M)', {a: 'start', s: 11, c: 'var(--ink-3)'});
+    svg.innerHTML = h; say.innerHTML = S.msg;
+  }
+  fig.addEventListener('click', e => {
+    const r = e.target.closest('[data-r],[data-w]'); if (r) { const i = +(r.dataset.r || r.dataset.w), p = S.pages[i]; p.a = 1; if (r.dataset.w !== undefined) p.m = 1; S.mark = -1; S.msg = (r.dataset.w !== undefined ? '写' : '读') + '了 ' + p.p + '：硬件把它的 A 置 1' + (r.dataset.w !== undefined ? '，M 也置 1' : '') + '。'; draw(); return; }
+    const x = e.target.closest('[data-x]'); if (!x) return; if (x.dataset.x === 'evict') evict(); else reset(); draw();
+  });
+  reset(); draw();
+});
+
+/* ---------- 第二十一章：工作集和抖动 ---------- */
+dev('#thrFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  /* 主线第 21 步跑出来的数：[进程数, 利用率, 缺页, 总拍数] */
+  const D = [[[1, 90.5, 7, 2503], [2, 94.6, 14, 5689], [3, 95.3, 21, 8487], [4, 36.2, 144, 30182], [5, 36.5, 184, 38237], [6, 36.3, 222, 46089], [8, 35.1, 304, 62724]],
+             [[1, 90.5, 7, 2503], [2, 94.6, 14, 5689], [3, 95.3, 21, 8487], [4, 95.6, 28, 10884], [6, 96.8, 42, 16749], [8, 97.6, 56, 22145]]];
+  let m = 0;
+  function draw(){
+    const d = D[m], X0 = 50, W = 570, bw = W / 8;
+    let h = '<line x1="' + X0 + '" y1="160" x2="' + (X0 + W) + '" y2="160" stroke="var(--rule)"/>';
+    [0, 50, 100].forEach(v => h += txt(X0 - 6, 164 - v * 1.4, v + '%', {a: 'end', s: 10.5, c: 'var(--ink-3)'}));
+    d.forEach(([n, u, f, T]) => { const x = X0 + (n - 1) * bw + 6, hh = u * 1.4; h += '<rect x="' + x + '" y="' + (160 - hh) + '" width="' + (bw - 12) + '" height="' + hh + '" rx="3" fill="' + (u < 60 ? 'var(--red)' : 'var(--l1)') + '"/>' + txt(x + (bw - 12) / 2, 152 - hh, u + '%', {s: 10.5}) + txt(x + (bw - 12) / 2, 178, n + ' 个', {s: 11}) + txt(x + (bw - 12) / 2, 194, '缺 ' + f, {s: 9.5, c: 'var(--ink-3)'}); });
+    svg.innerHTML = h;
+    say.innerHTML = m ? '工作集控制：工作集加起来超过 24 页的，后来的先挂起排队。利用率一直在 95% 以上，8 个进程 22145 拍做完。' : '不控制：3 个进程时工作集加起来 21 页，装得下；第 4 个进程一来就装不下了，利用率从 95% 掉到 36%，8 个进程要 62724 拍。';
+  }
+  $$('[data-m]', fig).forEach(b => b.addEventListener('click', () => { $$('[data-m]', fig).forEach(x => x.classList.toggle('on', x === b)); m = +b.dataset.m; draw(); }));
+  draw();
+});
+dev('#wsFig', fig => {
+  const view = $('.wsv', fig), svg = $('svg', fig);
+  let t = 10, d = 5;
+  const refs = () => ($('#wsS').value.match(/\d+/g) || []).map(Number).slice(0, 40);
+  function draw(){
+    const R = refs(); if (!R.length) return;
+    const tt = Math.min(t, R.length), win = R.slice(Math.max(0, tt - d), tt), set = [...new Set(win)].sort((a, b) => a - b);
+    view.innerHTML = '<div class="qline"><span class="k">页号串</span>' + R.map((r, i) => '<span class="t" style="' + (i >= tt - d && i < tt ? 'background:color-mix(in srgb,var(--l2) 25%,var(--card));' : '') + (i === tt - 1 ? 'border-color:var(--red);' : '') + '">' + r + '</span>').join('') + '</div><div class="qline"><span class="k">W(' + tt + ', ' + d + ')</span><b>{' + set.join(', ') + '}</b>，大小 ' + set.length + '</div>';
+    const X0 = 30, W = 600, bw = W / R.length, sizes = R.map((_, i) => new Set(R.slice(Math.max(0, i + 1 - d), i + 1)).size), mx = Math.max(...sizes, 1);
+    let h = '';
+    sizes.forEach((s, i) => { h += '<rect x="' + (X0 + i * bw + 1) + '" y="' + (80 - s / mx * 66) + '" width="' + (bw - 2) + '" height="' + (s / mx * 66) + '" fill="' + (i === tt - 1 ? 'var(--red)' : 'var(--l2)') + '" opacity=".75"/>'; if (bw > 14) h += txt(X0 + i * bw + bw / 2, 94, i + 1, {s: 9, c: 'var(--ink-3)'}); });
+    h += txt(X0 - 4, 18, mx, {a: 'end', s: 10, c: 'var(--ink-3)'});
+    svg.innerHTML = h;
+  }
+  slider('wsT', v => v, v => { t = v; draw(); });
+  slider('wsD', v => v, v => { d = v; draw(); });
+  $('#wsS').addEventListener('input', draw);
 });
 
 })();

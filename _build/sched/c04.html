@@ -1,0 +1,230 @@
+<section class="chap" id="c18" data-vol="卷六 · 分配">
+  <div class="chead">
+    <div class="big">段</div>
+    <div>
+      <div class="no">卷六 · 第十八章</div>
+      <h2>分段、共享和保护</h2>
+      <dl><dt>讲什么</dt><dd>按章切而不是按页切：分段；页上的保护位；两个进程共用一份代码；fork 复制一个进程，可内存先不复制：写时复制；408 的分段、段表和地址变换、分页和分段的比较、段的共享和保护、段页式；x86 的段寄存器、vfork 和 posix_spawn、安卓的 zygote</dd><dt>装置</dt><dd>写时复制</dd></dl>
+      <div class="crs" data-c="系统"></div>
+      <div class="lvs"><a data-l="1" href="#c18-1">第一层 · 30 分钟</a><a data-l="2" href="#c18-2">第二层 · 55 分钟</a><a data-l="3" href="#c18-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>fork 要把整个进程复制一遍，那得多慢？</span></div>
+    <div class="l"><i class="j">舅</i><span>先不复制。两个人看同一本书，谁要在上面写字，才给他复印那一页。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出分段和分页的区别：一个按意思切、一个按大小切。</li>
+      <li><span class="lg lg1">一</span>用“复印一页”说出写时复制，说出它为什么让 fork 变快。</li>
+      <li><span class="lg lg2">二</span>写出分段的地址变换（两次越界检查）；比较分页和分段；说出段页式的地址结构和访存次数。</li>
+      <li><span class="lg lg2">二</span>说出怎样用页表或段表实现共享和保护，什么是可重入代码。</li>
+      <li><span class="lg lg3">三</span>说出 x86 的段寄存器今天还剩什么用，以及安卓怎样用写时复制让应用启动更快。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c18-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十六章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>按章切</h3>
+      <p>分页把程序按<b>大小</b>切成一样大的页，不管内容。可程序本来就有几块不同的东西：代码、数据、栈。按这些“章”来切，每章大小不一，叫<b>分段</b>。</p>
+      <p>按章切的好处是：每一段的意思很清楚。代码段可以标成“只能读、不能写”；栈段可以往下长；一段代码可以让好几个进程共用。</p>
+      <h3>页上的“只读”标记</h3>
+      <p>分页也能做到这些：页表的每一行，除了页框号，还有几个小标记。其中一个是“能不能写”。代码页标成只读，程序自己写错了想改代码，小芯立刻报“写保护”，内核把它拦下来。</p>
+      <h3>两个人看一本书</h3>
+      <p>你开了两个一样的程序（两个终端窗口）。它们的代码一模一样，要在内存里放两份吗？不用：两张页表的代码页，都指向同一组页框就行。反正代码是只读的，谁也改不了，共用没关系。</p>
+      <h3>复印一页：写时复制</h3>
+      <p>Unix 里新建进程的办法是 <b>fork</b>：把当前进程原样复制一份，变成一个孩子。可是复制整个进程的内存很慢，而且很多孩子一出生就马上去跑别的程序（第二十八章的外壳就是这样），刚复制的东西全白费了。</p>
+      <p>办法是：<b>先不复制</b>。fork 时只复制页表，父子两张页表指向同样的页框，而且所有页都临时标成“只读”。</p>
+      <ul class="plain">
+        <li>只读的时候，父子各看各的，其实看的是同一份，没问题。</li>
+        <li>谁要<b>写</b>某一页，小芯报“写保护”。内核一看：哦，这页是共用的，就给他复印一份，把他的页表改指向复印件、标成能写，再让那条写指令重做一遍。</li>
+      </ul>
+      <p>这叫<b>写时复制</b>。只有真被写的页才复制。</p>
+<pre class="out">fork 刚做完：父子共用 10 个页框，一共占 10 个（fork 之前 10 个）
+屏幕（孩子打印 99；父亲打印孩子的退出码 7，和自己那一页上原来的 1）： 99 7 1
+写时复制真的复制了 1 页</pre>
+      <p>主线里，fork 以后父子共用全部 10 个页框，一个也没多占。孩子只写了一页，就只复制了一页。孩子在自己的那份上写了 99，父亲那一页还是原来的 1。</p>
+      <div class="fig" id="cowFig">
+        <div class="fig-label">装置 · 第十八章 · 一</div>
+        <h4>写时复制</h4>
+        <p class="how">一个进程有 4 页数据。点“fork”，再让父亲或孩子写某一页，看页表怎样指、什么时候真的复制、一共占了几个页框。</p>
+        <div class="row"><button class="btn" data-x="fork">fork</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="row"><span class="k" style="font-size:13px">孩子写：</span><button class="btn" data-w="c0">第 0 页</button><button class="btn" data-w="c1">第 1 页</button><button class="btn" data-w="c2">第 2 页</button><button class="btn" data-w="c3">第 3 页</button></div>
+        <div class="row"><span class="k" style="font-size:13px">父亲写：</span><button class="btn" data-w="p0">第 0 页</button><button class="btn" data-w="p1">第 1 页</button><button class="btn" data-w="p2">第 2 页</button><button class="btn" data-w="p3">第 3 页</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 215" role="img" aria-label="父子进程的页表和页框"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="try">
+        <div class="th"><b>小蟒 fork 一个孩子</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="fork.py">import os
+x = 1
+pid = os.fork()
+if pid == 0:                 # 孩子
+    x = 99
+    print('孩子：x =', x, '我是', os.getpid())
+    os._exit(7)
+else:                        # 父亲
+    _, status = os.wait()
+    print('父亲：孩子的退出码', os.waitstatus_to_exitcode(status), '，我的 x 还是', x)</pre>
+<pre class="sh">% python3 fork.py</pre>
+          <p>和主线一模一样：孩子改了自己的 x，父亲的 x 不受影响。（如果提示没有 <code>waitstatus_to_exitcode</code>，说明 Python 版本比较老，把那一项换成 <code>status &gt;&gt; 8</code>。）</p>
+        </div>
+      </div>
+      <div class="task" data-id="sched-t18a">
+        <div class="th"><b>让孩子写两页</b></div>
+        <div class="tb"><p>在第 18 步的 <code>P_FORK</code> 里，让孩子再往 <code>data+256</code>（下一页）写一个数。运行，“真的复制了几页”变成多少？</p></div>
+      </div>
+      <div class="pass" data-id="sched-q18a">
+        <div class="qq" data-a="1"><p>分段按什么切？</p><ol><li>一样的大小</li><li>程序里不同意思的部分（代码、数据、栈）</li><li>随便切</li></ol><p class="ex">分页按大小切。</p></div>
+        <div class="qq" data-a="0"><p>为什么两个进程可以共用同一份代码？</p><ol><li>代码是只读的，谁也改不了</li><li>代码很小</li><li>代码在磁盘上</li></ol><p class="ex">只读的东西共用没关系。</p></div>
+        <div class="qq" data-a="2"><p>fork 刚做完时，父子的内存？</p><ol><li>已经全部复制了一份</li><li>孩子没有内存</li><li>共用同样的页框，都临时标成只读</li></ol><p class="ex">写时复制。</p></div>
+        <div class="qq" data-in="写时复制"><p>谁要写才给谁复制一页的办法，叫什么？（四个字）</p><p class="ex">写时复制。</p></div>
+        <div class="qq" data-a="1"><p>孩子写了一页以后，父亲那一页？</p><ol><li>也变了</li><li>不变</li><li>被删掉了</li></ol><p class="ex">孩子写的是自己的复印件。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c18-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：基本分段存储管理、段页式存储管理</span><span class="tm">约 55 分钟</span><span class="sum">分段的逻辑地址和段表；地址变换的两次越界检查；分页和分段的比较；共享和保护、可重入代码；段页式的地址结构和三次访存；fork 和写时复制；两道原创题。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>《地基》<a href="../base/four.html#c27-2">第二十七章第二层</a>提到过分段和段页式，写时复制在第三层；《芯》<a href="../chip/two.html#c13-2">第十三章第二层</a>讲过段式和段页式的硬件。这里按 408 写全，并把 fork 和写时复制讲透。</p>
+      <h3>分段</h3>
+      <p>按程序的自然段划分逻辑地址空间（主程序段、子程序段、数据段、栈段……），每段从 0 开始编址，段长不等。逻辑地址是<b>二维</b>的：(段号 S, 段内偏移 W)，由程序员（或编译器）显式给出。</p>
+      <p>每个进程一张<b>段表</b>，每段一项：段长 C、本段在内存中的起始地址 b（还可以有保护位）。段表寄存器存段表起始地址 F 和段表长度 M。地址变换：</p>
+      <ol class="plain">
+        <li>若段号 S ≥ M，越界中断；</li>
+        <li>取段表项：地址 F + S × 段表项长度，得到段长 C 和基址 b；</li>
+        <li>若段内偏移 W ≥ C，越界中断（这一步分页没有，因为页内偏移不可能越界）；</li>
+        <li>物理地址 = b + W。</li>
+      </ol>
+      <h3>分页和分段</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th></th><th>分页</th><th>分段</th></tr>
+          <tr><td>单位</td><td>物理单位，为了提高内存利用率；对用户透明</td><td>逻辑单位，为了满足用户需要（共享、保护、动态增长）；用户可见</td></tr>
+          <tr><td>大小</td><td>固定，由系统决定</td><td>不固定，由用户程序决定</td></tr>
+          <tr><td>地址空间</td><td>一维（一个地址）</td><td>二维（段号 + 段内偏移）</td></tr>
+          <tr><td>碎片</td><td>没有外部碎片，有内部碎片（最后一页）</td><td>没有内部碎片，有外部碎片</td></tr>
+          <tr><td>共享和保护</td><td>不方便（一页里可能既有能共享的又有不能的）</td><td>方便（一段就是一个有意义的整体）</td></tr>
+        </table>
+      </div>
+      <h3>共享和保护</h3>
+      <p>共享：让多个进程的段表（或页表）项指向同一个物理段（或页框）。能被共享的代码必须是<b>可重入代码</b>（纯代码）：执行过程中不修改自己，每个进程把会变的数据放在自己的数据区里。</p>
+      <p>保护：<b>存取控制保护</b>（表项里的读、写、执行位，违反就产生保护异常）和<b>地址越界保护</b>（段号对段表长度、段内偏移对段长）。</p>
+      <h3>段页式</h3>
+      <p>两者结合：先按逻辑分段，每段再分页。逻辑地址 = (段号 S, 页号 P, 页内偏移 W)。每个进程一张段表，每段一张页表；段表项记的是这一段的<b>页表</b>的起始地址和长度。没有快表时，取一个数据要访问内存<b>三次</b>：段表、页表、数据。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某进程的段表：段 0（基址 2000，段长 600）、段 1（基址 3500，段长 150）、段 2（基址 900，段长 400）、段 3（基址 5000，段长 1200）。段表长度 4。求逻辑地址 (0, 430)、(1, 200)、(2, 399)、(4, 10) 的物理地址。</p>
+        <details><summary>看解答</summary><div><p>(0, 430)：430 &lt; 600，2000 + 430 = 2430。(1, 200)：200 ≥ 150，段内越界。(2, 399)：399 &lt; 400，900 + 399 = 1299。(4, 10)：4 ≥ 段表长度 4，段号越界。</p></div></details>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某段页式系统逻辑地址 32 位：段号 8 位、页号 12 位、页内偏移 12 位，按字节编址，页表项 4 B。（1）一个进程最多几段？每段最长多少？（2）一段的页表最大多大，能放在一页里吗？（3）没有快表时访存几次？</p>
+        <details><summary>看解答</summary><div><p>（1）2<sup>8</sup> = 256 段；每段 2<sup>12</sup> 页 × 4 KB = 16 MB。（2）2<sup>12</sup> × 4 B = 16 KB，一页 4 KB 放不下，要 4 页（或者再分两级）。（3）段表、页表、数据，3 次。</p></div></details>
+      </div>
+      <h3>fork 和写时复制</h3>
+      <p>fork 的语义是：子进程得到父进程地址空间的一份<b>拷贝</b>，从 fork 返回处继续执行，父进程得到子进程的 pid，子进程得到 0。写时复制让这份“拷贝”变成懒的：</p>
+      <ol class="plain">
+        <li>fork 时复制页表（不复制页框），把父子双方所有可写的页都改成只读、标上“写时复制”，页框的引用计数加一；</li>
+        <li>任何一方写这样的页，产生写保护异常（一种可以补救的故障）；</li>
+        <li>内核检查：是写时复制页吗？引用计数大于 1，就分一个新页框、复制内容、让写的这一方指向新页框；等于 1（另一方已经复制走了），就直接改回可写；</li>
+        <li>修改页表后要清掉快表里的旧项，再从异常返回，重新执行那条写指令。</li>
+      </ol>
+      <p>主线第 18 步的 <code>sys_fork</code> 和 <code>handle_fault</code> 就是这四步。</p>
+      <div class="try">
+        <div class="th"><b>在 Linux 里：fork 有多快，次缺页数</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="cow.c">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;unistd.h&gt;
+#include &lt;sys/wait.h&gt;
+#include &lt;sys/resource.h&gt;
+int main(void) {
+    size_t n = 256UL &lt;&lt; 20;                   /* 256 MB */
+    char *p = malloc(n); memset(p, 1, n);     /* 先真的碰一遍 */
+    pid_t c = fork();
+    if (c == 0) {
+        for (size_t i = 0; i &lt; n / 2; i += 4096) p[i] = 2;   /* 孩子写一半 */
+        struct rusage u; getrusage(RUSAGE_SELF, &amp;u);
+        printf("孩子：次缺页 %ld 次\n", u.ru_minflt);
+        _exit(0);
+    }
+    wait(NULL);
+    printf("父亲的 p[0] 还是 %d\n", p[0]);
+    return 0;
+}</pre>
+<pre class="sh">$ gcc -O2 cow.c -o cow &amp;&amp; time ./cow</pre>
+          <p>256 MB 的进程 fork 只要很短时间；孩子写了一半（128 MB）的页，次缺页（不用读磁盘的缺页，写时复制就是这种）大约是 32768 次（128 MB ÷ 4 KB），每次复制一页。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“fork 以后父子进程哪些东西共享、哪些不共享？”</p>
+        <details><summary>看要点</summary><div><p>逻辑上地址空间是各自独立的拷贝（实现上写时复制，没写之前物理上共享）；打开的文件描述符被复制，但指向同一个“打开文件表项”，所以共享文件偏移量（第二十二章）；信号处理设置继承；进程号、父进程号、待处理的信号、计时器、锁不继承或被清零。多线程程序 fork 时只复制调用 fork 的那一个线程，别的线程拿着的锁就成了永远放不开的锁，所以 fork 之后应尽快 exec。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q18b">
+        <div class="qq" data-a="2"><p>分段的地址变换比分页多一次什么检查？</p><ol><li>段号和段表长度</li><li>页号和页表长度</li><li>段内偏移和段长</li></ol><p class="ex">页内偏移不可能越界，段内偏移可能。</p></div>
+        <div class="qq" data-a="0"><p>对用户透明的是？</p><ol><li>分页</li><li>分段</li><li>两者都是</li></ol><p class="ex">分段用户可见，地址二维。</p></div>
+        <div class="qq" data-in="3"><p>段页式、没有快表，取一个数据访存几次？</p><p class="ex">段表、页表、数据。</p></div>
+        <div class="qq" data-a="1"><p>能被多个进程共享的代码必须是？</p><ol><li>很短的代码</li><li>可重入代码</li><li>汇编写的代码</li></ol><p class="ex">执行中不修改自己。</p></div>
+        <div class="qq" data-a="1"><p>写时复制的页被写时，引用计数等于 1，内核会？</p><ol><li>复制一页</li><li>直接改成可写</li><li>杀掉进程</li></ol><p class="ex">只剩自己了，不用复制。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c18-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">段寄存器和 fork 的今天</span><span class="tm">约 15 分钟</span><span class="sum">8086 的段乘 16 加偏移；保护模式的段描述符；x86-64 几乎不用分段，只剩 FS、GS 指向线程局部存储；vfork 和 posix_spawn；安卓的 zygote。</span></div>
+    <div class="lyb">
+      <h3>x86 的段</h3>
+      <p>1978 年的 8086 只有 16 位寄存器，却要访问 1 MB（20 位）的内存，于是物理地址 = 段寄存器 × 16 + 偏移。1982 年的 80286 进入“保护模式”，段寄存器变成一张段描述符表的下标，描述符里有基址、段长和权限，这就是书上的分段；80386 又在分段下面加上了分页（段页式）。到了 x86-64，分段几乎被废掉了：代码段、数据段的基址都当作 0、段长不限（平坦模式），只剩 FS 和 GS 两个段寄存器的基址还有用，操作系统用它们指向每个线程的“线程局部存储”（第七章的 errno 就放在那儿）。ARM 从来没有分段。</p>
+      <h3>fork 的代价和替代</h3>
+      <p>写时复制让 fork 便宜了，但复制页表本身仍和进程大小成正比：一个占几十 GB 的数据库进程 fork 一次，光页表就要复制很久。所以有了：</p>
+      <ul class="plain">
+        <li><b>vfork</b>：子进程直接借用父进程的地址空间（连页表都不复制），父进程暂停，直到子进程 exec 或退出。很快，但很危险：子进程改了什么，父进程都看得见。</li>
+        <li><b>posix_spawn</b>：把“fork + exec”合成一次调用，内核可以不经过复制。macOS 上苹果推荐用它，它在 XNU 里是一个真正的系统调用。</li>
+      </ul>
+      <div class="story"><h5>安卓的受精卵</h5><p>安卓手机开机时启动一个叫 <b>zygote</b>（受精卵）的进程，它预先加载好 Java 虚拟机和几千个常用的类。以后每打开一个应用，系统就从 zygote fork 出一个子进程。靠写时复制，这些预加载的东西所有应用共享一份、不必重新加载，应用启动快、内存也省。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>OSTEP 第 16 章“Segmentation”、第 5 章“Process API”（fork 和 exec）。</li>
+          <li>A. Baumann 等, “A fork() in the road”, HotOS 2019（主张少用 fork 的文章）。</li>
+          <li>Intel 64 and IA-32 Architectures Software Developer's Manual, Vol. 3, Chapter 3（保护模式内存管理）。</li>
+          <li>Android 开源项目文档：Zygote。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="18">
+    <div class="mh"><b>主线 · 第 18 步</b><span>写时复制</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>fork（22 号）、wait（24 号）、写保护和引用计数</i></p>
+      <p>fork 只复制页表，父子所有可写页都改成只读并标上写时复制，页框引用计数加一；谁写就报“写保护”，<code>handle_fault</code> 复制一页（计数是 1 就直接改成可写），再重做那条指令。wait 睡到孩子结束，收走它的退出码。父子共用 10 个页框，孩子只写了一页，就只复制一页。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>在 Lima 里 fork 一个 256 MB 的进程，用 <code>getrusage</code> 数孩子写一半内存时的次缺页；用 <code>strace -f</code> 看 fork 背后的 clone。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>分段 <span class="en" data-say="segmentation">segmentation</span></b>按程序里的意思切成大小不一的段。</div>
+    <div data-l="1"><b>写时复制 <span class="en" data-say="copy on write">copy-on-write</span></b>先共用，谁要写才给谁复制。</div>
+    <div data-l="1"><b>复制进程 <span class="en" data-say="fork">fork</span></b>把当前进程原样复制一个孩子。</div>
+    <div data-l="2"><b>段表 <span class="en" data-say="segment table">segment table</span></b>每段的基址和段长。</div>
+    <div data-l="2"><b>可重入代码 <span class="en" data-say="reentrant code">reentrant code</span></b>执行时不修改自己的代码，可以共享。</div>
+    <div data-l="3"><b>线程局部存储 <span class="en" data-say="thread local storage">thread-local storage</span></b>每个线程一份的变量。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>分段按意思切，分页按大小切。页上有“只读”标记；只读的代码可以共用。fork 时先共用，谁写才给谁复印那一页。</div>
+    <div><i>第二层带走</i>分段两次越界检查：段号对段表长、偏移对段长。分页透明一维有内部碎片，分段可见二维有外部碎片。段页式访存三次。写时复制：只读、写保护异常、引用计数、复制或改可写、重做。</div>
+    <div><i>第三层带走</i>x86-64 只剩 FS、GS 指向线程局部存储。fork 复制页表也要时间，于是有 vfork 和 posix_spawn；安卓靠写时复制共享预加载的类。</div>
+  </div>
+</section>

@@ -1,0 +1,189 @@
+<section class="chap" id="c20" data-vol="卷七 · 虚拟">
+  <div class="chead">
+    <div class="big">换</div>
+    <div>
+      <div class="no">卷七 · 第二十章</div>
+      <h2>页面置换</h2>
+      <dl><dt>讲什么</dt><dd>书桌只放得下三本书：放回哪一本；先来先走、最久没看的先走、看未来、小红旗（时钟）；408 的最佳、先进先出、最近最久未使用、时钟、改进型时钟算法，缺页次数怎样手算，贝拉迪异常，LRU 的两种实现；Linux 的两条链表和多代 LRU、自适应替换缓存</dd><dt>装置</dt><dd>书桌只放三本书；改进型时钟一步一步</dd></dl>
+      <div class="crs" data-c="系统 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c20-1">第一层 · 30 分钟</a><a data-l="2" href="#c20-2">第二层 · 60 分钟</a><a data-l="3" href="#c20-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>内存满了，要赶走一页。随便赶一页不行吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>行，可要是赶走的正好是下一秒要用的，马上又得从磁盘读回来。挑得好不好，能差好几倍。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用“书桌上的书”说出先来先走、最久没看的先走、看未来三种办法。</li>
+      <li><span class="lg lg1">一</span>说出时钟算法的“小红旗”是什么意思。</li>
+      <li><span class="lg lg2">二</span>对一串页号，用 OPT、FIFO、LRU、CLOCK 手算缺页次数和缺页率；说出贝拉迪异常。</li>
+      <li><span class="lg lg2">二</span>按四类 (访问位, 修改位) 写出改进型时钟的扫描过程。</li>
+      <li><span class="lg lg3">三</span>说出 Linux 为什么不用真正的 LRU，用了什么。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c20-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十九章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <p>《地基》<a href="../base/four.html#c27">第二十七章</a>有一个页面置换的装置，可以比较几种办法。这一章自己来当内核，亲手挑。</p>
+      <h3>书桌只放得下三本书</h3>
+      <p>你在写作业，书桌很小，只放得下三本书，其余的在书架上。要用一本不在桌上的书，就得先把桌上的一本放回书架。放回哪一本？</p>
+      <ul class="plain">
+        <li><b>先来先走</b>：最早拿上桌的那本先放回去。简单，可是最早拿上来的也许正是你一直在用的字典。</li>
+        <li><b>最久没看的先走</b>：放回最久没翻过的那本。过去很久没用的，以后多半也不怎么用。</li>
+        <li><b>看未来</b>：放回<b>以后最久才会用到</b>的那本。这是最好的办法，可是谁能知道未来呢？内核不知道。它只能拿来当尺子，量别的办法离最好还差多远。</li>
+      </ul>
+      <p>换成电脑：书是页，书桌是页框，书架是磁盘。三种办法的名字是 <b>FIFO</b>（先进先出）、<b>LRU</b>（最近最久未使用）、<b>OPT</b>（最佳）。</p>
+      <div class="fig" id="deskFig">
+        <div class="fig-label">装置 · 第二十章 · 一</div>
+        <h4>书桌只放三本书</h4>
+        <p class="how">你要依次用到下面这串书（数字是书的编号，正好是圆周率的头二十位）。桌子满了时，<b>你来点</b>桌上的一本把它放回去。做完看看你缺了几次，和三种办法比一比。</p>
+        <div class="deskv"></div>
+        <div class="row"><button class="btn" data-x="reset">重来</button><button class="btn" data-x="auto">让 LRU 替我做完</button></div>
+        <div class="say"></div>
+      </div>
+      <h3>小红旗：时钟算法</h3>
+      <p>“最久没看的先走”很好，可是要记住每一页上一次被用的时间，每读一个数都要记一次，太麻烦了。硬件只肯帮一个小忙：每一页有一面<b>小红旗</b>（访问位），这一页被用过，小芯就把它的旗子竖起来。</p>
+      <p>内核把页框排成一圈，像钟面，一根指针转着看：</p>
+      <ul class="plain">
+        <li>旗子竖着：说明最近用过，饶它一次，把旗子放倒，指针往下走；</li>
+        <li>旗子倒着：说明转了一圈它都没被用，就赶它走。</li>
+      </ul>
+      <p>这叫<b>时钟算法</b>，也叫“第二次机会”。它不如 LRU 准，可是便宜得多。再多看一面旗子（这页被改过没有）就是<b>改进型时钟</b>：尽量先赶没改过的，因为它不用写回磁盘。</p>
+      <p>主线里三个进程一共只有 12 个页框，四种办法：</p>
+<pre class="out">  FIFO   缺页  82 次，写回  52 次，一共  14938 拍
+  LRU    缺页  49 次，写回  31 次，一共   8524 拍
+  CLOCK  缺页  67 次，写回  46 次，一共  12552 拍
+  ECLOCK 缺页  38 次，写回  14 次，一共   5745 拍</pre>
+      <p>每个进程都有一页“最常用”的。FIFO 时不时把它赶走，最差；改进型时钟这一次最好，写回也最少。</p>
+      <div class="task" data-id="sched-t20a">
+        <div class="th"><b>打败先来先走</b></div>
+        <div class="tb"><p>在“书桌只放三本书”里，自己挑着做一遍，看能不能比 FIFO 缺得少。再试着和 OPT 打平：每次都想一想，桌上这三本，哪一本要等最久才会再用到？</p></div>
+      </div>
+      <div class="pass" data-id="sched-q20a">
+        <div class="qq" data-a="2"><p>哪种办法最好，但做不到？</p><ol><li>先来先走</li><li>最久没看的先走</li><li>看未来（最佳）</li></ol><p class="ex">内核不知道以后会用到哪一页。</p></div>
+        <div class="qq" data-in="LRU|lru"><p>“最近最久未使用”的英文缩写是什么？</p><p class="ex">LRU：Least Recently Used。</p></div>
+        <div class="qq" data-a="0"><p>时钟算法里，指针遇到旗子竖着的页，会？</p><ol><li>放倒旗子，饶它一次</li><li>马上赶走</li><li>停下来</li></ol><p class="ex">第二次机会。</p></div>
+        <div class="qq" data-a="1"><p>改进型时钟为什么先赶没改过的页？</p><ol><li>没改过的更大</li><li>没改过的不用写回磁盘，赶得快</li><li>没改过的更重要</li></ol><p class="ex">省一次写盘。</p></div>
+        <div class="qq" data-a="1"><p>小红旗（访问位）是谁竖起来的？</p><ol><li>程序自己</li><li>小芯的硬件，用到这页时自动竖</li><li>用户</li></ol><p class="ex">硬件只帮这一个小忙。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c20-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：页面置换算法</span><span class="tm">约 60 分钟</span><span class="sum">五种算法的规则和优缺点；一道 20 个页号的原创题；贝拉迪异常；LRU 的寄存器和栈两种实现；简单时钟和改进型时钟的扫描规则。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>OPT、FIFO、LRU、CLOCK 的定义和贝拉迪异常，在《地基》<a href="../base/four.html#c27-2">第二十七章第二层</a>，那里有可以单步的装置；替换算法在 Cache 里的样子，在《芯》<a href="../chip/two.html#c12">第十二章</a>。这里做一道完整的题，再把两种时钟算法讲到能手算。</p>
+      <h3>五种算法</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>算法</th><th>淘汰哪一页</th><th>说明</th></tr>
+          <tr><td>最佳 OPT</td><td>以后永不使用、或最长时间内不再被访问的</td><td>缺页率最低，无法实现，用作衡量标准</td></tr>
+          <tr><td>先进先出 FIFO</td><td>最早进入内存的</td><td>实现简单（一个队列）；和进程的访问规律不符；会出现贝拉迪异常</td></tr>
+          <tr><td>最近最久未使用 LRU</td><td>最近一段时间里最久没被访问的</td><td>性能接近 OPT；需要硬件支持，开销大</td></tr>
+          <tr><td>时钟 CLOCK（最近未用 NRU）</td><td>循环扫描，访问位为 0 的</td><td>访问位为 1 的置 0 并跳过，最多转两圈</td></tr>
+          <tr><td>改进型时钟</td><td>按 (访问位, 修改位) 优先淘汰 (0,0)</td><td>减少写回磁盘的次数</td></tr>
+        </table>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某进程分配了 3 个页框，开始时都空。页面访问串为 3, 1, 4, 1, 5, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3, 2, 3, 8, 4, 6。分别求 OPT、FIFO、LRU 的缺页次数和缺页率（开始的 3 次装入也算缺页）。</p>
+        <details><summary>看解答</summary><div>
+          <p>每一步写出 3 个页框里的页（* 是缺页）：</p>
+          <div class="tbl"><table class="t">
+            <tr><th>访问</th><th>3</th><th>1</th><th>4</th><th>1</th><th>5</th><th>2</th><th>6</th><th>5</th><th>3</th><th>5</th><th>8</th><th>9</th><th>7</th><th>9</th><th>3</th><th>2</th><th>3</th><th>8</th><th>4</th><th>6</th></tr>
+            <tr><td>OPT</td><td>3*</td><td>31*</td><td>314*</td><td>314</td><td>354*</td><td>352*</td><td>356*</td><td>356</td><td>356</td><td>356</td><td>386*</td><td>389*</td><td>379*</td><td>379</td><td>379</td><td>329*</td><td>329</td><td>829*</td><td>429*</td><td>629*</td></tr>
+            <tr><td>FIFO</td><td>3*</td><td>31*</td><td>314*</td><td>314</td><td>514*</td><td>524*</td><td>526*</td><td>526</td><td>326*</td><td>356*</td><td>358*</td><td>958*</td><td>978*</td><td>978</td><td>973*</td><td>273*</td><td>273</td><td>283*</td><td>284*</td><td>684*</td></tr>
+            <tr><td>LRU</td><td>3*</td><td>31*</td><td>314*</td><td>314</td><td>514*</td><td>512*</td><td>562*</td><td>562</td><td>563*</td><td>563</td><td>583*</td><td>589*</td><td>789*</td><td>789</td><td>739*</td><td>239*</td><td>239</td><td>238*</td><td>438*</td><td>468*</td></tr>
+          </table></div>
+          <p>OPT 13 次（65%），FIFO 16 次（80%），LRU 15 次（75%）。（表中页框里的顺序就是物理页框的位置，新页放进被淘汰的那一格。）OPT 在第 5 个访问（页 5）时淘汰 1：1 以后再也不用；FIFO 在同一步淘汰了最早进来的 3，可第 9 个访问又要用 3，只好再调回来：这种“刚赶走又要回来”就是 FIFO 吃亏的地方。主线第 20 步的 <code>refsim</code> 算出来是一样的。</p>
+        </div></details>
+      </div>
+      <h3>贝拉迪异常</h3>
+      <p>一般说来，页框越多缺页越少。可 FIFO 有时相反：给更多页框，缺页反而增加。经典的例子是访问串 1, 2, 3, 4, 1, 2, 5, 1, 2, 3, 4, 5：3 个页框缺 9 次，4 个页框缺 10 次（主线也算了）。OPT 和 LRU 属于“栈算法”（n 个页框时内存里的页一定也在 n + 1 个页框时的内存里），不会出现这种异常。</p>
+      <h3>LRU 怎样实现</h3>
+      <ul class="plain">
+        <li><b>寄存器（计数器）法</b>：每页一个移位寄存器（或时间戳）。被访问时最高位置 1，每隔一段时间整体右移一位；淘汰值最小的那页。主线用的是时间戳：每次访问记下当前时刻 <code>pte['t']</code>。</li>
+        <li><b>栈法</b>：用一个栈保存页号，某页被访问就把它从栈中移出、压到栈顶；栈底就是最久未使用的。</li>
+      </ul>
+      <p>两种都要在<b>每一次访存</b>时动一下，硬件代价大，所以真实系统用时钟算法近似。</p>
+      <h3>改进型时钟</h3>
+      <p>每页有访问位 A 和修改位 M，组成四类：(0,0) 最近没用也没改，最佳淘汰对象；(0,1) 没用但改过，淘汰前要写回；(1,0) 用过没改；(1,1) 用过也改过。扫描规则：</p>
+      <ol class="plain">
+        <li>从指针位置开始扫一圈，找 (0,0)，<b>不修改任何位</b>，找到就淘汰；</li>
+        <li>没找到，再扫一圈找 (0,1)，<b>扫过的页把 A 置 0</b>，找到就淘汰；</li>
+        <li>还没找到（这时所有 A 都成了 0），回到第 1 步再来，最多四轮必然找到。</li>
+      </ol>
+      <div class="fig" id="eclkFig">
+        <div class="fig-label">装置 · 第二十章 · 二</div>
+        <h4>改进型时钟一步一步</h4>
+        <p class="how">四个页框排成一圈，每页旁边是 (A, M)。点“访问”下面的按钮模拟读（R）或写（W）某一页，再点“要淘汰一页”看指针怎样扫、谁被赶走。</p>
+        <div class="row" data-k="ref"></div>
+        <div class="row"><button class="btn" data-x="evict">要淘汰一页</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 210" role="img" aria-label="改进型时钟的页框环"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“实现一个 LRU 缓存，get 和 put 都要 O(1)。”</p>
+        <details><summary>看要点</summary><div><p>散列表 + 双向链表：散列表从键找到链表结点；链表按使用时间排，表头最新、表尾最旧。get：查散列表，把结点移到表头；put：已存在就更新并移到表头，不存在就新建结点插到表头，超过容量就删掉表尾结点并从散列表里删掉它的键。两种结构都是 O(1)。Python 里可以用 <code>OrderedDict</code> 的 <code>move_to_end</code> 和 <code>popitem(last=False)</code>。这就是上面的“栈法”换成链表的版本（《链与树》<a href="../tree/four.html#c23">第二十三章</a>有它的散列表）。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q20b">
+        <div class="qq" data-a="1"><p>会出现贝拉迪异常的算法是？</p><ol><li>OPT</li><li>FIFO</li><li>LRU</li></ol><p class="ex">OPT 和 LRU 是栈算法。</p></div>
+        <div class="qq" data-in="13"><p>典型题里，OPT 缺页几次？</p><p class="ex">20 次访问里缺 13 次。</p></div>
+        <div class="qq" data-a="2"><p>改进型时钟第一轮扫描找什么？</p><ol><li>(0,1)，并把 A 置 0</li><li>(1,1)</li><li>(0,0)，不修改任何位</li></ol><p class="ex">第二轮才找 (0,1) 并清 A。</p></div>
+        <div class="qq" data-a="0"><p>LRU 的栈法里，栈底是？</p><ol><li>最久未使用的页</li><li>最近使用的页</li><li>最大的页</li></ol><p class="ex">被访问的页压到栈顶。</p></div>
+        <div class="qq" data-a="1"><p>简单时钟算法最多扫描几圈就能找到淘汰的页？</p><ol><li>一圈</li><li>两圈</li><li>四圈</li></ol><p class="ex">第一圈把所有 1 清成 0，第二圈一定找到。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c20-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实的置换</span><span class="tm">约 15 分钟</span><span class="sum">Linux 的活跃和不活跃两条链表；2022 年的多代 LRU；扫描一遍大文件会冲掉缓存；自适应替换缓存。</span></div>
+    <div class="lyb">
+      <h3>两条链表</h3>
+      <p>Linux 很长时间里用的是“两条链表”的近似 LRU：每种页（文件页、匿名页）各有一条<b>活跃</b>链表和一条<b>不活跃</b>链表。新页先进不活跃链表；在不活跃链表里又被访问了，才提到活跃链表；回收时从不活跃链表的尾巴拿，活跃链表太长时把它尾巴上的页降到不活跃链表（降的时候看访问位，像时钟算法）。这样，只被读过一次的页（比如顺序扫一遍一个大文件）不会把真正常用的页挤出去：纯 LRU 正好会被这种“扫描”冲垮。</p>
+      <p>2022 年 Linux 6.1 合入了谷歌开发的<b>多代 LRU</b>（MGLRU）：把页按“多久没被访问”分成好几代，周期性地扫描页表的访问位来给页“升代”，回收时淘汰最老的一代。谷歌公布的数据说它在安卓和服务器上都减少了缺页和卡顿（属于厂商数据）。</p>
+      <h3>不只是页</h3>
+      <p>同样的问题在数据库缓冲池、CPU 的 Cache、CDN 里都有。IBM 的梅吉多和莫达 2003 年提出的<b>自适应替换缓存</b>（ARC）同时维护“最近用过一次”和“最近用过多次”两组页，还记着刚被赶走的页的名字（只记名字，不留内容），根据“刚赶走就又要”的情况自动调整两组的大小，既抗扫描、又适应负载变化。ZFS 文件系统的缓存就叫 ARC。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>L. A. Belady, “A Study of Replacement Algorithms for a Virtual-Storage Computer”, <i>IBM Systems Journal</i>, 1966（OPT 算法）；Belady, Nelson, Shedler, “An Anomaly in Space-Time Characteristics of Certain Programs Running in a Paging Machine”, <i>CACM</i>, 1969。</li>
+          <li>OSTEP 第 22 章“Beyond Physical Memory: Policies”。</li>
+          <li>Linux 内核文档 <code>Documentation/admin-guide/mm/multigen_lru.rst</code>。</li>
+          <li>N. Megiddo, D. S. Modha, “ARC: A Self-Tuning, Low Overhead Replacement Cache”, FAST 2003。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="20">
+    <div class="mh"><b>主线 · 第 20 步</b><span>页面置换</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>FIFO、LRU、CLOCK、改进型 CLOCK；按页号串算的 refsim</i></p>
+      <p><code>victim</code> 按 <code>K["repl"]</code> 挑一页：先进先出、最近最久未用（看最后访问的时刻）、时钟（看访问位，竖着的放倒）、改进型时钟（先找没用没改的）。<code>refsim</code> 按圆周率的头二十位算出 OPT 13、FIFO 16、LRU 15 次，还复现了贝拉迪异常；三个进程真的跑，改进型时钟最少。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>用 C 写四种算法的模拟器，读一个页号文件；生成“有局部性”和“循环比内存大”两种访问串，看 LRU 在后一种下为什么最糟。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>页面置换 <span class="en" data-say="page replacement">page replacement</span></b>内存满了，挑一页赶回磁盘。</div>
+    <div data-l="1"><b>先进先出 <span class="en" data-say="first in first out">FIFO</span></b>最早进来的先走。</div>
+    <div data-l="1"><b>最近最久未使用 <span class="en" data-say="least recently used">LRU</span></b>最久没用的先走。</div>
+    <div data-l="1"><b>访问位 <span class="en" data-say="reference bit">reference bit</span></b>页被用过，硬件就竖起的“小红旗”。</div>
+    <div data-l="2"><b>贝拉迪异常 <span class="en" data-say="Belady's anomaly">Belady's anomaly</span></b>页框多了，FIFO 反而缺页更多。</div>
+    <div data-l="3"><b>扫描抗性 <span class="en" data-say="scan resistance">scan resistance</span></b>扫一遍大数据也不会把常用的页挤出去。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>书桌放不下就放回一本：先来先走简单，最久没看的先走好，看未来最好但做不到。时钟算法看小红旗，竖着的饶一次。</div>
+    <div><i>第二层带走</i>手算：每一步写出页框内容、标缺页；FIFO 有贝拉迪异常；LRU 要每次访存都动，所以用时钟近似；改进型时钟：先找 (0,0) 不改位，再找 (0,1) 清 A，最多四轮。</div>
+    <div><i>第三层带走</i>纯 LRU 怕扫描；Linux 用两条链表，后来用多代 LRU；ARC 自己调两组的大小。</div>
+  </div>
+</section>

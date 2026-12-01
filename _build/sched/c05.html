@@ -1,0 +1,230 @@
+<section class="chap" id="c19" data-vol="卷七 · 虚拟">
+  <div class="vol-h">
+    <div class="k">卷七 · 虚拟</div>
+    <h2>比内存还大的程序</h2>
+    <p>三章。第十九章：程序用到哪一页才调哪一页，没用到的留在磁盘上；第二十章：内存满了，挑一页赶回去，挑谁最好；第二十一章：进程太多时大家都在等磁盘，CPU 反而闲了，内核怎样发现、怎样补救。</p>
+  </div>
+  <div class="chead">
+    <div class="big">缺</div>
+    <div>
+      <div class="no">卷七 · 第十九章</div>
+      <h2>请求分页</h2>
+      <dl><dt>讲什么</dt><dd>用到才调进来；“不在”的页和缺页；缺页时进程睡觉，别人接着跑；408 的虚拟存储器的概念和特征、请求分页的页表项、缺页中断和它与一般中断的区别、缺页处理过程、有效访问时间、页框分配策略、调入时机和从何处调入；次缺页和主缺页、零页</dd><dt>装置</dt><dd>缺页的一生；一百万次里缺一次</dd></dl>
+      <div class="crs" data-c="系统 组成"></div>
+      <div class="lvs"><a data-l="1" href="#c19-1">第一层 · 30 分钟</a><a data-l="2" href="#c19-2">第二层 · 55 分钟</a><a data-l="3" href="#c19-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我的世界那么大，存档有好几个 G，可我的电脑内存才 8 G，它怎么装得下？</span></div>
+    <div class="l"><i class="j">舅</i><span>它根本不用全装下。你走到哪儿，才把哪儿的区块读进来。内存也是这么用的。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出“用到才调进来”怎样让比内存还大的程序也能跑。</li>
+      <li><span class="lg lg1">一</span>按顺序说出一次缺页时发生的事，说出缺页时 CPU 去做什么。</li>
+      <li><span class="lg lg2">二</span>说出请求分页的页表项多了哪几项；说出缺页中断和一般中断的两点区别；算有缺页时的有效访问时间。</li>
+      <li><span class="lg lg2">二</span>比较三种页框分配策略；说出调入的时机和从哪儿调入。</li>
+      <li><span class="lg lg3">三</span>分清次缺页和主缺页，用工具数出一个程序缺了多少次页。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c19-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十六、十八章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>走到哪儿，读到哪儿</h3>
+      <p>我的世界的地图比你的电脑内存大得多，可它照样能玩：游戏只把你身边的区块读进内存，你走远了，新的区块再从磁盘读进来，远处的就先放回去。</p>
+      <p>内核对程序也这样。建进程的时候，<b>一页也不放进内存</b>，页表里每一行都标成“不在”，旁边记一句这一页的内容在哪儿（程序文件里、或者是一页全零）。</p>
+      <h3>缺页</h3>
+      <p>程序跑起来，第一次碰到某一页，小芯一查页表：“不在”。它举手喊内核，这叫<b>缺页</b>。内核于是：</p>
+      <ol class="plain">
+        <li>找一个空页框（没有空的，就挑一页赶回磁盘，下一章细讲）；</li>
+        <li>请磁盘把这一页读进来。磁盘很慢，要等好一会儿；</li>
+        <li>读好了，把页表这一行改成“在，在第几号页框”；</li>
+        <li>让程序<b>把刚才那条指令重做一遍</b>。这一次就找到了。</li>
+      </ol>
+      <p>要是那一页是“全零页”（比如栈、刚开的数组），就不用读磁盘，直接清零一个页框。</p>
+<pre class="out">甲建好了：页表里有 17 项，在内存里的 1 项（只有共享页）
+头几次缺页：
+     1  甲 访问 0000：缺页 → 第 00 页从程序映像调进页框 10，要等磁盘 120 拍
+   129  甲 访问 0100：缺页 → 第 01 页从程序映像调进页框 11，要等磁盘 120 拍
+   287  甲 访问 0200：缺页 → 第 02 页从全零页（清零就行）调进页框 12，不用等磁盘</pre>
+      <p>连第一条指令所在的第 0 页都不在：程序刚开始跑，就先缺了一次页。</p>
+      <h3>等磁盘的时候</h3>
+      <p>读一页要等 120 拍（真的电脑上，读硬盘要几毫秒，够 CPU 做几百万件事）。这段时间里，缺页的进程什么也干不了，内核就让它<b>睡觉</b>（阻塞），把 CPU 给别的进程。磁盘读好了，用一个中断叫醒它。</p>
+<pre class="out">只给 8 个页框，甲要碰 1 页程序 + 10 页数据，转 3 圈：缺页 34 次，调入 34 次，写回交换区 23 次
+用了 6975 拍，其中 CPU 闲着（大家都在等磁盘）5754 拍
+再加一个只算不碰内存的乙：甲等磁盘的时候乙在跑，CPU 闲着的只剩 1410 拍（一共 8377 拍）</pre>
+      <p>只有甲一个进程时，CPU 大部分时间闲着等磁盘；加一个乙，甲等的时候乙在跑，空闲少了一大截。这就是第零章的“多道程序”。</p>
+      <div class="fig" id="pfFig">
+        <div class="fig-label">装置 · 第十九章 · 一</div>
+        <h4>缺页的一生</h4>
+        <p class="how">点“下一步”，跟着一次缺页走完：从程序碰到一个“不在”的页，到它把那条指令重做一遍。</p>
+        <div class="row"><button class="btn" data-x="next">下一步</button><button class="btn" data-x="reset">从头</button><button class="btn" data-x="full">内存满了：关</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 170" role="img" aria-label="一次缺页的处理过程"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="try">
+        <div class="th"><b>看你的 Mac 读进来多少页</b><span class="tm">3 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% vm_stat | head -12</pre>
+          <p>第一行告诉你一页多大（16384 字节）。<code>Pageins</code> 是从磁盘调进来的页数，<code>Pageouts</code> 是写回磁盘的页数，都是开机以来的总数。隔几分钟再看一次，看它们涨了多少。</p>
+        </div>
+      </div>
+      <div class="task" data-id="sched-t19a">
+        <div class="th"><b>给它更多页框</b></div>
+        <div class="tb"><p>在第 19 步的 <code>demo()</code> 里，把 <code>set_frames(8)</code> 改成 <code>set_frames(12)</code>，运行。缺页次数变成多少？为什么正好是这个数？（提示：甲一共碰几页？）</p></div>
+      </div>
+      <div class="pass" data-id="sched-q19a">
+        <div class="qq" data-a="1"><p>请求分页时，进程刚建好，有几页在内存里？</p><ol><li>全部</li><li>一页也没有（共享页除外）</li><li>一半</li></ol><p class="ex">用到才调进来。</p></div>
+        <div class="qq" data-in="缺页"><p>程序碰到一个“不在”的页，小芯举手喊内核，这叫什么？（两个字）</p><p class="ex">缺页。</p></div>
+        <div class="qq" data-a="2"><p>缺页处理完以后，程序从哪儿接着跑？</p><ol><li>从头</li><li>下一条指令</li><li>把刚才那条指令重做一遍</li></ol><p class="ex">刚才那条没做成。</p></div>
+        <div class="qq" data-a="0"><p>等磁盘读页的时候，CPU 做什么？</p><ol><li>跑别的进程</li><li>一直等着</li><li>关机</li></ol><p class="ex">缺页的进程睡觉，别人接着跑。</p></div>
+        <div class="qq" data-a="1"><p>“全零页”缺页时要读磁盘吗？</p><ol><li>要</li><li>不用，清零一个页框就行</li></ol><p class="ex">它本来就没有内容。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c19-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：虚拟内存的基本概念、请求分页管理方式、页框分配</span><span class="tm">约 55 分钟</span><span class="sum">局部性原理；虚拟存储器的定义、容量和特征；请求分页的页表项；缺页中断的特点和处理流程；有效访问时间；驻留集和三种分配策略；调入时机和从何处调入；一道原创综合题。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>局部性原理（时间局部性、空间局部性）在《地基》<a href="../base/two.html#c16-2">第十六章第二层</a>；缺页和“故障回这一条”在本书<a data-c="c2" href=".">第二章</a>。</p>
+      <h3>虚拟存储器</h3>
+      <p>基于局部性原理，程序装入时只装一部分，其余留在外存；执行中需要的不在内存，就由操作系统调入（请求调页）；内存不够时，把暂时不用的换出（页面置换）。这样，系统好像提供了一个比实际内存大得多的存储器，叫<b>虚拟存储器</b>。</p>
+      <ul class="plain">
+        <li><b>容量</b>：实际容量 ≤ 内存容量 + 外存容量；最大容量由地址位数决定（32 位就是 4 GB）。两者取小的。</li>
+        <li><b>特征</b>：<b>多次性</b>（一个作业分多次调入）、<b>对换性</b>（运行中可以换进换出）、<b>虚拟性</b>（逻辑上扩充容量）。</li>
+        <li><b>实现</b>：请求分页、请求分段、请求段页式。都要有一定的内存和外存、页表机制、中断机构、地址变换机构。</li>
+      </ul>
+      <h3>请求分页的页表项</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>页号</th><th>物理块号</th><th>状态位 P</th><th>访问字段 A</th><th>修改位 M</th><th>外存地址</th></tr>
+          <tr><td>（隐含）</td><td>在内存时的块号</td><td>是否已调入内存</td><td>一段时间内被访问的次数或最近访问的时间，供置换算法参考</td><td>调入后是否被改过，换出时决定要不要写回</td><td>这一页在外存的位置</td></tr>
+        </table>
+      </div>
+      <p>主线的页表项：<code>v</code> 是状态位，<code>f</code> 是块号，<code>a</code> 和 <code>t</code> 是访问字段，<code>d</code> 是修改位，<code>home</code> 是外存地址（程序映像、全零、交换区）。</p>
+      <h3>缺页中断</h3>
+      <p>缺页中断是一种<b>内中断</b>（故障）。和一般的中断比，它有两点不同：</p>
+      <ol class="plain">
+        <li>在<b>指令执行期间</b>产生和处理（一般中断在一条指令执行完后才检查和响应）；</li>
+        <li>一条指令执行期间可能产生<b>多次</b>缺页（比如一条指令本身跨页，或者它要访问的两个操作数在不同的页上）。</li>
+      </ol>
+      <p>处理流程：</p>
+      <ol class="plain">
+        <li>保留现场，转缺页中断处理程序；</li>
+        <li>检查地址是否合法（不合法就是越界，终止进程）；</li>
+        <li>内存有空闲块，分配一块；没有，按置换算法选一页淘汰：若它的修改位为 1，先写回外存，然后改它的页表项（状态位置 0）并清掉快表里对应的项；</li>
+        <li>启动磁盘把所需的页读入（进程阻塞，调度别的进程）；</li>
+        <li>读入完成（I/O 中断），修改页表项：状态位置 1、填上块号；</li>
+        <li>进程变为就绪，被调度后<b>重新执行</b>引起缺页的那条指令。</li>
+      </ol>
+      <div class="fig" id="eatFig">
+        <div class="fig-label">装置 · 第十九章 · 二</div>
+        <h4>一百万次里缺一次</h4>
+        <p class="how">访问一次内存 100 ns，处理一次缺页 8 ms（读磁盘）。拖动缺页率，看平均每次访问要多久、慢了多少倍。</p>
+        <label class="lab">平均多少次访问缺一次页：<b id="efPO"></b></label><input type="range" id="efP" min="1" max="8" step="0.1" value="5">
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <p>有缺页时：EAT = (1 − p) × 访存时间 + p × 缺页处理时间。p = 1/1000 时，0.999 × 100 + 0.001 × 8 000 000 ≈ 8100 ns，慢了 80 倍；要想只慢 10%，p 要小于约八十万分之一。所以虚拟存储器能用，全靠局部性：绝大多数访问都落在已经在内存里的页上。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某请求分页系统：查快表 10 ns，访问内存 100 ns，快表命中率 90%；快表没命中时，所访问的页 98% 已在内存，2% 需要缺页处理，缺页处理（含读磁盘和更新页表、快表）平均 5 ms，处理后重新执行指令（重新查快表必定命中）。求有效访问时间。</p>
+        <details><summary>看解答</summary><div>
+          <p>三种情况：</p>
+          <ul class="plain">
+            <li>快表命中（0.9）：10 + 100 = 110 ns；</li>
+            <li>快表没命中、页在内存（0.1 × 0.98 = 0.098）：10 + 100（页表）+ 100（数据）= 210 ns；</li>
+            <li>快表没命中、缺页（0.1 × 0.02 = 0.002）：10 + 100（查页表发现不在）+ 5 000 000 + 10 + 100（重新执行，快表命中）≈ 5 000 220 ns。</li>
+          </ul>
+          <p>EAT = 0.9 × 110 + 0.098 × 210 + 0.002 × 5 000 220 ≈ 99 + 20.6 + 10 000.4 ≈ 10 120 ns。几乎全被那 0.2% 的缺页拖垮了。</p>
+        </div></details>
+      </div>
+      <h3>页框分配</h3>
+      <p>给一个进程分配的页框的集合叫<b>驻留集</b>。驻留集太小，缺页频繁；太大，能同时运行的进程就少了。三种策略：</p>
+      <ul class="plain">
+        <li><b>固定分配、局部置换</b>：每个进程固定若干页框，缺页时只在自己的页框里换。难以确定该给多少。</li>
+        <li><b>可变分配、全局置换</b>：系统留一个空闲页框池，缺页时给它一个新页框；没有了就从<b>所有</b>进程的页里选一页换出（可能换掉别人的）。主线就是这种。</li>
+        <li><b>可变分配、局部置换</b>：缺页时只换自己的页；系统根据缺页率动态调整：缺页太频繁就多给几块，很少缺页就收回几块。</li>
+      </ul>
+      <p>（没有“固定分配、全局置换”：全局置换会改变各进程的页框数，和“固定”矛盾。）</p>
+      <p><b>何时调入</b>：<b>预调页</b>（根据局部性，一次调入若干相邻的页，主要用于进程首次调入）和<b>请求调页</b>（缺了才调，一次一页）。<b>从何处调入</b>：外存分对换区（连续分配，读写快）和文件区（离散分配）。对换区够大时全部从对换区调入（运行前先把文件复制过去）；不够大时，不会被修改的从文件区直接调入、换出时也不写回，会被修改的换出到对换区；UNIX 的做法是没运行过的页从文件区调入，换出过的页从对换区调入。主线的“程序映像”和“交换区”就是文件区和对换区。</p>
+      <div class="try">
+        <div class="th"><b>在 Linux 里：数缺页</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">$ /usr/bin/time -v ls / 2&gt;&amp;1 | grep -i 'page fault'
+$ cat &gt; touch.c &lt;&lt;'END'
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+int main(void) { size_t n = 200UL &lt;&lt; 20; char *p = malloc(n); memset(p, 1, n); return 0; }
+END
+$ gcc touch.c -o touch &amp;&amp; /usr/bin/time -v ./touch 2&gt;&amp;1 | grep -i 'page fault'</pre>
+          <p>（没有 <code>/usr/bin/time</code> 的话先 <code>sudo apt install -y time</code>。）<code>Major</code> 是要读磁盘的缺页，<code>Minor</code> 是不用读磁盘的。malloc 200 MB 再一页页写，次缺页大约是 200 MB ÷ 4 KB ≈ 51200 次：malloc 时内核只记下“这段地址可以用”，第一次写某一页才真的给它一个清零的页框，和主线的“全零页”一样。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“malloc(1 GB) 成功了，是不是就占了 1 GB 内存？”</p>
+        <details><summary>看要点</summary><div><p>不是。malloc 大块内存时，库调用 mmap 让内核在地址空间里划出一段，内核只建立映射关系（甚至页表项都不建），不分配物理页框；程序第一次访问某一页时触发次缺页，内核才分配并清零一个页框。所以“虚拟内存占用”（VSZ）可能远大于“实际占用”（RSS）。Linux 默认还允许过量承诺（overcommit）：承诺出去的比实际有的多，真用光了由 OOM killer 杀掉某个进程（第二十一章）。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q19b">
+        <div class="qq" data-a="1"><p>虚拟存储器的最大容量由什么决定？</p><ol><li>内存大小</li><li>地址位数</li><li>磁盘大小</li></ol><p class="ex">实际容量还受内存加外存限制。</p></div>
+        <div class="qq" data-a="2"><p>请求分页页表项里，决定换出时要不要写回的是？</p><ol><li>状态位</li><li>访问字段</li><li>修改位</li></ol><p class="ex">改过才写回。</p></div>
+        <div class="qq" data-a="0"><p>缺页中断和一般中断的区别之一是？</p><ol><li>在指令执行期间产生和处理</li><li>只在指令执行完后响应</li><li>不需要保存现场</li></ol><p class="ex">还有：一条指令可能多次缺页。</p></div>
+        <div class="qq" data-a="1"><p>下列哪种策略组合不存在？</p><ol><li>固定分配局部置换</li><li>固定分配全局置换</li><li>可变分配全局置换</li></ol><p class="ex">全局置换会改变页框数。</p></div>
+        <div class="qq" data-in="8100|8099.9|8099.9ns|8100ns"><p>访存 100 ns，缺页处理 8 ms，缺页率 1/1000，EAT 约多少 ns？</p><p class="ex">0.999 × 100 + 0.001 × 8 000 000 ≈ 8100。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c19-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实的缺页</span><span class="tm">约 15 分钟</span><span class="sum">次缺页和主缺页；共享的零页；文件页和匿名页；XNU 的虚拟内存对象和分页器。</span></div>
+    <div class="lyb">
+      <h3>两种缺页</h3>
+      <ul class="plain">
+        <li><b>次缺页</b>（minor）：页其实就在内存里，只是还没进这个进程的页表。比如第一次写一页匿名内存（给它一个清零的页框）、写时复制、另一个进程已经把这个文件页读进了页缓存。几微秒就处理完。</li>
+        <li><b>主缺页</b>（major）：真的要读磁盘。几十微秒（固态硬盘）到几毫秒（机械硬盘）。</li>
+      </ul>
+      <p>Linux 还有一个小把戏：第一次<b>读</b>一页从没写过的匿名内存时，先把它映射到全系统共用的一个“零页”上（只读），真写的时候才给它分一个自己的页框，这又是一次写时复制。</p>
+      <h3>文件页和匿名页</h3>
+      <p>Linux 把页分两种：<b>文件页</b>，内容来自磁盘上的某个文件（程序的代码、读过的文件），换出时没改过就直接丢掉，改过就写回那个文件；<b>匿名页</b>，没有文件对应（堆、栈），换出时只能写到交换区。主线的“程序映像”就是文件页，“全零页”和“交换区”是匿名页。macOS 的 XNU 从 Mach 继承了“虚拟内存对象”和“分页器”的设计：每段内存背后有一个对象，缺页时去问它的分页器要内容，文件有文件的分页器，匿名内存有默认分页器（今天它会先把页压缩起来，第二十一章）。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>OSTEP 第 21 章“Beyond Physical Memory: Mechanisms”。</li>
+          <li>P. J. Denning, “Virtual Memory”, <i>ACM Computing Surveys</i>, 1970。</li>
+          <li>M. Gorman,《Understanding the Linux Virtual Memory Manager》第 4 章（缺页处理）。</li>
+          <li>R. Rashid 等, “Machine-Independent Virtual Memory Management for Paged Uniprocessor and Multiprocessor Architectures”, ASPLOS 1987（Mach 的虚拟内存）。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="19">
+    <div class="mh"><b>主线 · 第 19 步</b><span>请求调页</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>页“不在”、缺页时进程睡觉、交换区</i></p>
+      <p>建进程时页表项都标“不在”，记下内容来自程序映像还是全零页；缺页时找空页框（没有就按先进先出赶走一页，改过的写进交换区），从磁盘读要等 120 拍，进程睡下、别人接着跑；磁盘一次只做一件事。只给 8 个页框，甲缺页 34 次；加一个只算的乙，CPU 空闲从 5754 拍降到 1410 拍。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>在 Lima 里用 <code>/usr/bin/time -v</code> 数一个程序的主缺页和次缺页；malloc 一大块内存只碰一部分，对比 VSZ 和 RSS。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>请求分页 <span class="en" data-say="demand paging">demand paging</span></b>用到哪一页才调哪一页。</div>
+    <div data-l="1"><b>缺页 <span class="en" data-say="page fault">page fault</span></b>要用的页不在内存里。</div>
+    <div data-l="1"><b>交换区 <span class="en" data-say="swap space">swap space</span></b>磁盘上放被换出的页的地方。</div>
+    <div data-l="2"><b>虚拟存储器 <span class="en" data-say="virtual memory">virtual memory</span></b>看起来比内存大得多的存储器。</div>
+    <div data-l="2"><b>驻留集 <span class="en" data-say="resident set">resident set</span></b>分给一个进程的页框。</div>
+    <div data-l="3"><b>次缺页 <span class="en" data-say="minor fault">minor fault</span></b>不用读磁盘的缺页。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>走到哪儿读到哪儿：建进程时一页也不放，碰到才调。缺页时进程睡觉等磁盘，别人接着跑；调好了，把那条指令重做一遍。</div>
+    <div><i>第二层带走</i>页表项多了状态位、访问字段、修改位、外存地址。缺页中断在指令执行中产生、可多次。EAT = (1 − p)m + p × 缺页时间，p 必须极小。固定局部、可变全局、可变局部。</div>
+    <div><i>第三层带走</i>次缺页几微秒，主缺页几毫秒；第一次读匿名内存先指向零页。文件页丢掉或写回文件，匿名页写交换区。</div>
+  </div>
+</section>

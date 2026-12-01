@@ -1,4 +1,4 @@
-# 第 3 步（共 8 步）的完整代码：包含第 0—3 步
+# 第 3 步（共 14 步）的完整代码：包含第 0—3 步
 # ---------- 第 0 步 · 搬来小芯 ----------
 # 这是《芯》里小芯的精简版：同一套指令，同一个汇编器，只是不再用门搭，直接用 Python 算（快得多）。
 # 小芯为这本书多了两条指令：SYS n（陷入内核，第 2 步才用）和 XCHG（原子交换，第 10 步才用）。
@@ -754,6 +754,35 @@ def xlate(va, kind):
     if va >= mm['limit']:
         raise Fault('越界', va)
     return mm['base'] + va
+
+
+def uread(va):
+    """内核替用户读它的内存：按“用户的地址”翻译（坏地址照样报错）"""
+    mode = CPU['mode']
+    CPU['mode'] = 'user'
+    try:
+        return pread(xlate(wrap(va), 'r'))
+    finally:
+        CPU['mode'] = mode
+
+
+def uwrite(va, v):
+    mode = CPU['mode']
+    CPU['mode'] = 'user'
+    try:
+        pwrite(xlate(wrap(va), 'w'), v)
+    finally:
+        CPU['mode'] = mode
+
+
+def read_str(addr, limit=200):
+    s = ''
+    while len(s) < limit:
+        ch = uread(addr + len(s))
+        if ch == 0:
+            break
+        s += chr(ch)
+    return s
 
 
 def set_state(t, s):

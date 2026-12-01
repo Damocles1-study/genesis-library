@@ -17,6 +17,35 @@ def xlate(va, kind):
     return mm['base'] + va
 
 
+def uread(va):
+    """内核替用户读它的内存：按“用户的地址”翻译（坏地址照样报错）"""
+    mode = CPU['mode']
+    CPU['mode'] = 'user'
+    try:
+        return pread(xlate(wrap(va), 'r'))
+    finally:
+        CPU['mode'] = mode
+
+
+def uwrite(va, v):
+    mode = CPU['mode']
+    CPU['mode'] = 'user'
+    try:
+        pwrite(xlate(wrap(va), 'w'), v)
+    finally:
+        CPU['mode'] = mode
+
+
+def read_str(addr, limit=200):
+    s = ''
+    while len(s) < limit:
+        ch = uread(addr + len(s))
+        if ch == 0:
+            break
+        s += chr(ch)
+    return s
+
+
 def set_state(t, s):
     if K['trace']:
         K['log'].append(f'{CLK["now"]:6d}  {t["name"]}：{t["state"]} → {s}')

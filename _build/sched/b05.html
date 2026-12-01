@@ -1,0 +1,258 @@
+<section class="chap" id="c13" data-vol="卷五 · 合作">
+  <div class="chead">
+    <div class="big">管</div>
+    <div>
+      <div class="no">卷五 · 第十三章</div>
+      <h2>管程和进程通信</h2>
+      <dl><dt>讲什么</dt><dd>一间只许一个人进的房间：管程；房间里的候车椅：条件变量；进程之间传话的三种办法：黑板（共享内存）、信（消息）、水管（管道）；408 的管程和条件变量、共享存储、消息传递、管道、信号；霍尔和梅萨两种语义；Unix 管道的来历、Go 的通道、macOS 的 Mach 端口</dd><dt>装置</dt><dd>一根管道</dd></dl>
+      <div class="crs" data-c="系统"></div>
+      <div class="lvs"><a data-l="1" href="#c13-1">第一层 · 30 分钟</a><a data-l="2" href="#c13-2">第二层 · 55 分钟</a><a data-l="3" href="#c13-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>信号量的 P 和 V 散在好几个进程里，漏一个就出事。有没有不容易写错的办法？</span></div>
+    <div class="l"><i class="j">舅</i><span>把东西和用它的办法一起锁进一个房间，让编译器替你加锁。要传数据，干脆让内核接一根水管。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用“一次只许一个人进的房间”说出管程，用“候车椅”说出条件变量。</li>
+      <li><span class="lg lg1">一</span>说出进程之间传话的三种办法：共享内存、消息、管道。</li>
+      <li><span class="lg lg2">二</span>说出管程的组成和条件变量的 wait、signal，和信号量的区别；用管程写生产者—消费者。</li>
+      <li><span class="lg lg2">二</span>比较共享存储、消息传递、管道；说出管道读空、写满、对端关闭时的行为；说出几个常见的信号。</li>
+      <li><span class="lg lg3">三</span>说出为什么等条件要写 while 而不是 if，以及 Go 的通道和 Unix 管道是一个想法。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c13-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十二章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>一间只许一个人进的房间</h3>
+      <p>信号量很灵活，可是 P 和 V 散落在好几个进程里：谁漏写一个，或者顺序写反了（上一章的面包柜台），整个系统就卡住，而且很难查。</p>
+      <p>1970 年代，人们想出一个更安全的办法：把共享的东西（比如面包柜台），和使用它的几个办法（放面包、拿面包），一起关进一个“房间”。规矩是：<b>房间里同一时刻只能有一个人</b>。进门、出门的锁，由编程语言自动加，程序员不用写。这个房间叫<b>管程</b>。</p>
+      <h3>房间里的候车椅</h3>
+      <p>可是顾客进了房间，发现柜台是空的，怎么办？他不能一直站在房间里等，那样师傅就进不来了。</p>
+      <p>房间里放着几排<b>候车椅</b>，每排椅子对应一个“在等什么”：一排叫“等面包”，一排叫“等空位”。顾客发现没面包，就坐到“等面包”那排，<b>睡着，同时让出房间</b>。师傅进来放了面包，喊一声“等面包的醒一个”，那个顾客醒来接着拿。</p>
+      <p>这排椅子叫<b>条件变量</b>。坐下睡觉叫 <code>wait</code>，喊醒一个叫 <code>signal</code>。</p>
+      <div class="mc">
+        <h5>小蟒里就有</h5>
+        <p>小蟒的 <code>queue.Queue</code> 就是一间这样的房间：<code>put</code> 放，<code>get</code> 拿，空了 <code>get</code> 会等，满了 <code>put</code> 会等，加锁和等待都藏在里面。</p>
+      </div>
+
+      <h3>进程之间怎样传话</h3>
+      <p>线程住在同一块内存里，说话方便。进程各有各的地，要传话得想办法。三种：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>办法</th><th>像什么</th><th>好和不好</th></tr>
+          <tr><td><b>共享内存</b></td><td>一块大家都能看能写的黑板（第九章那一页）</td><td>最快，不用内核帮忙传；可是要自己用锁或信号量管好</td></tr>
+          <tr><td><b>消息</b></td><td>写信寄到对方的信箱</td><td>内核负责送，不用自己加锁；每封信都要内核拷贝一次</td></tr>
+          <tr><td><b>管道</b></td><td>一根水管，一头倒水一头接水</td><td>像读写文件一样简单；只能一个方向流</td></tr>
+        </table>
+      </div>
+      <h3>主线：一根管道</h3>
+      <p>这一步给每个进程一张“打开的东西”的表：0 号和 1 号是屏幕，3 号往后是别的。内核做了一根<b>管道</b>：它是内核里一个只有 8 格的缓冲区，写的人往一头写，读的人从另一头读。</p>
+      <ul class="plain">
+        <li>管道满了，写的人睡；有人读走了，再叫醒它。</li>
+        <li>管道空了，读的人睡；有人写进来了，再叫醒它。</li>
+        <li>写的人关掉了它那头，读的人读完剩下的，就读到“0 个”，知道结束了。</li>
+      </ul>
+<pre class="out">读的那头收到（竖线是每次 read 的分界）：
+  你好，我|从管道那|头来，一|路很挤。|
+  管道只有 8 格；有人因为管道空或满睡了 2 次；read 调用 6 次</pre>
+      <div class="fig" id="pipeFig">
+        <div class="fig-label">装置 · 第十三章 · 一</div>
+        <h4>一根管道</h4>
+        <p class="how">写的人每一拍最多写几个字，读的人每一拍最多读几个字，管道有几格。点“播放”，看谁会睡着。</p>
+        <label class="lab">管道有几格：<b id="ppCO"></b></label><input type="range" id="ppC" min="1" max="12" value="4">
+        <label class="lab">写得多快（每拍几个字）：<b id="ppWO"></b></label><input type="range" id="ppW" min="1" max="4" value="3">
+        <label class="lab">读得多快（每拍几个字）：<b id="ppRO"></b></label><input type="range" id="ppR" min="1" max="4" value="1">
+        <div class="row"><button class="btn" data-x="play">播放</button><button class="btn" data-x="step">走一拍</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="pipev"></div>
+        <div class="say"></div>
+      </div>
+      <div class="try">
+        <div class="th"><b>在终端里接水管</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+          <p>终端里那根竖线 <code>|</code> 就是管道：把左边程序写的东西，接到右边程序读的地方。</p>
+<pre class="sh">% ls /usr/bin | wc -l
+% ls /usr/bin | grep py
+% echo 你好 | rev</pre>
+          <p>第一行：<code>ls</code> 列出一串文件名，<code>wc -l</code> 数有几行。第二行：只留下名字里有 py 的。第三行：把字倒过来。两个程序互相不认识，只是一个往管道里写、一个从管道里读。第二十八章，我们的外壳也会接管道。</p>
+        </div>
+      </div>
+      <div class="task" data-id="sched-t13a">
+        <div class="th"><b>把管道变小</b></div>
+        <div class="tb"><p>在第 13 步的代码里，把 <code>PIPE_CAP = 8</code> 改成 <code>PIPE_CAP = 2</code>，运行。“睡了几次”变成多少？读的那头收到的字有没有变？再改成 100 试试。</p></div>
+      </div>
+      <div class="pass" data-id="sched-q13a">
+        <div class="qq" data-a="1"><p>管程里同一时刻能有几个人在里面？</p><ol><li>想几个就几个</li><li>一个</li><li>两个</li></ol><p class="ex">房间一次只许一个人。</p></div>
+        <div class="qq" data-a="0"><p>顾客在管程里发现没面包，坐到候车椅上 wait，会？</p><ol><li>睡着，并让出房间</li><li>站着等，不让别人进</li><li>直接离开，不拿了</li></ol><p class="ex">不让出房间，师傅就进不来，永远没面包。</p></div>
+        <div class="qq" data-in="条件变量"><p>管程里的“候车椅”叫什么？（四个字）</p><p class="ex">条件变量。</p></div>
+        <div class="qq" data-a="2"><p>管道满了，写的人会？</p><ol><li>把旧的冲掉</li><li>报错退出</li><li>睡着，等有人读走</li></ol><p class="ex">读走了腾出空，再叫醒它。</p></div>
+        <div class="qq" data-a="1"><p>最快、但要自己管好同步的进程通信办法是？</p><ol><li>管道</li><li>共享内存</li><li>写信</li></ol><p class="ex">不用内核拷贝。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c13-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：管程、进程通信</span><span class="tm">约 55 分钟</span><span class="sum">管程的组成和特点；条件变量和信号量的区别；用管程写生产者—消费者；共享存储、消息传递（直接和间接）、管道（半双工、读空写满、有名管道）；信号；用 C 写 pipe 和 fork。</span></div>
+    <div class="lyb">
+      <h3>管程</h3>
+      <p>管程由四部分组成：名字；局部于管程的<b>共享数据结构</b>说明；对这些数据进行操作的一组<b>过程</b>；对数据设初值的语句。它的特点：</p>
+      <ul class="plain">
+        <li>管程内的数据只能被管程内的过程访问（像面向对象的“封装”）；</li>
+        <li>进程只能通过调用管程的过程才能进入管程；</li>
+        <li><b>每次只允许一个进程在管程内执行某个过程</b>（互斥由编译器或语言保证）。</li>
+      </ul>
+      <p><b>条件变量</b>：管程里阻塞的原因可能有好几种，每种设一个条件变量 x，配 <code>x.wait</code> 和 <code>x.signal</code>：</p>
+      <ul class="plain">
+        <li><code>x.wait</code>：当前进程阻塞，挂到 x 的队列上，<b>并释放管程</b>；</li>
+        <li><code>x.signal</code>：唤醒 x 队列上的一个进程；<b>如果没人在等，什么也不做</b>。</li>
+      </ul>
+      <p>和信号量的区别（常考）：信号量有值，V 了没人等，这次 V 会“记下来”（值加一），以后的 P 能直接通过；条件变量没有值，signal 时没人等，这次 signal 就丢了。所以管程里判断“能不能继续”靠自己的共享变量（比如 count），条件变量只负责睡和醒。</p>
+<pre class="code">monitor ProducerConsumer {
+    condition full, empty;           /* 条件变量 */
+    int count = 0;                   /* 缓冲区里有几个 */
+    void insert(item) {
+        while (count == N) full.wait;      /* 满了：等“有空位” */
+        把 item 放入缓冲区; count++;
+        empty.signal;                      /* 告诉等着拿的人 */
+    }
+    item remove() {
+        while (count == 0) empty.wait;     /* 空了：等“有货” */
+        从缓冲区取出 item; count--;
+        full.signal;
+        return item;
+    }
+}
+producer() { while(1){ 生产 item; ProducerConsumer.insert(item); } }
+consumer() { while(1){ item = ProducerConsumer.remove(); 消费 item; } }</pre>
+      <p>（这里的条件变量名沿用了 408 教材的写法：<code>full</code> 上等的是“有空位”。名字随便起，关键是 wait 和 signal 用同一个。）主线第 13 步的管道，内部就是这样一个管程：读写函数都在内核里一口气执行（单核、内核里不抢占），<code>rq</code>、<code>wq</code> 两个队列就是两个条件变量。</p>
+      <h3>进程通信的三类</h3>
+      <ul class="plain">
+        <li><b>共享存储</b>：在通信的进程之间开一块能直接访问的共享空间。分基于数据结构的（低级，比如共享一个变量）和基于存储区的（高级，划一块内存）。操作系统只负责提供空间和同步工具，读写的互斥由进程自己管。</li>
+        <li><b>消息传递</b>：数据以格式化的<b>消息</b>为单位，用操作系统提供的“发送消息”和“接收消息”原语。<b>直接通信</b>：发给指定的进程，挂到它的消息缓冲队列上；<b>间接通信</b>：发到一个中间实体<b>信箱</b>，接收者从信箱取。</li>
+        <li><b>管道</b>：连接一个读进程和一个写进程的共享文件（pipe 文件）。管道是<b>半双工</b>的：同一时刻数据只能单向流动，要双向通信就开两根。数据以字节流的形式写入、按先进先出读出；读空时读者阻塞，写满时写者阻塞；读过的数据就没了，不能回头读。普通管道只能在有亲缘关系（父子、兄弟）的进程之间用，因为要靠 fork 继承文件描述符；<b>有名管道</b>（FIFO）在文件系统里有名字，不相干的进程也能用。</li>
+      </ul>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>管道的情况</th><th>read 的结果</th><th>write 的结果</th></tr>
+          <tr><td>有数据 / 有空间</td><td>读走最多 n 个，立即返回</td><td>写进去，立即返回</td></tr>
+          <tr><td>空 / 满，对端还开着</td><td>阻塞</td><td>阻塞</td></tr>
+          <tr><td>空，写端全关了</td><td>返回 0（文件结束）</td><td>—</td></tr>
+          <tr><td>读端全关了</td><td>—</td><td>失败；进程收到 SIGPIPE 信号（默认被终止）</td></tr>
+        </table>
+      </div>
+      <h3>信号</h3>
+      <p><b>信号</b>是内核通知进程“发生了某件事”的一种很简单的通信：只告诉你是哪一种事，不带数据。进程可以为大多数信号设一个处理函数，内核在它下次从内核态返回用户态时去调用。常见的：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>信号</th><th>什么时候</th><th>默认动作</th></tr>
+          <tr><td>SIGINT</td><td>在终端按 Ctrl-C</td><td>终止</td></tr>
+          <tr><td>SIGKILL</td><td><code>kill -9</code></td><td>终止，<b>不能被捕获或忽略</b></td></tr>
+          <tr><td>SIGSEGV</td><td>段错误（第二章的“访问不该访问的地址”）</td><td>终止并可能生成核心转储</td></tr>
+          <tr><td>SIGCHLD</td><td>子进程结束（第二十八章）</td><td>忽略</td></tr>
+          <tr><td>SIGPIPE</td><td>往没人读的管道写</td><td>终止</td></tr>
+        </table>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>判断：（1）管程中的 signal 操作和信号量的 V 操作作用相同；（2）一个管道可以同时双向传送数据；（3）进程 A 从管道读数据时管道为空且写端仍打开，A 被阻塞；（4）共享存储方式下，操作系统负责保证对共享区读写的互斥；（5）间接通信方式中，发送者把消息发到信箱。</p>
+        <details><summary>看解答</summary><div><p>（1）错：没有进程等待时，signal 什么也不做，V 会把信号量加一；（2）错：管道是半双工的；（3）对；（4）错：操作系统只提供共享区和同步工具，互斥由进程自己用 P、V 等实现；（5）对。</p></div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Linux 里：pipe、fork，和一根有名管道</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="pp2.c">#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+#include &lt;unistd.h&gt;
+#include &lt;sys/wait.h&gt;
+
+int main(void) {
+    int fd[2];
+    pipe(fd);                          /* fd[0] 读端，fd[1] 写端 */
+    if (fork() == 0) {                 /* 子进程：读 */
+        close(fd[1]);                  /* 不关掉自己手里的写端，就永远读不到“结束” */
+        char buf[8]; ssize_t k;
+        while ((k = read(fd[0], buf, 4)) &gt; 0) { fwrite(buf, 1, k, stdout); putchar('|'); }
+        puts("（读到 0：写端关了）");
+        return 0;
+    }
+    close(fd[0]);                      /* 父进程：写 */
+    const char *m = "hello, pipe!";
+    write(fd[1], m, strlen(m));
+    close(fd[1]);
+    wait(NULL);
+    return 0;
+}</pre>
+<pre class="sh">$ gcc pp2.c -o pp2 &amp;&amp; ./pp2
+$ cat /proc/sys/fs/pipe-max-size
+$ mkfifo /tmp/hose
+$ cat /tmp/hose &amp;
+$ echo "从另一个进程来" &gt; /tmp/hose</pre>
+          <p>注意子进程要先关掉自己的写端：fork 之后父子各有一份写端，只要还有一个开着，读的人就等不到“结束”，这是用管道最常见的错误。后面三行做一根有名管道：<code>cat</code> 在等，<code>echo</code> 写进去以后它才打印并退出。Linux 管道默认的容量是 16 页，也就是 64 KB。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“进程间通信有哪些方式？各适合什么场合？”</p>
+        <details><summary>看要点</summary><div><p>管道和有名管道：字节流、单向，适合把几个程序串成流水线（shell）；消息队列：带边界的消息，适合任务分发；共享内存：最快、数据量大（视频帧、数据库缓冲），但要自己配信号量或锁；信号：只通知事件类型（终止、子进程结束）；套接字：能跨机器，本机上的 Unix 域套接字也常用（数据库客户端、Docker）；还有内存映射文件（第二十一章）。再说一句选择原则：要不要跨机器、数据量多大、要不要消息边界、对延迟有多敏感。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q13b">
+        <div class="qq" data-a="2"><p>管程的互斥由谁保证？</p><ol><li>程序员在每个过程前写 P</li><li>硬件</li><li>编译器或语言（每次只许一个进程在管程内）</li></ol><p class="ex">这是管程的意义。</p></div>
+        <div class="qq" data-a="0"><p>没有进程在 x 上等待时执行 x.signal，结果是？</p><ol><li>什么也不发生</li><li>x 的值加一</li><li>执行者阻塞</li></ol><p class="ex">条件变量没有值。</p></div>
+        <div class="qq" data-a="1"><p>管道是？</p><ol><li>全双工</li><li>半双工</li><li>只能传一个字节</li></ol><p class="ex">同一时刻单向流。</p></div>
+        <div class="qq" data-a="1"><p>管道为空、写端已全部关闭时，read 返回？</p><ol><li>阻塞</li><li>0</li><li>−1</li></ol><p class="ex">0 表示文件结束。</p></div>
+        <div class="qq" data-a="2"><p>哪个信号不能被捕获或忽略？</p><ol><li>SIGINT</li><li>SIGSEGV</li><li>SIGKILL</li></ol><p class="ex">kill -9 一定能杀（D 状态要等它醒来）。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c13-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">来历和今天</span><span class="tm">约 15 分钟</span><span class="sum">霍尔和布林奇·汉森的管程；霍尔语义和梅萨语义，为什么写 while；麦基尔罗伊的“花园水管”；Go 的通道；macOS 的 Mach 端口和 XPC。</span></div>
+    <div class="lyb">
+      <h3>为什么写 while</h3>
+      <p>管程由布林奇·汉森和霍尔在 1972—1974 年提出。霍尔定义的 signal 是：唤醒等待者，<b>立刻</b>把管程交给它，自己先让开（霍尔语义）。这样醒来的人一定看到条件成立，可以写 <code>if</code>。1980 年施乐的梅萨语言改成：signal 只是把等待者放回就绪队列，发信号的人继续执行，等待者要稍后重新竞争管程（梅萨语义）。中间可能有别人先进来把东西拿走，醒来时条件未必还成立，所以必须写 <code>while</code> 再检查一遍。今天的 pthread 条件变量、Java 的 <code>wait/notify</code> 都是梅萨语义，而且还允许“虚假唤醒”：没人 signal 也可能醒。所以等条件，永远写 while。</p>
+      <h3>花园水管</h3>
+      <div class="story"><h5>“像花园的水管一样接起来”</h5><p>1964 年，贝尔实验室的麦基尔罗伊（Doug McIlroy）在一份内部备忘录里写道，应该有办法把程序像花园的水管一样一节一节接起来。1973 年，汤普森在一个晚上把 <code>pipe</code> 系统调用加进了 Unix，并改好了外壳和好几个程序，于是有了“每个程序只做好一件事、用文本流连起来”的 Unix 风格。</p></div>
+      <p>同一个想法在 2009 年的 Go 语言里成了语言的一部分：<b>通道</b>（channel）就是一根带类型的管道，协程之间靠它传值。Go 的格言大意是：不要靠共享内存来通信，而要靠通信来共享内存。</p>
+      <h3>macOS：端口</h3>
+      <p>XNU 的底子 Mach 是微内核，它最核心的进程间通信是<b>端口</b>和<b>消息</b>：一个进程拿着另一个进程端口的“发送权”，才能给它发消息。macOS 上的很多系统服务就是这样被调用的；苹果在上面包了一层 XPC，App 把一部分工作放进独立的 XPC 服务进程，崩了也不连累主程序，权限也可以分开。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>C. A. R. Hoare, “Monitors: An Operating System Structuring Concept”, <i>CACM</i>, 1974；P. Brinch Hansen,《Operating System Principles》, 1973。</li>
+          <li>B. W. Lampson, D. D. Redell, “Experience with Processes and Monitors in Mesa”, <i>CACM</i>, 1980。</li>
+          <li>M. D. McIlroy, “A Research Unix Reader”, 1987（回忆管道的来历）。</li>
+          <li>Linux 手册页 <code>man 7 pipe</code>、<code>man 7 signal</code>；OSTEP 第 30 章“Condition Variables”。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="13">
+    <div class="mh"><b>主线 · 第 13 步</b><span>管道</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>文件描述符表、内核里的有界缓冲区、系统调用重做（17—20 号）</i></p>
+      <p>每个进程有一张描述符表，0、1 是屏幕。管道只有 8 格：满了写的人睡，空了读的人睡，醒来以后把 PC 往回拨一格，这次系统调用重做一遍；写的人关掉以后，读的人读到 0。一句话分 4 次写、6 次读，原样到达。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 kern.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>在 Lima 里用 <code>pipe</code> 和 <code>fork</code> 写同样的程序，故意忘了在子进程里关写端，看它为什么永远等不到“结束”；用 <code>mkfifo</code> 做一根有名管道。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>管程 <span class="en" data-say="monitor">monitor</span></b>共享的东西和用它的办法关在一起，一次只许一个人进。</div>
+    <div data-l="1"><b>条件变量 <span class="en" data-say="condition variable">condition variable</span></b>管程里等某个条件的“候车椅”。</div>
+    <div data-l="1"><b>管道 <span class="en" data-say="pipe">pipe</span></b>一头写一头读的内核缓冲区。</div>
+    <div data-l="1"><b>进程间通信 <span class="en" data-say="inter-process communication">IPC</span></b>进程之间传话的办法。</div>
+    <div data-l="2"><b>消息传递 <span class="en" data-say="message passing">message passing</span></b>由内核负责送“信”。</div>
+    <div data-l="2"><b>信号 <span class="en" data-say="signal">signal</span></b>内核通知进程发生了某种事，不带数据。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>管程是一次只进一人的房间，条件不满足就坐上候车椅、让出房间。传话三种：黑板、写信、水管。</div>
+    <div><i>第二层带走</i>signal 没人等就丢，V 会记下来。共享存储自己管互斥；消息分直接和信箱；管道半双工、读空写满会阻塞、写端全关读到 0、读端全关写失败。</div>
+    <div><i>第三层带走</i>梅萨语义下醒来条件未必成立，永远写 while。管道、通道、端口，都是“靠通信来共享”。</div>
+  </div>
+</section>

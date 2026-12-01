@@ -845,6 +845,8 @@ svg.dp .ct.on{stroke:var(--ter);stroke-width:2.2}
 .qline .k{color:var(--ink-3);min-width:5.5em}
 .qline span.t{border:1.5px solid var(--rule);border-radius:4px;padding:0 7px;background:var(--card)}
 .try .th{flex-wrap:wrap}
+.sysview>*{min-width:0}
+.sysview ol li{white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -3310,7 +3312,7 @@ const grp = (s, k) => s.replace(new RegExp('(.{' + (k || 4) + '})(?=.)', 'g'), '
 const BOOK = 'sched';   // 系列共用的本机记录里，id 前缀是 sched-
 const PFILE = ['index', 'two', 'three', 'four'];
 const PAGE = (() => { const m = location.pathname.match(/\/(two|three|four)\.html/); return m ? PFILE.indexOf(m[1]) + 1 : 1; })();
-const READY = 1; // 已经写好的部数
+const READY = 2; // 已经写好的部数
 const PURL = {}; PFILE.forEach((f, i) => PURL[i + 1] = i ? f + '.html' : './');
 const PARTS = [
   {k: '轮', s: '内核、系统调用、进程、上下文切换、时钟中断、调度算法、线程、公平调度 · 九章'},
@@ -3630,10 +3632,10 @@ dev('#coverFig', fig => {
   }
   const MEMEV = [[0, [0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 3, -1, -1, -1]], [700, [0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 3, 3, 3, -1]], [1500, [0, 0, 0, 0, 3, 1, 1, 2, 2, 3, 3, 3, 3, 3, 3, -1]]];
   const ROWS = [
-    {y: 30, h: 46, k: 'CPU', t: '<b>CPU</b>：每一小段颜色是一个程序在跑。内核决定谁先、跑多久：第一部《轮》（<a data-c="c4" href="#c4">第四章</a>上下文切换、<a data-c="c5" href="#c5">第五章</a>时钟中断、<a data-c="c6" href="#c6">第六章</a>调度算法、<a data-c="c8" href="#c8">第八章</a>公平调度）。'},
+    {y: 30, h: 46, k: 'CPU', t: '<b>CPU</b>：每一小段颜色是一个程序在跑。内核决定谁先、跑多久：第一部《轮》（<a data-c="c4" href=".">第四章</a>上下文切换、<a data-c="c5" href=".">第五章</a>时钟中断、<a data-c="c6" href=".">第六章</a>调度算法、<a data-c="c8" href=".">第八章</a>公平调度）。'},
     {y: 104, h: 30, k: '内存', t: '<b>内存</b>：16 个页框，颜色是分给了谁。编译器越用越多，内核要找空地、甚至把别人的页赶到磁盘上：第三部《页》（<a data-c="c16" href="three.html#c16">分页</a>、<a data-c="c20" href="three.html#c20">页面置换</a>）。'},
     {y: 160, h: 22, k: '磁盘', t: '<b>磁盘</b>：每个小三角是一次读盘请求。程序读完就睡，磁盘读好了用中断把它叫醒：第四部《盘》（<a data-c="c23" href="four.html#c23">文件放在哪些块</a>、<a data-c="c27" href="four.html#c27">磁盘调度</a>）。'},
-    {y: 206, h: 22, k: '键盘', t: '<b>键盘</b>：你按一下键，键盘举手（中断），内核把字交给编辑器，编辑器马上醒来：第一部<a data-c="c2" href="#c2">第二章</a>和第四部<a data-c="c26" href="four.html#c26">缓冲</a>。'}
+    {y: 206, h: 22, k: '键盘', t: '<b>键盘</b>：你按一下键，键盘举手（中断），内核把字交给编辑器，编辑器马上醒来：第一部<a data-c="c2" href=".">第二章</a>和第四部<a data-c="c26" href="four.html#c26">缓冲</a>。'}
   ];
   function draw(){
     const s = sim; let h = '';
@@ -3665,6 +3667,28 @@ dev('#coverFig', fig => {
     const r = e.target.closest('[data-r]');
     if (r) { const row = ROWS.find(x => x.k === r.dataset.r); say.innerHTML = row.t; $$('a[data-c]', say).forEach(a => { const id = a.dataset.c; if (chapPage[id] > READY) { a.removeAttribute('href'); a.title = '写作中'; } else a.href = href(id); }); }
   });
+});
+
+/* ---------- 第二部封面：该用哪一样 ---------- */
+dev('#toolFig', fig => {
+  const box = $('[data-q]', fig), say = $('.say', fig);
+  const Q = [
+    ['两个线程要改同一个数', '用<b>锁</b>（互斥锁）：一次只许一个人进临界区。临界区很短、又在多核上，用<b>自旋锁</b>；可能要等很久，用<b>睡眠锁</b>。', ['c9', 'c10']],
+    ['一件事做完，另一件才能开始', '用初值为 0 的<b>信号量</b>：前面的人做完 V，后面的人一开始先 P。', ['c11']],
+    ['一边生产、一边消费，中间有个仓库', '<b>生产者—消费者</b>：三个信号量 mutex、empty、full，注意两个 P 的顺序。', ['c12']],
+    ['很多人读、偶尔有人写', '<b>读者—写者</b>：读者之间可以同时，写者要独占；要想好读者优先还是写者优先。', ['c12']],
+    ['等某个条件成立（比如“队列不空了”）', '<b>管程</b>和<b>条件变量</b>：在锁里面 wait，条件变了别人 signal。醒来以后要再检查一遍条件。', ['c13']],
+    ['两个进程要传一串数据', '<b>管道</b>或<b>消息队列</b>：内核替你排队，满了写的人睡，空了读的人睡。数据量大用<b>共享内存</b>加同步。', ['c13']],
+    ['大家都卡住了，谁也不动', '可能是<b>死锁</b>：检查四个必要条件；按固定顺序拿锁可以预防；银行家算法可以避免；内核也能检测出来再解除。', ['c14']]
+  ];
+  box.innerHTML = Q.map((q, i) => '<button class="btn" data-i="' + i + '">' + q[0] + '</button>').join('');
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    $$('button', box).forEach(x => x.classList.toggle('on', x === b));
+    const q = Q[+b.dataset.i];
+    say.innerHTML = q[1] + ' 去读：' + q[2].map(id => { const c = chapList.find(x => x.id === id); return '<a href="' + href(id) + '">第' + id.slice(1) + '章 ' + c.t + '</a>'; }).join('、') + '。';
+  });
+  say.innerHTML = '点上面一种情况。';
 });
 
 /* ---------- 主线：在小芯上写一个内核，一章一步 ----------
@@ -4764,6 +4788,322 @@ dev('#invFig', fig => {
   }
   fig.addEventListener('click', e => { if (e.target.closest('[data-x="inh"]')) { inh = !inh; draw(); } });
   draw();
+});
+
+/* ---------- 第九章：竞态和临界区 ---------- */
+dev('#petFig', fig => {
+  const view = $('.petv', fig), say = $('.say', fig);
+  /* 每一行：[文字, 种类]。种类：set 赋值（函数）、spin 条件成立就停在这行（函数）、cs 临界区、rem 剩余区 */
+  const ALG = [
+    {n: '轮流（单标志）', L: [['while (turn != 我) 等;', 'spin', (s, i) => s.turn !== i], ['临界区', 'cs'], ['turn = 对方;', 'set', (s, i) => { s.turn = 1 - i; }], ['剩余区', 'rem']], bad: 'aaaaa', badSay: 'A 用完把牌子翻给 B；可 B 不想进（打开了“B 不想进”），A 想再进一次，只能一直等：<b>空着也进不去</b>。'},
+    {n: '先看再举手', L: [['while (flag[对方]) 等;', 'spin', (s, i) => s.flag[1 - i]], ['flag[我] = 1;', 'set', (s, i) => { s.flag[i] = 1; }], ['临界区', 'cs'], ['flag[我] = 0;', 'set', (s, i) => { s.flag[i] = 0; }], ['剩余区', 'rem']], bad: 'abab', badSay: 'A 看见 B 没举手，正要举手时被换下；B 也看见 A 没举手……两个人都举了手、都进了临界区：<b>忙也没等</b>。'},
+    {n: '先举手再看', L: [['flag[我] = 1;', 'set', (s, i) => { s.flag[i] = 1; }], ['while (flag[对方]) 等;', 'spin', (s, i) => s.flag[1 - i]], ['临界区', 'cs'], ['flag[我] = 0;', 'set', (s, i) => { s.flag[i] = 0; }], ['剩余区', 'rem']], bad: 'abab', badSay: '两个人都先举了手，再互相看着等对方放下：<b>谁也进不去</b>，永远。'},
+    {n: '彼得森', L: [['flag[我] = 1;', 'set', (s, i) => { s.flag[i] = 1; }], ['turn = 对方;', 'set', (s, i) => { s.turn = 1 - i; }], ['while (flag[对方] && turn == 对方) 等;', 'spin', (s, i) => s.flag[1 - i] && s.turn === 1 - i], ['临界区', 'cs'], ['flag[我] = 0;', 'set', (s, i) => { s.flag[i] = 0; }], ['剩余区', 'rem']], bad: 'ababab', badSay: '同样的坏顺序：两人都举了手，B 最后说的“你先请”，所以 A 进去、B 等。怎么排都不会两人同时在里面。'}
+  ];
+  let a = 3, S, lazy = false;
+  btnRow($('[data-k="alg"]', fig), ALG.map(x => x.n), 3, i => { a = i; init(); draw(); });
+  const init = () => { S = {pc: [0, 0], flag: [0, 0], turn: 0, cs: [0, 0], msg: '两个人都在最开头。'}; };
+  function step(i){
+    const L = ALG[a].L, line = L[S.pc[i]], who = 'AB'[i];
+    if (line[1] === 'spin') { if (line[2](S, i)) { S.msg = who + ' 检查了一下：还不能进，留在这一行接着等。'; return; } S.msg = who + ' 检查通过。'; S.pc[i]++; return; }
+    if (line[1] === 'set') { line[2](S, i); S.msg = who + ' 执行 ' + line[0]; S.pc[i]++; return; }
+    if (line[1] === 'cs') { S.cs[i]++; S.msg = who + ' 在临界区里做完了事。'; S.pc[i]++; return; }
+    if (line[1] === 'rem') { if (i === 1 && lazy) { S.msg = 'B 不想进，一直待在剩余区。'; return; } S.msg = who + ' 做完别的事，又想进了。'; S.pc[i] = 0; }
+  }
+  function draw(){
+    const L = ALG[a].L, inCS = [0, 1].filter(i => L[S.pc[i]][1] === 'cs');
+    const col = i => '<div><b>' + 'AB'[i] + '</b><ol>' + L.map((l, k) => '<li class="' + (S.pc[i] === k ? (l[1] === 'cs' ? 'k' : 'on') : '') + '">' + esc(l[0]) + '</li>').join('') + '</ol></div>';
+    view.innerHTML = '<div class="sysview" style="grid-template-columns:1fr 1fr">' + col(0) + col(1) + '</div><div class="qline"><span class="k">共享变量</span><span class="t">flag[A] = ' + S.flag[0] + '</span><span class="t">flag[B] = ' + S.flag[1] + '</span><span class="t">turn = ' + 'AB'[S.turn] + '</span><span class="k" style="margin-left:1em">临界区里</span>' + (inCS.length ? inCS.map(i => '<span class="t" style="border-color:' + (inCS.length > 1 ? 'var(--red)' : 'var(--l1)') + '">' + 'AB'[i] + '</span>').join('') : '—') + '</div>';
+    say.innerHTML = (inCS.length > 1 ? '<b style="color:var(--red)">两个人同时在临界区里！</b>' : '') + S.msg;
+  }
+  fig.addEventListener('click', e => {
+    const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x;
+    if (x === 'a') step(0); if (x === 'b') step(1); if (x === 'reset') init();
+    if (x === 'lazy') { lazy = !lazy; b.textContent = 'B 不想进：' + (lazy ? '开' : '关'); b.classList.toggle('on', lazy); }
+    if (x === 'bad') { init(); if (a === 0) { lazy = true; const lb = $('[data-x="lazy"]', fig); lb.textContent = 'B 不想进：开'; lb.classList.add('on'); S.turn = 0; for (const c of ALG[a].bad) step(c === 'a' ? 0 : 1); } else for (const c of ALG[a].bad) step(c === 'a' ? 0 : 1); draw(); say.innerHTML += ' ' + ALG[a].badSay; return; }
+    draw();
+  });
+  init(); draw();
+});
+
+/* ---------- 第十章：锁 ---------- */
+/* 两个线程抢一把锁。cores 个核；mode = spin / sleep；C 临界区长度。返回每个核的时间线和统计 */
+function lockSim(cores, mode, C){
+  const W = 20, K = 6, Q = 25, SW = 3;
+  const T = [0, 1].map(j => ({j, ph: 'work', left: W, it: 0, st: 'ready'}));
+  const ready = T.slice(), waiters = [];
+  const core = Array.from({length: cores}, () => ({cur: null, sl: 0, sw: 0, segs: []}));
+  let owner = -1, t = 0, wasted = 0, nsw = 0;
+  const put = (c, kind, j) => { const g = c.segs[c.segs.length - 1]; if (g && g.k === kind && g.j === j && g.b === t) g.b++; else c.segs.push({a: t, b: t + 1, k: kind, j}); };
+  while (T.some(x => x.st !== 'done') && t < 4000) {
+    core.forEach(c => {
+      if (c.sw > 0) { c.sw--; put(c, 'sw', -1); return; }
+      if (!c.cur) { c.cur = ready.shift() || null; c.sl = 0; if (c.cur) { c.cur.st = 'run'; } else { put(c, 'idle', -1); return; } }
+      const x = c.cur;
+      if (x.ph === 'want') {
+        if (owner < 0) { owner = x.j; x.ph = 'cs'; x.left = C; }
+        else if (mode === 'spin') { wasted++; put(c, 'spin', x.j); c.sl++; if (c.sl >= Q) { x.st = 'ready'; ready.push(x); c.cur = null; c.sw = SW; nsw++; } return; }
+        else { x.st = 'blk'; waiters.push(x); c.cur = null; c.sw = SW; nsw++; put(c, 'sw', -1); return; }
+      }
+      put(c, x.ph, x.j); x.left--; c.sl++;
+      if (x.left <= 0) {
+        if (x.ph === 'work') { x.ph = 'want'; }
+        else {
+          owner = -1; x.it++;
+          if (waiters.length) { const w = waiters.shift(); owner = w.j; w.ph = 'cs'; w.left = C; w.st = 'ready'; ready.push(w); }
+          if (x.it >= K) { x.st = 'done'; c.cur = null; c.sw = SW; nsw++; return; }
+          x.ph = 'work'; x.left = W;
+        }
+      }
+      if (c.sl >= Q && c.cur) { if (ready.length) { x.st = 'ready'; ready.push(x); c.cur = null; c.sw = SW; nsw++; } else c.sl = 0; }
+    });
+    t++;
+  }
+  return {core, t, wasted, nsw};
+}
+dev('#lockFig', fig => {
+  const svg = $('svg', fig), kvb = $('.kv', fig), say = $('.say', fig);
+  let nc = 1, mode = 'spin', C = 30;
+  btnRow($('[data-k="core"]', fig), ['一个核', '两个核'], 0, i => { nc = i + 1; draw(); });
+  btnRow($('[data-k="mode"]', fig), ['自旋锁', '睡眠锁'], 0, i => { mode = i ? 'sleep' : 'spin'; draw(); });
+  function draw(){
+    const r = lockSim(nc, mode, C), X0 = 44, Wd = 590, sx = x => X0 + x / Math.max(r.t, 1) * Wd;
+    let h = '<defs><pattern id="hatchL" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="var(--card)"/><line x1="0" y1="0" x2="0" y2="5" stroke="var(--red)" stroke-width="2"/></pattern></defs>';
+    r.core.forEach((c, k) => {
+      const y = 8 + k * 30;
+      h += txt(X0 - 6, y + 15, '核' + (k + 1), {a: 'end', s: 11.5});
+      c.segs.forEach(g => { const w = sx(g.b) - sx(g.a); const fill = g.k === 'spin' ? 'url(#hatchL)' : g.k === 'sw' ? 'var(--ink-3)' : g.k === 'idle' ? 'var(--paper-2)' : JOBC[g.j]; h += '<rect x="' + sx(g.a).toFixed(1) + '" y="' + y + '" width="' + Math.max(.3, w).toFixed(1) + '" height="22" fill="' + fill + '"' + (g.k === 'work' ? ' opacity=".45"' : '') + '/>'; });
+    });
+    const yb = 8 + nc * 30 + 4;
+    h += '<rect x="' + X0 + '" y="' + yb + '" width="10" height="10" fill="var(--l2)" opacity=".45"/>' + txt(X0 + 14, yb + 9, '浅色：别的活', {a: 'start', s: 10.5}) + '<rect x="' + (X0 + 110) + '" y="' + yb + '" width="10" height="10" fill="var(--l2)"/>' + txt(X0 + 124, yb + 9, '深色：临界区（蓝 A、棕 B）', {a: 'start', s: 10.5});
+    svg.setAttribute('viewBox', '0 0 640 ' + (yb + 16));
+    svg.innerHTML = h;
+    kv(kvb, [['一共', r.t + ' 拍'], ['转圈浪费', r.wasted + ' 拍'], ['换人', r.nsw + ' 次']]);
+    say.innerHTML = mode === 'spin' ? (nc === 1 ? '一个核上转圈：拿锁的人根本跑不了，等的人要转完整个时间片（25 拍）。' : '两个核上转圈：拿锁的人在另一个核上很快出来，等的人只转一小会儿。临界区越短越划算。') : (nc === 1 ? '睡眠锁：拿不到就让出 CPU，没有浪费，代价是多换几次人（每次 3 拍）。' : '两个核上睡眠：等的人睡下、再被叫醒，各要换一次人。临界区很短时，这比转几圈还贵。');
+  }
+  slider('lkC', v => v + ' 拍', v => { C = v; draw(); });
+});
+
+/* ---------- 第十一章：信号量 ---------- */
+dev('#semFig', fig => {
+  const view = $('.semv', fig), say = $('.say', fig);
+  let init = 3, S;
+  btnRow($('[data-k="init"]', fig), ['0 个车位', '1 个车位', '2 个车位', '3 个车位'], 3, i => { init = i; reset(); draw(); });
+  const reset = () => { S = {v: init, park: [], q: [], next: 1, msg: '牌子上写着 ' + init + '。'}; };
+  function P(){
+    const car = S.next++;
+    S.v--;
+    if (S.v < 0) { S.q.push(car); S.msg = car + ' 号车来了：牌子减一变成 ' + S.v + '，是负的，没位子，到门口排队。'; }
+    else { S.park.push(car); S.msg = car + ' 号车来了：牌子减一变成 ' + S.v + '，开进去。'; }
+  }
+  function V(){
+    if (!S.park.length) { S.msg = '停车场里没有车，没法“走一辆”。（真的信号量不管这个：V 多了，牌子就会比车位还多，这是程序写错了。）'; return; }
+    const car = S.park.shift();
+    S.v++;
+    if (S.v <= 0 && S.q.length) { const w = S.q.shift(); S.park.push(w); S.msg = car + ' 号车开走：牌子加一变成 ' + S.v + '，不大于 0，说明有人在等，叫队头的 ' + w + ' 号车开进来。'; }
+    else S.msg = car + ' 号车开走：牌子加一变成 ' + S.v + '。没人等。';
+  }
+  function draw(){
+    const carH = n => '<span class="t" style="border-color:var(--l2)">🚗 ' + n + '</span>';
+    view.innerHTML = '<div class="qline"><span class="k">牌子</span><b style="font-size:28px;font-family:var(--f-mono);color:' + (S.v < 0 ? 'var(--red)' : 'var(--main)') + '">' + S.v + '</b></div>' +
+      '<div class="qline"><span class="k">停着的车</span>' + (S.park.map(carH).join('') || '—') + '</div>' +
+      '<div class="qline"><span class="k">门口排队</span>' + (S.q.map(carH).join('') || '—') + '</div>';
+    say.innerHTML = S.msg;
+  }
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x; if (x === 'p') P(); if (x === 'v') V(); if (x === 'reset') reset(); draw(); });
+  reset(); draw();
+});
+dev('#precFig', fig => {
+  const svg = $('svg', fig), code = $('.precode', fig);
+  const G = [
+    {n: '洗菜、切菜、炒菜', nodes: {'洗': [120, 105], '切': [320, 105], '炒': [520, 105]}, edges: [['洗', '切'], ['切', '炒']]},
+    {n: '六个语句', nodes: {S1: [70, 105], S2: [210, 50], S3: [210, 160], S4: [370, 30], S5: [370, 110], S6: [560, 105]}, edges: [['S1', 'S2'], ['S1', 'S3'], ['S2', 'S4'], ['S2', 'S5'], ['S3', 'S6'], ['S4', 'S6'], ['S5', 'S6']]}
+  ];
+  let g = 0, sel = null;
+  btnRow($('[data-k="g"]', fig), G.map(x => x.n), 0, i => { g = i; sel = null; draw(); });
+  function draw(){
+    const gr = G[g], names = 'abcdefghij';
+    let h = '<defs><marker id="arP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink-3)"/></marker></defs>';
+    gr.edges.forEach(([a, b], k) => { const A = gr.nodes[a], B = gr.nodes[b], dx = B[0] - A[0], dy = B[1] - A[1], d = Math.hypot(dx, dy); const x1 = A[0] + dx / d * 30, y1 = A[1] + dy / d * 22, x2 = B[0] - dx / d * 30, y2 = B[1] - dy / d * 22; const hot = sel === a || sel === b; h += '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + (hot ? 'var(--red)' : 'var(--ink-3)') + '" stroke-width="' + (hot ? 2.2 : 1.3) + '" marker-end="url(#arP)"/>' + txt((x1 + x2) / 2, (y1 + y2) / 2 - 5, names[k], {s: 12, c: hot ? 'var(--red)' : 'var(--ink-2)', w: 1, mono: 1}); });
+    Object.entries(gr.nodes).forEach(([n, p]) => { const on = n === sel; h += '<g data-n="' + n + '" style="cursor:pointer"><rect x="' + (p[0] - 30) + '" y="' + (p[1] - 18) + '" width="60" height="36" rx="18" fill="' + (on ? 'var(--main)' : 'var(--card)') + '" stroke="var(--main)" stroke-width="1.5"/>' + txt(p[0], p[1] + 5, n, {s: 13, c: on ? 'var(--paper)' : 'var(--ink)', halo: false}) + '</g>'; });
+    svg.innerHTML = h;
+    const lines = ['semaphore ' + gr.edges.map((e, k) => names[k] + ' = 0').join(', ') + ';'];
+    Object.keys(gr.nodes).forEach(n => {
+      if (sel && n !== sel) return;
+      const ins = gr.edges.map((e, k) => e[1] === n ? 'P(' + names[k] + ');' : '').filter(Boolean), outs = gr.edges.map((e, k) => e[0] === n ? 'V(' + names[k] + ');' : '').filter(Boolean);
+      lines.push(n + '：' + ins.concat([n + ';']).concat(outs).join(' '));
+    });
+    code.textContent = lines.join('\n') + (sel ? '' : '\n（点一个结点只看它）');
+  }
+  svg.addEventListener('click', e => { const n = e.target.closest('[data-n]'); sel = n && n.dataset.n !== sel ? n.dataset.n : null; draw(); });
+  draw();
+});
+
+/* ---------- 第十二章：经典同步问题 ---------- */
+dev('#pcFig', fig => {
+  const view = $('.pcv', fig), say = $('.say', fig);
+  const N = 4;
+  let wrong = false, S;
+  const prog = () => ({
+    p: [['烤一个面包', 'make'], wrong ? ['P(mutex)', 'P', 'mutex'] : ['P(empty)', 'P', 'empty'], wrong ? ['P(empty)', 'P', 'empty'] : ['P(mutex)', 'P', 'mutex'], ['放上柜台', 'put'], ['V(mutex)', 'V', 'mutex'], ['V(full)', 'V', 'full']],
+    c: [['P(full)', 'P', 'full'], ['P(mutex)', 'P', 'mutex'], ['从柜台拿走', 'take'], ['V(mutex)', 'V', 'mutex'], ['V(empty)', 'V', 'empty'], ['吃掉', 'eat']]
+  });
+  let PR;
+  const reset = () => { PR = prog(); S = {sem: {mutex: 1, empty: N, full: 0}, wait: {mutex: [], empty: [], full: []}, pc: {p: 0, c: 0}, blk: {p: null, c: null}, shelf: [], next: 1, hand: null, eaten: [], msg: '师傅和顾客都在第一行。'}; };
+  const NAME = {p: '师傅', c: '顾客'};
+  function step(w){
+    if (S.blk[w]) { S.msg = NAME[w] + '在睡（等 ' + S.blk[w] + '），走不了。'; return; }
+    const L = PR[w][S.pc[w]], nx = () => { S.pc[w] = (S.pc[w] + 1) % PR[w].length; };
+    if (L[1] === 'P') { S.sem[L[2]]--; if (S.sem[L[2]] < 0) { S.blk[w] = L[2]; S.wait[L[2]].push(w); S.msg = NAME[w] + ' ' + L[0] + '：减成 ' + S.sem[L[2]] + '，睡下。'; } else { S.msg = NAME[w] + ' ' + L[0] + '：减成 ' + S.sem[L[2]] + '，通过。'; nx(); } return; }
+    if (L[1] === 'V') { S.sem[L[2]]++; let m = NAME[w] + ' ' + L[0] + '：加成 ' + S.sem[L[2]] + '。'; if (S.sem[L[2]] <= 0 && S.wait[L[2]].length) { const o = S.wait[L[2]].shift(); S.blk[o] = null; S.pc[o] = (S.pc[o] + 1) % PR[o].length; m += '叫醒' + NAME[o] + '。'; } S.msg = m; nx(); return; }
+    if (L[1] === 'make') { S.hand = S.next++; S.msg = '师傅烤好了 ' + S.hand + ' 号面包。'; }
+    if (L[1] === 'put') { S.shelf.push(S.hand); S.msg = '师傅把 ' + S.hand + ' 号放上柜台。'; S.hand = null; }
+    if (L[1] === 'take') { S.took = S.shelf.shift(); S.msg = '顾客拿走 ' + S.took + ' 号。'; }
+    if (L[1] === 'eat') { S.eaten.push(S.took); S.msg = '顾客吃掉 ' + S.took + ' 号。'; }
+    nx();
+  }
+  function draw(){
+    const col = w => '<div><b>' + NAME[w] + (S.blk[w] ? '（睡着，等 ' + S.blk[w] + '）' : '') + '</b><ol>' + PR[w].map((l, k) => '<li class="' + (S.pc[w] === k ? (S.blk[w] ? 'k' : 'on') : '') + '">' + l[0] + '</li>').join('') + '</ol></div>';
+    let shelf = ''; for (let i = 0; i < N; i++) shelf += '<span class="t" style="min-width:3em;text-align:center">' + (S.shelf[i] !== undefined ? '🍞' + S.shelf[i] : '　') + '</span>';
+    view.innerHTML = '<div class="sysview" style="grid-template-columns:1fr 1fr">' + col('p') + col('c') + '</div>' +
+      '<div class="qline"><span class="k">柜台</span>' + shelf + '</div><div class="qline"><span class="k">信号量</span>' + ['empty', 'full', 'mutex'].map(k => '<span class="t"' + (S.sem[k] < 0 ? ' style="border-color:var(--red)"' : '') + '>' + k + ' = ' + S.sem[k] + '</span>').join('') + '</div><div class="qline"><span class="k">吃掉了</span>' + (S.eaten.join(' ') || '—') + '</div>';
+    say.innerHTML = (S.blk.p && S.blk.c ? '<b style="color:var(--red)">两个人都睡着了，谁也叫不醒谁：死锁。</b>' : '') + S.msg;
+  }
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  fig.addEventListener('click', e => {
+    const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x;
+    if (x === 'p') step('p'); if (x === 'c') step('c'); if (x === 'reset') reset();
+    if (x === 'auto') for (let i = 0; i < 20; i++) { const can = ['p', 'c'].filter(w => !S.blk[w]); if (!can.length) break; step(can[rnd() < .5 ? 0 : can.length - 1]); }
+    if (x === 'wrong') { wrong = !wrong; b.textContent = '两个 P 换个顺序：' + (wrong ? '开' : '关'); b.classList.toggle('on', wrong); reset(); }
+    draw();
+  });
+  reset(); draw();
+});
+dev('#philFig', fig => {
+  const svg = $('svg', fig), kvb = $('.kv', fig), say = $('.say', fig);
+  const STR = [['都先拿左边', 'left'], ['最多四人上桌', 'room'], ['按编号从小到大拿', 'order'], ['一次拿两根', 'both']];
+  let st = 0, S, seed = 1;
+  btnRow($('[data-k="s"]', fig), STR.map(x => x[0]), 0, i => { st = i; reset(); draw(); });
+  const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  const reset = () => { S = {fork: [-1, -1, -1, -1, -1], ph: [0, 0, 0, 0, 0], meals: [0, 0, 0, 0, 0], room: 4, steps: 0, dead: false, eatLeft: [0, 0, 0, 0, 0]}; };
+  /* 每个哲学家的阶段：0 想 1 饿了（进门） 2 拿第一根 3 拿第二根 4 吃 */
+  const first = i => { const l = i, r = (i + 1) % 5; return STR[st][1] === 'order' ? Math.min(l, r) : l; };
+  const second = i => { const l = i, r = (i + 1) % 5; return STR[st][1] === 'order' ? Math.max(l, r) : r; };
+  function canMove(i){
+    const p = S.ph[i], k = STR[st][1];
+    if (p === 1) return k === 'room' ? S.room > 0 : k === 'both' ? (S.fork[i] < 0 && S.fork[(i + 1) % 5] < 0) : S.fork[first(i)] < 0;
+    if (p === 2) return S.fork[second(i)] < 0;
+    return true;
+  }
+  function move(i){
+    const p = S.ph[i], k = STR[st][1];
+    if (p === 0) S.ph[i] = 1;
+    else if (p === 1) {
+      if (k === 'room') { S.room--; S.ph[i] = 5; }
+      else if (k === 'both') { S.fork[i] = i; S.fork[(i + 1) % 5] = i; S.ph[i] = 4; S.eatLeft[i] = 2; }
+      else { S.fork[first(i)] = i; S.ph[i] = 2; }
+    }
+    else if (p === 5) { if (S.fork[first(i)] < 0) { S.fork[first(i)] = i; S.ph[i] = 2; } }
+    else if (p === 2) { S.fork[second(i)] = i; S.ph[i] = 4; S.eatLeft[i] = 2; }
+    else if (p === 4) { if (--S.eatLeft[i] <= 0) { S.meals[i]++; S.fork[i] = -1; S.fork[(i + 1) % 5] = -1; if (k === 'room') S.room++; S.ph[i] = 0; } }
+  }
+  const able = i => S.ph[i] === 5 ? S.fork[first(i)] < 0 : canMove(i);
+  function step(){
+    const c = [0, 1, 2, 3, 4].filter(able);
+    if (!c.length) { S.dead = true; return false; }
+    move(c[Math.floor(rnd() * c.length)]); S.steps++; return true;
+  }
+  function draw(){
+    const cx = 320, cy = 115, R = 80;
+    let h = '<circle cx="' + cx + '" cy="' + cy + '" r="' + (R - 20) + '" fill="var(--paper-2)" stroke="var(--rule)"/>';
+    const PHN = ['想', '饿', '拿着一根', '', '吃', '进门了'];
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + i * 2 * Math.PI / 5, x = cx + R * 1.25 * Math.cos(a), y = cy + R * 1.25 * Math.sin(a);
+      const fa = a + Math.PI / 5, fx = cx + (R - 20) * Math.cos(fa), fy = cy + (R - 20) * Math.sin(fa), o = S.fork[(i + 1) % 5];
+      const col = S.ph[i] === 4 ? 'var(--l1)' : S.ph[i] === 2 || S.ph[i] === 1 || S.ph[i] === 5 ? 'var(--ter)' : 'var(--card)';
+      h += '<circle cx="' + x + '" cy="' + y + '" r="22" fill="' + col + '" stroke="var(--main)" stroke-width="1.5"/>' + txt(x, y + 1, '哲' + i, {s: 12, w: 1}) + txt(x, y + 15, PHN[S.ph[i]], {s: 9.5});
+      h += '<line x1="' + (fx - 10 * Math.cos(fa)) + '" y1="' + (fy - 10 * Math.sin(fa)) + '" x2="' + (fx + 14 * Math.cos(fa)) + '" y2="' + (fy + 14 * Math.sin(fa)) + '" stroke="' + (o < 0 ? 'var(--ink-3)' : 'var(--red)') + '" stroke-width="4" stroke-linecap="round"/>' + txt(fx + 26 * Math.cos(fa), fy + 26 * Math.sin(fa) + 4, (i + 1) % 5 + (o >= 0 ? '←哲' + o : ''), {s: 9.5, c: 'var(--ink-3)'});
+    }
+    svg.innerHTML = h;
+    kv(kvb, [['走了', S.steps + ' 步'], ['每人吃了', S.meals.join('、') + ' 次'], ['状态', S.dead ? '卡死了' : '还在动']]);
+    say.innerHTML = S.dead ? '<b style="color:var(--red)">卡死了：</b>每个人都拿着一根筷子、在等另一根。（筷子是红色就是有人拿着，箭头指向拿着它的人。）' : STR[st][1] === 'left' ? '多跑几次“跑 300 步”，迟早会卡死：只要某一刻五个人都拿到了左手那根。' : '这种办法不会卡死。比一比每人吃的次数是不是差不多。';
+  }
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x;
+    if (x === 'reset') reset(); if (x === 'one') step(); if (x === 'run') { if (S.dead) reset(); for (let i = 0; i < 300 && step(); i++); }
+    draw(); });
+  reset(); draw();
+});
+
+/* ---------- 第十三章：管程和进程通信 ---------- */
+dev('#pipeFig', fig => {
+  const view = $('.pipev', fig), say = $('.say', fig);
+  const MSG = '你好，我从管道那头来，一路很挤。';
+  let cap = 4, w = 3, r = 1, S, timer = null;
+  const reset = () => { S = {i: 0, buf: [], got: '', t: 0, wsleep: 0, rsleep: 0, wclosed: false, msg: '还没开始。'}; };
+  function step(){
+    if (S.wclosed && !S.buf.length) { S.msg = '写的人早关了，管道也空了：读的人读到 0，结束。'; return false; }
+    const m = [];
+    if (!S.wclosed) {
+      const space = cap - S.buf.length;
+      if (space === 0) { S.wsleep++; m.push('管道满了，写的人睡着'); }
+      else { const k = Math.min(w, space, MSG.length - S.i); for (let j = 0; j < k; j++) S.buf.push(MSG[S.i++]); m.push('写进 ' + k + ' 个'); if (S.i >= MSG.length) { S.wclosed = true; m.push('写完了，关掉写端'); } }
+    }
+    if (!S.buf.length) { S.rsleep++; m.push('管道空了，读的人睡着'); }
+    else { const k = Math.min(r, S.buf.length); S.got += S.buf.splice(0, k).join(''); m.push('读走 ' + k + ' 个'); }
+    S.t++; S.msg = '第 ' + S.t + ' 拍：' + m.join('；') + '。';
+    return true;
+  }
+  function draw(){
+    let cells = ''; for (let i = 0; i < cap; i++) cells += '<span class="t" style="min-width:2em;text-align:center">' + (S.buf[i] || '　') + '</span>';
+    view.innerHTML = '<div class="qline"><span class="k">还没写的</span><span style="font-family:var(--f-mono)">' + (MSG.slice(S.i) || '（写完了）') + '</span></div><div class="qline"><span class="k">管道</span>写 → ' + cells + ' → 读</div><div class="qline"><span class="k">读到的</span><span style="font-family:var(--f-mono)">' + (S.got || '—') + '</span></div>';
+    say.innerHTML = S.msg + ' 写的人睡了 ' + S.wsleep + ' 拍，读的人睡了 ' + S.rsleep + ' 拍。';
+  }
+  slider('ppC', v => v + ' 格', v => { cap = v; reset(); draw(); });
+  slider('ppW', v => v, v => { w = v; reset(); draw(); });
+  slider('ppR', v => v, v => { r = v; reset(); draw(); });
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x; clearInterval(timer);
+    if (x === 'reset') { reset(); draw(); } if (x === 'step') { step(); draw(); }
+    if (x === 'play') { reset(); timer = setInterval(() => { const go = step(); draw(); if (!go) clearInterval(timer); }, 300); } });
+});
+
+/* ---------- 第十四章：死锁 ---------- */
+dev('#ragFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  /* 每个场景：资源 [名字, 个数]；alloc[i][j] 进程 i 拿着资源 j 几个；req[i][j] 还要几个 */
+  const SC = [
+    {n: '三个人绕一圈', R: [['R1', 1], ['R2', 1], ['R3', 1]], alloc: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], req: [[0, 1, 0], [0, 0, 1], [1, 0, 0]], s: '每类资源只有一个，P1 → R2 → P2 → R3 → P3 → R1 → P1 绕成一圈：一定死锁。'},
+    {n: '有圈，但不死锁', R: [['R1', 2], ['R2', 1]], alloc: [[1, 0], [0, 1], [1, 0]], req: [[0, 1], [1, 0], [0, 0]], s: 'P1 → R2 → P2 → R1 → P1 也绕成一圈，可 R1 有两个，另一个在 P3 手里，P3 什么也不要，能做完、还回 R1。'},
+    {n: '没有圈', R: [['R1', 1], ['R2', 1], ['R3', 1]], alloc: [[1, 0, 0], [0, 1, 0], [0, 0, 0]], req: [[0, 1, 0], [0, 0, 1], [0, 0, 0]], s: 'P1 等 P2，P2 等 R3（空着），没有圈。'}
+  ];
+  let k = 0, S;
+  btnRow($('[data-k="sc"]', fig), SC.map(x => x.n), 0, i => { k = i; reset(); draw(); });
+  function reset(){ const c = SC[k]; S = {alloc: c.alloc.map(r => r.slice()), req: c.req.map(r => r.slice()), done: c.alloc.map(() => false), msg: c.s}; }
+  const avail = () => SC[k].R.map((r, j) => r[1] - S.alloc.reduce((s, a) => s + a[j], 0));
+  function step(){
+    const av = avail();
+    const i = S.done.findIndex((d, i) => !d && S.req[i].every((x, j) => x <= av[j]));
+    if (i < 0) { const left = S.done.map((d, i) => d ? '' : 'P' + (i + 1)).filter(Boolean); S.msg = left.length ? '找不到能做完的进程了：<b style="color:var(--red)">' + left.join('、') + ' 死锁</b>（图不能完全化简）。' : '所有边都消掉了：可以完全化简，没有死锁。'; return; }
+    S.done[i] = true; S.alloc[i] = S.alloc[i].map(() => 0); S.req[i] = S.req[i].map(() => 0);
+    S.msg = 'P' + (i + 1) + ' 要的东西现在都能给它：让它做完，把手里的资源全还回来，它的边都消掉。';
+  }
+  function draw(){
+    const c = SC[k], np = c.alloc.length, nr = c.R.length;
+    const px = i => 110 + i * (420 / Math.max(1, np - 1)), rx = j => 160 + j * (320 / Math.max(1, nr - 1));
+    const PY = 50, RY = 175;
+    let h = '<defs><marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink-2)"/></marker><marker id="arQ" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--red)"/></marker></defs>';
+    for (let i = 0; i < np; i++) for (let j = 0; j < nr; j++) {
+      for (let a = 0; a < S.alloc[i][j]; a++) { const off = a * 8 - 4; h += '<line x1="' + (rx(j) + off) + '" y1="' + (RY - 22) + '" x2="' + (px(i) + off) + '" y2="' + (PY + 24) + '" stroke="var(--ink-2)" stroke-width="1.6" marker-end="url(#arR)"/>'; }
+      for (let a = 0; a < S.req[i][j]; a++) { h += '<line x1="' + (px(i) + 10) + '" y1="' + (PY + 22) + '" x2="' + (rx(j) + 10) + '" y2="' + (RY - 24) + '" stroke="var(--red)" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#arQ)"/>'; }
+    }
+    for (let i = 0; i < np; i++) h += '<circle cx="' + px(i) + '" cy="' + PY + '" r="22" fill="' + (S.done[i] ? 'var(--paper-2)' : 'var(--card)') + '" stroke="' + (S.done[i] ? 'var(--ink-3)' : 'var(--main)') + '" stroke-width="2"/>' + txt(px(i), PY + 5, 'P' + (i + 1), {s: 13, w: 1, c: S.done[i] ? 'var(--ink-3)' : 'var(--ink)'}) + (S.done[i] ? txt(px(i), PY - 28, '做完了', {s: 10.5, c: 'var(--ink-3)'}) : '');
+    c.R.forEach((r, j) => { h += '<rect x="' + (rx(j) - 28) + '" y="' + (RY - 20) + '" width="56" height="40" rx="4" fill="var(--card)" stroke="var(--ter)" stroke-width="2"/>' + txt(rx(j), RY + 36, r[0] + '（' + r[1] + ' 个）', {s: 11.5}); for (let a = 0; a < r[1]; a++) h += '<circle cx="' + (rx(j) - (r[1] - 1) * 7 + a * 14) + '" cy="' + RY + '" r="4.5" fill="var(--ter)"/>'; });
+    h += txt(10, 222, '实线：分给了谁　红虚线：在要', {a: 'start', s: 11, c: 'var(--ink-3)'});
+    svg.innerHTML = h;
+    say.innerHTML = S.msg + ' 现在空着的：' + c.R.map((r, j) => r[0] + ' ' + avail()[j] + ' 个').join('，') + '。';
+  }
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; if (b.dataset.x === 'step') step(); else reset(); draw(); });
+  reset(); draw();
 });
 
 })();

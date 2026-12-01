@@ -1,0 +1,254 @@
+<section class="chap" id="c10" data-vol="卷四 · 互斥">
+  <div class="chead">
+    <div class="big">原</div>
+    <div>
+      <div class="no">卷四 · 第十章</div>
+      <h2>锁</h2>
+      <dl><dt>讲什么</dt><dd>关中断行不行；一下子做完、谁也插不进来：原子；用一条交换指令做自旋锁；拿不到就睡的锁；转圈还是睡觉；408 的中断屏蔽法、TestAndSet 和 Swap 指令、互斥锁；Linux 的 futex、排队自旋锁、macOS 的 os_unfair_lock</dd><dt>装置</dt><dd>转圈还是睡觉</dd></dl>
+      <div class="crs" data-c="系统 组成"></div>
+      <div class="lvs"><a data-l="1" href="#c10-1">第一层 · 30 分钟</a><a data-l="2" href="#c10-2">第二层 · 45 分钟</a><a data-l="3" href="#c10-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>彼得森算法是对了，可它要转好久的圈。有没有更省事的办法？</span></div>
+    <div class="l"><i class="j">舅</i><span>请硬件帮个小忙：给一条“读和写一下子做完”的指令。剩下的，内核能让等的人去睡觉。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出“原子”是什么意思，用盒子里的钥匙说出交换指令怎样做锁。</li>
+      <li><span class="lg lg1">一</span>说出自旋锁和睡眠锁的区别，什么时候各自更好。</li>
+      <li><span class="lg lg2">二</span>写出 TestAndSet 和 Swap 的语义和用它们实现互斥的代码；说出硬件方法的优缺点；说出中断屏蔽为什么不适合多处理机。</li>
+      <li><span class="lg lg2">二</span>在 Linux 里比较自旋锁和 pthread 互斥锁，看编译器生成了哪条原子指令。</li>
+      <li><span class="lg lg3">三</span>说出 futex 怎样让“没人抢时不进内核”。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c10-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第九章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>把中断关掉？</h3>
+      <p>上一章的麻烦，是时钟中断在“读”和“写”中间把进程换下了。那进临界区之前，把中断关掉，出来再打开，不就没人能打断了吗？</p>
+      <p>不行。第二章说过，关中断是特权指令，用户程序不许用：一个程序关了中断不再打开，整台机器就归它了。内核自己倒是可以这么做，可它也只在单个核上管用：另一个核照样在跑。</p>
+
+      <h3>原子：一下子做完</h3>
+      <p>我们要的，是把“看一眼”和“改掉”合成<b>一步</b>，中间谁也插不进来。这样一下子做完的操作，叫<b>原子</b>的（原子在古希腊人那里是“不能再切开”的意思）。</p>
+      <p>小芯为这本书多加了一条原子指令：<code>XCHG r1, (r3)</code>，把 r1 和内存里 r3 指着的那一格<b>交换</b>。硬件保证这一读一写之间，别的进程（别的核）都碰不到那一格。</p>
+      <h3>盒子里的一把钥匙</h3>
+      <p>想象门口有个盒子，里面只有一把钥匙（锁里是 0 表示“钥匙在盒子里”）。想进门的人，把手伸进盒子，<b>用一张白纸换出盒子里的东西</b>（把 1 换进去）：</p>
+      <ul class="plain">
+        <li>换出来的是钥匙（旧值是 0）：你拿到了，进门。盒子里现在是白纸。</li>
+        <li>换出来的是白纸（旧值是 1）：钥匙在别人手里。你把白纸放回去，再换一次……</li>
+      </ul>
+      <p>出门时，把钥匙放回盒子（写 0）。因为“看”和“换”是一下子做完的，不可能两个人都换出钥匙。</p>
+<pre class="code" data-k="小芯汇编 · 自旋锁">acq:    LLI r1, 1
+        XCHG r1, (r3)     ; 把 1 换进锁，旧值换到 r1
+        CMP r1, r0
+        BNE acq           ; 旧值不是 0：别人拿着，再来
+        ……临界区……
+        SW r0, 0(r3)      ; 放开锁：写回 0</pre>
+      <p>这叫<b>自旋锁</b>：拿不到就原地转圈，一直换、一直换。</p>
+
+      <h3>拿不到就睡觉</h3>
+      <p>转圈很浪费：小芯只有一个核，你转圈的时候，拿着钥匙的那个人根本跑不了，你得转到时间片用完。</p>
+      <p>另一种办法是请内核帮忙：<code>SYS 11</code> 加锁，<code>SYS 12</code> 解锁。拿不到锁，内核就让你<b>睡觉</b>，把你排进这把锁的等待队列；拿锁的人解锁时，内核把锁直接交给队头的人，叫醒他。这叫<b>睡眠锁</b>（互斥锁）。</p>
+<pre class="out">两个进程各加 100 次，每次在临界区里多干 80 拍：
+  自旋锁：结果 200；一共 53006 拍，用户态 35794 拍，系统调用 0 次，切换 661 次
+  睡眠锁：结果 200；一共 30016 拍，用户态 18210 拍，系统调用 400 次，切换 400 次</pre>
+      <p>两种都对了（200）。可自旋锁多花了一万七千多拍在转圈上。</p>
+      <p>那是不是睡眠锁总是更好？也不是。睡觉和叫醒都要进内核、要换人，也要花时间。要是临界区很短、又有好几个核（拿锁的人在别的核上，马上就出来），转几圈反而比睡一觉快。下面的装置试一试。</p>
+      <div class="fig" id="lockFig">
+        <div class="fig-label">装置 · 第十章 · 一</div>
+        <h4>转圈还是睡觉</h4>
+        <p class="how">A、B 两个线程各进 6 次临界区。选一个核还是两个核、自旋还是睡眠，再拖动临界区的长度。红色斜线是转圈白白浪费的时间，灰色是换人。</p>
+        <div class="row" data-k="core"></div>
+        <div class="row" data-k="mode"></div>
+        <label class="lab">临界区有多长：<b id="lkCO"></b></label><input type="range" id="lkC" min="2" max="60" value="30">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 90" role="img" aria-label="两个线程抢一把锁的时间线"></svg></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="try">
+        <div class="th"><b>给小蟒的 race.py 加一把锁</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+          <p>把上一章的 <code>race.py</code> 改成这样：</p>
+<pre class="code" data-k="race.py">import threading, time
+n = 0
+lock = threading.Lock()
+def add():
+    global n
+    for _ in range(100000):
+        with lock:           # 进门拿钥匙，出门还钥匙
+            v = n
+            time.sleep(0)
+            n = v + 1
+ts = [threading.Thread(target=add) for _ in range(2)]
+for t in ts: t.start()
+for t in ts: t.join()
+print(n)</pre>
+          <p>现在每次都是 200000。<code>with lock:</code> 下面缩进的几行就是临界区。</p>
+        </div>
+      </div>
+      <div class="task" data-id="sched-t10a">
+        <div class="th"><b>把锁去掉看看</b></div>
+        <div class="tb"><p>在第 10 步的 <code>p_spin</code> 里，删掉 <code>BNE acq</code> 那一行（不管拿没拿到都进去），运行，看结果还是不是 200。再想一想：为什么不能用 <code>LW</code> 先看锁是不是 0、再用 <code>SW</code> 写 1？</p></div>
+      </div>
+      <div class="pass" data-id="sched-q10a">
+        <div class="qq" data-a="1"><p>用户程序为什么不能用“关中断”来保护临界区？</p><ol><li>关中断太慢</li><li>关中断是特权指令，用户程序不许用</li><li>小芯没有中断</li></ol><p class="ex">而且在多核上也不管用。</p></div>
+        <div class="qq" data-in="原子"><p>一下子做完、中间谁也插不进来的操作，叫什么的？（两个字）</p><p class="ex">原子的。</p></div>
+        <div class="qq" data-a="0"><p>XCHG 换出来的旧值是 0，说明？</p><ol><li>拿到锁了</li><li>别人拿着锁</li><li>锁坏了</li></ol><p class="ex">0 表示钥匙原来在盒子里。</p></div>
+        <div class="qq" data-a="2"><p>单个核上，自旋锁拿不到时会怎样？</p><ol><li>立刻睡觉</li><li>马上就能拿到</li><li>一直转到时间片用完，拿锁的人才有机会跑</li></ol><p class="ex">所以单核上自旋很浪费。</p></div>
+        <div class="qq" data-a="1"><p>睡眠锁的代价是？</p><ol><li>结果会算错</li><li>睡觉和叫醒要进内核、要换人</li><li>不能在多核上用</li></ol><p class="ex">临界区很短、又有多个核时，转几圈可能更快。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c10-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：实现临界区互斥的硬件方法、互斥锁</span><span class="tm">约 45 分钟</span><span class="sum">中断屏蔽法；TestAndSet 和 Swap 的语义与用法；硬件方法的优缺点；互斥锁的 acquire 和 release；自旋锁和睡眠锁怎样选；在 Linux 里看原子指令、比较两种锁。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>原子指令和 CAS 的大意在《地基》<a href="../base/four.html#c29-3">第二十九章第三层</a>；它们在硬件里怎样借助 Cache 一致性实现，在《芯》<a href="../chip/four.html#c27-2">第二十七章第二层</a>。这里讲考纲要的写法和性质。</p>
+      <h3>中断屏蔽法</h3>
+      <p>进入临界区前关中断，退出后开中断。单 CPU 上，关中断以后不会发生进程切换，所以能保证互斥。缺点：只能由内核用（关中断是特权指令）；关中断时间长会影响系统响应；<b>不适用于多处理机</b>（只能关掉本 CPU 的中断）。内核里很短的临界区会这样用（第三章的原语）。</p>
+      <h3>TestAndSet 和 Swap</h3>
+      <p>两条硬件指令，下面的写法只是说明它们做什么，执行时是不可中断、不可分割的一步：</p>
+<pre class="code">bool TestAndSet(bool *lock) {      /* TS / TSL 指令 */
+    bool old = *lock;
+    *lock = true;
+    return old;
+}
+/* 用法 */
+while (TestAndSet(&amp;lock)) ;        /* 旧值为 true：别人在用，接着试 */
+临界区;
+lock = false;
+
+void Swap(bool *a, bool *b) {      /* Swap / XCHG 指令 */
+    bool t = *a; *a = *b; *b = t;
+}
+/* 用法：每个进程一个局部变量 key */
+key = true;
+while (key == true) Swap(&amp;lock, &amp;key);
+临界区;
+lock = false;</pre>
+      <p>小芯的 XCHG 就是 Swap：把 1 换进 lock，换回来的旧值是 0 就进。</p>
+      <p><b>硬件方法的优缺点</b>（考纲常问）：优点是简单、适用于任意多个进程、多处理机上也行、支持多个临界区（每个临界区一个变量）；缺点是<b>不满足让权等待</b>（忙等，浪费 CPU），而且谁拿到锁是随机的，<b>可能饥饿</b>（有的进程一直抢不到）。</p>
+      <h3>互斥锁</h3>
+      <p>考纲里的“互斥锁”：进入临界区时 <code>acquire()</code> 获得锁，退出时 <code>release()</code> 释放锁；每个锁有一个布尔变量 available。acquire 和 release 必须是原子的，通常就用上面的硬件指令实现。按这样的定义，拿不到时循环等待，所以它也叫<b>自旋锁</b>：</p>
+<pre class="code">acquire() { while (!available) ;  /* 忙等 */  available = false; }   /* 整个函数原子执行 */
+release() { available = true; }</pre>
+      <p>自旋锁的优点是等待期间不用切换进程上下文；若锁被占用的时间很短，在多处理机上等待的代价很低。所以它常用于<b>多处理机</b>的内核；在单处理机上不太合适（拿锁的进程在等的进程转完时间片之前根本跑不了）。拿不到就阻塞的<b>睡眠锁</b>则相反：不浪费 CPU，但每次都要进出内核、切换进程。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>单处理机上，两个进程用 TestAndSet 自旋锁保护一个临界区，临界区要执行 2 ms，时间片 10 ms，切换开销忽略。进程 P1 在拿到锁、执行了 1 ms 临界区时时间片用完被换下，P2 开始运行并请求同一把锁。问：（1）P2 会怎样？浪费多少 CPU？（2）换成睡眠锁呢？（3）如果是双处理机、P1 和 P2 在不同处理机上同时运行呢？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）P2 一直自旋，P1 没有处理机，锁不会被释放，P2 白白转完整个 10 ms 时间片，然后换回 P1，P1 用 1 ms 做完临界区释放锁。浪费 10 ms。</p>
+          <p>（2）P2 请求锁失败立即阻塞，换回 P1（或者别的进程），P1 用 1 ms 释放锁并唤醒 P2。几乎不浪费，代价是两次切换和两次系统调用。</p>
+          <p>（3）P1 在另一个处理机上继续执行，1 ms 后释放锁，P2 自旋约 1 ms 就拿到了。这比阻塞再唤醒（两次切换）更便宜：这正是自旋锁适合多处理机、短临界区的原因。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Linux 里：看原子指令，比较两种锁</b><span class="tm">20 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="lk.c">#include &lt;stdio.h&gt;
+#include &lt;pthread.h&gt;
+#include &lt;time.h&gt;
+
+int spin = 0;                       /* 0 = 钥匙在盒子里 */
+pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+long count = 0;
+int use_spin;
+
+void lock(void)   { if (use_spin) { while (__atomic_exchange_n(&amp;spin, 1, __ATOMIC_ACQUIRE)) ; } else pthread_mutex_lock(&amp;mu); }
+void unlock(void) { if (use_spin) __atomic_store_n(&amp;spin, 0, __ATOMIC_RELEASE); else pthread_mutex_unlock(&amp;mu); }
+void *add(void *arg) { for (int i = 0; i &lt; 1000000; i++) { lock(); count++; unlock(); } return NULL; }
+
+int main(void) {
+    for (use_spin = 1; use_spin &gt;= 0; use_spin--) {
+        pthread_t t[4]; struct timespec a, b; count = 0;
+        clock_gettime(CLOCK_MONOTONIC, &amp;a);
+        for (int i = 0; i &lt; 4; i++) pthread_create(&amp;t[i], NULL, add, NULL);
+        for (int i = 0; i &lt; 4; i++) pthread_join(t[i], NULL);
+        clock_gettime(CLOCK_MONOTONIC, &amp;b);
+        printf("%s：%ld，%.0f 毫秒\n", use_spin ? "自旋锁" : "互斥锁", count, (b.tv_sec - a.tv_sec) * 1e3 + (b.tv_nsec - a.tv_nsec) / 1e6);
+    }
+    return 0;
+}</pre>
+<pre class="sh">$ gcc -O2 -pthread lk.c -o lk &amp;&amp; ./lk
+$ taskset -c 0 ./lk
+$ gcc -O2 -S -march=armv8.1-a lk.c -o - | grep -iE 'swp|ldaxr|stlxr|cas'</pre>
+          <p>两种锁结果都是 4000000。多核上，这么短的临界区，两种锁快慢差不多（glibc 的互斥锁没人抢时根本不进内核，第三层）；用 <code>taskset -c 0</code> 钉在一个核上再跑，自旋锁会明显变慢：它在转完时间片之前一直占着唯一的核。最后一行看汇编：ARMv8.1 起有一条原子交换指令 <code>swpa</code>；老的 ARMv8 用一对“独占读 <code>ldaxr</code>、独占写 <code>stlxr</code>”加循环来实现，写失败就重来。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“自旋锁和互斥锁有什么区别？什么时候用自旋锁？”</p>
+        <details><summary>看要点</summary><div><p>拿不到时：自旋锁原地循环等，不放弃 CPU；互斥锁让线程睡眠，由内核在解锁时唤醒。用自旋锁的条件：多处理机；临界区很短（比两次上下文切换还短）；持有锁期间不会睡眠（Linux 内核里持有自旋锁时不许调用可能睡眠的函数，中断处理程序里只能用自旋锁，因为中断上下文不能睡）。单处理机上自旋没有意义（内核里单核配置的自旋锁直接退化成关抢占）。实际的用户态互斥锁大多是“自适应”的：先自旋一小会儿，拿不到再睡。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q10b">
+        <div class="qq" data-a="2"><p>中断屏蔽法不适用于？</p><ol><li>单处理机的内核</li><li>很短的临界区</li><li>多处理机</li></ol><p class="ex">只能关本 CPU 的中断。</p></div>
+        <div class="qq" data-a="0"><p>TestAndSet 返回 false，说明？</p><ol><li>原来没人用，现在归我了</li><li>别人在用</li><li>出错了</li></ol><p class="ex">返回旧值，并把锁设成 true。</p></div>
+        <div class="qq" data-a="1"><p>硬件方法（TS、Swap）不满足哪条准则？</p><ol><li>忙则等待</li><li>让权等待</li><li>空闲让进</li></ol><p class="ex">忙等；还可能饥饿。</p></div>
+        <div class="qq" data-a="1"><p>自旋锁最适合？</p><ol><li>单处理机、长临界区</li><li>多处理机、短临界区</li><li>持有锁时要读磁盘</li></ol><p class="ex">等不了多久，省掉切换。</p></div>
+        <div class="qq" data-a="0"><p>Linux 内核的中断处理程序里只能用哪种锁？</p><ol><li>自旋锁</li><li>睡眠锁</li><li>哪种都不能用</li></ol><p class="ex">中断上下文不能睡眠。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c10-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">没人抢时不进内核</span><span class="tm">约 20 分钟</span><span class="sum">futex：快路径在用户态；排队自旋锁和 MCS 锁；macOS 废弃 OSSpinLock 改用 os_unfair_lock，因为服务质量下的优先级反转。</span></div>
+    <div class="lyb">
+      <h3>futex：两条路</h3>
+      <p>主线的睡眠锁每次加锁解锁都要进内核（400 次系统调用）。可大多数时候根本没人抢。2002 年前后，Linux 加入了 <b>futex</b>（快速用户空间互斥）：锁就是用户内存里的一个整数。</p>
+      <ul class="plain">
+        <li><b>快路径</b>：加锁时用一条原子的“比较并交换”把 0 改成 1，成功就拿到了，完全不进内核；解锁时把它改回 0，如果发现“有人在等”的标记没设，也不进内核。</li>
+        <li><b>慢路径</b>：抢不到时，把整数标成“有人在等”，再调用 <code>futex(FUTEX_WAIT)</code> 进内核睡觉；解锁的人看到标记，调用 <code>futex(FUTEX_WAKE)</code> 叫醒一个。</li>
+      </ul>
+      <p>glibc 的 <code>pthread_mutex</code>、Go 和 Rust 的锁，底下都是它。所以上面实验里，多核上的互斥锁几乎和自旋锁一样快。</p>
+      <div class="try">
+        <div class="th"><b>数一数 futex</b><span class="tm">3 分钟 · Linux</span></div>
+        <div class="tb">
+<pre class="sh">$ strace -f -c -e trace=futex ./lk</pre>
+          <p>四百万次加锁，futex 系统调用只有几千到几万次：只有真抢起来时才进内核。</p>
+        </div>
+      </div>
+      <h3>自旋锁也要排队</h3>
+      <p>最朴素的自旋锁，放锁的瞬间所有等着的核一起冲上去抢，谁抢到全凭运气（可能饥饿），而且大家都在反复写同一个缓存行，缓存一致性的流量很大。Linux 2008 年改用<b>排队自旋锁</b>（ticket lock，像银行取号），2015 年又改成基于 MCS 锁思想的 qspinlock：每个等待者在自己的缓存行上转圈，前一个放锁时只通知下一个。</p>
+      <div class="story"><h5>苹果废掉了一个自旋锁</h5><p>macOS 和 iOS 早年有一个用户态的 <code>OSSpinLock</code>。2015—2016 年开发者们发现它在新系统上会出事：低服务质量（第八章）的线程拿着锁时被高服务质量的线程抢了 CPU，高的那个就一直自旋，低的那个再也得不到 CPU 去放锁，这正是第八章的优先级反转。苹果在 2016 年的系统里废弃了它，换成 <code>os_unfair_lock</code>：抢不到就进内核睡觉，内核也知道锁在谁手里，可以给它“继承”优先级。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>H. Franke, R. Russell, M. Kirkwood, “Fuss, Futexes and Furwocks: Fast Userlevel Locking in Linux”, Ottawa Linux Symposium 2002；U. Drepper, “Futexes Are Tricky”, 2011。</li>
+          <li>J. M. Mellor-Crummey, M. L. Scott, “Algorithms for Scalable Synchronization on Shared-Memory Multiprocessors”, <i>ACM TOCS</i>, 1991（MCS 锁）。</li>
+          <li>Linux 手册页 <code>man 2 futex</code>；内核源代码 <code>kernel/locking/qspinlock.c</code>。</li>
+          <li>Apple 文档 <code>os_unfair_lock</code>；OSTEP 第 28 章“Locks”。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="10">
+    <div class="mh"><b>主线 · 第 10 步</b><span>锁</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>XCHG 自旋锁、内核的睡眠锁（11、12 号）</i></p>
+      <p>自旋锁用一条 <code>XCHG</code> 把 1 换进锁，换回 0 才算拿到；睡眠锁拿不到就让内核把自己排进这把锁的队列睡下，解锁时内核直接把锁交给队头。两种结果都是 200，自旋锁多转了一万七千多拍。进程死时还拿着锁，内核替它放开。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 kern.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>在 Lima 里用 <code>__atomic_exchange_n</code> 写自旋锁，和 <code>pthread_mutex</code> 比快慢（多核、钉在一个核两种情况）；用 <code>strace -c</code> 数 futex 调用；读汇编找原子指令。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>原子操作 <span class="en" data-say="atomic operation">atomic operation</span></b>一下子做完、中间谁也插不进来。</div>
+    <div data-l="1"><b>锁 <span class="en" data-say="lock">lock</span></b>拿到了才能进临界区，出来时放开。</div>
+    <div data-l="1"><b>自旋锁 <span class="en" data-say="spinlock">spinlock</span></b>拿不到就原地转圈。</div>
+    <div data-l="1"><b>互斥锁 <span class="en" data-say="mutex">mutex</span></b>拿不到就睡觉、等人叫醒的锁。</div>
+    <div data-l="2"><b>测试并设置 <span class="en" data-say="test and set">TestAndSet</span></b>返回旧值并把它设成真，一步做完。</div>
+    <div data-l="3"><b>快速用户空间互斥 <span class="en" data-say="futex">futex</span></b>没人抢时不进内核的锁。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>看和改合成一步，就是原子。盒子里一把钥匙：用白纸换，换出钥匙才进门。拿不到可以转圈，也可以睡觉；短的、多核的转圈好，长的、单核的睡觉好。</div>
+    <div><i>第二层带走</i>中断屏蔽只适合单处理机的内核。TS 和 Swap 简单、多处理机可用，但忙等、可能饥饿。自旋锁适合多处理机、短临界区、持锁不睡。</div>
+    <div><i>第三层带走</i>futex 的快路径在用户态，抢起来才进内核。自旋锁要排队，也会碰上优先级反转。</div>
+  </div>
+</section>

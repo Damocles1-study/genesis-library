@@ -1,0 +1,245 @@
+<section class="chap" id="c9" data-vol="卷四 · 互斥">
+  <div class="vol-h">
+    <div class="k">卷四 · 互斥</div>
+    <h2>一次只许一个人</h2>
+    <p>三章。第九章看清问题：两个进程一起改一个数，为什么会丢；只用普通的读写，怎样排出“一次只进一个”。第十章请硬件帮忙：一条谁也插不进来的指令，做出锁。第十一章是迪杰斯特拉的信号量：一个数加一个队列，互斥和同步都能做。</p>
+  </div>
+  <div class="chead">
+    <div class="big">抢</div>
+    <div>
+      <div class="no">卷四 · 第九章</div>
+      <h2>竞态和临界区</h2>
+      <dl><dt>讲什么</dt><dd>共享的一页；黑板上记分为什么会少；竞态；临界区和“一次只许一个人”；举手、轮流和彼得森；408 的同步和互斥、临界区的四部分和四条准则、单标志法、双标志法、彼得森算法；现代 CPU 上彼得森为什么会失灵；德克尔、兰波特的面包店、因为竞态出的事故</dd><dt>装置</dt><dd>举手、轮流和彼得森</dd></dl>
+      <div class="crs" data-c="系统 组成"></div>
+      <div class="lvs"><a data-l="1" href="#c9-1">第一层 · 30 分钟</a><a data-l="2" href="#c9-2">第二层 · 50 分钟</a><a data-l="3" href="#c9-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>两个进程都加了 200 次，怎么才 280？剩下的一百多次去哪儿了？</span></div>
+    <div class="l"><i class="j">舅</i><span>被它们互相“盖掉”了。今天就来抓这个小偷。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用“黑板上记分”说出两个人同时加一为什么会丢数。</li>
+      <li><span class="lg lg1">一</span>说出什么是临界区，它的规矩是什么。</li>
+      <li><span class="lg lg2">二</span>说出临界区的四条准则；判断单标志法、双标志先检查、双标志后检查、彼得森算法各违反了哪一条。</li>
+      <li><span class="lg lg2">二</span>在 Linux 里用 C 和线程消毒器抓到一个竞态。</li>
+      <li><span class="lg lg3">三</span>说出为什么彼得森算法在今天的多核 CPU 上要加内存屏障。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c9-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第五、七章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <p>《地基》<a href="../base/four.html#c29">第二十九章</a>讲过“两个人同时记账”会丢钱。这一章在小芯上真的让它发生，再一点一点想办法。</p>
+      <h3>共享的一页</h3>
+      <p>第三章说过，每个进程有自己的一块地，别人碰不到。可有时候，几个进程就是要用同一样东西。主线这一步，内核留出一页（256 格），让每个进程的地址 D000 到 D0FF 都翻译到这同一页上。谁往 D000 写一个数，别人从 D000 读出来的就是它。</p>
+
+      <h3>黑板上记分</h3>
+      <p>班里比赛，黑板上写着红队的分数：5。小明和小红都看见红队又进了一个球，都要去加一分。</p>
+      <ol class="plain">
+        <li>小明看黑板：5。他在心里算：5 + 1 = 6。</li>
+        <li>就在这时，小红也看黑板：还是 5。她也算：6。</li>
+        <li>小明擦掉 5，写上 6。</li>
+        <li>小红擦掉 6，也写上 6。</li>
+      </ol>
+      <p>进了两个球，分数只多了 1。一分被“盖掉”了。</p>
+      <p>小芯上，“加一”正是这三步：<code>LW</code> 读出来、<code>ADDI</code> 加一、<code>SW</code> 写回去。时钟中断可能在任何两条指令之间把一个进程请下去。要是它刚读完还没写回去就被换下，另一个进程读到的就是旧数。</p>
+<pre class="out">两个进程各给共享的 D000 加 200 次，应该是 400：
+  时间片  23：结果 204，丢了 196 次
+  时间片  37：结果 313，丢了 87 次
+  时间片  50：结果 280，丢了 120 次
+  时间片  61：结果 289，丢了 111 次
+  时间片  97：结果 298，丢了 102 次</pre>
+      <p>只是时间片长短不同，结果就不一样。这种“结果要看谁先谁后、碰巧怎么交错”的毛病，叫<b>竞态</b>（大家在赛跑，谁跑在前面结果就不同）。真的电脑上，每次运行都可能不一样，所以竞态特别难抓。</p>
+
+      <h3>临界区</h3>
+      <p>程序里碰共享东西的那一小段（读出来、加一、写回去），叫<b>临界区</b>。规矩只有一条：<b>同一时刻，最多只能有一个进程在临界区里</b>。就像黑板前只许站一个人，写完了下一个再上去。</p>
+      <p>怎样做到？先只用普通的读和写，想几个办法：</p>
+      <ul class="plain">
+        <li><b>轮流</b>：黑板旁放一块牌子写着“该谁了”。小明用完把牌子翻成“小红”。可要是小红今天不想加分，小明想再加一次也不行，只能干等。</li>
+        <li><b>举手</b>：想上去的人先举手，看见别人举着手就等。可要是两个人<b>同时</b>举手，就会互相看着，谁也不上去；要是先看再举手，两个人又可能同时看见“没人举手”，一起冲上去。</li>
+        <li><b>举手加让一让</b>：想上去的人先举手，再说一句“你先请”。只有对方举着手、而且最后说“你先请”的是自己时，才等。这就是 1981 年彼得森想出来的办法。</li>
+      </ul>
+      <div class="fig" id="petFig">
+        <div class="fig-label">装置 · 第九章 · 一</div>
+        <h4>举手、轮流和彼得森</h4>
+        <p class="how">A 和 B 都想进临界区。每点一下“A 走一步”或“B 走一步”，那个人就做一行。你来决定谁先谁后，看能不能让两个人同时进去，或者让两个人都卡住。点“坏顺序”自动走一遍最坏的情况。</p>
+        <div class="row" data-k="alg"></div>
+        <div class="row"><button class="btn" data-x="a">A 走一步</button><button class="btn" data-x="b">B 走一步</button><button class="btn" data-x="bad">坏顺序</button><button class="btn" data-x="lazy">B 不想进：关</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="petv"></div>
+        <div class="say"></div>
+      </div>
+      <p>主线里，换成彼得森算法以后，三种时间片下结果都是 400。可是两个进程一共用了一万多到四万拍，比不用等的 2006 拍多出好多倍：拿不到的时候，它一直在原地问“好了没有”，直到时间片用完。下一章想办法。</p>
+      <div class="try">
+        <div class="th"><b>让小蟒也丢数</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+          <p>新建 <code>race.py</code>：两个线程各加十万次，每次“读出来，歇一下，再写回去”。</p>
+<pre class="code" data-k="race.py">import threading, time
+n = 0
+def add():
+    global n
+    for _ in range(100000):
+        v = n            # 读出来
+        time.sleep(0)    # 歇一下：让别的线程有机会插进来
+        n = v + 1        # 写回去
+ts = [threading.Thread(target=add) for _ in range(2)]
+for t in ts: t.start()
+for t in ts: t.join()
+print(n, '（应该是 200000）')</pre>
+<pre class="sh">% python3 race.py</pre>
+          <p>结果比 200000 少很多，而且每次运行都不一样。把“歇一下”那一行删掉再试试：丢得少了，但还是有可能丢。</p>
+        </div>
+      </div>
+      <div class="task" data-id="sched-t9a">
+        <div class="th"><b>找一找生活里的临界区</b></div>
+        <div class="tb"><p>想三个“一次只能一个人用”的东西（比如一个卫生间、一支话筒）。它们门口用的是什么办法：轮流、举手，还是门上的锁？有没有出过“两个人同时进去”或者“都在门口等”的事？</p></div>
+      </div>
+      <div class="pass" data-id="sched-q9a">
+        <div class="qq" data-a="1"><p>小芯上给一个数加一，要几条指令？</p><ol><li>一条</li><li>三条：读、加、写</li><li>十条</li></ol><p class="ex">LW、ADDI、SW。中间随时可能被换下。</p></div>
+        <div class="qq" data-in="竞态"><p>结果要看谁先谁后、碰巧怎样交错，这种毛病叫什么？（两个字）</p><p class="ex">竞态。</p></div>
+        <div class="qq" data-in="临界区"><p>程序里碰共享东西的那一小段叫什么？（三个字）</p><p class="ex">临界区。</p></div>
+        <div class="qq" data-a="0"><p>临界区的规矩是？</p><ol><li>同一时刻最多一个进程在里面</li><li>谁都不许进</li><li>大家一起进</li></ol><p class="ex">一次只许一个人。</p></div>
+        <div class="qq" data-a="2"><p>两个人同时举手、又都看见对方举着手，会怎样？</p><ol><li>两个都进去</li><li>小的先进</li><li>都在等，谁也进不去</li></ol><p class="ex">所以彼得森加了一句“你先请”。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c9-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：同步与互斥的基本概念、实现临界区互斥的软件方法</span><span class="tm">约 50 分钟</span><span class="sum">同步和互斥；临界资源；进入区、临界区、退出区、剩余区；四条准则；单标志法、双标志先检查法、双标志后检查法、彼得森算法各违反哪条；用 C 和线程消毒器抓竞态。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p><code>count++</code> 是三步、临界区的准则、彼得森算法的大意，在《地基》<a href="../base/four.html#c29-2">第二十九章第二层</a>讲过。这里把考纲的四种软件方法逐个分析清楚。</p>
+      <h3>同步、互斥和临界资源</h3>
+      <ul class="plain">
+        <li><b>同步</b>（直接制约）：几个进程为了完成同一件事，要按一定次序合作。生产者放了，消费者才能取。</li>
+        <li><b>互斥</b>（间接制约）：几个进程要用同一个一次只能给一个人用的资源，用的时候别人必须等。</li>
+        <li><b>临界资源</b>：一次只允许一个进程使用的资源，比如打印机、共享变量、共享的缓冲区。访问临界资源的那段代码叫<b>临界区</b>。</li>
+      </ul>
+      <p>访问临界资源的过程分四部分：<b>进入区</b>（检查能不能进，能就设上“正在访问”的标志）、<b>临界区</b>、<b>退出区</b>（清掉标志）、<b>剩余区</b>（其他代码）。</p>
+      <h3>四条准则</h3>
+      <ol class="plain">
+        <li><b>空闲让进</b>：临界区空着时，想进的进程应该能立即进去。</li>
+        <li><b>忙则等待</b>：已经有进程在临界区里时，别的想进的必须等。</li>
+        <li><b>有限等待</b>：想进的进程要在有限时间内进得去（不会饿死）。</li>
+        <li><b>让权等待</b>：进不去的进程应该立即释放 CPU，不要“忙等”。</li>
+      </ol>
+      <p>前三条是必须的；第四条是“最好做到”。</p>
+      <h3>四种软件方法</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>方法</th><th>进入区（进程 i，对方 j）</th><th>退出区</th><th>问题</th></tr>
+          <tr><td>单标志法</td><td><code>while (turn != i);</code></td><td><code>turn = j;</code></td><td>必须严格轮流；j 不想进时 i 也进不去：违反<b>空闲让进</b></td></tr>
+          <tr><td>双标志先检查</td><td><code>while (flag[j]);</code><br><code>flag[i] = true;</code></td><td><code>flag[i] = false;</code></td><td>检查和设置之间可能被打断，两人都看见对方没举手、一起进：违反<b>忙则等待</b></td></tr>
+          <tr><td>双标志后检查</td><td><code>flag[i] = true;</code><br><code>while (flag[j]);</code></td><td><code>flag[i] = false;</code></td><td>两人都先举了手，再互相等，永远进不去：违反<b>空闲让进</b>和<b>有限等待</b>（饥饿）</td></tr>
+          <tr><td>彼得森算法</td><td><code>flag[i] = true;</code><br><code>turn = j;</code><br><code>while (flag[j] &amp;&amp; turn == j);</code></td><td><code>flag[i] = false;</code></td><td>满足前三条；进不去时一直在 while 里转，不满足<b>让权等待</b></td></tr>
+        </table>
+      </div>
+      <p>彼得森算法为什么对：两人都想进时，<code>turn</code> 只能是一个值，最后写 <code>turn</code> 的那个人“让”了，于是另一个人进去（忙则等待、空闲让进）；进去的那个出来时把自己的 flag 清掉，等着的人马上能进；它下次再想进，又会把 turn 让给对方，所以等着的人最多等对方进一次（有限等待）。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>两个进程用下面的代码互斥地访问共享变量 x（i 是自己的编号，j 是对方的编号，flag 初值都是 false）：</p>
+<pre class="code">while (true) {
+    while (flag[j]) ;      /* ① */
+    flag[i] = true;        /* ② */
+    x = x + 1;             /* 临界区 */
+    flag[i] = false;
+    剩余区;
+}</pre>
+        <p>（1）这是哪种方法？（2）给出一个两个进程都进入临界区的执行顺序。（3）如果把 ① 和 ② 交换，会出现什么问题？给出执行顺序。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）双标志先检查法。</p>
+          <p>（2）P0 执行 ①，flag[1] 为 false，通过；这时被切换；P1 执行 ①，flag[0] 还是 false，通过；P1 执行 ②，进入临界区；切回 P0，执行 ②，也进入临界区。违反忙则等待。</p>
+          <p>（3）变成双标志后检查法：P0 执行 flag[0] = true，被切换；P1 执行 flag[1] = true；之后两人都在 while 里等对方的 flag 变 false，永远进不去。违反空闲让进和有限等待。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Linux 里：两个线程抢一个数，再用线程消毒器抓它</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="race.c">#include &lt;stdio.h&gt;
+#include &lt;pthread.h&gt;
+
+long count = 0;
+void *add(void *arg) {
+    for (int i = 0; i &lt; 1000000; i++) count++;
+    return NULL;
+}
+int main(void) {
+    pthread_t a, b;
+    pthread_create(&amp;a, NULL, add, NULL);
+    pthread_create(&amp;b, NULL, add, NULL);
+    pthread_join(a, NULL); pthread_join(b, NULL);
+    printf("%ld（应该是 2000000）\n", count);
+    return 0;
+}</pre>
+<pre class="sh">$ gcc -O0 -pthread race.c -o race &amp;&amp; ./race &amp;&amp; ./race
+$ gcc -O1 -g -fsanitize=thread -pthread race.c -o race_t &amp;&amp; ./race_t</pre>
+          <p>不优化时每次结果都不一样。加了 <code>-fsanitize=thread</code>（线程消毒器）以后，程序会报告 <code>WARNING: ThreadSanitizer: data race</code>，并指出是哪两行在同时读写 <code>count</code>。（用 <code>-O2</code> 编译时，编译器可能把整个循环合成一次加法，竞态就更难看出来了，但它照样是错的。）</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“线上偶尔出现一个计数不对的问题，本地怎么也复现不了。怎样排查？”</p>
+        <details><summary>看要点</summary><div><p>先怀疑竞态：找出被多个线程读写的共享数据，检查每一处访问是否都在同一把锁的保护下，有没有“先检查再动作”（check-then-act，比如先判断再插入）的两步操作。工具：线程消毒器（-fsanitize=thread）在测试中跑；加压测、多核、在关键位置人为插入 sleep 或 yield 放大交错的概率。修复：加锁、改用原子操作、或者干脆不共享（每个线程一份，最后合并）。最后补测试：用很多线程、很多次迭代反复跑。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q9b">
+        <div class="qq" data-a="1"><p>生产者放了，消费者才能取，这是？</p><ol><li>互斥</li><li>同步</li><li>死锁</li></ol><p class="ex">按次序合作：同步（直接制约）。</p></div>
+        <div class="qq" data-a="2"><p>单标志法违反了哪条准则？</p><ol><li>忙则等待</li><li>让权等待以外都满足</li><li>空闲让进</li></ol><p class="ex">对方不想进时，自己也进不去。</p></div>
+        <div class="qq" data-a="0"><p>双标志先检查法违反了？</p><ol><li>忙则等待</li><li>有限等待</li><li>空闲让进</li></ol><p class="ex">两人可能同时进去。</p></div>
+        <div class="qq" data-a="1"><p>彼得森算法不满足哪条？</p><ol><li>忙则等待</li><li>让权等待</li><li>有限等待</li></ol><p class="ex">进不去时一直在转。</p></div>
+        <div class="qq" data-in="进入区"><p>检查能不能进、设上“正在访问”标志的那一部分叫什么？（三个字）</p><p class="ex">进入区。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c9-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实的 CPU 和真实的事故</span><span class="tm">约 20 分钟</span><span class="sum">德克尔、彼得森、兰波特的面包店；顺序一致性；为什么今天的 CPU 上彼得森要加屏障；Therac-25 和 2003 年美加大停电里的竞态。</span></div>
+    <div class="lyb">
+      <h3>只用读和写，也能做到</h3>
+      <p>第一个正确的两进程互斥算法，据迪杰斯特拉 1965 年的记述，是荷兰数学家德克尔（Th. J. Dekker）想出来的，相当复杂。1981 年彼得森在一篇只有两页的短文里给出了今天课本上那个简洁的版本，文章的题目就叫“关于互斥问题的神话”。n 个进程的情况，兰波特 1974 年的<b>面包店算法</b>最有名：每人进门先取一个号，号最小的先进；它甚至不要求“读和写本身是原子的”。</p>
+      <h3>今天的 CPU 不守这个规矩</h3>
+      <p>这些算法都默认一件事：每个进程的读写，按程序写的顺序发生，所有进程看到同一个先后次序。兰波特 1979 年把它叫作<b>顺序一致性</b>。主线的小芯模拟器正好满足它，所以彼得森在主线里永远是对的。</p>
+      <p>可是真实的多核 CPU 为了快，会让“写”先进一个写缓冲，稍后才让别的核看见（《芯》<a href="../chip/four.html#c27-3">第二十七章第三层</a>）。于是 A 写了 <code>flag[0] = 1</code>，还没被 B 看见，A 就去读 <code>flag[1]</code>，读到 0；B 那边同样如此：两人都进了临界区。x86 也允许这种“写后读”的重排，ARM 允许的更多。所以在真机上写彼得森，要在写 flag、turn 和读对方 flag 之间加<b>内存屏障</b>（C11 的 <code>atomic_thread_fence(memory_order_seq_cst)</code>，或者直接把变量声明成顺序一致的原子变量）。实际工程里没人这样写锁：用下一章的原子指令。</p>
+      <h3>竞态出过的事</h3>
+      <div class="story"><h5>两台机器、两个故事</h5><p>1985—1987 年，加拿大原子能公司的 Therac-25 放射治疗机发生了多起严重的过量照射事故，造成患者死伤。事后调查（莱韦森和特纳 1993 年的报告）发现，原因之一是软件里的竞态：操作员在几秒钟内快速修改治疗参数时，设备的不同部分没能同步，机器处在了不安全的状态而软件没有发现。2003 年 8 月美国东北部和加拿大的大停电，调查报告指出，一家电力公司的监控系统里报警软件发生了竞态，导致报警失灵，操作员一个多小时不知道电网已经出事。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>G. L. Peterson, “Myths About the Mutual Exclusion Problem”, <i>Information Processing Letters</i>, 1981。</li>
+          <li>E. W. Dijkstra, “Solution of a Problem in Concurrent Programming Control”, <i>CACM</i>, 1965。</li>
+          <li>L. Lamport, “A New Solution of Dijkstra's Concurrent Programming Problem”, <i>CACM</i>, 1974（面包店算法）；“How to Make a Multiprocessor Computer That Correctly Executes Multiprocess Programs”, 1979（顺序一致性）。</li>
+          <li>N. G. Leveson, C. S. Turner, “An Investigation of the Therac-25 Accidents”, <i>IEEE Computer</i>, 1993。</li>
+          <li>U.S.-Canada Power System Outage Task Force, <i>Final Report on the August 14, 2003 Blackout</i>, 2004。</li>
+          <li>OSTEP 第 28 章“Locks”。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="9">
+    <div class="mh"><b>主线 · 第 9 步</b><span>竞态</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>共享的一页、两个进程一起加一、彼得森算法</i></p>
+      <p>内核留出物理地址 0E00 那一页，每个进程的 D000—D0FF 都翻译到它。两个进程各加 200 次，换五种时间片，结果 204 到 313 不等，没有一次是 400。换成彼得森算法（用 D001、D002 两个“我想进”和 D003 的“你先请”），每次都是 400，可是忙等让两个进程多花了好几倍的时间。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 kern.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>在 Lima 里用 C 写同样的竞态，用 <code>-fsanitize=thread</code> 抓出来；再用 C 写彼得森算法，不加内存屏障在多核上跑一亿次，看有没有出错，再加 <code>atomic_thread_fence</code> 对比。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>竞态 <span class="en" data-say="race condition">race condition</span></b>结果要看谁先谁后。</div>
+    <div data-l="1"><b>临界区 <span class="en" data-say="critical section">critical section</span></b>碰共享东西的那一小段，一次只许一个人。</div>
+    <div data-l="1"><b>共享内存 <span class="en" data-say="shared memory">shared memory</span></b>几个进程都能读写的同一块内存。</div>
+    <div data-l="2"><b>互斥 <span class="en" data-say="mutual exclusion">mutual exclusion</span></b>用的时候别人必须等。</div>
+    <div data-l="2"><b>忙等 <span class="en" data-say="busy waiting">busy waiting</span></b>进不去时一直在原地问。</div>
+    <div data-l="3"><b>内存屏障 <span class="en" data-say="memory barrier">memory barrier</span></b>不许 CPU 把前后的读写调换顺序。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>加一是三步，中间被换下就会丢数。结果看谁先谁后，叫竞态。碰共享东西的那一段叫临界区，一次只许一个人。举手加一句“你先请”，就是彼得森。</div>
+    <div><i>第二层带走</i>空闲让进、忙则等待、有限等待、让权等待。单标志违反空闲让进；先检查违反忙则等待；后检查会互相等死；彼得森只差让权等待。</div>
+    <div><i>第三层带走</i>只用读写也能互斥，但今天的 CPU 会重排读写，要加屏障；工程上用原子指令。竞态真的伤过人。</div>
+  </div>
+</section>

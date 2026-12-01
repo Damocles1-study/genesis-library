@@ -1,0 +1,229 @@
+<section class="chap" id="c11" data-vol="卷四 · 互斥">
+  <div class="chead">
+    <div class="big">信</div>
+    <div>
+      <div class="no">卷四 · 第十一章</div>
+      <h2>信号量</h2>
+      <dl><dt>讲什么</dt><dd>停车场门口的牌子：一个数加一个队列；P 和 V；初值 1 做互斥，初值 0 排先后；408 的整型信号量和记录型信号量、值为负时的意思、用信号量实现互斥、同步和前驱关系；迪杰斯特拉和 THE 系统；Linux 内核里的信号量和互斥锁、macOS 上的信号量</dd><dt>装置</dt><dd>停车场的牌子；前驱图变成 P 和 V</dd></dl>
+      <div class="crs" data-c="系统"></div>
+      <div class="lvs"><a data-l="1" href="#c11-1">第一层 · 30 分钟</a><a data-l="2" href="#c11-2">第二层 · 50 分钟</a><a data-l="3" href="#c11-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>锁只能管“一次一个”。要是停车场有三个车位，能进三辆呢？</span></div>
+    <div class="l"><i class="j">舅</i><span>那就把锁里的“有没有钥匙”换成“还剩几把钥匙”。这就是信号量。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用停车场的牌子说出 P 和 V 各做什么。</li>
+      <li><span class="lg lg1">一</span>说出初值为 1 和初值为 0 的信号量各拿来做什么。</li>
+      <li><span class="lg lg2">二</span>写出记录型信号量的 wait 和 signal；从信号量的值说出有几个进程在等；用信号量写互斥、同步和前驱关系。</li>
+      <li><span class="lg lg2">二</span>在 Linux 里用 POSIX 信号量让两个线程按顺序做事。</li>
+      <li><span class="lg lg3">三</span>说出为什么 Linux 内核后来更爱用互斥锁，以及 macOS 上该用哪种信号量。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c11-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>停车场门口的牌子</h3>
+      <p>一个停车场有 3 个车位。门口立着一块牌子，写着“还剩几个车位”，一开始是 3。</p>
+      <ul class="plain">
+        <li>来一辆车：先把牌子上的数<b>减一</b>。减完以后不是负的，就开进去；减成负的了，说明没位子，在门口<b>排队</b>等着。</li>
+        <li>走一辆车：把牌子上的数<b>加一</b>。要是门口有人在排队，就让队头那辆开进来。</li>
+      </ul>
+      <p>这块牌子加上门口那条队，就是一个<b>信号量</b>。“来一辆车”叫 <b>P</b>，“走一辆车”叫 <b>V</b>。这两个字母是荷兰计算机科学家迪杰斯特拉在 1960 年代起的，据说取自荷兰语的两个词（到底是哪两个词，说法不一）。</p>
+      <p>牌子上要是 −2，意思是：车位全满，门口还有 2 辆在等。</p>
+      <div class="fig" id="semFig">
+        <div class="fig-label">装置 · 第十一章 · 一</div>
+        <h4>停车场的牌子</h4>
+        <p class="how">选牌子一开始写几（几个车位）。点“来一辆车（P）”和“走一辆车（V）”，看牌子上的数、停着的车和门口的队。</p>
+        <div class="row" data-k="init"></div>
+        <div class="row"><button class="btn" data-x="p">来一辆车（P）</button><button class="btn" data-x="v">走一辆车（V）</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="semv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>初值 1：一把钥匙</h3>
+      <p>牌子一开始写 1，就是只有一个车位：同一时刻只能进去一个。这不就是锁吗？临界区前面 P，后面 V。主线里两个进程各加 200 次，用初值为 1 的信号量保护，结果正好 400。</p>
+      <h3>初值 0：排先后</h3>
+      <p>牌子一开始写 0 呢？谁来 P 都得等，直到有人先 V 一下。这正好用来<b>排先后</b>：</p>
+      <p>甲烧水，乙泡茶。乙必须等甲把水烧开。于是：一个初值为 0 的信号量；乙一上来先 P（没开水，等着）；甲烧开了水，V 一下（叫醒乙）。</p>
+<pre class="out">用信号量（初值 0）做同步：乙先跑，也得等甲 → 甲：水烧开了。乙：泡茶。
+     9  乙 P(2)  → 值 -1  在等：乙
+   790  甲 V(2)  → 值  0  在等：—</pre>
+      <p>乙在第 9 拍就来了，可它一直睡到第 790 拍甲 V 了才醒。哪怕乙先跑，顺序也不会乱。</p>
+      <div class="mc">
+        <h5>像接力赛</h5>
+        <p>第二棒的同学站在起跑线上，不管他多着急，接到棒才能跑。“接到棒”就是一次 V。</p>
+      </div>
+      <div class="try">
+        <div class="th"><b>小蟒的停车场</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="park.py">import threading, time
+spots = threading.Semaphore(2)        # 2 个车位
+def car(i):
+    spots.acquire()                   # P
+    print(i, '号车开进来', flush=True)
+    time.sleep(1)
+    print(i, '号车开走了', flush=True)
+    spots.release()                   # V
+for i in range(5):
+    threading.Thread(target=car, args=(i,)).start()</pre>
+<pre class="sh">% python3 park.py</pre>
+          <p>任何时候最多两辆车在里面：前两辆开进来，过一秒开走，后面的才能进。</p>
+        </div>
+      </div>
+      <div class="task" data-id="sched-t11a">
+        <div class="th"><b>三个人排先后</b></div>
+        <div class="tb"><p>甲洗菜，乙切菜，丙炒菜，必须按这个顺序。要几个信号量？初值是多少？每个人在什么地方 P、什么地方 V？写在纸上，再到第二层的“前驱图”装置里对一对。</p></div>
+      </div>
+      <div class="pass" data-id="sched-q11a">
+        <div class="qq" data-a="1"><p>P 做什么？</p><ol><li>数加一，有人等就叫醒一个</li><li>数减一，减成负的就排队等</li><li>什么也不做</li></ol><p class="ex">P 是“来一辆车”。</p></div>
+        <div class="qq" data-in="2"><p>牌子上写着 −2，门口有几辆车在等？</p><p class="ex">负几就是几个在等。</p></div>
+        <div class="qq" data-a="0"><p>初值为 1 的信号量可以当什么用？</p><ol><li>锁</li><li>时钟</li><li>文件</li></ol><p class="ex">一次只能进一个。</p></div>
+        <div class="qq" data-in="0"><p>要让乙一定在甲之后做事，信号量的初值是几？</p><p class="ex">0：乙先 P 就等，甲做完 V。</p></div>
+        <div class="qq" data-a="2"><p>甲 V 的时候乙已经在等了，会怎样？</p><ol><li>甲也开始等</li><li>什么也不发生</li><li>乙被叫醒</li></ol><p class="ex">V 会叫醒队头的那个。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c11-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：信号量</span><span class="tm">约 50 分钟</span><span class="sum">整型信号量和记录型信号量；值的含义；P、V 是原语；用信号量实现互斥、同步、前驱关系；一道前驱图原创题；POSIX 信号量。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>信号量的定义和“初值 1 做互斥”在《地基》<a href="../base/four.html#c29-2">第二十九章第二层</a>讲过。这里补全两种信号量的写法和三种用法。</p>
+      <h3>两种信号量</h3>
+<pre class="code">/* 整型信号量：只有一个整数 S */
+wait(S)   { while (S &lt;= 0) ;  S = S - 1; }     /* 忙等！ */
+signal(S) { S = S + 1; }
+
+/* 记录型信号量：一个整数加一个等待队列 */
+typedef struct { int value; struct process *L; } semaphore;
+void wait(semaphore S) {          /* P */
+    S.value--;
+    if (S.value &lt; 0) { 把当前进程加入 S.L; block(); }
+}
+void signal(semaphore S) {        /* V */
+    S.value++;
+    if (S.value &lt;= 0) { 从 S.L 中移出一个进程 P; wakeup(P); }
+}</pre>
+      <p>整型信号量 S ≤ 0 时一直在测试，<b>不满足让权等待</b>；记录型信号量拿不到资源就 block，满足让权等待。主线的 <code>sys_P</code>、<code>sys_V</code> 就是记录型的。</p>
+      <p>记录型信号量的 value：<b>大于 0</b> 时是可用资源的个数；<b>等于 0</b> 时没有可用的，也没有人等；<b>小于 0</b> 时它的绝对值是正在等待的进程数。P 和 V 本身必须是原子的（原语），内核用关中断或自旋锁保证。注意 V 里的条件是 <code>value &lt;= 0</code>：加了一以后还不大于 0，说明之前是负的，有人在等。</p>
+      <h3>三种用法</h3>
+      <ul class="plain">
+        <li><b>互斥</b>：mutex 初值 1；P(mutex) 和 V(mutex) 夹住临界区，<b>在同一个进程里成对出现</b>。漏了 V，资源永远不释放；漏了 P，互斥失效。</li>
+        <li><b>同步</b>：S 初值 0；在“前操作”之后 V(S)，在“后操作”之前 P(S)。口诀：<b>前 V 后 P</b>。P 和 V 分别在两个进程里。</li>
+        <li><b>前驱关系</b>：前驱图里每一条边（Si → Sj）设一个初值为 0 的信号量；Si 做完以后对它的每条出边 V，Sj 开始之前对它的每条入边 P。</li>
+      </ul>
+      <div class="fig" id="precFig">
+        <div class="fig-label">装置 · 第十一章 · 二</div>
+        <h4>前驱图变成 P 和 V</h4>
+        <p class="how">选一张前驱图。每条边是一个初值为 0 的信号量（a、b、c……）。点一个结点，看它的代码：先对所有进来的边 P，做事，再对所有出去的边 V。</p>
+        <div class="row" data-k="g"></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 210" role="img" aria-label="前驱图"></svg></div>
+        <pre class="out precode"></pre>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）某信号量初值为 2，先后执行了 5 次 P、1 次 V，此时值是多少？有几个进程在等？（2）有 4 个进程共享一台打印机和 2 个磁带机，分别用信号量管理，初值各是多少？若打印机信号量当前为 −1，磁带机信号量为 0，说明什么？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）2 − 5 + 1 = −2，有 2 个进程在等。</p>
+          <p>（2）打印机信号量初值 1，磁带机信号量初值 2。打印机为 −1：一个进程在用、一个在等；磁带机为 0：两台都被占着、没人等。</p>
+        </div></details>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>进程 P1 执行语句 A、B；进程 P2 执行语句 C、D。要求：B 必须在 C 之后执行，D 必须在 A 之后执行。用信号量写出两个进程。</p>
+        <details><summary>看解答</summary><div>
+<pre class="code">semaphore s1 = 0, s2 = 0;     /* s1：C 做完了；s2：A 做完了 */
+P1: A; V(s2); P(s1); B;
+P2: C; V(s1); P(s2); D;</pre>
+          <p>按“前 V 后 P”：C 之后 V(s1)、B 之前 P(s1)；A 之后 V(s2)、D 之前 P(s2)。检查不会死锁：P1 做完 A 就先 V(s2)，再去等 s1；P2 做完 C 就先 V(s1)，再去等 s2。如果把 P1 写成 A; P(s1); V(s2); B，P2 写成 C; P(s2); V(s1); D，两边都先 P 再 V，就会互相等：死锁。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Linux 里：POSIX 信号量排先后</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="tea.c">#include &lt;stdio.h&gt;
+#include &lt;pthread.h&gt;
+#include &lt;semaphore.h&gt;
+#include &lt;unistd.h&gt;
+
+sem_t boiled;                                   /* 初值 0 */
+void *jia(void *a) { sleep(1); puts("甲：水烧开了。"); sem_post(&amp;boiled); return NULL; }   /* V */
+void *yi(void *a)  { sem_wait(&amp;boiled); puts("乙：泡茶。"); return NULL; }                 /* P */
+int main(void) {
+    pthread_t a, b;
+    sem_init(&amp;boiled, 0, 0);
+    pthread_create(&amp;b, NULL, yi, NULL);         /* 乙先开始 */
+    pthread_create(&amp;a, NULL, jia, NULL);
+    pthread_join(a, NULL); pthread_join(b, NULL);
+    return 0;
+}</pre>
+<pre class="sh">$ gcc -pthread tea.c -o tea &amp;&amp; ./tea</pre>
+          <p><code>sem_wait</code> 是 P，<code>sem_post</code> 是 V。乙先开始，也要等一秒，等甲烧开水。（这段程序在 macOS 上编译得过，可是 <code>sem_init</code> 会失败，见第三层。）</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“信号量和互斥锁有什么区别？”</p>
+        <details><summary>看要点</summary><div><p>互斥锁有“主人”：谁加锁谁解锁，只能是 0/1；它表达的是“互斥”。信号量是一个计数，没有主人：一个线程 P、另一个线程 V 完全合法，所以它能表达“同步”和“有 N 个资源”。正因为互斥锁有主人，系统可以做优先级继承、死锁检测（主线第 14 步就靠“锁在谁手里”找环）、检查“解了别人的锁”这类错误；信号量做不到。所以只是互斥时用互斥锁，计数或排先后时用信号量（或条件变量）。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q11b">
+        <div class="qq" data-a="0"><p>整型信号量不满足哪条准则？</p><ol><li>让权等待</li><li>忙则等待</li><li>空闲让进</li></ol><p class="ex">S ≤ 0 时一直测试。</p></div>
+        <div class="qq" data-in="-1"><p>信号量初值 3，执行了 4 次 P，值是多少？</p><p class="ex">3 − 4 = −1，有 1 个在等。</p></div>
+        <div class="qq" data-a="1"><p>V 操作里唤醒进程的条件是？</p><ol><li>value &gt; 0</li><li>value &lt;= 0（加一以后）</li><li>value == 1</li></ol><p class="ex">加一以后仍 ≤ 0，说明之前有人在等。</p></div>
+        <div class="qq" data-a="2"><p>实现同步时，“前操作”之后应该？</p><ol><li>P</li><li>什么也不做</li><li>V</li></ol><p class="ex">前 V 后 P。</p></div>
+        <div class="qq" data-a="1"><p>用信号量实现互斥时，P(mutex) 和 V(mutex)？</p><ol><li>分别在两个进程里</li><li>在同一个进程里成对出现</li><li>只要 P 不要 V</li></ol><p class="ex">夹住自己的临界区。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c11-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实系统里的信号量</span><span class="tm">约 15 分钟</span><span class="sum">迪杰斯特拉和 THE 系统；Linux 内核从信号量转向互斥锁；macOS 不支持无名 POSIX 信号量，用 dispatch_semaphore。</span></div>
+    <div class="lyb">
+      <h3>从 THE 系统来</h3>
+      <p>迪杰斯特拉在 1965 年前后的手稿《协作的顺序进程》里系统地提出了信号量，并用在他和同事在埃因霍温理工大学做的 THE 多道程序系统上（就是第一章说的分层结构）。他在那份手稿里还仔细讨论了互斥问题，和后来叫作“死锁”的情形（他叫它“致命拥抱”）；下一章的哲学家吃饭问题，也是他在几年后提出的。</p>
+      <h3>Linux：能用互斥锁就别用信号量</h3>
+      <p>Linux 内核里很长时间都用初值为 1 的信号量当锁。2006 年英戈·莫尔纳加入了专门的 <code>struct mutex</code>：它规定只能由加锁的人解锁、不能递归、不能在中断里用。规矩多了，内核反而能做更多检查和优化（有主人就能“乐观自旋”：发现主人正在别的核上跑，就先转一会儿）。从此内核文档建议：只要是互斥，就用 mutex；信号量只在真要计数时用。</p>
+      <h3>macOS 上的信号量</h3>
+      <p>macOS 支持“有名”的 POSIX 信号量（<code>sem_open</code>，可以跨进程），但不支持“无名”的（<code>sem_init</code> 被标记为废弃，调用会返回错误）。在 Mac 上写多线程程序，苹果推荐用 GCD 的 <code>dispatch_semaphore_create</code>、<code>dispatch_semaphore_wait</code>、<code>dispatch_semaphore_signal</code>，就是 P 和 V。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>E. W. Dijkstra, “Cooperating Sequential Processes”（EWD123），1965；“The Structure of the ‘THE’-Multiprogramming System”, <i>CACM</i>, 1968。</li>
+          <li>Linux 内核文档 <code>Documentation/locking/mutex-design.rst</code>。</li>
+          <li>A. B. Downey,《The Little Book of Semaphores》（免费，大量信号量练习题）。</li>
+          <li>OSTEP 第 31 章“Semaphores”。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="11">
+    <div class="mh"><b>主线 · 第 11 步</b><span>信号量</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>记录型信号量：一个数加一个队列（13—15 号）</i></p>
+      <p><code>sys_P</code> 把数减一，减成负的就排队睡下；<code>sys_V</code> 加一，加完还不大于 0 就叫醒队头。初值 1 当锁，两个进程各加 200 次，正好 400；初值 0 排先后：乙先跑也要等甲 V，打印出信号量每一步的值和队列。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 kern.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>在 Lima 里用 POSIX 的 <code>sem_init</code>、<code>sem_wait</code>、<code>sem_post</code> 写“甲烧水、乙泡茶”和一个前驱图；给主线写测试：任意交错下 V 的次数减 P 的次数等于值的变化。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>信号量 <span class="en" data-say="semaphore">semaphore</span></b>一个数加一个等待队列。</div>
+    <div data-l="1"><b>P 操作 <span class="en" data-say="wait">wait</span></b>数减一，不够就排队。</div>
+    <div data-l="1"><b>V 操作 <span class="en" data-say="signal">signal</span></b>数加一，有人等就叫醒一个。</div>
+    <div data-l="2"><b>同步 <span class="en" data-say="synchronization">synchronization</span></b>按先后次序合作。</div>
+    <div data-l="2"><b>前驱图 <span class="en" data-say="precedence graph">precedence graph</span></b>谁必须在谁之前做完的图。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>信号量是停车场的牌子加门口的队。P 是来车，V 是走车。初值 1 是锁，初值 0 排先后。</div>
+    <div><i>第二层带走</i>记录型信号量满足让权等待；负几就是几个在等。互斥 P V 同进程成对，同步前 V 后 P，前驱图一边一个信号量。</div>
+    <div><i>第三层带走</i>只是互斥就用有主人的互斥锁；计数和排先后才用信号量。Mac 上用 dispatch_semaphore。</div>
+  </div>
+</section>

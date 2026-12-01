@@ -1,0 +1,244 @@
+<section class="chap" id="c14" data-vol="卷五 · 合作">
+  <div class="chead">
+    <div class="big">死</div>
+    <div>
+      <div class="no">卷五 · 第十四章</div>
+      <h2>死锁</h2>
+      <dl><dt>讲什么</dt><dd>窄桥上的两辆车；死锁的四个条件；拆掉一个就不会死锁；内核画一张“谁在等谁”的图找环；408 的死锁定义和原因、预防、避免（安全状态和银行家算法）、检测（资源分配图化简和死锁定理）、解除；n(k − 1) + 1 ≤ m；鸵鸟算法、Linux 的 lockdep、数据库的死锁检测</dd><dt>装置</dt><dd>资源分配图</dd></dl>
+      <div class="crs" data-c="系统 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c14-1">第一层 · 30 分钟</a><a data-l="2" href="#c14-2">第二层 · 65 分钟</a><a data-l="3" href="#c14-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>哲学家卡死的时候，内核能看出来吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>能。它知道每把锁在谁手里、每个人在等哪把锁，画成一张图，绕成一个圈就是死锁。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用窄桥的例子说出死锁的四个条件。</li>
+      <li><span class="lg lg1">一</span>说出“按编号从小到大拿”为什么能防止死锁；说出内核怎样发现死锁。</li>
+      <li><span class="lg lg2">二</span>说出预防、避免、检测和解除各怎么做；用银行家算法判断安全状态和处理请求；化简资源分配图。</li>
+      <li><span class="lg lg2">二</span>用 n(k − 1) + 1 ≤ m 算出不会死锁的最少资源数。</li>
+      <li><span class="lg lg3">三</span>说出真实的系统为什么大多“装作没看见”，以及 Linux 和数据库怎样对付死锁。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c14-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十二章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <p>《地基》<a href="../base/four.html#c29">第二十九章</a>讲过“两个人都在等”。这一章看内核怎样发现它、怎样解开它，又怎样一开始就别让它发生。</p>
+      <h3>窄桥</h3>
+      <p>一座窄桥只容得下一辆车。两辆车从两头同时开上桥，在中间碰上了。谁也不肯倒车，谁也过不去，就永远停在那儿。</p>
+      <p>这就是<b>死锁</b>：一组进程，每个都在等另一个手里的东西，谁也动不了。它要四件事<b>同时</b>成立：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>条件</th><th>窄桥上</th><th>哲学家那里</th></tr>
+          <tr><td><b>互斥</b>：东西一次只能一个人用</td><td>桥面只容一辆车</td><td>一根筷子只能一个人拿</td></tr>
+          <tr><td><b>请求和保持</b>：拿着一样，还要另一样</td><td>占着半座桥，还要另一半</td><td>拿着左边那根，还要右边那根</td></tr>
+          <tr><td><b>不可剥夺</b>：不许硬抢</td><td>不能把对方的车推下河</td><td>不能从别人手里夺筷子</td></tr>
+          <tr><td><b>循环等待</b>：一个等一个，绕成一圈</td><td>甲等乙让，乙等甲让</td><td>0 等 1，1 等 2……4 等 0</td></tr>
+        </table>
+      </div>
+      <p>好消息是：<b>只要拆掉其中一个，就不会死锁</b>。最常用的是拆掉“绕成一圈”：给所有筷子编号，规定每人都<b>先拿号小的、再拿号大的</b>。哲学家 4 的两边是 4 号和 0 号，他就得先拿 0 号。这样就不可能绕成一圈了。主线里试了：</p>
+<pre class="out">让哲学家 4 先拿右手的（按叉子编号从小到大拿）：死锁 没有 ；吃饭的顺序： 3210324104</pre>
+
+      <h3>内核怎样发现死锁</h3>
+      <p>要是已经卡住了呢？主线这一步，内核在“没人能跑、也没有要等的事”的时候，画一张图：每个睡着的进程，在等哪把锁；那把锁在谁手里。从一个进程出发，顺着“我在等谁”一路走，要是走回了自己，就是一个圈：</p>
+<pre class="out">   589  发现死锁：哲0（等锁 1） → 哲1（等锁 2） → 哲2（等锁 3） → 哲3（等锁 4） → 哲4（等锁 0） → 回到 哲0；终止 哲4
+  吃饭的顺序： 32103210  退出码： 0 0 0 0 -1</pre>
+      <p>内核挑了圈上的哲学家 4，把他终止，他手里的筷子还回去，别人就能接着吃了。哲学家 4 很委屈（退出码 −1），可总比大家一起饿死强。</p>
+      <div class="fig" id="ragFig">
+        <div class="fig-label">装置 · 第十四章 · 一</div>
+        <h4>资源分配图</h4>
+        <p class="how">圆圈是进程，方块是资源（方块里的点是它有几个）。从方块指向圆圈：分给了它；从圆圈指向方块：它在要。点“化简一步”：找一个“要的东西都能马上给它”的进程，让它做完、把东西都还回来。化简到最后还剩下的，就是死锁的进程。</p>
+        <div class="row" data-k="sc"></div>
+        <div class="row"><button class="btn" data-x="step">化简一步</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 230" role="img" aria-label="资源分配图"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="try">
+        <div class="th"><b>让小蟒卡住两秒</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="dead.py">import threading, time
+a, b = threading.Lock(), threading.Lock()
+def one():
+    with a:
+        time.sleep(0.1)
+        print('一号拿着 a，要 b ……', b.acquire(timeout=2))
+def two():
+    with b:
+        time.sleep(0.1)
+        print('二号拿着 b，要 a ……', a.acquire(timeout=2))
+t1, t2 = threading.Thread(target=one), threading.Thread(target=two)
+t1.start(); t2.start(); t1.join(); t2.join()</pre>
+<pre class="sh">% python3 dead.py</pre>
+          <p>两个线程互相等，两秒以后都打印 <code>False</code>（没拿到，超时放弃）。要是不加 <code>timeout</code>，程序就永远卡在那儿。把 <code>two</code> 改成也先拿 a 再拿 b，再运行看看。</p>
+        </div>
+      </div>
+      <div class="task" data-id="sched-t14a">
+        <div class="th"><b>拆掉另一个条件</b></div>
+        <div class="tb"><p>除了“按编号拿”，你还能想出办法拆掉别的条件吗？比如：哲学家拿不到第二根筷子时，先把第一根放下（拆掉哪一个？）；规定一次要么拿两根、要么一根也不拿（又拆掉哪一个？）。写下来，第二层对一对。</p></div>
+      </div>
+      <div class="pass" data-id="sched-q14a">
+        <div class="qq" data-a="2"><p>死锁要几个条件同时成立？</p><ol><li>一个</li><li>两个</li><li>四个</li></ol><p class="ex">互斥、请求和保持、不可剥夺、循环等待。</p></div>
+        <div class="qq" data-a="0"><p>“先拿号小的、再拿号大的”拆掉的是哪一个条件？</p><ol><li>循环等待</li><li>互斥</li><li>不可剥夺</li></ol><p class="ex">不可能绕成一圈。</p></div>
+        <div class="qq" data-a="1"><p>内核怎样发现死锁？</p><ol><li>看谁跑得最慢</li><li>画“谁在等谁”的图，找圈</li><li>问每个进程</li></ol><p class="ex">顺着等的方向走，走回自己就是圈。</p></div>
+        <div class="qq" data-a="2"><p>发现死锁以后，主线的内核怎么做？</p><ol><li>重启电脑</li><li>什么也不做</li><li>终止圈上的一个进程，它的锁交给别人</li></ol><p class="ex">牺牲一个，救其余的。</p></div>
+        <div class="qq" data-in="不可剥夺"><p>“不能从别人手里夺筷子”是哪个条件？（四个字）</p><p class="ex">不可剥夺。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c14-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：死锁</span><span class="tm">约 65 分钟</span><span class="sum">死锁、饥饿、死循环；产生的原因；预防的四种做法；安全状态和银行家算法（一道原创大题）；资源分配图和死锁定理；解除的三种办法；n(k − 1) + 1 ≤ m。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>四个必要条件、预防避免检测、银行家算法的步骤和它的装置，在《地基》<a href="../base/four.html#c29-2">第二十九章第二层</a>。这里按考纲把每一块写完整。</p>
+      <h3>定义和原因</h3>
+      <p><b>死锁</b>：多个进程因竞争资源而互相等待，若无外力作用，这些进程都无法向前推进。它和两个词要分清：<b>饥饿</b>是某个进程长期得不到资源（可能只有一个进程，它也可能处于就绪态，比如短作业优先下的长作业）；<b>死循环</b>是程序逻辑错误，进程一直在跑。死锁的进程一定处于阻塞态，而且至少有两个。</p>
+      <p>原因：<b>系统资源的竞争</b>（只有对不可剥夺资源的竞争才会死锁；CPU、内存这类可剥夺资源不会）；<b>进程推进顺序非法</b>（请求和释放资源的顺序不当，比如生产者两个 P 写反）。</p>
+      <h3>三类策略</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>策略</th><th>做法</th><th>代价</th></tr>
+          <tr><td><b>预防</b>：破坏必要条件</td><td>
+            破坏<b>互斥</b>：把独占设备改造成共享的（第二十六章的 SPOOLing），多数资源做不到；<br>
+            破坏<b>不可剥夺</b>：拿不到新资源时，释放已有的全部资源，以后重新申请；<br>
+            破坏<b>请求和保持</b>：一次性申请全部资源（静态分配），拿不全就一个也不拿；<br>
+            破坏<b>循环等待</b>：顺序资源分配法，给资源编号，只能按递增顺序申请。</td><td>资源利用率低；可能饥饿；编号顺序不方便新增设备，也和使用顺序不一致</td></tr>
+          <tr><td><b>避免</b>：动态检查</td><td>每次分配前判断分配后系统是否仍处于<b>安全状态</b>，不安全就不分配（银行家算法）</td><td>要事先知道每个进程的最大需求；进程数和资源数固定</td></tr>
+          <tr><td><b>检测和解除</b></td><td>不限制分配，定期（或资源申请失败时）检测；发现死锁再解除</td><td>检测要开销；解除会损失已做的工作</td></tr>
+        </table>
+      </div>
+      <h3>安全状态和银行家算法</h3>
+      <p><b>安全状态</b>：存在一个进程顺序 &lt;P<sub>1</sub>, …, P<sub>n</sub>&gt;（安全序列），按这个顺序依次满足每个进程的最大需求，每个都能顺利做完。系统处于安全状态一定不会死锁；处于<b>不安全状态不一定会死锁</b>（进程未必真的会把最大需求要满），但有死锁的可能。</p>
+      <p>银行家算法的数据结构：可用资源向量 Available、最大需求矩阵 Max、分配矩阵 Allocation、需求矩阵 Need = Max − Allocation。进程 P<sub>i</sub> 发出请求 Request<sub>i</sub> 时：</p>
+      <ol class="plain">
+        <li>若 Request<sub>i</sub> &gt; Need<sub>i</sub>，出错（超过了它声明的最大需求）；</li>
+        <li>若 Request<sub>i</sub> &gt; Available，资源不够，P<sub>i</sub> 等待；</li>
+        <li>试着分配：Available −= Request<sub>i</sub>，Allocation<sub>i</sub> += Request<sub>i</sub>，Need<sub>i</sub> −= Request<sub>i</sub>；</li>
+        <li>执行安全性算法：Work = Available，在没做完的进程里找 Need ≤ Work 的，假定它做完并归还（Work += Allocation），重复；全部能做完就安全，正式分配；否则撤销试分配，P<sub>i</sub> 等待。</li>
+      </ol>
+      <div class="exam">
+        <div class="eh">典型题 · 原创（就是主线第 14 步的数据）</div>
+        <p>系统有 A、B、C 三类资源，总数为 (9, 6, 5)。T<sub>0</sub> 时刻：</p>
+        <div class="tbl"><table class="t">
+          <tr><th>进程</th><th>Max</th><th>Allocation</th></tr>
+          <tr><td>P0</td><td>3 2 3</td><td>1 1 0</td></tr>
+          <tr><td>P1</td><td>4 1 2</td><td>2 0 1</td></tr>
+          <tr><td>P2</td><td>2 4 2</td><td>1 2 1</td></tr>
+          <tr><td>P3</td><td>2 2 3</td><td>0 1 1</td></tr>
+          <tr><td>P4</td><td>5 1 1</td><td>2 0 0</td></tr>
+        </table></div>
+        <p>（1）求 Need 和 Available；（2）T<sub>0</sub> 是否安全？（3）P1 请求 (1, 0, 1)，能否分配？（4）在 T<sub>0</sub> 状态下，P0 请求 (2, 1, 0)，能否分配？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）Need：P0 (2,1,3)、P1 (2,1,1)、P2 (1,2,1)、P3 (2,1,2)、P4 (3,1,1)。已分配合计 (6,4,3)，Available = (9,6,5) − (6,4,3) = (3,2,2)。</p>
+          <p>（2）Work = (3,2,2)：P1 的 Need (2,1,1) ≤ Work，做完，Work = (5,2,3)；P0 (2,1,3) ≤ (5,2,3)，Work = (6,3,3)；P2 (1,2,1)，Work = (7,5,4)；P3 (2,1,2)，Work = (7,6,5)；P4 (3,1,1)，Work = (9,6,5)。安全序列 &lt;P1, P0, P2, P3, P4&gt;（安全序列可以不唯一），安全。</p>
+          <p>（3）(1,0,1) ≤ Need<sub>1</sub> (2,1,1)，≤ Available (3,2,2)。试分配后 Available = (2,2,1)，Need<sub>1</sub> = (1,1,0)，Allocation<sub>1</sub> = (3,0,2)。安全性检查：P1 (1,1,0) ≤ (2,2,1)，Work = (5,2,3)，之后同（2），仍得 &lt;P1, P0, P2, P3, P4&gt;。可以分配。</p>
+          <p>（4）(2,1,0) ≤ Need<sub>0</sub> (2,1,3)，≤ Available (3,2,2)。试分配后 Available = (1,1,2)，Need<sub>0</sub> = (0,0,3)。检查：P0 要 C 3 个 &gt; 2；P1 要 A 2 个 &gt; 1；P2 要 B 2 个 &gt; 1；P3 要 A 2 个；P4 要 A 3 个：没有一个能满足，不安全。不分配，P0 等待。（主线的输出和这里一致。）</p>
+        </div></details>
+      </div>
+      <h3>检测：资源分配图和死锁定理</h3>
+      <p><b>资源分配图</b>：圆圈表示进程，方框表示一类资源（框里的点表示有几个）；从进程指向资源的边是<b>请求边</b>，从资源指向进程的边是<b>分配边</b>。<b>化简</b>：找一个既不阻塞又不孤立的进程（它的请求都能被当前空闲资源满足），去掉它所有的边（相当于它做完、归还资源）；重复。能消去所有边，叫<b>可完全简化</b>。</p>
+      <p><b>死锁定理</b>：S 状态为死锁的充分条件是，当且仅当 S 状态的资源分配图<b>不可完全简化</b>。每类资源只有一个时，图里有环就一定死锁；每类资源有多个时，有环<b>不一定</b>死锁（上面的装置里有一个例子）。主线第 14 步的 <code>detect</code> 就是化简，<code>find_cycle</code> 是单资源时找环的简化版。</p>
+      <h3>解除</h3>
+      <ul class="plain">
+        <li><b>资源剥夺</b>：挂起某些死锁进程，抢占它的资源给别人（要防止被挂起的进程一直拿不到，饥饿）；</li>
+        <li><b>撤销进程</b>：强制撤销部分或全部死锁进程，按优先级、已运行时间、还要多久等选择代价最小的（主线挑了编号最大的）；</li>
+        <li><b>进程回退</b>：让一个或多个进程回退到足以避免死锁的地步，要求系统保存了历史信息（检查点）。</li>
+      </ul>
+      <h3>一个常用的公式</h3>
+      <p>n 个进程共享 m 个同类资源，每个进程最多需要 k 个。最坏的情况是每个进程都拿到 k − 1 个、都还差一个。只要这时还剩一个，就有一个进程能做完、归还，于是不会死锁：</p>
+      <p class="big1" style="text-align:center">n(k − 1) + 1 ≤ m</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）系统有 4 个进程，每个最多需要 3 台同类打印机，至少要几台打印机才能保证不死锁？（2）系统有 10 台磁带机，每个进程最多需要 4 台，最多允许几个进程并发而保证不死锁？</p>
+        <details><summary>看解答</summary><div><p>（1）4 × (3 − 1) + 1 = 9 台。（2）n × 3 + 1 ≤ 10，n ≤ 3，最多 3 个进程。</p></div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Linux 里：造一个死锁，再用调试器看它</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="dl.c">#include &lt;stdio.h&gt;
+#include &lt;pthread.h&gt;
+#include &lt;unistd.h&gt;
+pthread_mutex_t a = PTHREAD_MUTEX_INITIALIZER, b = PTHREAD_MUTEX_INITIALIZER;
+void *one(void *x) { pthread_mutex_lock(&amp;a); sleep(1); pthread_mutex_lock(&amp;b); puts("一号吃上了"); return NULL; }
+void *two(void *x) { pthread_mutex_lock(&amp;b); sleep(1); pthread_mutex_lock(&amp;a); puts("二号吃上了"); return NULL; }
+int main(void) {
+    pthread_t t1, t2;
+    pthread_create(&amp;t1, NULL, one, NULL); pthread_create(&amp;t2, NULL, two, NULL);
+    pthread_join(t1, NULL); pthread_join(t2, NULL);
+    return 0;
+}</pre>
+<pre class="sh">$ gcc -g -pthread dl.c -o dl &amp;&amp; ./dl &amp;
+$ sudo gdb -p $(pgrep -n dl) -batch -ex 'thread apply all bt'
+$ kill %1</pre>
+          <p>程序卡住不动。gdb 打印出两个线程的调用栈，都停在 <code>pthread_mutex_lock</code> 里（下面是 futex 的等待），一个在 <code>one</code>、一个在 <code>two</code>：这就是“谁在等谁”。把 <code>two</code> 改成先锁 a 再锁 b，就好了。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“写多线程程序时，你怎样避免死锁？”</p>
+        <details><summary>看要点</summary><div><p>最重要的一条：<b>固定的加锁顺序</b>（锁的层级），比如按地址或编号从小到大；同时持有多把锁的地方尽量少，持锁时不调用可能再加锁的外部代码（回调）。其次：用 <code>trylock</code> 或带超时的加锁，拿不到就放下手里的、退一下再试；能用一把粗一点的锁就别用好几把细锁；用更高层的工具（消息队列、线程池），减少共享。最后靠工具查：线程消毒器能报告锁顺序反转，Linux 内核里有 lockdep。出了事，用调试器打印所有线程的调用栈，看谁在等谁。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q14b">
+        <div class="qq" data-a="1"><p>下列关于死锁和饥饿的说法，正确的是？</p><ol><li>饥饿的进程一定处于阻塞态</li><li>死锁至少涉及两个进程</li><li>死锁和死循环是一回事</li></ol><p class="ex">饥饿可能是就绪态，可能只有一个进程。</p></div>
+        <div class="qq" data-a="0"><p>“一次性申请全部资源”破坏的是？</p><ol><li>请求和保持</li><li>循环等待</li><li>互斥</li></ol><p class="ex">拿不全就一个也不拿。</p></div>
+        <div class="qq" data-a="2"><p>系统处于不安全状态，则？</p><ol><li>一定死锁</li><li>一定不死锁</li><li>可能死锁</li></ol><p class="ex">安全一定不死锁，不安全不一定死锁。</p></div>
+        <div class="qq" data-in="9"><p>4 个进程，每个最多要 3 台打印机，至少几台才保证不死锁？</p><p class="ex">4 × 2 + 1 = 9。</p></div>
+        <div class="qq" data-a="1"><p>每类资源有多个实例时，资源分配图有环？</p><ol><li>一定死锁</li><li>不一定死锁</li><li>一定不死锁</li></ol><p class="ex">要看能不能完全化简。</p></div>
+        <div class="qq" data-a="0"><p>银行家算法里，Need 等于？</p><ol><li>Max − Allocation</li><li>Available − Allocation</li><li>Max − Available</li></ol><p class="ex">还要多少。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c14-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实系统怎么对付</span><span class="tm">约 15 分钟</span><span class="sum">科夫曼的四个条件；银行家算法为什么很少用；鸵鸟算法；Linux 的 lockdep；数据库的等待图和牺牲事务。</span></div>
+    <div class="lyb">
+      <h3>为什么很少有人用银行家算法</h3>
+      <p>四个必要条件是科夫曼等人 1971 年总结的；银行家算法是迪杰斯特拉 1965 年前后为 THE 系统设计的。可是通用操作系统几乎都不用银行家算法：进程很少事先知道自己最多要多少资源，进程和资源的数目一直在变，每次分配都跑一遍安全性检查也太贵。</p>
+      <p>Unix 和 Windows 对用户进程之间的死锁，大体上采取塔能鲍姆戏称的<b>鸵鸟算法</b>：把头埋进沙子，装作没看见。死锁足够少、预防的代价又足够大时，这是一个理性的工程选择：真卡住了，用户把程序杀掉就是。</p>
+      <h3>内核自己：lockdep</h3>
+      <p>内核里的锁可不能这样。2006 年起，Linux 有了 <b>lockdep</b>：打开它的内核，会记下每次“拿着锁 A 去拿锁 B”的顺序，把所有出现过的顺序画成一张图；一旦发现某处“拿着 B 去拿 A”，即使这一次碰巧没卡住，也立刻报告“可能的死锁”。它查的是第二层说的“循环等待”，而且是在死锁真的发生之前。</p>
+      <h3>数据库：检测出来，牺牲一个</h3>
+      <p>数据库的事务常常要锁好几行，死锁很常见，又不能让用户等下去。所以数据库走的是“检测和解除”：维护一张事务之间的<b>等待图</b>，找到环就选一个代价小的事务回滚。在 MySQL 里你会看到 “Deadlock found when trying to get lock; try restarting transaction”：那个被牺牲的，就是你。主线第 14 步的做法和它几乎一样。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>E. G. Coffman, M. J. Elphick, A. Shoshani, “System Deadlocks”, <i>ACM Computing Surveys</i>, 1971。</li>
+          <li>E. W. Dijkstra, EWD108 / EWD623（银行家算法的手稿）。</li>
+          <li>Linux 内核文档 <code>Documentation/locking/lockdep-design.rst</code>。</li>
+          <li>MySQL 参考手册，“InnoDB 中的死锁”一节。</li>
+          <li>OSTEP 第 32 章“Common Concurrency Problems”。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="14">
+    <div class="mh"><b>主线 · 第 14 步</b><span>死锁检测</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>等待图找环、终止一个进程；银行家算法和检测算法</i></p>
+      <p>五个哲学家都先拿左边的叉子，卡死以后内核顺着“我在等谁”找到 哲0 → 哲1 → … → 哲4 → 哲0 的环，终止哲 4，其余四人吃完；改成按编号拿就不会死锁。再用 <code>safe</code>、<code>request</code>、<code>detect</code> 三个函数算一道银行家题和一道检测题。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>用 C 写银行家算法，读一个描述 Max、Allocation、Available 的文本文件；在 Lima 里造一个两把锁的死锁，用 <code>gdb -p</code> 打印所有线程的调用栈。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>死锁 <span class="en" data-say="deadlock">deadlock</span></b>一组进程都在等别人手里的东西，谁也动不了。</div>
+    <div data-l="1"><b>循环等待 <span class="en" data-say="circular wait">circular wait</span></b>一个等一个，绕成一圈。</div>
+    <div data-l="2"><b>安全状态 <span class="en" data-say="safe state">safe state</span></b>能找到一个让所有进程都做完的顺序。</div>
+    <div data-l="2"><b>银行家算法 <span class="en" data-say="banker's algorithm">banker's algorithm</span></b>分配前先检查是否仍然安全。</div>
+    <div data-l="2"><b>资源分配图 <span class="en" data-say="resource allocation graph">resource allocation graph</span></b>进程、资源、请求边、分配边。</div>
+    <div data-l="3"><b>鸵鸟算法 <span class="en" data-say="ostrich algorithm">ostrich algorithm</span></b>装作没看见。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>互斥、拿着还要、不许抢、绕成一圈，四个都有才死锁；拆一个就好，最常用的是按编号拿。内核画“谁等谁”的图找圈，再牺牲一个。</div>
+    <div><i>第二层带走</i>预防破条件，避免查安全，检测靠化简。安全不死锁，不安全未必死锁；单实例有环必死锁，多实例未必。n(k − 1) + 1 ≤ m。</div>
+    <div><i>第三层带走</i>通用系统对用户进程装作没看见；内核用 lockdep 提前抓顺序反转；数据库检测出环就回滚一个事务。</div>
+  </div>
+</section>

@@ -763,6 +763,35 @@ def xlate(va, kind):
     return mm['base'] + va
 
 
+def uread(va):
+    """内核替用户读它的内存：按“用户的地址”翻译（坏地址照样报错）"""
+    mode = CPU['mode']
+    CPU['mode'] = 'user'
+    try:
+        return pread(xlate(wrap(va), 'r'))
+    finally:
+        CPU['mode'] = mode
+
+
+def uwrite(va, v):
+    mode = CPU['mode']
+    CPU['mode'] = 'user'
+    try:
+        pwrite(xlate(wrap(va), 'w'), v)
+    finally:
+        CPU['mode'] = mode
+
+
+def read_str(addr, limit=200):
+    s = ''
+    while len(s) < limit:
+        ch = uread(addr + len(s))
+        if ch == 0:
+            break
+        s += chr(ch)
+    return s
+
+
 def set_state(t, s):
     if K['trace']:
         K['log'].append(f'{CLK["now"]:6d}  {t["name"]}：{t["state"]} → {s}')
@@ -1572,6 +1601,776 @@ def demo():
         e = submit('E', p_io(10, 10, 120), 0, 20)
         run()
         print(f'  {p:<4} E 平均每次醒来等 {e["wait"] / e["runs"]:>5.1f} 拍才上 CPU，E 在 {e["end"]} 拍结束；时间线 {gantt(60)[:60]}')
+
+#>> 9
+# ---------- 第 9 步 · 共享内存和竞态 ----------
+# 内核留出一页（物理地址 0E00—0EFF）给大家共用：每个进程的地址 D000—D0FF 都翻译到这一页。
+# 两个进程同时给 D000 那个数加一，加着加着就丢了。
+SHM_VA, SHM_PA, SHM_SIZE = 0xD000, 0x0E00, 0x100
+
+
+def xlate(va, kind):
+    if CPU['mode'] == 'kernel':
+        return va
+    if SHM_VA <= va < SHM_VA + SHM_SIZE:          # 共享的那一页：谁来都翻译到同一个地方
+        return SHM_PA + va - SHM_VA
+    mm = K['cur']['mm']
+    if va >= mm['limit']:
+        raise Fault('越界', va)
+    return mm['base'] + va
+
+
+def shm(i):
+    return signed(MEM[SHM_PA + i])
+
+
+_reset6 = reset
+
+
+def reset():
+    _reset6()
+    for i in range(SHM_SIZE):
+        MEM[SHM_PA + i] = 0
+
+
+def p_add(n):
+    """给 D000 加 n 次 1：读出来、加一、写回去，三条指令"""
+    return f'''
+start:  SET r5, 0xD000
+        SET r4, {n}
+loop:   LW r1, 0(r5)      ; 读
+        ADDI r1, r1, 1    ; 加一
+        SW r1, 0(r5)      ; 写回去
+        ADDI r4, r4, -1
+        BNE loop
+        SYS 0
+'''
+
+
+def p_peterson(me, n):
+    """彼得森算法：D001、D002 是两人的“我想进”，D003 是“让谁先”"""
+    other = 1 - me
+    return f'''
+start:  SET r5, 0xD000
+        SET r4, {n}
+loop:   LLI r1, 1
+        SW r1, {1 + me}(r5)    ; flag[我] = 1：我想进
+        LLI r1, {other}
+        SW r1, 3(r5)           ; turn = 对方：你先请
+wait:   LW r1, {1 + other}(r5) ; 对方想进吗？
+        CMP r1, r0
+        BEQ cs                 ; 不想：我进
+        LW r1, 3(r5)
+        LLI r2, {other}
+        CMP r1, r2
+        BEQ wait               ; 对方想进、又轮到对方：等
+cs:     LW r1, 0(r5)           ; ---- 临界区 ----
+        ADDI r1, r1, 1
+        SW r1, 0(r5)           ; ---- 临界区完 ----
+        SW r0, {1 + me}(r5)    ; flag[我] = 0：我出来了
+        ADDI r4, r4, -1
+        BNE loop
+        SYS 0
+'''
+
+
+def race(make, q, n=200):
+    global QUANTUM
+    QUANTUM = q
+    reset()
+    K['policy'] = 'RR'
+    a, b = spawn('A', make(0, n)), spawn('B', make(1, n))
+    run()
+    QUANTUM = 50
+    return shm(0), a, b
+
+
+def demo():
+    print('两个进程各给共享的 D000 加 200 次，应该是 400：')
+    for q in (23, 37, 50, 61, 97):
+        v, a, b = race(lambda me, n: p_add(n), q)
+        print(f'  时间片 {q:>3}：结果 {v}，丢了 {400 - v} 次')
+    print('换成彼得森算法：')
+    for q in (23, 50, 97):
+        v, a, b = race(p_peterson, q)
+        print(f'  时间片 {q:>3}：结果 {v}；两人一共用了 {a["cpu"] + b["cpu"]} 拍（只加不等只要 {2 * (200 * 5 + 3)} 拍）')
+
+#>> 10
+# ---------- 第 10 步 · 锁 ----------
+# 硬件给了一条“读出旧值、写进新值，中间谁也插不进来”的指令 XCHG。用它做自旋锁；
+# 再让内核做一种“拿不到就睡觉”的锁：SYS 11 加锁、SYS 12 解锁（r1 = 锁的编号）。
+K.update(mx={})
+
+
+def p_spin(n):
+    """自旋锁放在 D004：XCHG 换出 1，换回来的是 0 才算拿到"""
+    return f'''
+start:  SET r5, 0xD000
+        SET r3, 0xD004
+        SET r4, {n}
+loop:
+acq:    LLI r1, 1
+        XCHG r1, (r3)     ; 原子地：把 1 放进锁，把锁原来的值拿出来
+        CMP r1, r0
+        BNE acq           ; 原来就是 1：别人拿着，接着转
+        LW r1, 0(r5)      ; ---- 临界区 ----
+        ADDI r1, r1, 1
+        SET r2, 40
+work:   ADDI r2, r2, -1   ; 在临界区里多干一会儿
+        BNE work
+        SW r1, 0(r5)      ; ---- 临界区完 ----
+        SW r0, 0(r3)      ; 放开锁
+        ADDI r4, r4, -1
+        BNE loop
+        SYS 0
+'''
+
+
+def p_mutex(n):
+    """同样的事，用内核的睡眠锁（0 号锁）"""
+    return f'''
+start:  SET r5, 0xD000
+        SET r4, {n}
+loop:   LLI r1, 0
+        SYS 11            ; 加锁：拿不到就睡
+        LW r1, 0(r5)
+        ADDI r1, r1, 1
+        SET r2, 40
+work:   ADDI r2, r2, -1
+        BNE work
+        SW r1, 0(r5)
+        LLI r1, 0
+        SYS 12            ; 解锁：有人在等就交给他
+        ADDI r4, r4, -1
+        BNE loop
+        SYS 0
+'''
+
+
+def block(t, why, retry=False):
+    """让 t 睡下：记下在等什么；retry 表示醒来以后把这次系统调用重做一遍"""
+    end_burst(t)
+    deschedule(t, 'blocked')
+    t['blk'] = why
+    if retry:
+        t['regs']['pc'] = wrap(t['regs']['pc'] - 1)
+
+
+def wake(t):
+    if t['state'] == 'blocked':
+        t['blk'] = None
+        sched_add(t)
+
+
+def mutex(i):
+    return K['mx'].setdefault(i, {'owner': None, 'q': deque()})
+
+
+@syscall(11, 'lock')
+def sys_lock(t):
+    m = mutex(CPU['r'][1])
+    if m['owner'] is None:
+        m['owner'] = t['pid']
+    elif m['owner'] == t['pid']:
+        CPU['r'][1] = MASK                        # 自己锁自己：报错，不睡
+    else:
+        m['q'].append(t)
+        block(t, ('lock', CPU['r'][1]))
+
+
+@syscall(12, 'unlock')
+def sys_unlock(t):
+    m = mutex(CPU['r'][1])
+    if m['owner'] != t['pid']:
+        CPU['r'][1] = MASK
+        return
+    give(m)
+
+
+def give(m):
+    """把锁交给排在最前面、还活着的人；没人等就空着"""
+    m['owner'] = None
+    while m['q']:
+        w = m['q'].popleft()
+        if w['state'] == 'blocked':
+            m['owner'] = w['pid']
+            wake(w)
+            return
+
+
+_finish7 = finish
+
+
+def finish(t, code, why=None):
+    for m in K['mx'].values():                     # 死的时候还拿着锁：内核替它放开
+        if m['owner'] == t['pid']:
+            give(m)
+    _finish7(t, code, why)
+
+
+_reset9 = reset
+
+
+def reset():
+    _reset9()
+    K.update(mx={})
+
+
+def spin_count(ts, prog):
+    """数一数在 acq 那三条指令上转了多少拍"""
+    return sum(t.get('spins', 0) for t in ts)
+
+
+def demo():
+    print('两个进程各加 100 次，每次在临界区里多干 80 拍：')
+    for name, make in (('自旋锁', p_spin), ('睡眠锁', p_mutex)):
+        reset()
+        K['policy'] = 'RR'
+        a, b = spawn('A', make(100)), spawn('B', make(100))
+        run()
+        busy = a['cpu'] + b['cpu']
+        print(f'  {name}：结果 {shm(0)}；一共 {CLK["now"]} 拍，用户态 {busy} 拍，系统调用 {K["calls"].get("lock", 0) + K["calls"].get("unlock", 0)} 次，切换 {K["switches"]} 次')
+    print('自旋锁多出来的用户态拍数，就是拿不到锁时在原地打转（单核上，转到时间片用完才会换人）。')
+
+#>> 11
+# ---------- 第 11 步 · 信号量 ----------
+# 信号量 = 一个数 + 一个队列。P：数减一，减成负的就去排队睡觉；V：数加一，有人在睡就叫醒一个。
+# SYS 13 设初值（r1 编号、r2 初值），SYS 14 是 P，SYS 15 是 V。
+K.update(sem={}, semlog=[])
+
+
+def sem(i):
+    return K['sem'].setdefault(i, {'v': 0, 'q': deque()})
+
+
+def semlog(t, op, i):
+    s = sem(i)
+    if K.get('semtrace'):
+        K['semlog'].append(f'{CLK["now"]:6d}  {t["name"]} {op}({i})  → 值 {s["v"]:>2}  在等：{" ".join(w["name"] for w in s["q"]) or "—"}')
+
+
+@syscall(13, 'sem_init')
+def sys_sem_init(t):
+    K['sem'][CPU['r'][1]] = {'v': signed(CPU['r'][2]), 'q': deque()}
+
+
+@syscall(14, 'P')
+def sys_P(t):
+    i = CPU['r'][1]
+    s = sem(i)
+    s['v'] -= 1
+    if s['v'] < 0:
+        s['q'].append(t)
+        semlog(t, 'P', i)
+        block(t, ('sem', i))
+    else:
+        semlog(t, 'P', i)
+
+
+@syscall(15, 'V')
+def sys_V(t):
+    i = CPU['r'][1]
+    s = sem(i)
+    s['v'] += 1
+    if s['v'] <= 0:
+        while s['q']:
+            w = s['q'].popleft()
+            if w['state'] == 'blocked':
+                wake(w)
+                break
+    semlog(t, 'V', i)
+
+
+def new_sem(i, v):
+    K['sem'][i] = {'v': v, 'q': deque()}
+
+
+_reset10 = reset
+
+
+def reset():
+    _reset10()
+    K.update(sem={}, semlog=[], semtrace=False)
+
+
+def p_sem_add(n):
+    """把 1 号信号量（初值 1）当锁用"""
+    return f'''
+start:  SET r5, 0xD000
+        SET r4, {n}
+loop:   LLI r1, 1
+        SYS 14            ; P(1)
+        LW r1, 0(r5)
+        ADDI r1, r1, 1
+        SW r1, 0(r5)
+        LLI r1, 1
+        SYS 15            ; V(1)
+        ADDI r4, r4, -1
+        BNE loop
+        SYS 0
+'''
+
+
+P_FIRST = '''
+; 先干活，干完了 V(2)：告诉后面的人可以开始了
+start:  SET r2, 300
+work:   ADDI r2, r2, -1
+        BNE work
+        SET r1, msg
+        SYS 3
+        LLI r1, 2
+        SYS 15            ; V(2)
+        SYS 0
+msg:    .str "甲：水烧开了。"
+'''
+
+P_SECOND = '''
+; 一上来先 P(2)：甲没 V 之前，我只能等
+start:  LLI r1, 2
+        SYS 14            ; P(2)
+        SET r1, msg
+        SYS 3
+        SYS 0
+msg:    .str "乙：泡茶。"
+'''
+
+
+def demo():
+    reset()
+    K['policy'] = 'RR'
+    new_sem(1, 1)
+    spawn('A', p_sem_add(200))
+    spawn('B', p_sem_add(200))
+    run()
+    print('用信号量（初值 1）做互斥：两个进程各加 200 次，结果', shm(0))
+    reset()
+    K['policy'] = 'RR'
+    K['semtrace'] = True
+    new_sem(2, 0)
+    spawn('乙', P_SECOND)
+    spawn('甲', P_FIRST)
+    run()
+    print('用信号量（初值 0）做同步：乙先跑，也得等甲 →', console())
+    for line in K['semlog']:
+        print(line)
+
+#>> 12
+# ---------- 第 12 步 · 生产者和消费者 ----------
+# 一个有 4 格的缓冲区放在共享页里（D010—D013，D008 是放的位置 in，D009 是取的位置 out）。
+# 三个信号量：0 号 mutex = 1，1 号 empty = 4（空格子），2 号 full = 0（有货的格子）。
+def p_producer(n, wrong=False):
+    first, second = ((0, 1) if wrong else (1, 0))
+    return f'''
+start:  SET r5, 0xD000
+        LLI r4, 1             ; 第几件货
+ploop:  LLI r1, {first}
+        SYS 14                ; P({'mutex' if wrong else 'empty'})
+        LLI r1, {second}
+        SYS 14                ; P({'empty' if wrong else 'mutex'})
+        LW r2, 8(r5)          ; in
+        ADD r3, r5, r2
+        SW r4, 16(r3)         ; buf[in] = 货
+        ADDI r2, r2, 1
+        LLI r3, 3
+        AND r2, r2, r3        ; in = (in + 1) % 4
+        SW r2, 8(r5)
+        LLI r1, 0
+        SYS 15                ; V(mutex)
+        LLI r1, 2
+        SYS 15                ; V(full)
+        ADDI r4, r4, 1
+        LLI r1, {n + 1}
+        CMP r4, r1
+        BNE ploop
+        SYS 0
+'''
+
+
+def p_consumer(n, nap):
+    return f'''
+start:  SET r5, 0xD000
+        LLI r4, {n}
+cloop:  LLI r1, 2
+        SYS 14                ; P(full)
+        LLI r1, 0
+        SYS 14                ; P(mutex)
+        LW r2, 9(r5)          ; out
+        ADD r3, r5, r2
+        LW r1, 16(r3)         ; 货 = buf[out]
+        SYS 2                 ; 打印
+        ADDI r2, r2, 1
+        LLI r3, 3
+        AND r2, r2, r3
+        SW r2, 9(r5)
+        LLI r1, 0
+        SYS 15                ; V(mutex)
+        LLI r1, 1
+        SYS 15                ; V(empty)
+        LLI r1, {nap}
+        SYS 7                 ; 歇一会儿（吃得慢）
+        ADDI r4, r4, -1
+        BNE cloop
+        SYS 0
+'''
+
+
+def pc_run(wrong=False):
+    reset()
+    K['policy'] = 'RR'
+    new_sem(0, 1)
+    new_sem(1, 4)
+    new_sem(2, 0)
+    pr = spawn('产', p_producer(12, wrong))
+    co = spawn('消', p_consumer(12, 40))
+    run(20000)
+    return pr, co
+
+
+def demo():
+    pr, co = pc_run()
+    print('生产者放 12 件，消费者一件一件取：', console())
+    print(f'  生产者被“empty”挡住睡了 {pr["runs"] - 1} 次；用了 {CLK["now"]} 拍')
+    print('把生产者的两个 P 换个顺序（先 P(mutex) 再 P(empty)）：')
+    pr, co = pc_run(wrong=True)
+    print('  消费者取到：', console())
+    for t in (pr, co):
+        print(f'  {t["name"]}：{t["state"]}，在等 {t.get("blk")}')
+    print(f'  信号量：mutex = {K["sem"][0]["v"]}，empty = {K["sem"][1]["v"]}，full = {K["sem"][2]["v"]}。两个人都在睡，谁也叫不醒谁：死锁。')
+
+#>> 13
+# ---------- 第 13 步 · 管道 ----------
+# 每个进程有一张“文件描述符表”：0 和 1 是控制台，3 往后是打开的东西。
+# 管道是内核里的一个有界缓冲区：SYS 17 read(fd, buf, n)、SYS 18 write(fd, buf, n)、SYS 19 close(fd)、SYS 20 pipe(两个格子的地址)。
+# 缓冲区空了，读的人睡；满了，写的人睡。睡醒以后，这次系统调用重做一遍。
+PIPE_CAP = 8
+CONSOLE = ('con',)
+
+
+def fds(t):
+    return t.setdefault('fds', {0: CONSOLE, 1: CONSOLE})
+
+
+def new_pipe():
+    return {'buf': deque(), 'readers': 0, 'writers': 0, 'rq': deque(), 'wq': deque(), 'blocks': 0}
+
+
+def wake_all(q):
+    while q:
+        wake(q.popleft())
+
+
+def install(t, fd, end):
+    kind, p = end
+    fds(t)[fd] = end
+    p['readers' if kind == 'pr' else 'writers'] += 1
+
+
+def connect_pipe(writer, wfd, reader, rfd):
+    """内核替两个进程接好一根管道（第二十八章的外壳会用 fork 做这件事）"""
+    p = new_pipe()
+    install(writer, wfd, ('pw', p))
+    install(reader, rfd, ('pr', p))
+    return p
+
+
+def close_fd(t, fd):
+    end = fds(t).pop(fd, None)
+    if end is None or end == CONSOLE:
+        return end is not None
+    kind, p = end[0], end[1]
+    if kind == 'pr':
+        p['readers'] -= 1
+        wake_all(p['wq'])                          # 读的人没了：写的人醒来会发现
+    elif kind == 'pw':
+        p['writers'] -= 1
+        wake_all(p['rq'])                          # 写的人没了：读的人醒来读到“结束”
+    return True
+
+
+@syscall(17, 'read')
+def sys_read(t):
+    fd, buf, n = CPU['r'][1], CPU['r'][2], CPU['r'][3]
+    end = fds(t).get(fd)
+    if end is None or end[0] == 'pw':
+        CPU['r'][1] = MASK
+        return
+    if end == CONSOLE:
+        CPU['r'][1] = 0                            # 键盘还没接上（第二十六章）
+        return
+    p = end[1]
+    if not p['buf']:
+        if p['writers'] == 0:
+            CPU['r'][1] = 0                        # 读到“结束”
+            return
+        p['rq'].append(t)
+        p['blocks'] += 1
+        block(t, ('pipe-read', fd), retry=True)
+        return
+    k = 0
+    while k < n and p['buf']:
+        uwrite(buf + k, p['buf'].popleft())
+        k += 1
+    wake_all(p['wq'])
+    CPU['r'][1] = k
+
+
+@syscall(18, 'write')
+def sys_write(t):
+    fd, buf, n = CPU['r'][1], CPU['r'][2], CPU['r'][3]
+    end = fds(t).get(fd)
+    if end is None or end[0] == 'pr':
+        CPU['r'][1] = MASK
+        return
+    if end == CONSOLE:
+        OUT.append(''.join(chr(uread(buf + i)) for i in range(n)))
+        CPU['r'][1] = n
+        return
+    p = end[1]
+    if p['readers'] == 0:
+        CPU['r'][1] = MASK                         # 没人读了：写失败（Unix 上还会收到 SIGPIPE）
+        return
+    space = PIPE_CAP - len(p['buf'])
+    if space == 0:
+        p['wq'].append(t)
+        p['blocks'] += 1
+        block(t, ('pipe-write', fd), retry=True)
+        return
+    k = min(n, space)
+    for i in range(k):
+        p['buf'].append(uread(buf + i))
+    wake_all(p['rq'])
+    CPU['r'][1] = k
+
+
+@syscall(19, 'close')
+def sys_close(t):
+    CPU['r'][1] = 0 if close_fd(t, CPU['r'][1]) else MASK
+
+
+@syscall(20, 'pipe')
+def sys_pipe(t):
+    p = new_pipe()
+    f = fds(t)
+    r = next(i for i in range(3, 64) if i not in f)
+    install(t, r, ('pr', p))
+    w = next(i for i in range(3, 64) if i not in f)
+    install(t, w, ('pw', p))
+    uwrite(CPU['r'][1], r)
+    uwrite(CPU['r'][1] + 1, w)
+
+
+_finish10 = finish
+
+
+def finish(t, code, why=None):
+    for fd in list(fds(t)):                        # 进程结束：内核替它关掉所有打开的东西
+        close_fd(t, fd)
+    _finish10(t, code, why)
+
+
+P_WRITER = '''
+; 把一句话分几次写进 3 号（管道的写端），每次最多 5 个字
+start:  SET r5, msg
+        SET r4, 16            ; 一共 16 个字
+wl:     LLI r1, 3
+        MOV r2, r5
+        LLI r3, 5
+        CMP r4, r3
+        BGE full
+        MOV r3, r4            ; 不到 5 个就写剩下的
+full:   SYS 18                ; write(3, r5, r3) → r1 = 写进去几个
+        ADD r5, r5, r1
+        SUB r4, r4, r1
+        BNE wl
+        LLI r1, 3
+        SYS 19                ; close(3)：我写完了
+        LLI r1, 0
+        SYS 0
+msg:    .str "你好，我从管道那头来，一路很挤。"
+'''
+
+P_READER = '''
+; 从 3 号（管道的读端）一次读最多 4 个字，原样写到 1 号（屏幕），读到 0 个就结束
+start:
+rl:     LLI r1, 3
+        SET r2, buf
+        LLI r3, 4
+        SYS 17                ; read(3, buf, 4) → r1 = 读到几个
+        CMP r1, r0
+        BEQ done
+        MOV r3, r1
+        LLI r1, 1
+        SET r2, buf
+        SYS 18                ; write(1, buf, 读到的个数)
+        LLI r1, '|'
+        SYS 1                 ; 每读一次画一道竖线
+        B rl
+done:   LLI r1, 0
+        SYS 0
+buf:    .space 4
+'''
+
+
+def demo():
+    reset()
+    K['policy'] = 'RR'
+    w = spawn('写', P_WRITER)
+    r = spawn('读', P_READER)
+    p = connect_pipe(w, 3, r, 3)
+    run()
+    print('读的那头收到（竖线是每次 read 的分界）：')
+    print(' ', console())
+    print(f'  管道只有 {PIPE_CAP} 格；有人因为管道空或满睡了 {p["blocks"]} 次；read 调用 {K["calls"].get("read", 0)} 次')
+    print(f'  写的人退出码 {w["code"]}，读的人退出码 {r["code"]}；管道两头都关了：读者 {p["readers"]}，写者 {p["writers"]}')
+
+#>> 14
+# ---------- 第 14 步 · 死锁检测 ----------
+# 没人能跑、也没有要等的事件、可还有进程在睡：内核画一张“谁在等谁”的图，找环。
+# 找到了，就挑环上一个进程杀掉，它拿着的锁交给下一个人。另外写一个银行家算法和一个检测算法。
+K.update(deadlocks=[])
+
+
+def waits_for(t):
+    """t 在等哪个进程？（只看锁：锁有主人）"""
+    b = t.get('blk')
+    if t['state'] == 'blocked' and b and b[0] == 'lock':
+        return mutex(b[1])['owner']
+    return None
+
+
+def find_cycle():
+    for t in PROCS.values():
+        seen, cur = [], t['pid']
+        while cur is not None and cur not in seen:
+            seen.append(cur)
+            cur = waits_for(PROCS[cur])
+        if cur is not None:
+            return seen[seen.index(cur):]
+    return None
+
+
+def idle():
+    if K['events']:
+        nxt = K['events'][0][0]
+        if nxt > CLK['now']:
+            K['idle'] += nxt - CLK['now']
+            K['tl'].append(['.', CLK['now'], nxt])
+            CLK['now'] = nxt
+        return True
+    cyc = find_cycle()
+    if cyc:
+        names = ' → '.join(f'{PROCS[p]["name"]}（等锁 {PROCS[p]["blk"][1]}）' for p in cyc)
+        victim = PROCS[max(cyc)]
+        K['deadlocks'].append(f'{CLK["now"]:6d}  发现死锁：{names} → 回到 {PROCS[cyc[0]]["name"]}；终止 {victim["name"]}')
+        kill(victim, '为解除死锁被内核终止')
+        return True
+    return False
+
+
+_reset11 = reset
+
+
+def reset():
+    _reset11()
+    K.update(deadlocks=[])
+
+
+def p_phil(i, n=5, rounds=2, left_first=True):
+    left, right = i, (i + 1) % n
+    a, b = (left, right) if left_first else (right, left)
+    return f'''
+; 哲学家 {i}：先拿 {a} 号叉子，想一会儿，再拿 {b} 号，吃（打印自己的号），放下两把
+start:  LLI r4, {rounds}
+again:  LLI r1, {a}
+        SYS 11
+        SET r2, 30
+think:  ADDI r2, r2, -1
+        BNE think
+        LLI r1, {b}
+        SYS 11
+        LLI r1, '{i}'
+        SYS 1
+        LLI r1, {a}
+        SYS 12
+        LLI r1, {b}
+        SYS 12
+        ADDI r4, r4, -1
+        BNE again
+        LLI r1, 0
+        SYS 0
+'''
+
+
+def safe(avail, maxm, alloc):
+    """银行家算法的安全性检查：返回一个安全序列，没有就返回 None"""
+    n, m = len(alloc), len(avail)
+    work, done, seq = avail[:], [False] * n, []
+    need = [[maxm[i][j] - alloc[i][j] for j in range(m)] for i in range(n)]
+    while len(seq) < n:
+        for i in range(n):
+            if not done[i] and all(need[i][j] <= work[j] for j in range(m)):
+                work = [work[j] + alloc[i][j] for j in range(m)]
+                done[i] = True
+                seq.append(i)
+                break
+        else:
+            return None
+    return seq
+
+
+def request(i, req, avail, maxm, alloc):
+    """进程 i 请求 req：先试着分给它，看还安全不安全"""
+    m = len(avail)
+    if any(req[j] > maxm[i][j] - alloc[i][j] for j in range(m)):
+        return '出错：超过了它自己声明的最大需求'
+    if any(req[j] > avail[j] for j in range(m)):
+        return '现在资源不够：等'
+    a2 = [avail[j] - req[j] for j in range(m)]
+    al2 = [row[:] for row in alloc]
+    al2[i] = [alloc[i][j] + req[j] for j in range(m)]
+    s = safe(a2, maxm, al2)
+    return f'分配以后仍然安全，安全序列 {" ".join("P%d" % k for k in s)}：同意' if s else '分配以后不安全：不同意，让它等'
+
+
+def detect(avail, alloc, req):
+    """死锁检测（资源分配图的化简）：能做完的都做完，剩下的就是死锁的进程"""
+    n, m = len(alloc), len(avail)
+    work, done = avail[:], [all(x == 0 for x in alloc[i]) for i in range(n)]
+    changed = True
+    while changed:
+        changed = False
+        for i in range(n):
+            if not done[i] and all(req[i][j] <= work[j] for j in range(m)):
+                work = [work[j] + alloc[i][j] for j in range(m)]
+                done[i] = changed = True
+    return [i for i in range(n) if not done[i]]
+
+
+def demo():
+    reset()
+    K['policy'] = 'RR'
+    for i in range(5):
+        spawn(f'哲{i}', p_phil(i))
+    run()
+    print('五个哲学家都先拿左手的叉子：')
+    for line in K['deadlocks']:
+        print(line)
+    print('  吃饭的顺序：', console(), ' 退出码：', ' '.join(str(t['code']) for t in PROCS.values()))
+    reset()
+    K['policy'] = 'RR'
+    for i in range(5):
+        spawn(f'哲{i}', p_phil(i, left_first=(i != 4)))
+    run()
+    print('让哲学家 4 先拿右手的（按叉子编号从小到大拿）：死锁', '有' if K['deadlocks'] else '没有', '；吃饭的顺序：', console())
+    avail = [3, 2, 2]
+    maxm = [[3, 2, 3], [4, 1, 2], [2, 4, 2], [2, 2, 3], [5, 1, 1]]
+    alloc = [[1, 1, 0], [2, 0, 1], [1, 2, 1], [0, 1, 1], [2, 0, 0]]
+    s = safe(avail, maxm, alloc)
+    print('银行家：可用', avail, '安全序列', ' '.join('P%d' % i for i in s))
+    for i, req in ((1, [1, 0, 1]), (0, [2, 1, 0]), (4, [1, 0, 0])):
+        print(f'  P{i} 请求 {req}：{request(i, req, avail, maxm, alloc)}')
+    print('检测：可用 [0, 0, 1]，三个进程各拿着一些、还要一些 → 死锁的进程',
+          ['P%d' % i for i in detect([0, 0, 1], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[0, 1, 0], [1, 0, 0], [0, 0, 1]])])
 
 #>> 0
 if __name__ == '__main__':

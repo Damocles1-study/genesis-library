@@ -1,0 +1,198 @@
+<section class="chap" id="c26" data-vol="卷九 · 设备">
+  <div class="chead">
+    <div class="big">缓</div>
+    <div>
+      <div class="no">卷九 · 第二十六章</div>
+      <h2>缓冲和假脱机</h2>
+      <dl><dt>讲什么</dt><dd>键盘的字先放进一个桶里，按回车才交出去；退格在桶里就改掉了；打印机一次只能给一个人用，大家先把要打的抄在本子上：假脱机；408 的缓冲的目的、单缓冲和双缓冲的时间、循环缓冲、缓冲池、缓冲区和高速缓存的区别、SPOOLing 的组成和特点；Linux 的终端行规程、macOS 的打印队列</dd><dt>装置</dt><dd>单缓冲还是双缓冲</dd></dl>
+      <div class="crs" data-c="系统"></div>
+      <div class="lvs"><a data-l="1" href="#c26-1">第一层 · 25 分钟</a><a data-l="2" href="#c26-2">第二层 · 50 分钟</a><a data-l="3" href="#c26-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我在终端里打错了字，按退格改，程序怎么知道我改过？</span></div>
+    <div class="l"><i class="j">舅</i><span>程序根本不知道。你打的字先放在内核的一个桶里，退格在桶里就改掉了，按了回车，整行才交给程序。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出键盘缓冲区做什么，为什么按回车以后程序才拿到一整行。</li>
+      <li><span class="lg lg1">一</span>说出假脱机怎样让两个人“同时”用一台打印机。</li>
+      <li><span class="lg lg2">二</span>算出单缓冲和双缓冲处理一块数据的时间；说出循环缓冲和缓冲池的结构；分清缓冲区和高速缓存。</li>
+      <li><span class="lg lg2">二</span>说出 SPOOLing 的组成和三个特点。</li>
+      <li><span class="lg lg3">三</span>说出终端的“规范模式”和“原始模式”，以及 Mac 的打印队列在哪儿。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c26-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第二十五章</span><span class="tm">约 25 分钟</span></div>
+    <div class="lyb">
+      <h3>键盘的桶</h3>
+      <p>你按一个键，键盘就举手（中断），内核把这个字放进一个<b>缓冲区</b>，像一个桶。主线的桶有 32 格，满了再按的键就丢了。</p>
+      <p>程序要读键盘，内核不是一个字一个字地给它，而是<b>等你按回车</b>，凑满一整行才交出去。在这之前：</p>
+      <ul class="plain">
+        <li>你打的字，内核替程序显示在屏幕上（<b>回显</b>）；</li>
+        <li>你按退格，内核直接从桶里拿掉最后一个字。程序根本不知道你打错过。</li>
+      </ul>
+      <p>主线里，有人在键盘上打了 <code>helo</code>、退格、<code>lo wro</code>、退格、退格、<code>orld</code>、回车：</p>
+<pre class="out">屏幕（回显、\b 是退格，最后是程序说的话）： 'helo\x08lo wro\x08\x08orld\n你打的是：hello world\n'</pre>
+      <p>程序收到的只是改好的 “hello world”。</p>
+      <div class="mc">
+        <h5>像排队买票</h5>
+        <p>售票员（CPU）很快，排队的人（键盘的字）来得很慢、一个一个来。与其让售票员干等，不如让人先在队里排着，攒够了再一起办。桶就是那条队。</p>
+      </div>
+      <h3>打印机只有一台</h3>
+      <p>打印机很慢，打一个字要 15 拍，而且一次只能给一个人用：甲在打，乙就得等甲打完。</p>
+      <p>办法叫<b>假脱机</b>（SPOOLing）：甲“打印”时，其实只是把要打的字写进磁盘上 <code>/spool</code> 目录里的一个文件，写完就算交差，马上去干别的；乙也一样。内核有一个“打印守护者”，把这些文件一个一个慢慢地送去打印。</p>
+<pre class="out">不假脱机：甲在 371 拍、乙在 610 拍做完；打印机在 612 拍打完
+假脱机：  甲在 208 拍、乙在 329 拍做完；打印机在 550 拍打完</pre>
+      <p>假脱机时，甲乙都早早做完了；打印机照样一份一份打，纸上的顺序一样。一台只能独占的打印机，看起来像是大家可以同时用。</p>
+      <div class="try">
+        <div class="th"><b>看你的 Mac 的打印队列</b><span class="tm">2 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% lpstat -p
+% lpq</pre>
+          <p>没有打印机的话会说没有。Mac 用的打印系统叫 CUPS，你点“打印”时，文件先进它的队列（就在磁盘上），再由它一份份送给打印机。</p>
+        </div>
+      </div>
+      <div class="task" data-id="sched-t26a">
+        <div class="th"><b>把桶变小</b></div>
+        <div class="tb"><p>在第 26 步的代码里把 <code>TTY_CAP = 32</code> 改成 <code>TTY_CAP = 5</code>，运行。程序收到的还是 hello world 吗？丢了几个键（<code>K['tty']['lost']</code>）？</p></div>
+      </div>
+      <div class="pass" data-id="sched-q26a">
+        <div class="qq" data-a="1"><p>程序读键盘时，什么时候拿到字？</p><ol><li>每按一个键马上拿到</li><li>按了回车，凑满一行</li><li>关机时</li></ol><p class="ex">规范模式下，内核攒够一行才交出去。</p></div>
+        <div class="qq" data-a="0"><p>你按退格，谁把字删掉的？</p><ol><li>内核，在键盘缓冲区里</li><li>程序</li><li>键盘自己</li></ol><p class="ex">程序根本不知道你打错过。</p></div>
+        <div class="qq" data-in="回显"><p>你打的字由内核替程序显示在屏幕上，叫什么？（两个字）</p><p class="ex">回显。</p></div>
+        <div class="qq" data-a="2"><p>假脱机时，程序“打印”其实是在做什么？</p><ol><li>直接让打印机打</li><li>什么也不做</li><li>把要打的写进磁盘上的一个文件</li></ol><p class="ex">打印守护者再慢慢打。</p></div>
+        <div class="qq" data-a="1"><p>假脱机让打印机看起来？</p><ol><li>变快了</li><li>像能同时给好几个人用</li><li>变成了磁盘</li></ol><p class="ex">独占设备变成逻辑上的共享设备。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c26-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：缓冲区管理、SPOOLing</span><span class="tm">约 50 分钟</span><span class="sum">缓冲的目的；单缓冲 max(C, T) + M；双缓冲 max(C + M, T)；循环缓冲；缓冲池的三个队列和四个工作缓冲区；缓冲区和高速缓存的区别；SPOOLing 的输入井、输出井、输入进程、输出进程和三个特点；两道原创计算题。</span></div>
+    <div class="lyb">
+      <h3>为什么要缓冲</h3>
+      <p>缓和 CPU 和 I/O 设备速度不匹配的矛盾；减少对 CPU 的中断次数（攒够一批再中断一次）；放宽对 CPU 响应时间的要求；提高 CPU 和设备之间的并行性。缓冲区可以是硬件（设备里的缓存），更多的是内存里的一块区域。</p>
+      <h3>单缓冲和双缓冲</h3>
+      <p>设：从设备把一块数据输入缓冲区要 T，把缓冲区的数据传送到用户区要 M，CPU 处理这一块要 C。缓冲区的规矩是：<b>缓冲区没满时不能往外取，没空时不能往里写</b>。</p>
+      <ul class="plain">
+        <li><b>没有缓冲</b>：数据直接输入用户区，处理完才能输入下一块，每块 T + C。</li>
+        <li><b>单缓冲</b>：输入下一块（T）可以和处理这一块（C）同时进行，但 M 期间缓冲区被占着，两边都得等。稳定后每块 <b>max(C, T) + M</b>。</li>
+        <li><b>双缓冲</b>：两个缓冲区轮流用：设备往一个里写时，另一个的数据可以传送、处理。每块 <b>max(C + M, T)</b>。T 很大时设备一直在忙（瓶颈在设备），C + M 很大时 CPU 一直在忙。</li>
+      </ul>
+      <div class="fig" id="bufFig">
+        <div class="fig-label">装置 · 第二十六章 · 一</div>
+        <h4>单缓冲还是双缓冲</h4>
+        <p class="how">拖动 T、M、C，看处理 5 块数据的时间线。每一行是一样东西在忙：设备往缓冲区输入、缓冲区传给用户区、CPU 处理。</p>
+        <div class="row" data-k="b"></div>
+        <label class="lab">T（输入一块）：<b id="bfTO"></b></label><input type="range" id="bfT" min="1" max="200" value="100">
+        <label class="lab">M（传到用户区）：<b id="bfMO"></b></label><input type="range" id="bfM" min="1" max="100" value="20">
+        <label class="lab">C（处理一块）：<b id="bfCO"></b></label><input type="range" id="bfC" min="1" max="200" value="60">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 110" role="img" aria-label="缓冲的时间线"></svg></div>
+        <div class="kv"></div>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某文件占 10 个磁盘块，从磁盘读一块到缓冲区要 100 μs，从缓冲区传到用户区要 50 μs，CPU 处理一块要 50 μs。（1）用单缓冲，读入并处理完这个文件要多久？（2）用双缓冲呢？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）单缓冲：每块 max(C, T) + M = max(50, 100) + 50 = 150 μs。前 9 块按这个节奏，最后一块还要加上它自己的处理时间 C：10 × 150 + 50 = 1550 μs。（画时间线：第一块 0—100 输入、100—150 传送、150—200 处理；第二块 150 才能开始输入（缓冲区在 150 空出来），250 输入完……第十块 1450 输入完、1500 传送完、1550 处理完。）</p>
+          <p>（2）双缓冲：每块 max(C + M, T) = max(100, 100) = 100 μs，设备一直在忙；最后一块输入完后还要 M + C：10 × 100 + 50 + 50 = 1100 μs。</p>
+          <p>做这类题最稳妥的办法是画时间线，再找规律；只记公式，容易漏掉开头和结尾。</p>
+        </div></details>
+      </div>
+      <h3>循环缓冲和缓冲池</h3>
+      <ul class="plain">
+        <li><b>循环缓冲</b>：多个大小相等的缓冲区连成一个环，一个指针 in 指向下一个可以写入的空缓冲区，一个指针 out 指向下一个可以取出的满缓冲区。主线的键盘缓冲区就是一个（用 Python 的 deque 代替了 in 和 out）。这正是第十二章的有界缓冲区。</li>
+        <li><b>缓冲池</b>：系统里一大堆公用的缓冲区，组成三个队列：<b>空缓冲队列</b>、<b>装满输入数据的队列</b>、<b>装满输出数据的队列</b>；还有四种<b>工作缓冲区</b>：用于收容输入数据（hin）、提取输入数据（sin）、收容输出数据（hout）、提取输出数据（sout）。例如输入时，从空缓冲队列取一个当 hin，装满后挂到输入队列；进程要数据时，从输入队列取一个当 sin，提取完挂回空缓冲队列。</li>
+      </ul>
+      <p><b>缓冲区和高速缓存</b>的区别：高速缓存存放的是低速设备上某些数据的<b>复制</b>（高速缓存里有的，低速设备上一定有）；缓冲区存放的是低速设备传给高速设备的数据（或反过来），这些数据在低速设备上<b>不一定有备份</b>，再从缓冲区传过去。共同点是都介于高速设备和低速设备之间。主线第 24 步的块缓存，严格说是“磁盘的高速缓存”；键盘缓冲区是缓冲区。</p>
+      <h3>SPOOLing</h3>
+      <p>SPOOLing（假脱机）用磁盘上的空间模拟“脱机输入输出”：早年的大型机用一台小机器把卡片上的作业先抄到磁带上，大机器再从磁带读，叫脱机；SPOOLing 用进程代替那台小机器、用磁盘代替磁带。组成：</p>
+      <ul class="plain">
+        <li><b>输入井</b>和<b>输出井</b>：磁盘上的两块区域，分别收容输入设备送来的数据和用户进程的输出数据；</li>
+        <li><b>输入缓冲区</b>和<b>输出缓冲区</b>：内存里的，暂存要送进输入井、从输出井送出的数据；</li>
+        <li><b>输入进程</b>和<b>输出进程</b>：模拟脱机时的外围控制机，把输入设备的数据送进输入井，把输出井的数据送到输出设备。</li>
+      </ul>
+      <p>以打印为例：进程要打印时，输出进程在输出井里为它申请一块空间把数据放进去，再填一张“打印请求表”挂到打印队列上，进程就算打印完了；打印机空闲时，输出进程按队列一个个打。主线的 <code>/spool</code> 目录就是输出井，<code>lp_daemon</code> 就是输出进程。特点：<b>提高了 I/O 速度</b>（进程面对的是磁盘而不是慢设备）；<b>把独占设备改造成共享设备</b>；<b>实现了虚拟设备</b>（每个进程都以为自己独占一台打印机）。代价是占用磁盘空间和内存，还要一个常驻的进程。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>判断：（1）SPOOLing 技术是以磁盘为基础的；（2）SPOOLing 把共享设备改造成独占设备；（3）高速缓存里的数据在磁盘上一定有备份；（4）用双缓冲时，CPU 处理一块的时间一定是 max(C + M, T)；（5）键盘输入的数据在被程序读走之前，在磁盘上有备份。</p>
+        <details><summary>看解答</summary><div><p>（1）对，输入井和输出井在磁盘上；（2）错，反过来；（3）对；（4）错，这是每处理一块平均所用的时间（稳定后），不是 CPU 处理的时间；（5）错，键盘的数据只在缓冲区里。</p></div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Linux 里：关掉终端的“一整行”</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+<pre class="sh">$ stty -a | head -3
+$ stty -icanon -echo; dd bs=1 count=5 2&gt;/dev/null | od -c; stty sane</pre>
+          <p><code>stty -a</code> 里的 <code>icanon</code> 就是“规范模式”（攒一行），<code>echo</code> 是回显，<code>erase = ^?</code> 是退格键。第二行关掉规范模式和回显，然后读 5 个字节：每按一个键就读到一个，屏幕上也不显示；最后 <code>stty sane</code> 恢复。主线第 29 步的方格岛用 34 号系统调用做的就是这件事。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“为什么用 printf 调试多线程或者会崩溃的程序时，有时候看不到最后几行输出？”</p>
+        <details><summary>看要点</summary><div><p>stdio 在用户态也有缓冲：输出到终端时是行缓冲（遇到换行才 write），输出到文件或管道时是全缓冲（攒满几 KB 才 write）。程序崩溃（段错误、被 kill -9）时，用户态缓冲区里的数据还没交给内核，就跟着进程一起没了。办法：调试输出写到 stderr（不缓冲），或者 <code>fflush(stdout)</code>，或者 <code>setvbuf</code> 关掉缓冲。这是“用户层的缓冲”，和本章内核里的缓冲是一个道理。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q26b">
+        <div class="qq" data-in="150"><p>T = 100、M = 50、C = 50，单缓冲每块用时多少？</p><p class="ex">max(50, 100) + 50 = 150。</p></div>
+        <div class="qq" data-in="100"><p>同样的数，双缓冲每块用时多少？</p><p class="ex">max(50 + 50, 100) = 100。</p></div>
+        <div class="qq" data-a="1"><p>缓冲池里，收容输入数据用的工作缓冲区叫？</p><ol><li>sin</li><li>hin</li><li>hout</li></ol><p class="ex">h 是收容（hold），s 是提取。</p></div>
+        <div class="qq" data-a="2"><p>SPOOLing 的输入井和输出井在？</p><ol><li>内存里</li><li>打印机里</li><li>磁盘上</li></ol><p class="ex">用磁盘模拟脱机的磁带。</p></div>
+        <div class="qq" data-a="0"><p>下列哪个是缓冲区和高速缓存的区别？</p><ol><li>高速缓存里的数据在低速设备上一定有备份，缓冲区不一定</li><li>缓冲区一定在硬件里</li><li>高速缓存只用于键盘</li></ol><p class="ex">一个是复制，一个是中转。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c26-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">终端和打印</span><span class="tm">约 15 分钟</span><span class="sum">终端的行规程：规范模式和原始模式、Ctrl-C 怎样变成信号；伪终端；CUPS 的打印队列。</span></div>
+    <div class="lyb">
+      <h3>行规程</h3>
+      <p>Unix 的终端驱动和程序之间有一层<b>行规程</b>（line discipline）：规范模式下它负责攒一行、回显、处理退格和 Ctrl-U（删掉整行）；遇到 Ctrl-C，它不把这个字交给程序，而是给前台进程组发 SIGINT 信号（第十三章），Ctrl-Z 发 SIGTSTP，Ctrl-D 让读的人读到 0（文件结束，主线的外壳就是这样退出的）。vim、游戏这类程序关掉规范模式进入<b>原始模式</b>，自己处理每一个键。</p>
+      <p>你在 Mac 上打开的“终端”窗口并没有真的串口终端，内核给它一对<b>伪终端</b>：一头接终端程序（显示窗口），一头当作“终端设备”交给外壳。<code>tty</code> 命令会告诉你它叫 <code>/dev/ttys000</code> 之类的名字。</p>
+      <div class="try">
+        <div class="th"><b>你的终端叫什么</b><span class="tm">1 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% tty
+% stty -a | grep -o 'intr = ^C'</pre>
+        </div>
+      </div>
+      <h3>打印队列</h3>
+      <p>macOS 和大多数 Linux 用的打印系统都是 CUPS（通用 Unix 打印系统，2007 年起归苹果维护）：打印任务先变成文件进入 <code>/var/spool/cups</code>，调度程序（cupsd）再按队列把它们转换成打印机能懂的格式、送出去。和主线的 <code>/spool</code> 加打印守护者一模一样，只是多了格式转换和网络打印。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>W. R. Stevens, S. A. Rago,《UNIX 环境高级编程》第 18 章“终端 I/O”、第 5 章“标准 I/O 库”（缓冲）。</li>
+          <li>Linux 手册页 <code>man 3 termios</code>。</li>
+          <li>汤小丹等《计算机操作系统》第 6 章：缓冲和 SPOOLing 的 408 约定。</li>
+          <li>CUPS 官方文档（cups.org / OpenPrinting）。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="26">
+    <div class="mh"><b>主线 · 第 26 步</b><span>键盘和打印机</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>键盘环形缓冲区（攒一行 / 来一个字给一个字）、打印机驱动、/spool 和打印守护者</i></p>
+      <p>键盘中断把字放进 32 格的缓冲区，回显、处理退格，攒满一行才交给读的人；34 号系统调用切到“来一个字给一个字”。打印机打一个字 15 拍，同一时刻只给一个人用；打开假脱机以后，“打印”就是写 /spool 里的一个文件，守护者再一份份送去打。甲乙做完的时间从 371、610 拍提前到 208、329 拍。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>在 Lima 里用 <code>stty -icanon -echo</code> 加一个 C 程序逐键读取；在 Mac 上用 <code>lpstat</code>、<code>lpq</code> 看 CUPS 的队列。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>缓冲区 <span class="en" data-say="buffer">buffer</span></b>快慢之间临时放数据的地方。</div>
+    <div data-l="1"><b>回显 <span class="en" data-say="echo">echo</span></b>你打的字由内核显示出来。</div>
+    <div data-l="1"><b>假脱机 <span class="en" data-say="spooling">SPOOLing</span></b>先写进磁盘，再慢慢送给设备。</div>
+    <div data-l="2"><b>双缓冲 <span class="en" data-say="double buffering">double buffering</span></b>两个缓冲区轮流用。</div>
+    <div data-l="2"><b>缓冲池 <span class="en" data-say="buffer pool">buffer pool</span></b>一大堆公用的缓冲区和三个队列。</div>
+    <div data-l="3"><b>行规程 <span class="en" data-say="line discipline">line discipline</span></b>终端驱动里攒行、回显、处理特殊键的那一层。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>键盘的字先进桶，回车才交出一整行，退格在桶里就改了。打印机只有一台，大家先把要打的写进磁盘，守护者再一份份打：假脱机。</div>
+    <div><i>第二层带走</i>单缓冲 max(C, T) + M，双缓冲 max(C + M, T)，算题先画时间线。缓冲池三个队列四个工作缓冲区。高速缓存是复制，缓冲区是中转。SPOOLing：输入井输出井在磁盘，独占变共享。</div>
+    <div><i>第三层带走</i>行规程把 Ctrl-C 变成信号；终端窗口是一对伪终端；Mac 的打印队列在 CUPS 里。</div>
+  </div>
+</section>

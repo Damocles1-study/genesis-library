@@ -3397,6 +3397,2259 @@ def demo():
     run(4000)
     print(f'跑到第 4000 拍时，甲最近 1000 拍的工作集是 {ws_size(t, 1000)} 页，最近 100 拍是 {ws_size(t, 100)} 页')
 
+#>> 22
+# ---------- 第 22 步 · 文件和目录 ----------
+# 先在内存里做一个文件系统：每个文件、目录是一个“索引节点”（inode），目录是一张“名字 → 索引节点号”的表。
+# 打开一个文件，系统打开文件表里多一项（记着读到哪儿了），进程的文件描述符表里多一个号码指向它。
+# 16 open(路径, 方式)、17 read、18 write、19 close、27 mkdir、28 unlink、29 link、30 readdir。
+O_READ, O_WRITE, O_CREATE, O_TRUNC, O_APPEND = 1, 2, 4, 8, 16
+T_FILE, T_DIR, T_DEV = 1, 2, 3
+FS = {'ino': {}, 'next': 1}
+K.update(oft=[])
+
+
+def fs_alloc(kind):
+    ino = FS['next']
+    FS['next'] += 1
+    FS['ino'][ino] = {'type': kind, 'nlink': 0, 'data': {} if kind == T_DIR else [], 'major': 0}
+    return ino
+
+
+def fs_free(ino):
+    FS['ino'].pop(ino, None)
+
+
+def fs_type(ino):
+    return FS['ino'][ino]['type']
+
+
+def fs_nlink(ino, d=0):
+    FS['ino'][ino]['nlink'] += d
+    return FS['ino'][ino]['nlink']
+
+
+def fs_size(ino):
+    return len(FS['ino'][ino]['data'])
+
+
+def fs_read(ino, off, n):
+    return FS['ino'][ino]['data'][off:off + n]
+
+
+def fs_write(ino, off, words):
+    d = FS['ino'][ino]['data']
+    while len(d) < off:
+        d.append(0)
+    d[off:off + len(words)] = words
+    return len(words)
+
+
+def fs_trunc(ino):
+    FS['ino'][ino]['data'] = []
+
+
+def fs_lookup(d, name):
+    return FS['ino'][d]['data'].get(name)
+
+
+def fs_dirlink(d, name, ino):
+    FS['ino'][d]['data'][name] = ino
+
+
+def fs_dirunlink(d, name):
+    FS['ino'][d]['data'].pop(name, None)
+
+
+def fs_names(d):
+    return list(FS['ino'][d]['data'])
+
+
+def mkfs():
+    FS['ino'].clear()
+    FS['next'] = 1
+    root = fs_alloc(T_DIR)
+    fs_nlink(root, 1)
+    return root
+
+
+ROOT = 1
+
+
+def namei(path, parent=False):
+    """沿着路径一级一级找：返回索引节点号（parent=True 时返回 (上一级目录, 最后的名字)）"""
+    parts = [p for p in path.split('/') if p]
+    cur = ROOT
+    for i, p in enumerate(parts):
+        if parent and i == len(parts) - 1:
+            return cur, p
+        if fs_type(cur) != T_DIR:
+            return None
+        cur = fs_lookup(cur, p)
+        if cur is None:
+            return None
+    return (cur, '') if parent else cur
+
+
+def create(path, kind, major=0):
+    pr = namei(path, parent=True)
+    if pr is None or not pr[1]:
+        return None
+    d, name = pr
+    old = fs_lookup(d, name)
+    if old is not None:
+        return old if kind == T_FILE and fs_type(old) == T_FILE else None
+    ino = fs_alloc(kind)
+    if kind == T_DEV:
+        set_major(ino, major)
+    fs_nlink(ino, 1)
+    fs_dirlink(d, name, ino)
+    return ino
+
+
+def set_major(ino, m):
+    FS['ino'][ino]['major'] = m
+
+
+def get_major(ino):
+    return FS['ino'][ino]['major']
+
+
+def open_count(ino):
+    return sum(e['ref'] for e in K['oft'] if e['ino'] == ino and e['ref'] > 0)
+
+
+def unlink(path):
+    pr = namei(path, parent=True)
+    if pr is None:
+        return False
+    d, name = pr
+    ino = fs_lookup(d, name)
+    if ino is None or (fs_type(ino) == T_DIR and fs_names(ino)):
+        return False                            # 没有这个名字，或者是个不空的目录
+    fs_dirunlink(d, name)
+    if fs_nlink(ino, -1) == 0 and open_count(ino) == 0:
+        fs_free(ino)                            # 最后一个名字没了、也没人开着：真的删掉
+    return True
+
+
+def link(old, new):
+    ino = namei(old)
+    pr = namei(new, parent=True)
+    if ino is None or pr is None or fs_type(ino) == T_DIR or fs_lookup(*pr) is not None:
+        return False
+    fs_dirlink(pr[0], pr[1], ino)
+    fs_nlink(ino, 1)
+    return True
+
+
+def kwrite(path, text):
+    """内核替你写一个文件（相当于提前装好）"""
+    ino = create(path, T_FILE)
+    fs_trunc(ino)
+    fs_write(ino, 0, [ord(c) for c in text])
+    return ino
+
+
+def kread(path):
+    ino = namei(path)
+    return ''.join(chr(w) for w in fs_read(ino, 0, fs_size(ino))) if ino else None
+
+
+@syscall(16, 'open')
+def sys_open(t):
+    path, mode = read_str(CPU['r'][1]), CPU['r'][2]
+    ino = create(path, T_FILE) if mode & O_CREATE else namei(path)
+    if ino is None or (fs_type(ino) == T_DIR and mode & O_WRITE):
+        CPU['r'][1] = MASK
+        return
+    if mode & O_TRUNC and fs_type(ino) == T_FILE:
+        fs_trunc(ino)
+    e = {'ino': ino, 'off': fs_size(ino) if mode & O_APPEND else 0, 'mode': mode, 'ref': 1}
+    K['oft'].append(e)
+    f = fds(t)
+    fd = next(i for i in range(3, 64) if i not in f)
+    f[fd] = ('file', e)
+    CPU['r'][1] = fd
+
+
+_sys_read13 = SYSCALLS[17][1]
+_sys_write13 = SYSCALLS[18][1]
+
+
+def file_read(t, e, buf, n):
+    words = fs_read(e['ino'], e['off'], n)
+    for i, w in enumerate(words):
+        uwrite(buf + i, w)
+    e['off'] += len(words)
+    return len(words)
+
+
+def file_write(t, e, buf, n):
+    words = [uread(buf + i) for i in range(n)]
+    k = fs_write(e['ino'], e['off'], words)
+    e['off'] += k
+    return k
+
+
+@syscall(17, 'read')
+def sys_read(t):
+    end = fds(t).get(CPU['r'][1])
+    if end and end[0] == 'file':
+        e = end[1]
+        CPU['r'][1] = file_read(t, e, CPU['r'][2], CPU['r'][3]) if e['mode'] & O_READ else MASK
+    else:
+        _sys_read13(t)
+
+
+@syscall(18, 'write')
+def sys_write(t):
+    end = fds(t).get(CPU['r'][1])
+    if end and end[0] == 'file':
+        e = end[1]
+        CPU['r'][1] = file_write(t, e, CPU['r'][2], CPU['r'][3]) if e['mode'] & O_WRITE else MASK
+    else:
+        _sys_write13(t)
+
+
+_close_fd13 = close_fd
+
+
+def close_fd(t, fd):
+    end = fds(t).get(fd)
+    if end and end[0] == 'file':
+        fds(t).pop(fd)
+        e = end[1]
+        e['ref'] -= 1
+        if e['ref'] == 0:
+            K['oft'].remove(e)
+            ino = e['ino']
+            if ino in FS['ino'] and fs_nlink(ino) == 0 and open_count(ino) == 0:
+                fs_free(ino)                    # 早就没名字了，最后一个人关掉才真的删
+        return True
+    return _close_fd13(t, fd)
+
+
+_install13 = install
+
+
+def install(t, fd, end):
+    if end[0] == 'file':
+        fds(t)[fd] = end
+        end[1]['ref'] += 1
+    else:
+        _install13(t, fd, end)
+
+
+@syscall(27, 'mkdir')
+def sys_mkdir(t):
+    CPU['r'][1] = 0 if create(read_str(CPU['r'][1]), T_DIR) else MASK
+
+
+@syscall(28, 'unlink')
+def sys_unlink(t):
+    CPU['r'][1] = 0 if unlink(read_str(CPU['r'][1])) else MASK
+
+
+@syscall(29, 'link')
+def sys_link(t):
+    CPU['r'][1] = 0 if link(read_str(CPU['r'][1]), read_str(CPU['r'][2])) else MASK
+
+
+@syscall(30, 'readdir')
+def sys_readdir(t):
+    """把一个目录里的名字用空格连起来，写进 buf（最多 n 个字），返回写了几个字"""
+    ino = namei(read_str(CPU['r'][1]) or '/')
+    if ino is None or fs_type(ino) != T_DIR:
+        CPU['r'][1] = MASK
+        return
+    names = sorted(fs_names(ino))
+    s = ' '.join(n + ('/' if fs_type(fs_lookup(ino, n)) == T_DIR else '') for n in names) + '\n'
+    s = s[:CPU['r'][3]]
+    for i, ch in enumerate(s):
+        uwrite(CPU['r'][2] + i, ord(ch))
+    CPU['r'][1] = len(s)
+
+
+_reset21 = reset
+
+
+def reset():
+    _reset21()
+    K.update(oft=[])
+
+
+def tree(d=None, pre=''):
+    d = d or ROOT
+    out = []
+    for n in sorted(fs_names(d)):
+        c = fs_lookup(d, n)
+        if fs_type(c) == T_DIR:
+            out.append(f'{pre}{n}/')
+            out += tree(c, pre + '  ')
+        else:
+            out.append(f'{pre}{n}  （索引节点 {c}，{fs_size(c)} 个字，{fs_nlink(c)} 个名字）')
+    return out
+
+
+P_DIARY = '''
+; 打开（没有就建）/home/日记，写一句话；关掉；再打开读出来，原样写到屏幕上
+start:  SET r1, path
+        LLI r2, 14            ; 写 + 建 + 清空（2 + 4 + 8）
+        SYS 16                ; open → r1 = 文件描述符
+        MOV r4, r1
+        MOV r1, r4
+        SET r2, msg
+        LLI r3, 9
+        SYS 18                ; write(fd, msg, 9)
+        MOV r1, r4
+        SYS 19                ; close
+        SET r1, path
+        LLI r2, 1             ; 只读
+        SYS 16
+        MOV r4, r1
+        MOV r1, r4
+        SET r2, buf
+        LLI r3, 32
+        SYS 17                ; read(fd, buf, 32) → r1 = 读到几个
+        MOV r3, r1
+        LLI r1, 1
+        SET r2, buf
+        SYS 18                ; 写到屏幕（1 号）
+        MOV r1, r4
+        SYS 19
+        LLI r1, 0
+        SYS 0
+path:   .str "/home/日记"
+msg:    .str "今天写了一个内核。"
+buf:    .space 32
+'''
+
+
+def demo():
+    reset()
+    mkfs()
+    create('/home', T_DIR)
+    create('/bin', T_DIR)
+    kwrite('/home/作业', '一加一等于二')
+    K['policy'] = 'RR'
+    spawn('写日记', P_DIARY)
+    run()
+    print('程序写进去又读出来：', console())
+    link('/home/日记', '/home/备份')
+    print('给日记再起一个名字“备份”以后：')
+    print('\n'.join(tree()))
+    unlink('/home/日记')
+    print('删掉“日记”这个名字：', '还能用“备份”读到：', kread('/home/备份'))
+    print('打开文件表现在有', len(K['oft']), '项（程序都关掉了）')
+
+#>> 23
+# ---------- 第 23 步 · 搬上磁盘 ----------
+# 把文件系统真的放进磁盘（每块 64 个字）：
+#   第 2 块 超级块；第 3—4 块 位示图（每一位表示一块用没用）；第 5—20 块 索引节点表（每个 16 字，一块放 4 个，共 64 个）；
+#   第 21—29 块 留给日志（第 24 步）；第 30 块起是数据块。
+# 索引节点：类型、链接数、大小、设备号、10 个直接块号、1 个一次间接块号（间接块里放 64 个块号）。最大文件 74 块。
+# 目录项：8 个字：名字 7 个字 + 索引节点号；一块放 8 项。
+SB, BMAP, ITAB, LOG, DATA = 2, 3, 5, 21, 30
+NINODE, IPB, NDIRECT, NIND = 64, 4, 10, BLOCK
+MAGIC_FS = 0x5846                               # 'X' 'F'
+K.update(dreads=0, dwrites=0)
+
+
+def disk_rd(b):
+    K['dreads'] += 1
+    return DISK[b][:]
+
+
+def disk_wr(b, data):
+    K['dwrites'] += 1
+    DISK[b] = list(data) + [0] * (BLOCK - len(data))
+
+
+def bread(b):
+    return disk_rd(b)
+
+
+def bwrite(b, data):
+    disk_wr(b, data)
+
+
+def bit_get(b):
+    blk = bread(BMAP + b // (BLOCK * 16))
+    w = (b % (BLOCK * 16)) // 16
+    return (blk[w] >> (b % 16)) & 1
+
+
+def bit_set(b, v):
+    nb = BMAP + b // (BLOCK * 16)
+    blk = bread(nb)
+    w = (b % (BLOCK * 16)) // 16
+    blk[w] = (blk[w] | (1 << (b % 16))) if v else (blk[w] & ~(1 << (b % 16)))
+    bwrite(nb, blk)
+
+
+def balloc():
+    """在位示图里找一个 0：把它改成 1，把那一块清零"""
+    for nb in range(2):
+        blk = bread(BMAP + nb)
+        for w in range(BLOCK):
+            if blk[w] != 0xFFFF:
+                for k in range(16):
+                    b = nb * BLOCK * 16 + w * 16 + k
+                    if b >= DATA and b < NBLK and not (blk[w] >> k) & 1:
+                        blk[w] |= 1 << k
+                        bwrite(BMAP + nb, blk)
+                        bwrite(b, [0] * BLOCK)
+                        return b
+    return None
+
+
+def bfree(b):
+    bit_set(b, 0)
+
+
+def iread(ino):
+    blk = bread(ITAB + ino // IPB)
+    k = (ino % IPB) * 16
+    return blk[k:k + 16]
+
+
+def iwrite(ino, words):
+    nb = ITAB + ino // IPB
+    blk = bread(nb)
+    k = (ino % IPB) * 16
+    blk[k:k + 16] = words
+    bwrite(nb, blk)
+
+
+def fs_alloc(kind):
+    for ino in range(1, NINODE):
+        if iread(ino)[0] == 0:
+            iwrite(ino, [kind] + [0] * 15)
+            return ino
+    return None
+
+
+def bmap(ino, n, alloc=False):
+    """文件的第 n 块在磁盘的哪一块（alloc：没有就分一块）"""
+    ip = iread(ino)
+    if n < NDIRECT:
+        if ip[4 + n] == 0 and alloc:
+            ip[4 + n] = balloc()
+            iwrite(ino, ip)
+        return ip[4 + n]
+    n -= NDIRECT
+    if n >= NIND:
+        return 0
+    if ip[14] == 0:
+        if not alloc:
+            return 0
+        ip[14] = balloc()
+        iwrite(ino, ip)
+    ind = bread(ip[14])
+    if ind[n] == 0 and alloc:
+        ind[n] = balloc()
+        bwrite(ip[14], ind)
+    return ind[n]
+
+
+def fs_free(ino):
+    ip = iread(ino)
+    for b in ip[4:14]:
+        if b:
+            bfree(b)
+    if ip[14]:
+        for b in bread(ip[14]):
+            if b:
+                bfree(b)
+        bfree(ip[14])
+    iwrite(ino, [0] * 16)
+
+
+def fs_type(ino):
+    return iread(ino)[0]
+
+
+def fs_nlink(ino, d=0):
+    ip = iread(ino)
+    if d:
+        ip[1] += d
+        iwrite(ino, ip)
+    return ip[1]
+
+
+def fs_size(ino):
+    return iread(ino)[2]
+
+
+def set_major(ino, m):
+    ip = iread(ino)
+    ip[3] = m
+    iwrite(ino, ip)
+
+
+def get_major(ino):
+    return iread(ino)[3]
+
+
+def fs_read(ino, off, n):
+    size = fs_size(ino)
+    n = max(0, min(n, size - off))
+    out = []
+    while len(out) < n:
+        p = off + len(out)
+        b = bmap(ino, p // BLOCK)
+        blk = bread(b) if b else [0] * BLOCK
+        take = min(BLOCK - p % BLOCK, n - len(out))
+        out += blk[p % BLOCK:p % BLOCK + take]
+    return out
+
+
+def fs_write(ino, off, words):
+    done = 0
+    while done < len(words):
+        p = off + done
+        b = bmap(ino, p // BLOCK, alloc=True)
+        if not b:
+            break                               # 文件太大了（超过 74 块）或者磁盘满了
+        blk = bread(b)
+        take = min(BLOCK - p % BLOCK, len(words) - done)
+        blk[p % BLOCK:p % BLOCK + take] = words[done:done + take]
+        bwrite(b, blk)
+        done += take
+    ip = iread(ino)
+    if off + done > ip[2]:
+        ip[2] = off + done
+        iwrite(ino, ip)
+    return done
+
+
+def fs_trunc(ino):
+    kind, nlink, major = iread(ino)[0], iread(ino)[1], iread(ino)[3]
+    fs_free(ino)
+    iwrite(ino, [kind, nlink, 0, major] + [0] * 12)
+
+
+def ents(d):
+    """目录的每一项：(在目录里的位置, 名字, 索引节点号)"""
+    words = fs_read(d, 0, fs_size(d))
+    out = []
+    for k in range(0, len(words), 8):
+        e = words[k:k + 8]
+        if e[7]:
+            out.append((k, ''.join(chr(c) for c in e[:7] if c), e[7]))
+    return out
+
+
+def fs_lookup(d, name):
+    for k, n, ino in ents(d):
+        if n == name[:7]:
+            return ino
+    return None
+
+
+def fs_dirlink(d, name, ino):
+    words = fs_read(d, 0, fs_size(d))
+    slot = next((k for k in range(0, len(words), 8) if words[k + 7] == 0), len(words))
+    e = [ord(c) for c in name[:7]]
+    fs_write(d, slot, e + [0] * (7 - len(e)) + [ino])
+
+
+def fs_dirunlink(d, name):
+    for k, n, ino in ents(d):
+        if n == name[:7]:
+            fs_write(d, k, [0] * 8)
+
+
+def fs_names(d):
+    return [n for k, n, ino in ents(d)]
+
+
+def mkfs():
+    """格式化：清空第 2 块以后，写超级块，位示图里标出前 30 块已用，建根目录（索引节点 1）"""
+    for b in range(SB, NBLK):
+        DISK[b] = [0] * BLOCK
+    DISK[SB][:7] = [MAGIC_FS, NBLK, NINODE, BMAP, ITAB, LOG, DATA]
+    for b in range(DATA):
+        bit_set(b, 1)
+    iwrite(0, [0xFFFF] + [0] * 15)               # 0 号索引节点不用（0 表示“没有”）
+    root = fs_alloc(T_DIR)
+    fs_nlink(root, 1)
+    return root
+
+
+def used_blocks():
+    return sum(bit_get(b) for b in range(DATA, NBLK))
+
+
+def demo():
+    reset()
+    mkfs()
+    print('超级块：', ' '.join(hx(w) for w in DISK[SB][:7]), '（魔数 XF、2048 块、64 个索引节点、位示图在 3、索引节点表在 5、日志在 21、数据从 30 开始）')
+    create('/home', T_DIR)
+    kwrite('/home/作业', '一加一等于二')
+    K['policy'] = 'RR'
+    spawn('写日记', P_DIARY)
+    run()
+    print('程序写进去又读出来：', console())
+    ino = namei('/home/日记')
+    print(f'/home/日记 是 {ino} 号索引节点：', iread(ino)[:6], '…  第 0 块数据在磁盘第', iread(ino)[4], '块')
+    big = kwrite('/home/长文', '方格岛' * 1500)
+    ip = iread(big)
+    print(f'一个 4500 字的长文：{(4500 + 63) // 64} 块数据；直接块 {ip[4:14]}，间接块在第 {ip[14]} 块，里面放着 {sum(1 for b in bread(ip[14]) if b)} 个块号')
+    print(f'数据区用了 {used_blocks()} 块；读回来对不对：{kread("/home/长文") == "方格岛" * 1500}')
+    unlink('/home/长文')
+    print(f'删掉长文以后用了 {used_blocks()} 块；最大的文件 = (10 + 64) × 64 = {(NDIRECT + NIND) * BLOCK} 个字')
+    print('\n'.join(tree()))
+
+#>> 24
+# ---------- 第 24 步 · 缓存和日志 ----------
+# 块缓存：最近用过的 8 块留在内存里，读写先找它（写回式，sync 时才真写盘）。
+# 日志：一次操作（比如“建一个文件并写进去”）要改好几块。先把这几块原样写进日志区，再写一个“提交”记录，
+# 然后才写到它们真正的位置。断电以后开机，看日志：提交了的就重放一遍，没提交的就当没发生。
+from collections import OrderedDict
+CACHE_N = 8
+K.update(bc=OrderedDict(), bhit=0, bmiss=0, txn=None, journal=False, crash_at=None)
+
+
+class Crash(Exception):
+    pass
+
+
+def disk_wr(b, data):
+    if K['crash_at'] is not None and K['dwrites'] >= K['crash_at']:
+        raise Crash()                           # 断电了：这一次和以后的写都没写进去
+    K['dwrites'] += 1
+    DISK[b] = list(data) + [0] * (BLOCK - len(data))
+
+
+def bget(b):
+    bc = K['bc']
+    if b in bc:
+        K['bhit'] += 1
+        bc.move_to_end(b)
+        return bc[b]
+    K['bmiss'] += 1
+    if len(bc) >= CACHE_N:
+        for ob, e in bc.items():                # 赶走最久没用、而且不在当前操作里的那一块
+            if not (K['txn'] is not None and ob in K['txn']):
+                if e['dirty']:
+                    disk_wr(ob, e['data'])
+                del bc[ob]
+                break
+    bc[b] = {'data': disk_rd(b), 'dirty': False}
+    return bc[b]
+
+
+def bread(b):
+    return bget(b)['data'][:]
+
+
+def bwrite(b, data):
+    e = bget(b)
+    e['data'] = list(data) + [0] * (BLOCK - len(data))
+    e['dirty'] = True
+    if K['txn'] is not None:
+        K['txn'].add(b)                         # 记下：这次操作改了这一块
+
+
+def sync():
+    for b, e in K['bc'].items():
+        if e['dirty']:
+            disk_wr(b, e['data'])
+            e['dirty'] = False
+
+
+def begin_op():
+    if K['journal']:
+        K['txn'] = set()
+
+
+def end_op():
+    """提交：先写日志，再写一个提交记录（第 21 块：个数 + 块号），再写回原处，最后清掉提交记录"""
+    if not K['journal']:
+        return
+    blocks = sorted(K['txn'])
+    K['txn'] = None
+    for i, b in enumerate(blocks):
+        disk_wr(LOG + 1 + i, K['bc'][b]['data'])
+    disk_wr(LOG, [len(blocks)] + blocks)        # ← 写完这一块，这次操作就算“提交”了
+    for b in blocks:
+        disk_wr(b, K['bc'][b]['data'])
+        K['bc'][b]['dirty'] = False
+    disk_wr(LOG, [0])
+
+
+def recover():
+    """开机时看日志：有提交记录就照着重放"""
+    head = DISK[LOG]
+    n = head[0]
+    for i in range(n):
+        DISK[head[1 + i]] = DISK[LOG + 1 + i][:]
+    DISK[LOG] = [0] * BLOCK
+    return n
+
+
+def fsck():
+    """检查文件系统：位示图和真正用到的块对不对得上，目录里的名字指向的索引节点在不在"""
+    K['bc'].clear()
+    used = set()
+    probs = []
+    for ino in range(1, NINODE):
+        ip = iread(ino)
+        if ip[0] == 0:
+            continue
+        for b in ip[4:14]:
+            if b:
+                used.add(b)
+        if ip[14]:
+            used.add(ip[14])
+            used.update(b for b in bread(ip[14]) if b)
+    for b in range(DATA, NBLK):
+        if bit_get(b) and b not in used:
+            probs.append(f'第 {b} 块：位示图说用了，可没有文件用它（丢了）')
+        if b in used and not bit_get(b):
+            probs.append(f'第 {b} 块：有文件在用，位示图却说空着（以后会被分给别人！）')
+
+    def walk(d):
+        for k, n, ino in ents(d):
+            if iread(ino)[0] == 0:
+                probs.append(f'目录里的“{n}”指向 {ino} 号索引节点，可它是空的')
+            elif iread(ino)[0] == T_DIR:
+                walk(ino)
+    walk(ROOT)
+    return probs
+
+
+def mkfs():
+    for b in range(SB, NBLK):
+        DISK[b] = [0] * BLOCK
+    K['bc'].clear()
+    DISK[SB][:7] = [MAGIC_FS, NBLK, NINODE, BMAP, ITAB, LOG, DATA]
+    for b in range(DATA):
+        bit_set(b, 1)
+    iwrite(0, [0xFFFF] + [0] * 15)
+    root = fs_alloc(T_DIR)
+    fs_nlink(root, 1)
+    sync()
+    return root
+
+
+def kop(fn, *args):
+    """内核的一次文件操作：包在 begin_op 和 end_op 里"""
+    begin_op()
+    r = fn(*args)
+    end_op()
+    if not K['journal']:
+        sync()
+    return r
+
+
+_reset22 = reset
+
+
+def reset():
+    _reset22()
+    K.update(bc=OrderedDict(), bhit=0, bmiss=0, txn=None, crash_at=None, dreads=0, dwrites=0)
+
+
+def try_crash(journal, at):
+    """建一个文件、写一句话，写到第 at 次磁盘写时断电；开机以后检查"""
+    reset()
+    K['journal'] = journal
+    mkfs()
+    kop(create, '/home', T_DIR)
+    base = K['dwrites']
+    K['crash_at'] = base + at
+    try:
+        kop(kwrite, '/home/日记', '今天写了一个内核。')
+        crashed = False
+    except Crash:
+        crashed = True
+    K['crash_at'] = None
+    K['bc'].clear()                             # 断电：内存里的缓存全没了
+    n = recover() if journal else 0
+    return crashed, n, fsck(), kread('/home/日记')
+
+
+def demo():
+    reset()
+    mkfs()
+    K['journal'] = False
+    for i in range(3):
+        kop(kwrite, f'/f{i}', '小' * 100)
+    for i in range(3):
+        kread(f'/f{i}')
+    print(f'块缓存 {CACHE_N} 块：命中 {K["bhit"]} 次，没命中 {K["bmiss"]} 次；真的读盘 {K["dreads"]} 次、写盘 {K["dwrites"]} 次')
+    reset()
+    K['journal'] = False
+    mkfs()
+    kop(create, '/home', T_DIR)
+    b0 = K['dwrites']
+    kop(kwrite, '/home/日记', '今天写了一个内核。')
+    total = K['dwrites'] - b0
+    print(f'不用日志时，“建文件并写一句话”一共要写 {total} 次盘。在每一次之后断电：')
+    for at in range(total + 1):
+        c, n, probs, text = try_crash(False, at)
+        print(f'  第 {at} 次写之后断电：{"文件在，内容是“" + text + "”" if text else "文件不在"}；检查出 {len(probs)} 个问题' + (f'：{probs[0]}' if probs else ''))
+    reset()
+    K['journal'] = True
+    mkfs()
+    kop(create, '/home', T_DIR)
+    b0 = K['dwrites']
+    kop(kwrite, '/home/日记', '今天写了一个内核。')
+    total = K['dwrites'] - b0
+    print(f'用日志时一共要写 {total} 次盘（多写了一遍日志）。在每一次之后断电：')
+    for at in range(total + 1):
+        c, n, probs, text = try_crash(True, at)
+        print(f'  第 {at:>2} 次写之后断电：开机重放了 {n} 块；{"文件在" if text else "文件不在"}；检查出 {len(probs)} 个问题')
+
+#>> 25
+# ---------- 第 25 步 · 驱动程序 ----------
+# 设备也是文件：/dev/console、/dev/null 是“设备文件”，索引节点里记着设备号；打开它，读写就交给设备开关表 DEVSW 里那个驱动。
+# 磁盘驱动有一个请求队列：系统调用要读的块不在缓存里，进程就睡下；驱动一次做一个请求，做完发中断，叫醒它，再做下一个。
+CYL = 32                                        # 每个柱面（磁道）32 块：块号 ÷ 32 就是柱面号
+SEEK, ROT, XFER = 2, 8, 1                       # 每移一道 2 拍；平均等它转过来 8 拍；读一块 1 拍
+DEVSW = {}
+K.update(dq=[], dbusy=None, arm=0, dst={'req': 0, 'seek': 0, 'irq': 0, 'wait': 0}, io=None)
+
+
+def driver(major, name, rd, wr):
+    DEVSW[major] = {'name': name, 'read': rd, 'write': wr}
+
+
+def con_rd(t, buf, n):
+    return 0
+
+
+def con_wr(t, buf, n):
+    OUT.append(''.join(chr(uread(buf + i)) for i in range(n)))
+    return n
+
+
+driver(1, 'console', con_rd, con_wr)
+driver(2, 'null', lambda t, b, n: 0, lambda t, b, n: n)      # 写进去的都扔掉，读永远是“结束”
+
+
+def mkdev():
+    kop(create, '/dev', T_DIR)
+    for m, name in ((1, 'console'), (2, 'null')):
+        kop(create, '/dev/' + name, T_DEV, m)
+
+
+_sys_open22 = SYSCALLS[16][1]
+
+
+@syscall(16, 'open')
+def sys_open(t):
+    ino = namei(read_str(CPU['r'][1]))
+    if ino is not None and fs_type(ino) == T_DEV:
+        m = get_major(ino)
+        if m not in DEVSW:
+            CPU['r'][1] = MASK
+            return
+        dev_open(t, m)
+        return
+    _sys_open22(t)
+
+
+def dev_open(t, m):
+    f = fds(t)
+    fd = next(i for i in range(3, 64) if i not in f)
+    f[fd] = ('dev', m)
+    CPU['r'][1] = fd
+
+
+_sys_read22 = SYSCALLS[17][1]
+_sys_write22 = SYSCALLS[18][1]
+
+
+@syscall(17, 'read')
+def sys_read(t):
+    end = fds(t).get(CPU['r'][1])
+    if end and end[0] == 'dev':
+        setret(t, DEVSW[end[1]]['read'](t, CPU['r'][2], CPU['r'][3]))
+    else:
+        _sys_read22(t)
+
+
+def setret(t, v):
+    """把系统调用的结果放进 r1；要是进程已经睡下了，就放进它卡片里存着的 r1"""
+    if t['state'] == 'running':
+        CPU['r'][1] = wrap(v)
+    elif not t.get('blk') or t['blk'][0] not in ('tty', 'lp-open'):
+        t['regs']['r'][1] = wrap(v)
+
+
+@syscall(18, 'write')
+def sys_write(t):
+    end = fds(t).get(CPU['r'][1])
+    if end and end[0] == 'dev':
+        setret(t, DEVSW[end[1]]['write'](t, CPU['r'][2], CPU['r'][3]))
+    else:
+        _sys_write22(t)
+
+
+_close_fd22 = close_fd
+
+
+def close_fd(t, fd):
+    end = fds(t).get(fd)
+    if end and end[0] == 'dev':
+        fds(t).pop(fd)
+        dev_close(t, end[1])
+        return True
+    return _close_fd22(t, fd)
+
+
+def dev_close(t, m):
+    pass
+
+
+_install22 = install
+
+
+def install(t, fd, end):
+    if end[0] == 'dev':
+        fds(t)[fd] = end
+    else:
+        _install22(t, fd, end)
+
+
+_disk_rd24 = disk_rd
+_disk_wr24 = disk_wr
+
+
+def disk_rd(b):
+    if K['io'] is not None:
+        K['io'].append(b)                       # 这次系统调用真的碰了磁盘：记下来，等会儿让进程去等
+    return _disk_rd24(b)
+
+
+def disk_wr(b, data):
+    if K['io'] is not None:
+        K['io'].append(b)
+    _disk_wr24(b, data)
+
+
+def pick_req():
+    """从请求队列里挑下一个（这一步先来先服务；第 27 步可以换）。返回 (请求, 磁头要移几道)"""
+    r = K['dq'][0]
+    return r, abs(r['cyl'] - K['arm'])
+
+
+def disk_submit(t, blocks):
+    K['dq'].append({'t': t, 'blk': blocks[0], 'cyl': blocks[0] // CYL, 'n': len(blocks), 'at': CLK['now']})
+    disk_kick()
+
+
+def disk_kick():
+    if K['dbusy'] is not None or not K['dq']:
+        return
+    r, dist = pick_req()
+    K['dq'].remove(r)
+    cost = SEEK * dist + ROT + XFER * r['n']
+    K['arm'] = r['cyl']
+    K['dbusy'] = r
+    K['dst']['req'] += 1
+    K['dst']['seek'] += dist
+    at(CLK['now'] + cost, 'disk', r)
+
+
+def disk_done(r):
+    """磁盘中断：这个请求做完了"""
+    K['dbusy'] = None
+    K['dst']['irq'] += 1
+    K['dst']['wait'] += CLK['now'] - r['at']
+    t = r['t']
+    if t and t['state'] == 'blocked':
+        t['slept'] += CLK['now'] - t.get('sleep_at', CLK['now'])
+        wake(t)
+    disk_kick()
+
+
+def on_event(kind, x):
+    """不是进程的事件：交给对应的处理程序（第 26 步再加键盘和打印机）"""
+    if kind == 'disk':
+        disk_done(x)
+        return True
+    return False
+
+
+def before_tick():
+    while K['events'] and K['events'][0][0] <= CLK['now']:
+        time, s, kind, t = heapq.heappop(K['events'])
+        if on_event(kind, t):
+            continue
+        if t['state'] == 'done':
+            continue
+        if kind == 'wake':
+            t['slept'] += CLK['now'] - t['sleep_at']
+        sched_add(t)
+        cur = K['cur']
+        if cur is not None and cur['state'] == 'running' and preempt_on_arrival(t, cur):
+            deschedule(cur, 'ready')
+
+
+_do_syscall2 = do_syscall
+
+
+def do_syscall(t, n):
+    K['io'] = []
+    _do_syscall2(t, n)
+    blocks = K['io']
+    K['io'] = None
+    if blocks and t['state'] == 'running':      # 碰了磁盘：去睡觉，等驱动做完叫醒
+        t['sleep_at'] = CLK['now']
+        block(t, ('disk', blocks[0]))
+        disk_submit(t, blocks)
+
+
+_reset24 = reset
+
+
+def reset():
+    _reset24()
+    K.update(dq=[], dbusy=None, arm=0, dst={'req': 0, 'seek': 0, 'irq': 0, 'wait': 0}, io=None)
+
+
+def p_readfile(path, chunk=64):
+    """把一个文件一块一块读完（读到的不打印），最后打印一共读了几个字"""
+    return f'''
+start:  SET r1, path
+        LLI r2, 1
+        SYS 16
+        MOV r4, r1            ; 文件描述符
+        LLI r5, 0             ; 一共读了几个字
+rl:     MOV r1, r4
+        SET r2, buf
+        LLI r3, {chunk}
+        SYS 17
+        CMP r1, r0
+        BEQ done
+        ADD r5, r5, r1
+        B rl
+done:   MOV r1, r5
+        SYS 2
+        SYS 0
+path:   .str "{path}"
+buf:    .space {chunk}
+'''
+
+
+P_DEVS = '''
+; 往 /dev/null 写一句话（被扔掉），再往 /dev/console 写一句
+start:  SET r1, nul
+        LLI r2, 2
+        SYS 16
+        SET r2, msg1
+        LLI r3, 5
+        SYS 18
+        SET r1, con
+        LLI r2, 2
+        SYS 16
+        SET r2, msg2
+        LLI r3, 6
+        SYS 18
+        SYS 0
+nul:    .str "/dev/null"
+con:    .str "/dev/console"
+msg1:   .str "没人看得见"
+msg2:   .str "设备也是文件"
+'''
+
+
+def setup_fs():
+    reset()
+    mkfs()
+    mkdev()
+    kop(create, '/home', T_DIR)
+
+
+def demo():
+    setup_fs()
+    K['policy'] = 'RR'
+    spawn('设备', P_DEVS)
+    run()
+    print('屏幕上：', console(), ' （写到 /dev/null 的那句被扔掉了）')
+    print('设备开关表：', '，'.join(f'{m} {d["name"]}' for m, d in sorted(DEVSW.items())))
+    kop(kwrite, '/home/长文', '岛' * 40 * BLOCK)
+    sync()
+    K['bc'].clear()
+    for b in (False, True):
+        reset()
+        K['bc'].clear()
+        K['policy'] = 'RR'
+        a = spawn('读', p_readfile('/home/长文'))
+        c = spawn('算', p_burn(3000)) if b else None
+        run()
+        print(f'{"再加一个只算的进程：" if b else "只有一个读文件的进程："}屏幕 {console().strip()}；一共 {CLK["now"]} 拍，CPU 闲着 {K["idle"]} 拍；'
+              f'磁盘请求 {K["dst"]["req"]} 个、中断 {K["dst"]["irq"]} 次；读进程睡了 {a["slept"]} 拍')
+
+#>> 26
+# ---------- 第 26 步 · 缓冲和假脱机 ----------
+# 键盘：每按一个键来一次中断，字放进一个环形缓冲区（32 格）；按回车，凑满一行，才叫醒在读键盘的进程。退格可以改。
+# 打印机：很慢，一次只能给一个人用。不假脱机，第二个人要等第一个人打完；假脱机时，大家“打印”其实是写进 /spool 下的一个文件，
+# 关掉文件就算交差，打印守护者再一个一个慢慢打。34 号系统调用：键盘改成“来一个字给一个字”（raw）。
+TTY_CAP = 32
+LP_CHAR = 15                                    # 打印机打一个字要 15 拍
+K.update(tty={'buf': deque(), 'lines': 0, 'raw': False, 'rq': deque(), 'lost': 0},
+         lp_owner=None, lp_q=deque(), paper=[], spool=False, spoolq=deque(), lp_busy=False, jobs=0)
+
+
+def type_keys(text, start, gap=40):
+    """模拟有人在键盘上打字：从 start 拍开始，每 gap 拍按一个键"""
+    for i, ch in enumerate(text):
+        at(start + i * gap, 'key', ch)
+
+
+def key_in(ch):
+    """键盘中断处理程序"""
+    tty = K['tty']
+    if tty['raw']:
+        if len(tty['buf']) < TTY_CAP:
+            tty['buf'].append(ch)
+        else:
+            tty['lost'] += 1
+        wake_all(tty['rq'])
+        return
+    if ch == '\b':
+        if tty['buf'] and tty['buf'][-1] not in '\n\x04':
+            tty['buf'].pop()
+            OUT.append('\b')
+        return
+    if len(tty['buf']) >= TTY_CAP:
+        tty['lost'] += 1                        # 缓冲区满了：这个键丢了
+        return
+    tty['buf'].append(ch)
+    if ch != '\x04':
+        OUT.append(ch)                          # 回显
+    if ch in '\n\x04':
+        tty['lines'] += 1
+        wake_all(tty['rq'])
+
+
+def tty_read(t, buf, n):
+    tty = K['tty']
+    if tty['raw']:
+        if not tty['buf']:
+            tty['rq'].append(t)
+            block(t, ('tty',), retry=True)
+            return 0
+        k = 0
+        while k < n and tty['buf']:
+            uwrite(buf + k, ord(tty['buf'].popleft()))
+            k += 1
+        return k
+    if tty['lines'] == 0:
+        tty['rq'].append(t)
+        block(t, ('tty',), retry=True)          # 一整行还没打完：睡
+        return 0
+    k = 0
+    while k < n and tty['buf']:
+        ch = tty['buf'].popleft()
+        if ch == '\x04':
+            tty['lines'] -= 1
+            break
+        uwrite(buf + k, ord(ch))
+        k += 1
+        if ch == '\n':
+            tty['lines'] -= 1
+            break
+    return k
+
+
+def con_rd(t, buf, n):
+    return tty_read(t, buf, n)
+
+
+driver(1, 'console', con_rd, con_wr)
+_sys_read25 = SYSCALLS[17][1]
+
+
+@syscall(17, 'read')
+def sys_read(t):
+    end = fds(t).get(CPU['r'][1])
+    if end == CONSOLE:
+        r = tty_read(t, CPU['r'][2], CPU['r'][3])
+        if t['state'] == 'running':
+            CPU['r'][1] = r
+    else:
+        _sys_read25(t)
+
+
+@syscall(34, 'ttyraw')
+def sys_ttyraw(t):
+    K['tty']['raw'] = bool(CPU['r'][1])
+
+
+def lp_rd(t, buf, n):
+    return 0
+
+
+def lp_wr(t, buf, n):
+    """不假脱机：打印机直接打，进程等它打完"""
+    K['paper'].append(''.join(chr(uread(buf + i)) for i in range(n)))
+    t['sleep_at'] = CLK['now']
+    block(t, ('printer',))
+    at(CLK['now'] + n * LP_CHAR, 'wake', t)
+    return n
+
+
+driver(3, 'lp', lp_rd, lp_wr)
+
+
+def dev_open(t, m):
+    if m == 3 and K['spool']:                   # 假脱机：给它一个 /spool 下的文件
+        K['jobs'] += 1
+        path = f'/spool/j{K["jobs"]}'
+        kop(create, path, T_FILE)
+        e = {'ino': namei(path), 'off': 0, 'mode': O_WRITE, 'ref': 1, 'spool': path}
+        K['oft'].append(e)
+        f = fds(t)
+        fd = next(i for i in range(3, 64) if i not in f)
+        f[fd] = ('file', e)
+        CPU['r'][1] = fd
+        return
+    if m == 3:
+        if K['lp_owner'] not in (None, t['pid']):      # 打印机是独占设备：有人在用，就排队
+            K['lp_q'].append(t)
+            block(t, ('lp-open',), retry=True)
+            return
+        K['lp_owner'] = t['pid']
+    f = fds(t)
+    fd = next(i for i in range(3, 64) if i not in f)
+    f[fd] = ('dev', m)
+    CPU['r'][1] = fd
+
+
+def dev_close(t, m):
+    if m == 3 and K['lp_owner'] == t['pid']:
+        K['lp_owner'] = None
+        wake_all(K['lp_q'])
+
+
+_close_fd25 = close_fd
+
+
+def close_fd(t, fd):
+    end = fds(t).get(fd)
+    if end and end[0] == 'file' and end[1].get('spool') and end[1]['ref'] == 1:
+        K['spoolq'].append(end[1]['spool'])     # 关掉假脱机文件：交给打印守护者
+        lp_daemon()
+    return _close_fd25(t, fd)
+
+
+def lp_daemon():
+    """打印守护者：打印机空着、又有排队的作业，就开始打下一个"""
+    if K['lp_busy'] or not K['spoolq']:
+        return
+    path = K['spoolq'].popleft()
+    text = kread(path)
+    K['lp_busy'] = True
+    K['paper'].append('')
+    for i, ch in enumerate(text):
+        at(CLK['now'] + (i + 1) * LP_CHAR, 'print', (ch, path, i == len(text) - 1))
+
+
+_on_event25 = on_event
+
+
+def on_event(kind, x):
+    if kind == 'key':
+        key_in(x)
+        return True
+    if kind == 'print':
+        ch, path, last = x
+        K['paper'][-1] += ch
+        if last:
+            kop(unlink, path)
+            K['lp_busy'] = False
+            K['lp_done'] = CLK['now']
+            lp_daemon()
+        return True
+    return _on_event25(kind, x)
+
+
+_reset25 = reset
+
+
+def reset():
+    _reset25()
+    K.update(tty={'buf': deque(), 'lines': 0, 'raw': False, 'rq': deque(), 'lost': 0},
+             lp_owner=None, lp_q=deque(), paper=[], spoolq=deque(), lp_busy=False, jobs=0, lp_done=0)
+
+
+def setup_fs():
+    reset()
+    mkfs()
+    mkdev()
+    kop(create, '/home', T_DIR)
+    kop(create, '/spool', T_DIR)
+    kop(create, '/dev/lp', T_DEV, 3)
+
+
+P_LINE = '''
+; 读一行键盘，再说一遍
+start:  LLI r1, 0
+        SET r2, buf
+        LLI r3, 30
+        SYS 17                ; read(0, buf, 30)：一行没打完就睡
+        MOV r4, r1
+        SET r1, msg
+        SYS 3
+        LLI r1, 1
+        SET r2, buf
+        MOV r3, r4
+        SYS 18
+        SYS 0
+msg:    .str "你打的是："
+buf:    .space 30
+'''
+
+
+def p_print(text):
+    return f'''
+; 打开打印机，打一段字，关掉，再在屏幕上说一声
+start:  SET r1, lp
+        LLI r2, 2
+        SYS 16
+        MOV r4, r1
+        SET r2, doc
+        LLI r3, {len(text)}
+        SYS 18
+        MOV r1, r4
+        SYS 19
+        SET r1, ok
+        SYS 3
+        SYS 0
+lp:     .str "/dev/lp"
+doc:    .str "{text}"
+ok:     .str "[我打完了]"
+'''
+
+
+def demo():
+    setup_fs()
+    K['policy'] = 'RR'
+    spawn('读行', P_LINE)
+    type_keys('helo\blo wro\b\borld\n', 100)
+    run()
+    print('屏幕（回显、\\b 是退格，最后是程序说的话）：', repr(console()))
+    for sp in (False, True):
+        setup_fs()
+        K['policy'] = 'RR'
+        K['spool'] = sp
+        a = spawn('甲', p_print('甲的作文：今天天气很好。'))
+        b = spawn('乙', p_print('乙的作文：我喜欢方格岛。'))
+        run()
+        print(f'{"假脱机" if sp else "不假脱机"}：甲在 {a["end"]} 拍、乙在 {b["end"]} 拍做完；打印机在 {CLK["now"]} 拍打完；纸上：{" / ".join(K["paper"])}')
+
+#>> 27
+# ---------- 第 27 步 · 磁盘调度 ----------
+# 好几个进程同时要读盘时，请求在队列里排着。先去哪个柱面？K['dalg']：FCFS 先来先服务、SSTF 最短寻道优先、
+# SCAN 扫描（电梯，走到头才掉头）、CSCAN 循环扫描（只朝一个方向，到头跳回另一头）、LOOK 和 CLOOK（不用走到头）。
+# 另写一个 dsched：给一串柱面号，算出走过的顺序和总距离，和 408 的题一样。35 号系统调用：直接读磁盘的第几块（演示用）。
+MAXCYL = NBLK // CYL - 1
+K.update(dalg='FCFS', ddir=1)
+
+
+def dsched(reqs, start, alg, up=True, maxcyl=199):
+    """按一种算法把一串柱面号排好，返回 (顺序, 总移动距离)"""
+    pos, todo, order, dist, d = start, list(reqs), [], 0, 1 if up else -1
+    while todo:
+        if alg == 'FCFS':
+            nxt = todo[0]
+        elif alg == 'SSTF':
+            nxt = min(todo, key=lambda c: (abs(c - pos), c))
+        else:
+            ahead = [c for c in todo if (c - pos) * d >= 0]
+            if ahead:
+                nxt = min(ahead, key=lambda c: abs(c - pos))
+            elif alg in ('SCAN', 'LOOK'):
+                if alg == 'SCAN':
+                    edge = maxcyl if d > 0 else 0
+                    dist += abs(edge - pos)
+                    pos = edge
+                d = -d
+                continue
+            else:                               # CSCAN / CLOOK：跳回另一头接着同一个方向
+                if alg == 'CSCAN':
+                    edge, back = (maxcyl, 0) if d > 0 else (0, maxcyl)
+                    dist += abs(edge - pos) + abs(edge - back)
+                    pos = back
+                else:
+                    far = min(todo) if d > 0 else max(todo)
+                    dist += abs(pos - far)
+                    pos = far
+                continue
+        dist += abs(nxt - pos)
+        pos = nxt
+        order.append(nxt)
+        todo.remove(nxt)
+    return order, dist
+
+
+def pick_req():
+    alg, arm, q = K['dalg'], K['arm'], K['dq']
+    if alg == 'FCFS':
+        r = q[0]
+        return r, abs(r['cyl'] - arm)
+    if alg == 'SSTF':
+        r = min(q, key=lambda r: (abs(r['cyl'] - arm), r['at']))
+        return r, abs(r['cyl'] - arm)
+    d = K['ddir']
+    ahead = [r for r in q if (r['cyl'] - arm) * d >= 0]
+    if ahead:
+        r = min(ahead, key=lambda r: (abs(r['cyl'] - arm), r['at']))
+        return r, abs(r['cyl'] - arm)
+    if alg in ('SCAN', 'LOOK'):                 # 这个方向没有了：掉头
+        K['ddir'] = -d
+        r = min(q, key=lambda r: (abs(r['cyl'] - arm), r['at']))
+        extra = 0
+        if alg == 'SCAN':
+            edge = MAXCYL if d > 0 else 0
+            extra = 2 * abs(edge - arm)         # 先走到头，再回来
+        return r, abs(r['cyl'] - arm) + extra
+    far = min(q, key=lambda r: r['cyl'] * d)    # CSCAN / CLOOK：跳到另一头最远的那个
+    if alg == 'CSCAN':
+        edge, back = (MAXCYL, 0) if d > 0 else (0, MAXCYL)
+        return far, abs(edge - arm) + abs(edge - back) + abs(far['cyl'] - back)
+    return far, abs(far['cyl'] - arm)
+
+
+@syscall(35, 'rdblk')
+def sys_rdblk(t):
+    """直接读磁盘第 r1 块（绕过文件系统和缓存，演示磁盘调度用）"""
+    if K['io'] is not None:
+        K['io'].append(CPU['r'][1] % NBLK)
+    CPU['r'][1] = DISK[CPU['r'][1] % NBLK][0]
+
+
+def p_rdblks(blocks, work=30):
+    return f'''
+start:  SET r5, list
+        LLI r4, {len(blocks)}
+rl:     LW r1, 0(r5)
+        SYS 35                ; 读这一块
+        LLI r2, {work}
+w:      ADDI r2, r2, -1       ; 读完算一会儿
+        BNE w
+        ADDI r5, r5, 1
+        ADDI r4, r4, -1
+        BNE rl
+        SYS 0
+list:   .word {", ".join(map(str, blocks))}
+'''
+
+
+def demo():
+    reqs = [18, 135, 40, 92, 160, 25, 110, 66, 190]
+    print('磁头在 70 号柱面，往大的方向走；请求：', ' '.join(map(str, reqs)), '（柱面 0—199）')
+    for alg in ('FCFS', 'SSTF', 'SCAN', 'CSCAN', 'LOOK', 'CLOOK'):
+        order, dist = dsched(reqs, 70, alg)
+        print(f'  {alg:<5} 顺序 {" ".join(map(str, order))}，一共移动 {dist} 道，平均 {dist / len(reqs):.1f}')
+    print('真的跑起来：八个进程各读 6 块，块号随便挑，分散在整个磁盘上（一共 64 个柱面）：')
+    x, plan = 1, []
+    for i in range(8):
+        row = []
+        for k in range(6):
+            x = (x * 1103515245 + 12345) % 2 ** 31   # 自己写的伪随机数：每次运行都一样
+            row.append(x % NBLK)
+        plan.append(row)
+    for alg in ('FCFS', 'SSTF', 'SCAN', 'CSCAN', 'LOOK', 'CLOOK'):
+        reset()
+        K['policy'] = 'RR'
+        K['dalg'], K['ddir'] = alg, 1
+        for i, bl in enumerate(plan):
+            spawn('读' + str(i), p_rdblks(bl, work=2))
+        run()
+        d = K['dst']
+        print(f'  {alg:<5} 磁头一共移动 {d["seek"]:>4} 道；每个请求平均等 {d["wait"] / d["req"]:>6.1f} 拍；一共 {CLK["now"]} 拍')
+
+#>> 28
+# ---------- 第 28 步 · 外壳 ----------
+# 程序也是文件：/bin 下面放着汇编好的程序（开头一个魔数 XE）。exec（23 号）把一个进程的内存整个换成新程序；
+# dup2（31 号）把一个文件描述符复制到指定的号码上；ps（33 号）让内核打印进程表。
+# 外壳本身也是一个用小芯汇编写的用户程序：读一行、拆成几个词、fork 一个孩子去 exec；
+# 遇到 | 就接一根管道、fork 两个孩子；最后一个词是 & 就不等孩子。
+MAGIC_EXE = 0x5845                              # 'X' 'E'
+ARG_AT = 0xBF80                                 # exec 把参数字串放在这里，栈从这里往下长
+
+
+def kwritew(path, words):
+    ino = create(path, T_FILE)
+    fs_trunc(ino)
+    fs_write(ino, 0, words)
+
+
+def install_prog(name, src):
+    prog = asm(src)
+    lo, words = image(prog)
+    kop(kwritew, '/bin/' + name, [MAGIC_EXE, prog['start'], lo, len(words)] + words)
+
+
+def mm_from_image(start, lo, words):
+    """照着程序映像建一张页表（请求分页：一页也不放进内存）"""
+    mm = new_mm()
+    pages = {}
+    for i, w in enumerate(words):
+        a = lo + i
+        pages.setdefault(a >> 8, [0] * PAGE)[a & 0xFF] = w
+    for vpn, ws in pages.items():
+        p = pte_new(0)
+        p['v'], p['home'] = 0, ('img', ws)
+        mm['pt'][vpn] = p
+    for vpn in list(range(max(pages) + 1, max(pages) + 9)) + list(range((STACK_TOP >> 8) - STACK_PAGES, STACK_TOP >> 8)):
+        if vpn not in mm['pt']:
+            p = pte_new(0)
+            p['v'], p['home'] = 0, ('zero',)
+            mm['pt'][vpn] = p
+    return mm
+
+
+@syscall(23, 'exec')
+def sys_exec(t):
+    path = read_str(CPU['r'][1])
+    arg = read_str(CPU['r'][2]) if CPU['r'][2] else None
+    if not path.startswith('/'):
+        path = '/bin/' + path
+    ino = namei(path)
+    words = fs_read(ino, 0, fs_size(ino)) if ino and fs_type(ino) == T_FILE else []
+    if len(words) < 4 or words[0] != MAGIC_EXE:
+        CPU['r'][1] = MASK                      # 没有这个程序：exec 失败，回到原来的程序
+        return
+    start, lo, n = words[1], words[2], words[3]
+    old = t['mm']
+    t['mm'] = mm_from_image(start, lo, words[4:4 + n])
+    free_mm(old)                                # 旧的内存全部扔掉
+    t['name'] = path.split('/')[-1]
+    CPU['pc'], CPU['r'], CPU['f'] = start, [0] * 8, (0, 0, 0, 0)
+    CPU['r'][6] = ARG_AT
+    if arg is not None:
+        for i, ch in enumerate(arg + '\0'):
+            uwrite(ARG_AT + i, ord(ch))
+        CPU['r'][1] = ARG_AT
+
+
+@syscall(31, 'dup2')
+def sys_dup2(t):
+    old, new = CPU['r'][1], CPU['r'][2]
+    f = fds(t)
+    if old not in f:
+        CPU['r'][1] = MASK
+        return
+    if old != new:
+        if new in f:
+            close_fd(t, new)
+        install(t, new, f[old])
+    CPU['r'][1] = new
+
+
+@syscall(33, 'ps')
+def sys_ps(t):
+    OUT.append('  进程 名字     状态\n')
+    for p in PROCS.values():
+        st = p['state']
+        if st == 'done':
+            if p.get('reaped'):
+                continue
+            st = '僵尸（等父进程收）'
+        OUT.append(f'  {p["pid"]:>4} {p["name"]:<8} {st}\n')
+
+
+LIB = '''
+; ---- 小工具：wrstr 把 r1 指着的字串写到 1 号；wrnl 写一个换行 ----
+wrstr:  MOV r2, r1
+        LLI r3, 0
+ws1:    ADD r4, r2, r3
+        LW r5, 0(r4)
+        CMP r5, r0
+        BEQ ws2
+        ADDI r3, r3, 1
+        B ws1
+ws2:    LLI r1, 1
+        SYS 18
+        RET
+wrnl:   LLI r1, 1
+        SET r2, nlch
+        LLI r3, 1
+        SYS 18
+        RET
+nlch:   .word 10
+'''
+
+PROGS = {
+    'hello': '''
+start:  SET r1, msg
+        CALL wrstr
+        CALL wrnl
+        LLI r1, 0
+        SYS 0
+msg:    .str "你好！我是从磁盘上的 /bin/hello 来的。"
+''',
+    'echo': '''
+; echo 参数：把参数写出来（只认一个参数）
+start:  CMP r1, r0
+        BEQ e2
+        CALL wrstr
+e2:     CALL wrnl
+        LLI r1, 0
+        SYS 0
+''',
+    'cat': '''
+; cat 文件：把文件写到 1 号；没有参数就读 0 号（可以接在管道后面）
+start:  LLI r4, 0
+        CMP r1, r0
+        BEQ c1
+        LLI r2, 1
+        SYS 16
+        MOV r4, r1
+        LLI r2, 1
+        ADD r2, r4, r2
+        CMP r2, r0
+        BEQ bad               ; open 返回 FFFF（−1）：没有这个文件
+c1:     MOV r1, r4
+        SET r2, buf
+        LLI r3, 32
+        SYS 17
+        CMP r1, r0
+        BEQ done
+        MOV r3, r1
+        LLI r1, 1
+        SET r2, buf
+        SYS 18
+        B c1
+bad:    SET r1, nof
+        CALL wrstr
+        CALL wrnl
+done:   LLI r1, 0
+        SYS 0
+nof:    .str "没有这个文件"
+buf:    .space 32
+''',
+    'upper': '''
+; upper：从 0 号读，把小写字母变大写，写到 1 号
+start:
+u1:     LLI r1, 0
+        SET r2, buf
+        LLI r3, 32
+        SYS 17
+        CMP r1, r0
+        BEQ done
+        MOV r4, r1
+        SET r5, buf
+        MOV r3, r4
+u2:     LW r1, 0(r5)
+        LLI r2, 'a'
+        CMP r1, r2
+        BLT u3
+        LLI r2, 'z'
+        CMP r2, r1
+        BLT u3
+        ADDI r1, r1, -32
+        SW r1, 0(r5)
+u3:     ADDI r5, r5, 1
+        ADDI r3, r3, -1
+        BNE u2
+        LLI r1, 1
+        SET r2, buf
+        MOV r3, r4
+        SYS 18
+        B u1
+done:   LLI r1, 0
+        SYS 0
+buf:    .space 32
+''',
+    'ls': '''
+; ls 目录：列出目录里的名字（没有参数就是根目录 /）
+start:  CMP r1, r0
+        BNE l1
+        SET r1, root
+l1:     SET r2, buf
+        LLI r3, 120
+        SYS 30
+        MOV r3, r1
+        LLI r1, 1
+        SET r2, buf
+        SYS 18
+        LLI r1, 0
+        SYS 0
+root:   .str "/"
+buf:    .space 120
+''',
+    'count': '''
+; count：数 1、2、3，每数一个睡 600 拍（适合放到后台）
+start:  LLI r4, 1
+k1:     MOV r1, r4
+        SYS 2
+        SET r1, 600
+        SYS 7
+        ADDI r4, r4, 1
+        LLI r2, 4
+        CMP r4, r2
+        BNE k1
+        LLI r1, 0
+        SYS 0
+''',
+    'ps': '''
+start:  SYS 33
+        LLI r1, 0
+        SYS 0
+''',
+    'sh': '''
+; 小芯的外壳
+prompt: SET r1, ps1
+        CALL wrstr
+        LLI r1, 0
+        SET r2, line
+        LLI r3, 60
+        SYS 17                ; read(0, line, 60)：等你打完一行
+        CMP r1, r0
+        BEQ bye               ; 读到 0（Ctrl-D）：退出
+        SET r2, line
+        ADD r2, r2, r1
+        SW r0, -1(r2)         ; 把行尾的换行改成 0
+        CALL split
+        SET r2, ntok
+        LW r3, 0(r2)
+        CMP r3, r0
+        BEQ prompt            ; 空行
+        SET r1, bg            ; 最后一个词是 & 吗
+        SW r0, 0(r1)
+        SET r2, tok
+        ADD r2, r2, r3
+        LW r1, -1(r2)
+        LW r4, 0(r1)
+        LLI r5, '&'
+        CMP r4, r5
+        BNE nobg
+        LLI r4, 1
+        SET r5, bg
+        SW r4, 0(r5)
+        ADDI r3, r3, -1       ; & 不算一个词
+        SET r5, ntok
+        SW r3, 0(r5)
+nobg:   LLI r4, 1             ; 从第 1 个词往后找 |
+fp:     CMP r4, r3
+        BGE nopipe
+        SET r2, tok
+        ADD r2, r2, r4
+        LW r1, 0(r2)
+        LW r5, 0(r1)
+        LLI r2, '|'
+        CMP r5, r2
+        BEQ gotp
+        ADDI r4, r4, 1
+        B fp
+gotp:   SET r2, pipeat
+        SW r4, 0(r2)
+        B dopipe
+nopipe: SYS 22                ; fork
+        CMP r1, r0
+        BNE parent
+        LLI r4, 0             ; 孩子：exec 第 0 个词
+        SET r2, ntok
+        LW r5, 0(r2)
+        CALL runcmd
+parent: MOV r4, r1
+        SET r2, cpid
+        SW r4, 0(r2)          ; 记下孩子的编号（wrstr 会用掉 r4）
+        SET r2, bg
+        LW r3, 0(r2)
+        CMP r3, r0
+        BNE nowait
+        MOV r1, r4
+        SYS 24                ; wait(这个孩子)
+        B prompt
+nowait: SET r1, bgmsg
+        CALL wrstr
+        SET r2, cpid
+        LW r1, 0(r2)
+        SYS 2
+        CALL wrnl
+        B prompt
+dopipe: SET r1, fdp
+        SYS 20                ; pipe(fdp)：fdp[0] 读端，fdp[1] 写端
+        SYS 22                ; 第一个孩子：左边的命令，1 号接到写端
+        CMP r1, r0
+        BNE p2
+        SET r2, fdp
+        LW r1, 1(r2)
+        LLI r2, 1
+        SYS 31                ; dup2(写端, 1)
+        CALL closep
+        LLI r4, 0
+        SET r2, pipeat
+        LW r5, 0(r2)
+        CALL runcmd
+p2:     SYS 22                ; 第二个孩子：右边的命令，0 号接到读端
+        CMP r1, r0
+        BNE p3
+        SET r2, fdp
+        LW r1, 0(r2)
+        LLI r2, 0
+        SYS 31                ; dup2(读端, 0)
+        CALL closep
+        SET r2, pipeat
+        LW r4, 0(r2)
+        ADDI r4, r4, 1
+        SET r2, ntok
+        LW r5, 0(r2)
+        CALL runcmd
+p3:     CALL closep           ; 外壳自己也要关掉两头，不然读的那个孩子永远等不到“结束”
+        LLI r1, 0
+        SYS 24
+        LLI r1, 0
+        SYS 24
+        B prompt
+bye:    LLI r1, 0
+        SYS 0
+; split：把 line 按空格拆成词，tok[] 记每个词从哪儿开始，ntok 记几个
+split:  SET r1, line
+        LLI r3, 0
+        LLI r4, 0
+sp1:    LW r5, 0(r1)
+        CMP r5, r0
+        BEQ sp9
+        LLI r2, 32
+        CMP r5, r2
+        BNE sp2
+        SW r0, 0(r1)
+        LLI r4, 0
+        B sp3
+sp2:    CMP r4, r0
+        BNE sp3
+        SET r2, tok
+        ADD r2, r2, r3
+        SW r1, 0(r2)
+        ADDI r3, r3, 1
+        LLI r4, 1
+sp3:    ADDI r1, r1, 1
+        B sp1
+sp9:    SET r2, ntok
+        SW r3, 0(r2)
+        RET
+; runcmd：exec 第 r4 个词（r5 是这条命令的词数上限），最多带一个参数；exec 失败就说一声退出
+runcmd: SET r2, tok
+        ADD r2, r2, r4
+        LW r1, 0(r2)
+        ADDI r3, r4, 1
+        CMP r3, r5
+        BGE noarg
+        LW r2, 1(r2)
+        B doexec
+noarg:  LLI r2, 0
+doexec: SYS 23                ; exec(命令, 参数)：成功就不会回来
+        SET r1, nocmd
+        CALL wrstr
+        CALL wrnl
+        LLI r1, 127
+        SYS 0
+closep: SET r2, fdp
+        LW r1, 0(r2)
+        SYS 19
+        SET r2, fdp
+        LW r1, 1(r2)
+        SYS 19
+        RET
+ps1:    .str "$ "
+nocmd:  .str "找不到这个命令"
+bgmsg:  .str "放到后台了，进程号 "
+line:   .space 64
+tok:    .space 8
+ntok:   .word 0
+bg:     .word 0
+pipeat: .word 0
+fdp:    .space 2
+cpid:   .word 0
+''',
+}
+
+
+def p_run(path):
+    """一个只会 exec 的小程序：相当于 init 启动外壳"""
+    return f'''
+start:  SET r1, path
+        LLI r2, 0
+        SYS 23
+        SYS 0
+path:   .str "{path}"
+'''
+
+
+def setup_fs():
+    reset()
+    mkfs()
+    mkdev()
+    for d in ('/home', '/spool', '/bin'):
+        kop(create, d, T_DIR)
+    kop(create, '/dev/lp', T_DEV, 3)
+    for name, src in PROGS.items():
+        install_prog(name, src + LIB)
+    kop(kwrite, '/home/日记', '今天写了一个内核。\n')
+
+
+def type_lines(lines, start=500, gap=6000):
+    for i, ln in enumerate(lines):
+        type_keys(ln, start + i * gap, 30)
+
+
+def demo():
+    setup_fs()
+    K['policy'] = 'CFS'
+    spawn('init', p_run('/bin/sh'))
+    type_lines(['ls\n', 'ls /bin\n', 'cat /home/日记\n', 'echo hello | upper\n', 'hello\n', 'count &\n', 'ps\n', 'nope\n', '\x04'])
+    run(200000)
+    print(console())
+    print(f'（一共 {CLK["now"]} 拍；exec {K["calls"].get("exec", 0)} 次，fork {K["calls"].get("fork", 0)} 次，缺页 {K["faults"]} 次）')
+
+#>> 29
+# ---------- 第 29 步 · 方格岛是一个进程 ----------
+# 方格岛：从文件 /island.map 读地图；26 号系统调用把屏幕（物理地址 F000）映射到自己的地址 E000；
+# 两个线程：主线程等你按键（键盘改成来一个字给一个字）、走路、挖；团团线程每睡 1500 拍朝你走一步；改地图和画屏幕之前加 7 号锁。
+# 同时还有一个“时钟”进程（每 2000 拍报一次时）和一个一直在算的进程，大家一起被公平调度。
+SCREEN = 0xF000
+
+
+@syscall(26, 'mapscreen')
+def sys_mapscreen(t):
+    p = pte_new(SCREEN >> 8)
+    p['shared'] = 1
+    t['mm']['pt'][CPU['r'][1] >> 8] = p
+
+
+def show_screen():
+    rows = []
+    for y in range(10):
+        rows.append(''.join(chr(MEM[SCREEN + y * 16 + x]) if MEM[SCREEN + y * 16 + x] else ' ' for x in range(16)))
+    return '\n'.join('  ' + r.replace('~', '～').replace('.', '．').replace(':', '：').replace('#', '＃').replace('T', 'Ｔ').replace('@', '你') for r in rows)
+
+
+P_ISLAND = '''
+; 方格岛 · 进程版
+start:  SET r1, mpath
+        LLI r2, 1
+        SYS 16                ; open("/island.map")
+        MOV r4, r1
+        MOV r1, r4
+        SET r2, map
+        LLI r3, 160
+        SYS 17                ; 读 160 个字的地图
+        MOV r1, r4
+        SYS 19
+        SET r1, 0xE000
+        SYS 26                ; 把屏幕映射到 E000
+        LLI r1, 1
+        SYS 34                ; 键盘：来一个字给一个字
+        SET r1, mobth
+        LLI r2, 0
+        SYS 8                 ; 建团团线程
+        SET r2, tid
+        SW r1, 0(r2)
+        LLI r1, 7
+        SYS 11
+        CALL draw
+        LLI r1, 7
+        SYS 12
+loop:   LLI r1, 0
+        SET r2, key
+        LLI r3, 1
+        SYS 17                ; read(0, key, 1)：没按键就睡
+        SET r2, over
+        LW r3, 0(r2)
+        CMP r3, r0
+        BNE quit
+        SET r2, key
+        LW r1, 0(r2)
+        LLI r3, 'q'
+        CMP r1, r3
+        BEQ quit
+        LLI r1, 7
+        SYS 11                ; 加锁
+        CALL walk
+        CALL catch
+        CALL draw
+        LLI r1, 7
+        SYS 12                ; 解锁
+        B loop
+quit:   LLI r1, 1
+        SET r2, over
+        SW r1, 0(r2)          ; 告诉团团线程：结束了
+        SET r2, tid
+        LW r1, 0(r2)
+        SYS 9                 ; 等团团线程结束
+        LLI r1, 0
+        SYS 34
+        SET r2, bag
+        LW r1, 0(r2)
+        SYS 2                 ; 打印：挖到几样
+        SET r2, caught
+        LW r1, 0(r2)
+        SYS 2                 ; 打印：被追上了没有
+        LLI r1, 0
+        SYS 0
+; 团团线程
+mobth:
+m0:     SET r1, 1500
+        SYS 7                 ; 睡 1500 拍
+        SET r2, over
+        LW r1, 0(r2)
+        CMP r1, r0
+        BNE mquit
+        LLI r1, 7
+        SYS 11
+        CALL chase
+        CALL catch
+        CALL draw
+        LLI r1, 7
+        SYS 12
+        B m0
+mquit:  LLI r1, 0
+        SYS 0
+; walk：按 key 走一步；水走不过去，石头和树挖掉
+walk:   SET r5, px
+        LW r3, 0(r5)
+        LW r4, 1(r5)
+        SET r2, key
+        LW r1, 0(r2)
+        LLI r2, 'w'
+        CMP r1, r2
+        BNE w1
+        ADDI r4, r4, -1
+w1:     LLI r2, 's'
+        CMP r1, r2
+        BNE w2
+        ADDI r4, r4, 1
+w2:     LLI r2, 'a'
+        CMP r1, r2
+        BNE w3
+        ADDI r3, r3, -1
+w3:     LLI r2, 'd'
+        CMP r1, r2
+        BNE w4
+        ADDI r3, r3, 1
+w4:     LLI r2, 4
+        SHL r2, r4, r2
+        ADD r2, r2, r3
+        SET r5, map
+        ADD r5, r5, r2
+        LW r1, 0(r5)
+        LLI r2, '~'
+        CMP r1, r2
+        BEQ wend
+        LLI r2, '#'
+        CMP r1, r2
+        BEQ dig
+        LLI r2, 'T'
+        CMP r1, r2
+        BEQ dig
+        SET r5, px
+        SW r3, 0(r5)
+        SW r4, 1(r5)
+        B wend
+dig:    LLI r1, '.'
+        SW r1, 0(r5)
+        SET r5, bag
+        LW r1, 0(r5)
+        ADDI r1, r1, 1
+        SW r1, 0(r5)
+wend:   RET
+; catch：团团和你在同一格吗
+catch:  SET r5, px
+        LW r1, 0(r5)
+        LW r2, 2(r5)
+        CMP r1, r2
+        BNE cend
+        LW r1, 1(r5)
+        LW r2, 3(r5)
+        CMP r1, r2
+        BNE cend
+        LLI r1, 1
+        SET r5, over
+        SW r1, 0(r5)
+        SET r5, caught
+        SW r1, 0(r5)
+cend:   RET
+; chase：团团先试着在横的方向靠近你，走不通再试竖的
+chase:  SET r5, px
+        LW r1, 0(r5)
+        LW r3, 2(r5)
+        LW r4, 3(r5)
+        CMP r3, r1
+        BEQ cy
+        BLT cx1
+        ADDI r3, r3, -1
+        B ctry
+cx1:    ADDI r3, r3, 1
+ctry:   PUSH r7
+        CALL open1
+        POP r7
+        CMP r1, r0
+        BNE cgo
+        SET r5, px
+        LW r3, 2(r5)
+cy:     SET r5, px
+        LW r1, 1(r5)
+        CMP r4, r1
+        BEQ cend2
+        BLT cy1
+        ADDI r4, r4, -1
+        B cty
+cy1:    ADDI r4, r4, 1
+cty:    PUSH r7
+        CALL open1
+        POP r7
+        CMP r1, r0
+        BEQ cend2
+cgo:    SET r5, px
+        SW r3, 2(r5)
+        SW r4, 3(r5)
+cend2:  RET
+; open1：(r3, r4) 那一格是草或沙吗 → r1 = 1 或 0
+open1:  LLI r2, 4
+        SHL r2, r4, r2
+        ADD r2, r2, r3
+        SET r5, map
+        ADD r5, r5, r2
+        LW r2, 0(r5)
+        LLI r1, 0
+        LLI r5, '.'
+        CMP r2, r5
+        BNE o1
+        LLI r1, 1
+o1:     LLI r5, ':'
+        CMP r2, r5
+        BNE o2
+        LLI r1, 1
+o2:     RET
+; draw：把地图抄到屏幕上，再画上你和团团
+draw:   SET r1, map
+        SET r2, 0xE000
+        LLI r3, 160
+d1:     LW r4, 0(r1)
+        SW r4, 0(r2)
+        ADDI r1, r1, 1
+        ADDI r2, r2, 1
+        ADDI r3, r3, -1
+        BNE d1
+        SET r5, px
+        LW r1, 0(r5)
+        LW r2, 1(r5)
+        LLI r3, 4
+        SHL r2, r2, r3
+        ADD r2, r2, r1
+        SET r3, 0xE000
+        ADD r2, r2, r3
+        LLI r1, '@'
+        SW r1, 0(r2)
+        SET r5, px
+        LW r1, 2(r5)
+        LW r2, 3(r5)
+        LLI r3, 4
+        SHL r2, r2, r3
+        ADD r2, r2, r1
+        SET r3, 0xE000
+        ADD r2, r2, r3
+        SET r1, 0x56E2
+        SW r1, 0(r2)          ; “团”
+        RET
+px:     .word 7, 3, 12, 6     ; 你在 (7, 3)，团团在 (12, 6)
+over:   .word 0
+caught: .word 0
+bag:    .word 0
+tid:    .word 0
+key:    .space 1
+mpath:  .str "/island.map"
+map:    .space 160
+'''
+
+ISLAND = [
+    '~~~~~~~~~~~~~~~~',
+    '~~....TT..::~~~~',
+    '~...T.....:::~~~',
+    '~..##..@...::~~~',
+    '~..###......~~~~',
+    '~~..~~~.....T.~~',
+    '~~..~~~..T....~~',
+    '~~~.......##..~~',
+    '~~~~~::....~~~~~',
+    '~~~~~~~~~~~~~~~~',
+]
+
+P_CLOCK = '''
+; 时钟：每睡 2000 拍报一次时，报 6 次
+start:  LLI r4, 1
+t1:     SET r1, 2000
+        SYS 7
+        SET r1, msg
+        SYS 3
+        MOV r1, r4
+        SYS 2
+        ADDI r4, r4, 1
+        LLI r2, 7
+        CMP r4, r2
+        BNE t1
+        SYS 0
+msg:    .str "[钟]"
+'''
+
+KEYS = 'aaaaaasswq'
+
+
+def island_setup():
+    setup_fs()
+    install_prog('island', P_ISLAND)
+    install_prog('clock', P_CLOCK + LIB)
+    kop(kwrite, '/island.map', ''.join(r.replace('@', '.') for r in ISLAND))
+    MEM[SCREEN:SCREEN + 160] = [0] * 160
+    K['policy'] = 'CFS'
+    isl = spawn('island', p_run('/bin/island'))
+    clk = spawn('clock', p_run('/bin/clock'))
+    calc = spawn('calc', p_burn(5000))
+    return isl, clk, calc
+
+
+def report(isl, clk, calc):
+    out = console().split()
+    T = CLK['now']
+    print(f'控制台：{" ".join(out)}')
+    print(f'一共 {T} 拍。各进程（线程）用了多少 CPU：')
+    for p in PROCS.values():
+        if p['cpu']:
+            print(f'  {p["pid"]:>2} {p["name"]:<8} {p["cpu"]:>6} 拍  {p["cpu"] / T:>5.1%}   等 CPU {p.get("wait", 0):>5} 拍')
+    print(f'键盘中断 {len(KEYS)} 次；缺页 {K["faults"]} 次；磁盘请求 {K["dst"]["req"]} 个；上下文切换 {K["switches"]} 次')
+
+
+def play():
+    isl, clk, calc = island_setup()
+    run(3000)
+    while isl['state'] != 'done':
+        print(show_screen())
+        try:
+            cmd = input('w a s d 走，q 结束 > ').strip()
+        except EOFError:
+            cmd = 'q'
+        for i, ch in enumerate((cmd or ' ')[:4]):
+            at(CLK['now'] + 1 + i * 50, 'key', ch)
+        run(2500)
+        if not K['events'] and not K['ready'] and K['cur'] is None:
+            break
+    print(show_screen())
+    report(isl, clk, calc)
+
+
+def demo():
+    if input('自己玩吗？(y/n) ').strip() == 'y':
+        play()
+        return
+    isl, clk, calc = island_setup()
+    for i, ch in enumerate(KEYS):
+        at(3000 + i * 1500, 'key', ch)
+    run(400000)
+    print('按键：', ' '.join(KEYS))
+    print(show_screen())
+    report(isl, clk, calc)
+
 #>> 0
 if __name__ == '__main__':
     demo()

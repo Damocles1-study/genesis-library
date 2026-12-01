@@ -1,0 +1,203 @@
+<section class="chap" id="c23" data-vol="卷八 · 文件">
+  <div class="chead">
+    <div class="big">块</div>
+    <div>
+      <div class="no">卷八 · 第二十三章</div>
+      <h2>分配和空闲空间</h2>
+      <dl><dt>讲什么</dt><dd>一本书放进图书馆的格子：连着放、一格指一格、一张目录卡；磁盘的地图：超级块、位示图、索引节点表、数据块；直接块和间接块；408 的连续分配、隐式和显式链接（FAT）、索引分配（链接、多层、混合索引），空闲表、空闲链表、位示图、成组链接；ext4 的区段、NTFS 的主文件表</dd><dt>装置</dt><dd>四种分配方式；成组链接</dd></dl>
+      <div class="crs" data-c="系统 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c23-1">第一层 · 30 分钟</a><a data-l="2" href="#c23-2">第二层 · 60 分钟</a><a data-l="3" href="#c23-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>一个文件那么长，磁盘一块才 64 个字，它是怎么放的？</span></div>
+    <div class="l"><i class="j">舅</i><span>切成一块一块，散放在磁盘各处。档案卡上记着第几块放在哪儿；放不下了，再拿一块专门记块号。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出文件的块可以怎样放：连着放、一块指下一块、用一张卡记所有块号。</li>
+      <li><span class="lg lg1">一</span>说出小芯的磁盘上超级块、位示图、索引节点表、数据块各放在哪儿、干什么用。</li>
+      <li><span class="lg lg2">二</span>比较连续、链接（隐式和 FAT）、索引分配；算 FAT 的大小、混合索引的最大文件和访问次数。</li>
+      <li><span class="lg lg2">二</span>用位示图在行列号和块号之间换算；说出成组链接怎样分配和回收。</li>
+      <li><span class="lg lg3">三</span>说出 ext4 为什么改用“区段”。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c23-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第二十二章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>一本书放进格子里</h3>
+      <p>图书馆的书架分成一个个格子，每格只放得下几页。一本厚书要拆开放进好几格。怎样放、怎样找回来？三种办法：</p>
+      <ul class="plain">
+        <li><b>连着放</b>：占一排挨着的格子。找第 5 页很快（从第一格往后数），可是书变厚了，后面的格子可能已经被别人占了。</li>
+        <li><b>一格指一格</b>：每格最后写一句“下一部分在第几格”。不怕变厚，可要找第 50 页，得从第一格顺着一格一格找下去。</li>
+        <li><b>一张目录卡</b>：另用一张卡，按顺序写下每一部分在哪一格。找哪一部分都只要看一眼卡。这叫<b>索引</b>。</li>
+      </ul>
+      <p>磁盘就是那个书架，一格叫一<b>块</b>。小芯的文件系统用的是第三种：档案卡（索引节点）上记着前 10 块的块号；文件再长，就拿一块专门用来记块号（<b>间接块</b>），一块能记 64 个块号。</p>
+      <h3>小芯磁盘的地图</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>第几块</th><th>放什么</th></tr>
+          <tr><td>0</td><td>引导块（第一章）</td></tr>
+          <tr><td>2</td><td><b>超级块</b>：魔数 XF、磁盘多大、别的东西在哪儿</td></tr>
+          <tr><td>3—4</td><td><b>位示图</b>：每一块一位，1 是用了，0 是空着</td></tr>
+          <tr><td>5—20</td><td><b>索引节点表</b>：64 张档案卡</td></tr>
+          <tr><td>21—29</td><td>日志（下一章）</td></tr>
+          <tr><td>30 往后</td><td><b>数据块</b>：文件和目录的内容</td></tr>
+        </table>
+      </div>
+<pre class="out">一个 4500 字的长文：71 块数据；直接块 [34, 35, 36, 37, 38, 39, 40, 41, 42, 43]，间接块在第 44 块，里面放着 61 个块号
+数据区用了 76 块；读回来对不对：True
+删掉长文以后用了 4 块；最大的文件 = (10 + 64) × 64 = 4736 个字</pre>
+      <p>新写一块时，内核在位示图里找一个 0，改成 1，就拿到了一块空地；删文件时把那些位改回 0。</p>
+      <div class="fig" id="allocFig">
+        <div class="fig-label">装置 · 第二十三章 · 一</div>
+        <h4>四种分配方式</h4>
+        <p class="how">一个 6 块的文件放在一块 40 格的小磁盘上。选一种放法，点“读第 k 块”，看要读几次磁盘才能找到它；再点“文件长一块”。</p>
+        <div class="row" data-k="m"></div>
+        <div class="row"><button class="btn" data-x="r1">读第 1 块</button><button class="btn" data-x="r5">读第 5 块</button><button class="btn" data-x="grow">文件长一块</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 160" role="img" aria-label="文件在磁盘上的块"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="try">
+        <div class="th"><b>一个文件占了几块</b><span class="tm">3 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% cd /tmp &amp;&amp; echo 你好 &gt; small.txt
+% mkfile 1m big.bin
+% ls -ls small.txt big.bin
+% rm big.bin small.txt</pre>
+          <p><code>ls -s</code> 最前面的数是占了几块（Mac 上一块按 512 字节算）。只有几个字的 small.txt 也要占整整一个分配单位：块里剩下的就浪费了。</p>
+        </div>
+      </div>
+      <div class="task" data-id="sched-t23a">
+        <div class="th"><b>算一算最大的文件</b></div>
+        <div class="tb"><p>要是小芯的索引节点有 10 个直接块、1 个一次间接块，还多一个“二次间接块”（一块放 64 个间接块的块号），最大的文件是多少个字？</p></div>
+      </div>
+      <div class="pass" data-id="sched-q23a">
+        <div class="qq" data-a="2"><p>“一格指一格”的放法，最不擅长什么？</p><ol><li>文件变长</li><li>从头读到尾</li><li>直接找到中间某一块</li></ol><p class="ex">要顺着链一块块找下去。</p></div>
+        <div class="qq" data-in="位示图"><p>每一块一位、记着用没用的那张表叫什么？（三个字）</p><p class="ex">位示图。</p></div>
+        <div class="qq" data-in="10"><p>小芯的索引节点有几个直接块号？</p><p class="ex">10 个，再加 1 个间接块。</p></div>
+        <div class="qq" data-in="64"><p>小芯的一个间接块能记几个块号？</p><p class="ex">一块 64 个字，一个块号一个字。</p></div>
+        <div class="qq" data-a="0"><p>删掉一个文件时，位示图怎样变？</p><ol><li>它用过的块对应的位改成 0</li><li>全部改成 1</li><li>不变</li></ol><p class="ex">空出来了，以后可以再分。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c23-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：文件分配方式、外存空闲空间管理</span><span class="tm">约 60 分钟</span><span class="sum">连续分配、隐式链接、显式链接（FAT）、索引分配；链接索引、多层索引、混合索引；FAT 大小和混合索引的原创计算；空闲表、空闲链表、位示图（行列和块号换算）、成组链接。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>混合索引能装多大的文件、某个偏移落在哪一级（《地基》<a href="../base/four.html#c28-2">第二十八章第二层</a>有装置），和位示图的大意，在那里讲过。这里把所有方式比一遍，补上 FAT 和成组链接。</p>
+      <h3>三种分配方式</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>方式</th><th>目录项（FCB）里记什么</th><th>好处</th><th>坏处</th></tr>
+          <tr><td>连续分配</td><td>起始块号、长度</td><td>支持顺序和直接访问；顺序读时磁头移动最少，最快</td><td>外部碎片；文件难以增长（要事先知道大小）</td></tr>
+          <tr><td>隐式链接</td><td>第一块和最后一块的块号</td><td>没有外部碎片，文件容易增长</td><td>只能顺序访问，找第 i 块要读 i 次磁盘；指针占空间；一个指针坏了后面全丢</td></tr>
+          <tr><td>显式链接（FAT）</td><td>第一块的块号</td><td>把各块的“下一块”集中在一张<b>文件分配表</b>里，开机读进内存，找第 i 块只在内存里顺着走，不读磁盘</td><td>FAT 要占内存，磁盘越大表越大</td></tr>
+          <tr><td>索引分配</td><td>索引块的块号</td><td>支持直接访问，没有外部碎片</td><td>索引块占空间；小文件也要一个索引块</td></tr>
+        </table>
+      </div>
+      <p>FAT 里每个盘块一项，记“下一块的块号”，结束用一个特殊值，空闲块用 0 标记（所以 FAT 同时也管理了空闲空间）。</p>
+      <p>索引块装不下全部块号时：<b>链接方案</b>（几个索引块串起来）、<b>多层索引</b>（一级索引块指向二级索引块）、<b>混合索引</b>（UNIX：索引节点里有若干直接地址、一个一次间接、一个二次间接、一个三次间接）。混合索引照顾了小文件（直接地址，不用额外读索引块）和大文件。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）某磁盘 32 GB，块 4 KB，用 FAT 管理，FAT 表项至少几字节？FAT 多大？（2）某文件系统块 1 KB、块号 4 B，索引节点有 8 个直接地址、1 个一次间接地址、1 个二次间接地址。最大文件多大？读文件第 300 KB 处的一个字节（索引节点已在内存），要读几次磁盘？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）32 GB ÷ 4 KB = 2<sup>35</sup> ÷ 2<sup>12</sup> = 2<sup>23</sup> 块，表项至少 23 位，按字节取 3 B；FAT 有 2<sup>23</sup> 项 × 3 B = 24 MB（若取 4 B 则 32 MB）。</p>
+          <p>（2）一块放 1024 ÷ 4 = 256 个块号。最大文件 = (8 + 256 + 256 × 256) × 1 KB = 65800 KB。第 300 KB 处在逻辑块 300：前 8 块直接，接着 256 块一次间接（逻辑块 8—263），300 落在二次间接（300 − 264 = 36，第一级下标 0，第二级下标 36）。要读二次间接块、它指向的一次间接块、数据块：3 次。</p>
+        </div></details>
+      </div>
+      <h3>空闲空间管理</h3>
+      <ul class="plain">
+        <li><b>空闲表法</b>：一张表，每个空闲区一项（第一块号、块数），分配和回收和第十五章的动态分区一样（首次适应等），适合连续分配。</li>
+        <li><b>空闲链表法</b>：空闲盘块链（每个空闲块指向下一个空闲块，一次分一块）或空闲盘区链（每个空闲区记长度和指向下一区的指针）。</li>
+        <li><b>位示图法</b>：每块一位。设每个字 n 位，行号 i、列号 j：<b>从 1 开始编号时</b>，块号 b = n(i − 1) + j；反过来 i = ⌊(b − 1) ÷ n⌋ + 1，j = (b − 1) mod n + 1。<b>从 0 开始编号时</b>，b = n·i + j，i = ⌊b ÷ n⌋，j = b mod n。做题先看清题目从几开始。主线的 <code>bit_get</code> 是从 0 开始的，n = 16。</li>
+        <li><b>成组链接法</b>（UNIX）：空闲块分成若干组（UNIX 是 100 块一组），每组第一块记着下一组的块数和各块号，最后一组的“下一组”记 0。<b>超级块</b>里有一个“空闲块号栈”，放当前这一组。分配：从栈顶取一个块号；如果取到的是栈底那个（它是下一组的“组长”），先把它记的下一组块号读进栈，再把它分出去。回收：栈没满就压进栈；栈满了，把整个栈写进这个刚回收的块，栈清空，只放它一个（它成了新组长）。</li>
+      </ul>
+      <div class="fig" id="grpFig">
+        <div class="fig-label">装置 · 第二十三章 · 二</div>
+        <h4>成组链接</h4>
+        <p class="how">为了看得清，一组只有 4 块（UNIX 是 100 块）。上面是超级块里的空闲块号栈，下面是磁盘上一个个“组长”块里记的下一组。点“分配一块”和“回收一块”。</p>
+        <div class="row"><button class="btn" data-x="alloc">分配一块</button><button class="btn" data-x="free">回收最近分配的一块</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="grpv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某系统用位示图管理 4096 个盘块，字长 32 位，行号、列号、块号都从 0 开始。（1）位示图要几个字？（2）块号 1000 对应第几行第几列？（3）第 20 行第 7 列是几号块？（4）若题目规定行列号从 1 开始、块号也从 1 开始，块号 1000 对应哪一行哪一列？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）4096 ÷ 32 = 128 个字。（2）i = ⌊1000 ÷ 32⌋ = 31，j = 1000 mod 32 = 8：第 31 行第 8 列。（3）32 × 20 + 7 = 647。（4）i = ⌊999 ÷ 32⌋ + 1 = 32，j = 999 mod 32 + 1 = 8：第 32 行第 8 列。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Linux 里：一个文件的块在哪儿</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">$ dd if=/dev/urandom of=f.bin bs=4k count=300 2&gt;/dev/null
+$ stat f.bin
+$ sudo filefrag -v f.bin | head
+$ df -i .</pre>
+          <p><code>stat</code> 显示索引节点号、大小、占了几块（Blocks 按 512 字节算）。<code>filefrag -v</code> 列出文件在磁盘上的“区段”：ext4 不是一块块记块号，而是记“从第几块开始、连续几块”（第三层）。<code>df -i</code> 显示索引节点用了多少、还剩多少：索引节点用光了，即使还有空间也建不了新文件。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“为什么一块硬盘上有很多小文件时，空间还剩很多却写不进去了？”</p>
+        <details><summary>看要点</summary><div><p>两种可能。一是<b>索引节点用光了</b>：ext4 格式化时就按比例定好了索引节点的个数，每个文件（哪怕 0 字节）都占一个，小文件太多就先用光索引节点，<code>df -i</code> 能看到 100%。二是<b>块的内部碎片</b>：每个文件至少占一块（常见 4 KB），一百万个 100 字节的文件实际占 4 GB。解决：格式化时多给索引节点、换用动态分配索引节点的文件系统（XFS、Btrfs、APFS），或把小文件打包、放进数据库。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q23b">
+        <div class="qq" data-a="1"><p>只能顺序访问的分配方式是？</p><ol><li>连续分配</li><li>隐式链接</li><li>索引分配</li></ol><p class="ex">要顺着指针一块块读。</p></div>
+        <div class="qq" data-a="0"><p>FAT 属于哪种分配方式？</p><ol><li>显式链接</li><li>索引分配</li><li>连续分配</li></ol><p class="ex">把链接指针集中放在一张表里。</p></div>
+        <div class="qq" data-in="647"><p>位示图字长 32，从 0 编号，第 20 行第 7 列是几号块？</p><p class="ex">32 × 20 + 7。</p></div>
+        <div class="qq" data-a="2"><p>成组链接法中，“空闲块号栈”放在哪儿？</p><ol><li>每个文件的索引节点里</li><li>FAT 里</li><li>超级块里</li></ol><p class="ex">分配时从栈里拿。</p></div>
+        <div class="qq" data-in="65800"><p>典型题（2）中最大文件是多少 KB？</p><p class="ex">(8 + 256 + 65536) × 1 KB。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c23-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实的分配</span><span class="tm">约 15 分钟</span><span class="sum">ext2/ext3 的块组和间接块；ext4 的区段树；NTFS 的主文件表；FAT 的来历。</span></div>
+    <div class="lyb">
+      <h3>从间接块到区段</h3>
+      <p>ext2、ext3 的索引节点和本书几乎一样：12 个直接块、一次、二次、三次间接块；磁盘还分成好几个“块组”，每组有自己的位示图和索引节点表，让一个文件的块尽量靠近它的索引节点，少移动磁头。可一个 1 GB 的大文件要记二十多万个块号，删除时要一个个改位示图，很慢。2008 年稳定的 ext4 改用<b>区段</b>（extent）：一项记“从逻辑块 x 开始的 n 块，放在磁盘第 y 块开始的连续位置”，一个区段最多 32768 块（4 KB 一块就是 128 MB）；区段多了，组织成一棵 B 树（《链与树》<a href="../tree/two.html#c15">第十五章</a>）。这其实是把“连续分配”的好处请了回来：文件大多能连着放，记的东西就少。</p>
+      <h3>NTFS 和 FAT</h3>
+      <p>Windows 的 NTFS 有一张<b>主文件表</b>（MFT）：每个文件一条 1 KB 的记录，小文件的内容可以直接放进记录里，大文件的记录里放“运行”（和区段一样的思想）。FAT 最早出自 1970 年代微软的 BASIC 和磁盘系统，因为简单、哪儿都能读，到今天还活在 U 盘和相机存储卡上（exFAT）。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>OSTEP 第 40 章“File System Implementation”。</li>
+          <li>M. K. McKusick 等, “A Fast File System for UNIX”, <i>ACM TOCS</i>, 1984（块组的前身：柱面组）。</li>
+          <li>A. Mathur 等, “The new ext4 filesystem: current status and future plans”, Ottawa Linux Symposium 2007。</li>
+          <li>汤小丹等《计算机操作系统》第 7、8 章：408 部分的术语和成组链接的约定。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="23">
+    <div class="mh"><b>主线 · 第 23 步</b><span>磁盘上的文件</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>超级块、位示图、索引节点表、直接块和一次间接块、mkfs</i></p>
+      <p>文件系统搬到 2048 块的磁盘上：第 2 块是超级块（魔数 XF），3、4 块是位示图，5—20 块是索引节点表，30 块往后放数据。<code>bmap</code> 把“文件的第几块”换成磁盘块号：前 10 块直接记，再往后查一次间接块。一个 71 块的“长文”用了 10 个直接块和一个间接块；最大文件 4736 个字。删掉以后，位示图上的块又空出来。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>用 Python 写 <code>fsck</code> 的雏形：扫一遍索引节点表，重算哪些块在用，和位示图对比；推导加上二次间接块以后最大文件有多大。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>块 <span class="en" data-say="block">block</span></b>磁盘读写的单位。</div>
+    <div data-l="1"><b>位示图 <span class="en" data-say="bitmap">bitmap</span></b>每块一位，记用没用。</div>
+    <div data-l="1"><b>间接块 <span class="en" data-say="indirect block">indirect block</span></b>专门用来记块号的一块。</div>
+    <div data-l="1"><b>超级块 <span class="en" data-say="superblock">superblock</span></b>记着整个文件系统的样子。</div>
+    <div data-l="2"><b>文件分配表 <span class="en" data-say="file allocation table">FAT</span></b>集中记每块“下一块是谁”的表。</div>
+    <div data-l="3"><b>区段 <span class="en" data-say="extent">extent</span></b>“从哪儿开始、连续几块”。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>文件切成块散放；档案卡记前 10 块，再多就拿一块专门记块号。超级块说全局，位示图记空闲，索引节点表放档案卡，后面是数据。</div>
+    <div><i>第二层带走</i>连续快但碎、难长；隐式链接只能顺序；FAT 把指针集中进内存；索引支持直接访问，混合索引照顾大小文件。位示图换算先看从几编号；成组链接：栈底是下一组的组长。</div>
+    <div><i>第三层带走</i>ext4 用区段把“连续放”请回来，区段多了组织成 B 树。</div>
+  </div>
+</section>

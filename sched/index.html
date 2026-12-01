@@ -3312,7 +3312,7 @@ const grp = (s, k) => s.replace(new RegExp('(.{' + (k || 4) + '})(?=.)', 'g'), '
 const BOOK = 'sched';   // 系列共用的本机记录里，id 前缀是 sched-
 const PFILE = ['index', 'two', 'three', 'four'];
 const PAGE = (() => { const m = location.pathname.match(/\/(two|three|four)\.html/); return m ? PFILE.indexOf(m[1]) + 1 : 1; })();
-const READY = 3; // 已经写好的部数
+const READY = 4; // 已经写好的部数
 const PURL = {}; PFILE.forEach((f, i) => PURL[i + 1] = i ? f + '.html' : './');
 const PARTS = [
   {k: '轮', s: '内核、系统调用、进程、上下文切换、时钟中断、调度算法、线程、公平调度 · 九章'},
@@ -3722,6 +3722,30 @@ dev('#vsFig', fig => {
   }
   fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x; if (x === 'next') step(); if (x === 'all') while (step()); if (x === 'reset') reset(); draw(); });
   reset(); draw();
+});
+
+/* ---------- 第四部封面：一次 read 的旅程 ---------- */
+dev('#readFig', fig => {
+  const view = $('.readv', fig), say = $('.say', fig);
+  let k = 0, hit = false;
+  const ST = () => [
+    ['程序', '用户态：执行 SYS 17，r1 = 3（文件描述符），r2 = buf，r3 = 64。', 'c2'],
+    ['文件描述符表', '内核查这个进程的描述符表：3 号指向系统打开文件表里的一项，那一项记着“读到第 200 个字了”和索引节点号。', 'c22'],
+    ['索引节点', '第 200 个字在文件的第 200 ÷ 64 = 3 块。查索引节点的第 3 个直接块号：磁盘第 457 块。', 'c23'],
+    ['块缓存', hit ? '块缓存里正好有第 457 块（命中）：直接抄 64 个字给程序，不用碰磁盘。旅程到此结束，程序马上接着跑。' : '块缓存里没有第 457 块（没命中）：要去磁盘读。', 'c24'],
+    ['磁盘驱动', '驱动把“读第 457 块”放进磁盘请求队列，进程睡下（阻塞），CPU 给别人。', 'c25'],
+    ['磁盘调度', '队列里还有别人的请求。按调度算法（比如最短寻道优先），先去离磁头最近的那一道。', 'c27'],
+    ['磁盘', '磁头移到第 14 道（457 ÷ 32），等那一块转过来，读出 64 个字，通过 DMA 放进块缓存。', 'c27'],
+    ['中断', '磁盘发中断。中断处理程序叫醒睡着的进程；内核把数据抄到 buf，r1 = 64。进程回到就绪队列，被调度后从 SYS 的下一条接着跑。', 'c26']
+  ];
+  function draw(){
+    const S = ST(), n = hit ? 4 : S.length, cur = Math.min(k, n - 1);
+    view.innerHTML = '<div class="qline" style="flex-wrap:wrap">' + S.slice(0, n).map((s, i) => '<a class="t" href="' + href(s[2]) + '" style="text-decoration:none;' + (i === cur ? 'border-color:var(--red);border-width:2.5px;' : i < cur ? 'background:color-mix(in srgb,var(--l1) 18%,var(--card));' : 'opacity:.55;') + '">' + (i + 1) + ' ' + s[0] + '</a>' + (i < n - 1 ? '<span>→</span>' : '')).join('') + '</div>';
+    say.innerHTML = '第 ' + (cur + 1) + ' / ' + n + ' 站：' + S[cur][1];
+    const b = $('[data-x="hit"]', fig); b.textContent = '要的块在缓存里：' + (hit ? '开' : '关'); b.classList.toggle('on', hit);
+  }
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x; if (x === 'next') k++; if (x === 'reset') k = 0; if (x === 'hit') { hit = !hit; k = 0; } draw(); });
+  draw();
 });
 
 /* ---------- 主线：在小芯上写一个内核，一章一步 ----------
@@ -5495,6 +5519,585 @@ dev('#wsFig', fig => {
   slider('wsT', v => v, v => { t = v; draw(); });
   slider('wsD', v => v, v => { d = v; draw(); });
   $('#wsS').addEventListener('input', draw);
+});
+
+/* ---------- 第二十二章：文件和目录 ---------- */
+dev('#fdFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  let S;
+  const reset = () => { S = {procs: [{n: '甲', fds: {}}, {n: '乙', fds: {}}], oft: [], msg: '还没有人打开文件。日记是 5 号卡，内容“今天写了一个内核。”'}; };
+  const TEXT = '今天写了一个内核。';
+  function open(p){ S.oft.push({off: 0, ref: 1}); const fd = 3 + Object.keys(S.procs[p].fds).length; S.procs[p].fds[fd] = S.oft.length - 1; S.msg = S.procs[p].n + ' open("/home/日记")：系统打开文件表加一行（位置 0），' + S.procs[p].n + '的 ' + fd + ' 号指向它。'; }
+  function read(p){ const P = S.procs[p]; const fd = Object.keys(P.fds)[0]; if (fd === undefined) { S.msg = P.n + '还没打开文件。'; return; } const e = S.oft[P.fds[fd]]; const got = TEXT.slice(e.off, e.off + 4); e.off = Math.min(TEXT.length, e.off + 4); S.msg = P.n + '读 ' + fd + ' 号的 4 个字：“' + got + '”。打开文件表那一行的位置变成 ' + e.off + (e.ref > 1 ? '，和共用这一行的人一起变了。' : '。'); }
+  function fork(){ const A = S.procs[0]; if (!Object.keys(A.fds).length) { S.msg = '甲还没打开文件，先打开再 fork 更有意思。'; return; } if (S.procs[2]) { S.msg = '已经有孩子了。'; return; } const kid = {n: '甲的孩子', fds: Object.assign({}, A.fds)}; Object.values(kid.fds).forEach(i => S.oft[i].ref++); S.procs.push(kid); S.msg = 'fork：孩子抄了一份甲的描述符表，指向打开文件表里的同一行（引用数变成 ' + S.oft[Object.values(kid.fds)[0]].ref + '）。'; }
+  function draw(){
+    let h = '<defs><marker id="arF" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink-3)"/></marker></defs>';
+    h += txt(80, 14, '文件描述符表', {s: 11.5, c: 'var(--ink-3)'}) + txt(330, 14, '系统打开文件表', {s: 11.5, c: 'var(--ink-3)'}) + txt(565, 14, '档案卡', {s: 11.5, c: 'var(--ink-3)'});
+    h += '<rect x="510" y="80" width="110" height="60" rx="6" fill="var(--card)" stroke="var(--ter)" stroke-width="2"/>' + txt(565, 104, '5 号卡 · 日记', {s: 12, w: 1}) + txt(565, 124, '9 个字', {s: 11, c: 'var(--ink-2)'});
+    S.oft.forEach((e, i) => { const y = 30 + i * 50; h += '<rect x="270" y="' + y + '" width="120" height="40" rx="5" fill="var(--card)" stroke="var(--main)" stroke-width="1.5"/>' + txt(330, y + 17, '位置 ' + e.off, {s: 12}) + txt(330, y + 33, '引用 ' + e.ref + '　卡 5', {s: 10.5, c: 'var(--ink-3)'}) + '<line x1="390" y1="' + (y + 20) + '" x2="508" y2="110" stroke="var(--ink-3)" marker-end="url(#arF)"/>'; });
+    S.procs.forEach((p, pi) => { const y = 30 + pi * 60; h += '<rect x="20" y="' + y + '" width="120" height="48" rx="5" fill="var(--card)" stroke="var(--rule)"/>' + txt(80, y + 14, p.n, {s: 11.5, w: 1}); const fds = Object.entries(p.fds); h += txt(80, y + 32, '0 键盘　1 屏幕' + (fds.length ? '' : ''), {s: 9.5, c: 'var(--ink-3)'});
+      fds.forEach(([fd, i]) => { h += txt(132, y + 44, fd + ' →', {a: 'end', s: 11, c: 'var(--l2)'}) + '<line x1="140" y1="' + (y + 40) + '" x2="268" y2="' + (50 + i * 50) + '" stroke="var(--l2)" marker-end="url(#arF)"/>'; }); });
+    svg.innerHTML = h; say.innerHTML = S.msg;
+  }
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x;
+    if (x === 'openA') open(0); if (x === 'openB') open(1); if (x === 'readA') read(0); if (x === 'readC') { if (S.procs[2]) read(2); else S.msg = '还没有孩子。'; } if (x === 'fork') fork(); if (x === 'reset') reset(); draw(); });
+  reset(); draw();
+});
+dev('#isqFig', fig => {
+  const kvb = $('.kv', fig);
+  slider('isN', v => Math.round(Math.pow(10, v)).toLocaleString() + ' 条', v => {
+    const N = Math.round(Math.pow(10, v));
+    kv(kvb, [['顺序文件', '约 ' + Math.round(N / 2).toLocaleString() + ' 次'], ['一级索引顺序', '约 ' + Math.round(Math.sqrt(N)).toLocaleString() + ' 次'], ['两级索引顺序', '约 ' + Math.round(1.5 * Math.cbrt(N)).toLocaleString() + ' 次']]);
+  });
+});
+
+/* ---------- 第二十三章：分配和空闲空间 ---------- */
+dev('#allocFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  const M = ['连续', '隐式链接', 'FAT', '索引'];
+  const OTHER = [0, 1, 2, 18, 19, 22, 23, 28, 35, 36];
+  let m = 0, S;
+  const reset = () => { S = {blocks: m === 0 ? [12, 13, 14, 15, 16, 17] : [3, 17, 9, 25, 31, 14], idx: 20, hl: [], msg: '一个 6 块的文件。灰色是别的文件占着的。'}; };
+  btnRow($('[data-k="m"]', fig), M, 0, i => { m = i; reset(); draw(); });
+  const used = () => new Set(OTHER.concat(S.blocks, m === 3 ? [S.idx] : []));
+  function read(k){
+    const b = S.blocks[k - 1];
+    if (m === 0) { S.hl = [b]; S.msg = '连续：第 ' + k + ' 块就在 起始块 ' + S.blocks[0] + ' + ' + (k - 1) + ' = ' + b + '。读 1 次磁盘。'; }
+    if (m === 1) { S.hl = S.blocks.slice(0, k); S.msg = '隐式链接：下一块的块号写在上一块的末尾，只能从第 1 块顺着读：' + S.hl.join(' → ') + '，读 ' + k + ' 次磁盘。'; }
+    if (m === 2) { S.hl = [b]; S.msg = '显式链接（FAT）：“下一块是谁”都在内存里的 FAT 表上，在内存里顺着找 ' + (k - 1) + ' 步，查到第 ' + k + ' 块是 ' + b + '。只读 1 次磁盘。'; }
+    if (m === 3) { S.hl = [S.idx, b]; S.msg = '索引：先读索引块 ' + S.idx + '，里面第 ' + k + ' 项是 ' + b + '，再读它：2 次磁盘（索引块已经在内存里的话，1 次）。'; }
+  }
+  function grow(){
+    if (m === 0) { const nx = S.blocks[S.blocks.length - 1] + 1; if (used().has(nx)) { S.hl = [nx]; S.msg = '连续：后面一块（' + nx + '）被别的文件占了！要么整个文件搬到一段更长的空地上，要么写不进去。'; return; } }
+    const u = used(); let f = 4; while (u.has(f)) f++;
+    S.blocks.push(f); S.hl = [f];
+    S.msg = m === 1 ? '隐式链接：随便找一块空的（' + f + '），在原来最后一块的末尾写上它的块号。' : m === 2 ? 'FAT：随便找一块空的（' + f + '），在 FAT 里把原来最后一块的“下一块”改成它。' : m === 3 ? '索引：随便找一块空的（' + f + '），在索引块里多写一项。' : '连续：后面正好空着，接上。';
+  }
+  function draw(){
+    const u = used(), cw = 58, X0 = 30;
+    let h = '';
+    for (let i = 0; i < 40; i++) {
+      const x = X0 + (i % 10) * cw, y = 10 + Math.floor(i / 10) * 34, mine = S.blocks.indexOf(i), isIdx = m === 3 && i === S.idx;
+      const fill = S.hl.includes(i) ? 'color-mix(in srgb,var(--red) 35%,var(--card))' : mine >= 0 ? 'color-mix(in srgb,var(--l2) 30%,var(--card))' : isIdx ? 'color-mix(in srgb,var(--ter) 30%,var(--card))' : OTHER.includes(i) ? 'var(--paper-2)' : 'var(--card)';
+      h += '<rect x="' + x + '" y="' + y + '" width="' + (cw - 4) + '" height="30" rx="3" fill="' + fill + '" stroke="var(--rule)"/>' + txt(x + 12, y + 12, i, {s: 9.5, c: 'var(--ink-3)'}) + (mine >= 0 ? txt(x + cw / 2, y + 22, '第' + (mine + 1) + '块', {s: 11}) : isIdx ? txt(x + cw / 2, y + 22, '索引', {s: 11}) : '');
+    }
+    if (m === 2) h += txt(X0, 154, 'FAT（内存里）：' + S.blocks.map((b, i) => b + '→' + (S.blocks[i + 1] !== undefined ? S.blocks[i + 1] : '完')).join('  '), {a: 'start', s: 11, c: 'var(--ink-2)'});
+    if (m === 3) h += txt(X0, 154, '索引块 ' + S.idx + ' 里：' + S.blocks.join(', '), {a: 'start', s: 11, c: 'var(--ink-2)'});
+    if (m === 1) h += txt(X0, 154, '目录里只记第一块 ' + S.blocks[0] + ' 和最后一块 ' + S.blocks[S.blocks.length - 1], {a: 'start', s: 11, c: 'var(--ink-2)'});
+    if (m === 0) h += txt(X0, 154, '目录里记：起始块 ' + S.blocks[0] + '，长度 ' + S.blocks.length, {a: 'start', s: 11, c: 'var(--ink-2)'});
+    svg.innerHTML = h; say.innerHTML = S.msg;
+  }
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x; if (x === 'r1') read(1); if (x === 'r5') read(5); if (x === 'grow') grow(); if (x === 'reset') reset(); draw(); });
+  reset(); draw();
+});
+dev('#grpFig', fig => {
+  const view = $('.grpv', fig), say = $('.say', fig);
+  const N = 4;
+  let S;
+  function reset(){
+    S = {stack: [0], disk: {}, given: [], msg: ''};
+    for (let b = 22; b >= 10; b--) fr(b, true);
+    S.msg = '空闲块 10—22 一共 13 块，已经按成组链接排好：超级块的栈里是第一组。';
+  }
+  function fr(b, quiet){
+    if (S.stack.length === N) { S.disk[b] = S.stack.slice(); S.stack = [b]; if (!quiet) S.msg = '回收 ' + b + '：栈满了。把整个栈写进 ' + b + ' 号块（它成了新组长），栈里只剩 ' + b + '。'; }
+    else { S.stack.push(b); if (!quiet) S.msg = '回收 ' + b + '：栈没满，压进栈。'; }
+  }
+  function alloc(){
+    const b = S.stack.pop();
+    if (!S.stack.length) {
+      if (b === 0) { S.stack = [0]; S.msg = '<b style="color:var(--red)">没有空闲块了。</b>'; return; }
+      S.stack = S.disk[b]; delete S.disk[b];
+      S.msg = '分配：栈里只剩栈底的 ' + b + ' 号了，它是下一组的组长。先把它记着的下一组（' + S.stack.join('、') + '）读进栈，再把 ' + b + ' 分出去。';
+    } else S.msg = '分配：从栈顶拿走 ' + b + ' 号。';
+    S.given.push(b);
+  }
+  function draw(){
+    const st = '<div class="qline"><span class="k">超级块的栈</span>' + S.stack.map((b, i) => '<span class="t"' + (i === 0 ? ' style="border-color:var(--ter)"' : '') + '>' + (b === 0 ? '0（没有下一组）' : b) + (i === 0 && b ? '（组长）' : '') + '</span>').join('') + '<span class="dim" style="font-size:12px">← 栈顶在右</span></div>';
+    const chain = Object.entries(S.disk).map(([b, c]) => '<div class="qline"><span class="k">' + b + ' 号块记着</span>' + c.map(x => '<span class="t">' + (x === 0 ? '0' : x) + '</span>').join('') + '</div>').join('');
+    view.innerHTML = st + chain + '<div class="qline"><span class="k">已分配</span>' + (S.given.join('、') || '—') + '</div>';
+    say.innerHTML = S.msg;
+  }
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x; if (x === 'alloc') alloc(); if (x === 'free') { if (S.given.length) fr(S.given.pop()); else S.msg = '还没分配过。'; } if (x === 'reset') reset(); draw(); });
+  reset(); draw();
+});
+
+/* ---------- 第二十四章：缓存、日志和崩溃 ---------- */
+dev('#crashFig', fig => {
+  const view = $('.crv', fig), say = $('.say', fig), rng = $('#crK');
+  const W = {b: '位示图：第 31 块标成“用了”', d: '数据块 31：写进那句话', i: '档案卡 4：大小 9、数据在第 31 块', r: '目录 /home：加一行“日记 → 4”'};
+  const MODES = [
+    {n: '不用日志 · 顺序一', w: ['b', 'd', 'i', 'r']},
+    {n: '不用日志 · 顺序二', w: ['i', 'r', 'd', 'b']},
+    {n: '用日志', w: ['Lb', 'Ld', 'Li', 'Lr', 'C', 'b', 'd', 'i', 'r', 'X']}
+  ];
+  let m = 0, k = 2;
+  btnRow($('[data-k="mode"]', fig), MODES.map(x => x.n), 0, i => { m = i; rng.max = MODES[m].w.length; if (k > MODES[m].w.length) { k = MODES[m].w.length; rng.value = k; } draw(); });
+  const label = c => c[0] === 'L' ? '日志区：抄一份“' + W[c[1]].split('：')[0] + '”' : c === 'C' ? '日志开头：提交记录（4 块：位示图、31、档案卡、目录）' : c === 'X' ? '日志开头：清掉提交记录' : W[c];
+  function judge(){
+    const ws = MODES[m].w.slice(0, k);
+    if (m === 2) {
+      if (k < 5) return ['日志里没有提交记录：开机时什么也不重放。原来的位置一块都没改过，文件系统和断电前一模一样，只是“建日记”这件事没发生。', 'ok'];
+      if (k < 10) return ['日志里有提交记录：开机时把日志里的 4 块照抄到原位置（已经写过的再写一遍也没关系）。文件建好了，内容完整。', 'ok'];
+      return ['全部做完了，日志也清掉了。', 'ok'];
+    }
+    const has = c => ws.includes(c), p = [];
+    if (has('i') && !has('b')) p.push('第 31 块有文件在用，位示图却说空着：以后会被分给别的文件，两个文件写到同一块上！');
+    if (has('b') && !has('i')) p.push('第 31 块位示图说用了，可没有文件用它：这块丢了。');
+    if (has('i') && !has('r')) p.push('4 号档案卡被占着，可没有目录指向它：孤儿文件（fsck 会把它放进 lost+found）。');
+    if (has('r') && !has('i')) p.push('目录里的“日记”指向 4 号卡，可那张卡是空的。');
+    if (has('i') && !has('d')) p.push('档案卡说内容在第 31 块，可第 31 块还没写：读出来的是磁盘上原来的垃圾。');
+    if (!p.length) return [k === 0 ? '什么都还没写：文件不在，也没有问题。' : '四块都写完了：文件在，内容完整。', 'ok'];
+    return ['开机检查发现：' + p.join(' '), 'bad'];
+  }
+  function draw(){
+    const ws = MODES[m].w;
+    view.innerHTML = '<ol class="plain" style="font-size:14px;line-height:1.7">' + ws.map((c, i) => '<li style="' + (i < k ? '' : 'opacity:.4') + '">' + (i < k ? '✓ ' : '　 ') + (i + 1) + '. ' + label(c) + (i === k - 1 ? ' <b style="color:var(--red)">← 写完这一次就断电了</b>' : '') + '</li>').join('') + '</ol>';
+    const j = judge();
+    say.innerHTML = (j[1] === 'bad' ? '<b style="color:var(--red)">出问题了。</b>' : '') + j[0];
+  }
+  rng.max = 4;
+  slider('crK', v => v + ' 次', v => { k = v; draw(); });
+});
+
+/* ---------- 第二十五章：输入输出软件 ---------- */
+dev('#devFig', fig => {
+  const view = $('.devv', fig), say = $('.say', fig);
+  const D = [
+    ['/home/日记', 0, '普通文件：没有设备号，交给文件系统（索引节点 → 块号 → 块缓存，缓存没有就交给磁盘驱动）。', '读出“今天写了一个内核。”', '写进块缓存，过一会儿写回磁盘'],
+    ['/dev/console', 1, '设备号 1：控制台驱动。', '从键盘缓冲区拿一行（一行没打完就睡，第二十六章）', '字出现在屏幕上'],
+    ['/dev/null', 2, '设备号 2：黑洞驱动。', '马上返回 0：“结束了”', '马上返回“写好了”，其实全扔了'],
+    ['/dev/lp', 3, '设备号 3：打印机驱动。打印机是独占设备，别人开着你就要排队。', '打印机不能读：返回 0', '一个字一个字地打，进程等它打完（假脱机时另说，第二十六章）']
+  ];
+  let d = 0, op = 0;
+  btnRow($('[data-k="dev"]', fig), D.map(x => x[0]), 0, i => { d = i; draw(); });
+  btnRow($('[data-k="op"]', fig), ['read', 'write'], 0, i => { op = i; draw(); });
+  function draw(){
+    const x = D[d];
+    view.innerHTML = '<div class="qline" style="flex-wrap:wrap"><span class="t">程序：' + (op ? 'write' : 'read') + '(fd, …)</span><span>→</span><span class="t">描述符表：' + x[0] + '</span><span>→</span><span class="t" style="border-color:var(--ter)">' + (x[1] ? '设备开关表[' + x[1] + ']' : '文件系统') + '</span><span>→</span><span class="t" style="border-color:var(--l1)">' + (op ? x[4] : x[3]) + '</span></div>';
+    say.innerHTML = x[2];
+  }
+  draw();
+});
+dev('#layFig', fig => sortQuiz($('.trapq', fig), $('.kv', fig), ['用户层', '设备独立性', '驱动程序', '中断处理'], [
+  ['把 printf 的格式串变成要写的字节，调用 write', 0, '库函数，在用户态：用户层 I/O 软件。'],
+  ['把文件描述符 3 找到对应的打开文件和设备', 1, '和具体设备无关的统一接口：设备独立性软件。'],
+  ['检查进程有没有写这个设备的权限', 1, '设备保护，所有设备都要做：设备独立性软件。'],
+  ['把逻辑块号换算成柱面、磁头、扇区', 2, '只有磁盘才有柱面：驱动程序。'],
+  ['往磁盘控制器的命令寄存器写“读”', 2, '跟这台设备的寄存器打交道：驱动程序。'],
+  ['磁盘读完，叫醒睡着的进程', 3, '中断处理程序。'],
+  ['要的块已经在块缓存里，直接拷给进程', 1, '缓冲管理：设备独立性软件。'],
+  ['把“打印机”这个逻辑名映射到 2 号打印机', 1, '逻辑设备表：设备独立性软件。'],
+  ['设备报告出错，读出它的状态寄存器', 3, '中断到来时读设备状态：中断处理程序（之后交给驱动和上层报告错误）。'],
+  ['分配一台空闲的磁带机给进程', 1, '设备的分配和回收：设备独立性软件。']
+]));
+
+/* ---------- 第二十六章：缓冲和假脱机 ---------- */
+dev('#bufFig', fig => {
+  const svg = $('svg', fig), out = $('.kv', fig), N = 5;
+  let mode = 1, T = 100, M = 20, C = 60;
+  btnRow($('[data-k="b"]', fig), ['没有缓冲', '单缓冲', '双缓冲'], 1, i => { mode = i; draw(); });
+  function plan(){
+    const r = [];
+    for (let i = 0; i < N; i++) {
+      const p = r[i - 1], q = r[i - 2], b = {};
+      if (mode === 0) {
+        b.is = p ? p.ce : 0; b.ie = b.is + T; b.ms = b.me = b.ie; b.cs = b.ie; b.ce = b.cs + C;
+      } else if (mode === 1) {
+        b.is = p ? p.me : 0; b.ie = b.is + T;
+        b.ms = Math.max(b.ie, p ? p.ce : 0); b.me = b.ms + M; b.cs = b.me; b.ce = b.cs + C;
+      } else {
+        b.is = Math.max(p ? p.ie : 0, q ? q.me : 0); b.ie = b.is + T;
+        b.ms = Math.max(b.ie, p ? p.ce : 0); b.me = b.ms + M; b.cs = b.me; b.ce = b.cs + C;
+      }
+      r.push(b);
+    }
+    return r;
+  }
+  function draw(){
+    const r = plan(), tot = r[N - 1].ce, x0 = 64, W = 640 - x0 - 8, sc = W / tot;
+    const rows = [['设备输入', 'is', 'ie', 'var(--ter)'], ['传到用户区', 'ms', 'me', 'var(--l2)'], ['CPU 处理', 'cs', 'ce', 'var(--main)']];
+    let s = '';
+    rows.forEach((row, k) => {
+      const y = 8 + k * 30;
+      s += txt(x0 - 6, y + 15, row[0], {a: 'end', s: 12});
+      s += '<line x1="' + x0 + '" y1="' + (y + 22) + '" x2="' + (x0 + W) + '" y2="' + (y + 22) + '" stroke="var(--rule)"/>';
+      r.forEach((b, i) => {
+        const a = b[row[1]], e = b[row[2]];
+        if (e - a <= 0) return;
+        const w = Math.max(1, (e - a) * sc);
+        s += '<rect x="' + (x0 + a * sc).toFixed(1) + '" y="' + y + '" width="' + w.toFixed(1) + '" height="20" rx="3" fill="' + row[3] + '" opacity="' + (i % 2 ? .65 : 1) + '"/>';
+        if (w > 12) s += txt(x0 + a * sc + w / 2, y + 15, i + 1, {s: 11, c: '#fff', halo: false});
+      });
+    });
+    s += txt(x0, 104, '0', {s: 11, a: 'start', c: 'var(--ink-3)'}) + txt(x0 + W, 104, tot, {s: 11, a: 'end', c: 'var(--ink-3)'});
+    svg.innerHTML = s;
+    const busyD = N * T / tot, busyC = N * C / tot;
+    const f = mode === 0 ? ['T + C', T + C] : mode === 1 ? ['max(C, T) + M', Math.max(C, T) + M] : ['max(C + M, T)', Math.max(C + M, T)];
+    const gap = r[N - 1].is - r[N - 2].is;
+    kv(out, [
+      ['处理完 5 块', tot],
+      ['稳定后每块（公式 ' + f[0] + '）', f[1]],
+      ['时间线上量出来的每块', gap],
+      ['设备忙的比例', Math.round(busyD * 100) + '%'],
+      ['CPU 处理忙的比例', Math.round(busyC * 100) + '%']
+    ]);
+  }
+  slider('bfT', v => v, v => { T = v; draw(); });
+  slider('bfM', v => v, v => { M = v; draw(); });
+  slider('bfC', v => v, v => { C = v; draw(); });
+});
+
+/* ---------- 第二十七章：磁盘调度 ---------- */
+/* 和主线第 27 步的 dsched 一样：SCAN 走到尽头，C-SCAN 回程计入距离 */
+function dschedJS(reqs, start, alg, up, maxc){
+  let pos = start, d = up ? 1 : -1, dist = 0;
+  const todo = reqs.slice(), order = [], path = [{c: start, r: false}];
+  let guard = 0;
+  while (todo.length && guard++ < 1000) {
+    let nxt;
+    if (alg === 'FCFS') nxt = todo[0];
+    else if (alg === 'SSTF') nxt = todo.reduce((a, c) => Math.abs(c - pos) < Math.abs(a - pos) || (Math.abs(c - pos) === Math.abs(a - pos) && c < a) ? c : a);
+    else {
+      const ahead = todo.filter(c => (c - pos) * d >= 0);
+      if (ahead.length) nxt = ahead.reduce((a, c) => Math.abs(c - pos) < Math.abs(a - pos) ? c : a);
+      else if (alg === 'SCAN' || alg === 'LOOK') {
+        if (alg === 'SCAN') { const e = d > 0 ? maxc : 0; dist += Math.abs(e - pos); pos = e; path.push({c: e, r: false, edge: true}); }
+        d = -d; continue;
+      } else {
+        if (alg === 'CSCAN') {
+          const e = d > 0 ? maxc : 0, b = d > 0 ? 0 : maxc;
+          dist += Math.abs(e - pos) + Math.abs(e - b);
+          path.push({c: e, r: false, edge: true}); path.push({c: b, r: false, jump: true});
+          pos = b;
+        } else {
+          const far = d > 0 ? Math.min(...todo) : Math.max(...todo);
+          dist += Math.abs(pos - far);
+          path.push({c: far, r: true, jump: true});
+          pos = far; order.push(far); todo.splice(todo.indexOf(far), 1);
+        }
+        continue;
+      }
+    }
+    dist += Math.abs(nxt - pos); pos = nxt; order.push(nxt); todo.splice(todo.indexOf(nxt), 1);
+    path.push({c: nxt, r: true});
+  }
+  return {order, dist, path};
+}
+dev('#diskFig', fig => {
+  const svg = $('svg', fig), out = $('.kv', fig), say = $('.say', fig);
+  const qIn = $('.dq', fig), sIn = $('.ds', fig), mIn = $('.dm', fig);
+  const ALGS = ['FCFS', 'SSTF', 'SCAN', 'CSCAN', 'LOOK', 'CLOOK'];
+  const NOTE = {
+    FCFS: '按到达顺序，磁头被支得来回跑。',
+    SSTF: '每次去最近的。注意它不看方向：要是近处不断来新请求，远处的会一直等。',
+    SCAN: '沿着方向走到磁盘尽头才掉头（虚线是没有请求的空跑）。',
+    CSCAN: '只朝一个方向服务；到尽头后直接回到另一端（回程这里算进距离）。',
+    LOOK: '和 SCAN 一样，但走到这个方向最远的请求就掉头。',
+    CLOOK: '和 C-SCAN 一样，但到最远的请求就跳到另一侧最远的请求。'
+  };
+  let alg = 2, up = true;
+  btnRow($('[data-k="dir"]', fig), ['往大的方向走', '往小的方向走'], 0, i => { up = !i; draw(); });
+  btnRow($('[data-k="alg"]', fig), ALGS, 2, i => { alg = i; draw(); });
+  [qIn, sIn, mIn].forEach(e => e.addEventListener('input', draw));
+  function draw(){
+    const maxc = Math.max(10, Math.min(999, parseInt(mIn.value, 10) || 199));
+    const start = Math.max(0, Math.min(maxc, parseInt(sIn.value, 10) || 0));
+    const reqs = (qIn.value.match(/\d+/g) || []).map(Number).filter(c => c <= maxc).slice(0, 30);
+    if (!reqs.length) { svg.innerHTML = txt(320, 150, '请输入几个柱面号'); out.innerHTML = ''; say.textContent = ''; return; }
+    const A = ALGS[alg], R = dschedJS(reqs, start, A, up, maxc);
+    const x0 = 24, W = 640 - 2 * x0, X = c => x0 + c / maxc * W;
+    const n = R.path.length, H = 300, y0 = 34, dy = Math.min(28, (H - y0 - 12) / Math.max(1, n - 1));
+    let s = '<line x1="' + x0 + '" y1="20" x2="' + (x0 + W) + '" y2="20" stroke="var(--ink-3)"/>';
+    [0, Math.round(maxc / 4), Math.round(maxc / 2), Math.round(maxc * 3 / 4), maxc].forEach(c => { s += '<line x1="' + X(c) + '" y1="16" x2="' + X(c) + '" y2="24" stroke="var(--ink-3)"/>' + txt(X(c), 12, c, {s: 10, c: 'var(--ink-3)'}); });
+    reqs.forEach(c => { s += '<line x1="' + X(c) + '" y1="24" x2="' + X(c) + '" y2="' + H + '" stroke="var(--rule)" stroke-dasharray="2 4"/>'; });
+    for (let i = 1; i < n; i++) {
+      const a = R.path[i - 1], b = R.path[i];
+      const ya = y0 + (i - 1) * dy, yb = y0 + i * dy;
+      s += '<line x1="' + X(a.c).toFixed(1) + '" y1="' + ya.toFixed(1) + '" x2="' + X(b.c).toFixed(1) + '" y2="' + yb.toFixed(1) + '" stroke="' + (b.jump ? 'var(--ter)' : 'var(--main)') + '" stroke-width="2"' + (b.r && !b.jump ? '' : ' stroke-dasharray="5 4"') + '/>';
+    }
+    R.path.forEach((p, i) => {
+      const y = y0 + i * dy;
+      s += '<circle cx="' + X(p.c).toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (i === 0 ? 5 : p.r ? 4 : 3) + '" fill="' + (i === 0 ? 'var(--ter)' : p.r ? 'var(--main)' : 'var(--card)') + '" stroke="var(--main)"/>';
+      s += txt(X(p.c) + (X(p.c) > 600 ? -8 : 8), y + 4, p.c, {s: 11, a: X(p.c) > 600 ? 'end' : 'start'});
+    });
+    svg.innerHTML = s;
+    kv(out, [['服务顺序', R.order.join(' ')], ['一共移动', R.dist + ' 道'], ['平均寻道长度', (R.dist / reqs.length).toFixed(1)]]);
+    say.textContent = NOTE[A];
+  }
+  draw();
+});
+
+/* ---------- 第二十八章：外壳 ---------- */
+dev('#shFig', fig => {
+  const view = $('.shv', fig), scr = $('.screen', fig), say = $('.say', fig);
+  /* 每个剧本是一串动作；每个动作改世界 W，再拍一张快照 */
+  const CON = '屏幕/键盘';
+  function base(){ return {ps: [{pid: 1, name: 'sh', st: 'run', fd: {0: CON, 1: CON}}], pipe: null, file: null, out: '$ ', n: 5}; }
+  const P = (W, pid) => W.ps.find(p => p.pid === pid);
+  const fork = (W, pid) => { const p = P(W, pid), c = {pid: W.n++, name: p.name, st: 'run', fd: Object.assign({}, p.fd)}; W.ps.push(c); return c.pid; };
+  const SCRIPTS = {
+    'hello': [
+      [W => { W.out += 'hello\n'; P(W, 1).st = 'run'; }, '你打了 <code>hello</code> 和回车。外壳的 read 返回这一行，拆成一个词：hello。'],
+      [W => { fork(W, 1); }, '<b>分身</b>：fork。内核复制出 5 号进程，一模一样，也是 sh，0 号和 1 号也接着屏幕和键盘。'],
+      [W => { P(W, 1).st = 'blk'; P(W, 1).note = 'wait(5)'; }, '爸爸调用 wait(5)，睡着等孩子。'],
+      [W => { P(W, 5).name = 'hello'; }, '<b>变身</b>：孩子调用 exec("/bin/hello")。内核把 5 号的内存换成磁盘上的程序，编号还是 5，描述符原样留着。'],
+      [W => { W.out += '你好！我是从磁盘上的 /bin/hello 来的。\n'; }, 'hello 往 1 号写一句话。1 号接着屏幕，字就出来了。hello 根本不知道 1 号接着什么。'],
+      [W => { P(W, 5).st = 'dead'; P(W, 5).note = '僵尸'; }, 'hello 调用 exit。内存和文件都还给内核，只剩一张卡片记着“正常结束”：现在它是僵尸。'],
+      [W => { W.ps = W.ps.filter(p => p.pid !== 5); P(W, 1).st = 'run'; P(W, 1).note = ''; W.out += '$ '; }, '爸爸被叫醒，wait 收走了 5 号的卡片。外壳打印下一个提示符。']
+    ],
+    'echo hello | upper': [
+      [W => { W.out += 'echo hello | upper\n'; }, '外壳拆出三个词和一根竖线：左边 echo hello，右边 upper。'],
+      [W => { W.pipe = '空的'; P(W, 1).fd[3] = '管道读端'; P(W, 1).fd[4] = '管道写端'; }, 'pipe：内核建一根管道，外壳的 3 号接读端、4 号接写端。'],
+      [W => { fork(W, 1); }, '第一次 fork：5 号进程，连 3 号、4 号也一起继承了。'],
+      [W => { const c = P(W, 5); c.fd[1] = '管道写端'; delete c.fd[3]; delete c.fd[4]; c.name = 'echo'; }, '5 号：dup2(4, 1) 把 1 号接到写端，关掉 3、4，再 exec("/bin/echo")。'],
+      [W => { fork(W, 1); }, '第二次 fork：6 号进程。'],
+      [W => { const c = P(W, 6); c.fd[0] = '管道读端'; delete c.fd[3]; delete c.fd[4]; c.name = 'upper'; }, '6 号：dup2(3, 0) 把 0 号接到读端，关掉 3、4，再 exec("/bin/upper")。'],
+      [W => { const s = P(W, 1); delete s.fd[3]; delete s.fd[4]; s.st = 'blk'; s.note = 'wait'; }, '外壳自己也关掉 3、4，然后等两个孩子。（要是忘了关，看另一个剧本。）'],
+      [W => { W.pipe = 'hello'; P(W, 5).st = 'dead'; P(W, 5).note = '僵尸'; }, 'echo 往 1 号写 hello，写进了管道，然后退出。'],
+      [W => { W.pipe = '空的，写端全关了'; W.out += 'HELLO\n'; }, 'upper 从 0 号读到 hello，变成大写写到 1 号（屏幕）。'],
+      [W => { P(W, 6).st = 'dead'; P(W, 6).note = '读到 0，退出：僵尸'; }, 'upper 再读：管道空了，而且没有人开着写端，read 返回 0（“结束了”），upper 退出。'],
+      [W => { W.ps = W.ps.filter(p => p.pid === 1); W.pipe = null; P(W, 1).st = 'run'; P(W, 1).note = ''; W.out += '$ '; }, '外壳收走两个孩子，管道也没人用了，内核把它拆掉。']
+    ],
+    '外壳忘了关管道': [
+      [W => { W.out += 'echo hello | upper\n'; W.pipe = '空的'; P(W, 1).fd[3] = '管道读端'; P(W, 1).fd[4] = '管道写端'; }, '同一行命令，pipe 建好管道。'],
+      [W => { let c = P(W, fork(W, 1)); c.fd[1] = '管道写端'; delete c.fd[3]; delete c.fd[4]; c.name = 'echo'; c = P(W, fork(W, 1)); c.fd[0] = '管道读端'; delete c.fd[3]; delete c.fd[4]; c.name = 'upper'; }, '两个孩子都接好了，exec 成 echo 和 upper。'],
+      [W => { P(W, 1).st = 'blk'; P(W, 1).note = 'wait'; }, '这一次，外壳<b>没关</b>自己的 3 号和 4 号，就去等孩子了。'],
+      [W => { W.pipe = 'hello'; P(W, 5).st = 'dead'; P(W, 5).note = '僵尸'; }, 'echo 写进 hello，退出。'],
+      [W => { W.pipe = '空的'; W.out += 'HELLO\n'; }, 'upper 读到 hello，写出 HELLO。'],
+      [W => { P(W, 6).st = 'blk'; P(W, 6).note = 'read 睡着了'; }, 'upper 再读：管道空了，可<b>外壳的 4 号还开着写端</b>，内核以为“也许还有人要写”，让 upper 睡着等。'],
+      [W => { }, '外壳在等 upper，upper 在等外壳的写端关掉：谁也不动了。这不是死锁检测能救的（外壳并没有在“等资源”），只能怪外壳忘了 close。按 Ctrl-C 才能结束。']
+    ],
+    'count &': [
+      [W => { W.out += 'count &\n'; }, '最后一个词是 &：放到后台。'],
+      [W => { fork(W, 1); P(W, 5).name = 'count'; }, 'fork，孩子 exec("/bin/count")。'],
+      [W => { W.out += '放到后台了，进程号 5\n$ '; P(W, 1).st = 'blk'; P(W, 1).note = 'read 键盘'; }, '外壳<b>不 wait</b>，打印孩子的编号，马上回去读下一行：它睡在 read 上，等你打字。'],
+      [W => { W.out += '1 2 3 '; }, 'count 在后台往 1 号写 1 2 3。它的 1 号也接着屏幕，所以字插在了提示符后面。'],
+      [W => { P(W, 5).st = 'dead'; P(W, 5).note = '僵尸'; }, 'count 数完退出，成了僵尸。'],
+      [W => { }, '小芯的外壳从不 wait 后台的孩子，所以 5 号会一直是僵尸。真的外壳会在收到 SIGCHLD 信号时用 waitpid(-1, …, WNOHANG) 把它收走。']
+    ],
+    'cat 日记 > 备份': [
+      [W => { W.out += 'cat 日记 > 备份\n'; }, '真的外壳（zsh、bash）认识 &gt;。小芯的外壳还不会，这是第二层的任务。'],
+      [W => { fork(W, 1); P(W, 1).st = 'blk'; P(W, 1).note = 'wait(5)'; }, 'fork，爸爸等。'],
+      [W => { W.file = '（空文件）'; P(W, 5).fd[3] = '文件“备份”'; }, '孩子：open("备份", 只写 | 创建 | 清空) 得到 3 号。'],
+      [W => { const c = P(W, 5); c.fd[1] = '文件“备份”'; delete c.fd[3]; }, '孩子：dup2(3, 1)，1 号也指向“备份”；close(3)。'],
+      [W => { P(W, 5).name = 'cat'; }, '孩子：exec("cat", "日记")。cat 只知道往 1 号写。'],
+      [W => { W.file = '今天写了一个内核。'; P(W, 5).st = 'dead'; P(W, 5).note = '僵尸'; }, 'cat 读日记、写 1 号：字进了文件，屏幕上什么也没有。cat 退出。'],
+      [W => { W.ps = W.ps.filter(p => p.pid === 1); P(W, 1).st = 'run'; P(W, 1).note = ''; W.out += '$ '; }, '外壳收走孩子，打印提示符。外壳自己的 1 号从头到尾都接着屏幕。']
+    ]
+  };
+  const NAMES = Object.keys(SCRIPTS);
+  let cur = 0, k = 0, W;
+  btnRow($('[data-k="cmd"]', fig), NAMES, 0, i => { cur = i; reset(); });
+  function reset(){ W = base(); k = 0; draw('外壳在等你打字（read 0 号）。点“下一步”。'); }
+  function card(p){
+    const cls = p.st === 'run' ? ' run' : p.st === 'blk' ? ' blk' : ' dead';
+    const fds = Object.keys(p.fd).sort().map(f => f + ' → ' + p.fd[f]).join('<br>');
+    return '<div class="pcb' + cls + '"><b>' + p.pid + ' 号 · ' + p.name + '</b>' + (p.note ? '<span style="color:var(--ink-3)">' + p.note + '</span><br>' : '') + '<code>' + fds + '</code></div>';
+  }
+  function draw(msg){
+    let h = '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start">' + W.ps.map(card).join('') + '</div>';
+    if (W.pipe !== null) h += '<div class="qline"><span class="k">管道</span><span class="t">' + W.pipe + '</span></div>';
+    if (W.file !== null) h += '<div class="qline"><span class="k">文件“备份”</span><span class="t">' + W.file + '</span></div>';
+    view.innerHTML = h;
+    scr.textContent = W.out;
+    say.innerHTML = msg + ' <span style="color:var(--ink-3)">（' + k + ' / ' + SCRIPTS[NAMES[cur]].length + '）</span>';
+  }
+  fig.addEventListener('click', e => {
+    const b = e.target.closest('[data-x]'); if (!b) return;
+    if (b.dataset.x === 'reset') return reset();
+    const S = SCRIPTS[NAMES[cur]];
+    if (k >= S.length) return draw('这个剧本放完了。换一行命令，或者点“重来”。');
+    S[k][0](W); const m = S[k][1]; k++; draw(m);
+  });
+  reset();
+});
+
+/* ---------- 第二十九章：方格岛是一个进程 ---------- */
+/* 网页版的小内核：四个任务（方格岛主线程、团团线程、时钟、计算），按虚拟时间公平调度，
+   键盘中断叫醒主线程，两个线程改地图前都要拿 7 号锁。数字是示意，规则和主线第 29 步相同。 */
+dev('#islFig', fig => {
+  const MAP0 = ['~~~~~~~~~~~~~~~~', '~~....TT..::~~~~', '~...T.....:::~~~', '~..##..@...::~~~'.replace('@', '.'), '~..###......~~~~', '~~..~~~.....T.~~', '~~..~~~..T....~~', '~~~.......##..~~', '~~~~~::....~~~~~', '~~~~~~~~~~~~~~~~'];
+  const scr = $('.screen', fig), tbl = $('.isk', fig), tl = $('svg', fig), con = $('.icon', fig), say = $('.say', fig);
+  const NAMES = ['island', "island'", 'clock', 'calc'], LABEL = ['方格岛（主线程）', '方格岛（团团线程）', '时钟', '计算'];
+  const COL = ['var(--main)', 'var(--ter)', 'var(--l1)', 'var(--l3)'];
+  const SLICE = 50, DT = 10, SLOT = 20, KEEP = 160;
+  let S, timer = null, pol = 0, spd = 1;
+  function init(){
+    S = {T: 0, map: MAP0.map(r => r.split('')), px: 7, py: 3, mx: 12, my: 6, bag: 0, over: 0, caught: 0,
+      tty: [], lock: -1, lockq: [], cur: -1, used: 0, sw: 0, ints: 0, tick: 0, out: [], hist: [], clockN: 0, msg: '点“开始”，再用方向键或下面的按钮走。',
+      t: NAMES.map((n, i) => ({n, st: 'ready', vr: 0, cpu: 0, wait: 0, job: 0, lockNeed: false, wake: 0}))};
+    S.t[0].st = 'read';                       // 主线程一开始就在等键盘
+    S.t[1].st = 'sleep'; S.t[1].wake = 1500;   // 团团先睡 1500 拍
+    S.t[2].st = 'sleep'; S.t[2].wake = 2000;
+    S.t[3].job = 24000;                        // 计算一直要 CPU
+    draw();
+  }
+  btnRow($('[data-k="pol"]', fig), ['公平调度（可抢占）', '先来先服务（不抢占）'], 0, i => { pol = i; init(); });
+  btnRow($('[data-k="spd"]', fig), ['慢', '中', '快'], 1, i => { spd = [0.4, 1, 3][i]; });
+  spd = 1;
+  const open = (x, y) => S.map[y][x] === '.' || S.map[y][x] === ':';
+  function walk(k){
+    let x = S.px, y = S.py;
+    if (k === 'w') y--; if (k === 's') y++; if (k === 'a') x--; if (k === 'd') x++;
+    const c = S.map[y][x];
+    if (c === '~') return;
+    if (c === '#' || c === 'T') { S.map[y][x] = '.'; S.bag++; return; }
+    S.px = x; S.py = y;
+  }
+  function chase(){
+    let x = S.mx, y = S.my;
+    if (x !== S.px) { const nx = x + (x < S.px ? 1 : -1); if (open(nx, y)) { S.mx = nx; return; } }
+    if (y !== S.py) { const ny = y + (y < S.py ? 1 : -1); if (open(x, ny)) { S.my = ny; } }
+  }
+  function catchCheck(){ if (S.px === S.mx && S.py === S.my) { S.over = 1; S.caught = 1; S.msg = '团团追上你了！方格岛结束（第二层的任务：改成被追上扣一样东西）。'; } }
+  function minvr(){ const r = S.t.filter(t => t.st === 'ready' || t.st === 'run'); return r.length ? Math.min(...r.map(t => t.vr)) : 0; }
+  function wakeUp(i){ const t = S.t[i]; t.vr = Math.max(t.vr, minvr() - 3 * SLICE); t.st = 'ready'; }
+  /* 一个任务开始干活前要不要锁、干多少 */
+  function startJob(i){
+    const t = S.t[i];
+    if (i === 0) { t.job = 120; t.lockNeed = true; t.key = S.tty.shift(); }
+    if (i === 1) { t.job = 150; t.lockNeed = true; }
+    if (i === 2) { t.job = 20; t.lockNeed = false; }
+  }
+  function finish(i){
+    const t = S.t[i];
+    if (t.lockNeed && S.lock === i) { S.lock = -1; if (S.lockq.length) { const w = S.lockq.shift(); S.lock = w; wakeUp(w); } }
+    if (i === 0) {
+      if (!S.over) { if (t.key === 'q') { S.over = 1; S.msg = '你按了 q：两个线程都结束，主线程打印挖到几样。'; } else { walk(t.key); catchCheck(); } }
+      if (S.over) t.st = 'done'; else if (S.tty.length) { startJob(0); t.st = 'ready'; } else t.st = 'read';
+    } else if (i === 1) {
+      if (S.over) { t.st = 'done'; return; }
+      chase(); catchCheck();
+      if (S.over) { t.st = 'done'; return; }
+      t.st = 'sleep'; t.wake = S.T + 1500;
+    } else if (i === 2) {
+      S.clockN++; S.out.push('[钟]' + S.clockN);
+      if (S.clockN >= 6) t.st = 'done'; else { t.st = 'sleep'; t.wake = S.T + 2000; }
+    } else t.st = 'done';
+  }
+  function pick(){
+    const r = S.t.map((t, i) => i).filter(i => S.t[i].st === 'ready');
+    if (!r.length) return -1;
+    if (pol === 1) return r.reduce((a, b) => (S.t[a].since || 0) <= (S.t[b].since || 0) ? a : b);
+    return r.reduce((a, b) => S.t[b].vr < S.t[a].vr ? b : a);
+  }
+  function step(){
+    // 到点的睡眠任务醒来；有按键时叫醒等键盘的主线程
+    S.t.forEach((t, i) => {
+      if (t.st === 'sleep' && S.T >= t.wake) { wakeUp(i); t.since = S.T; if (i !== 3) startJob(i); }
+      if (t.st === 'read' && S.tty.length) { wakeUp(i); t.since = S.T; startJob(0); }
+    });
+    if (S.over && S.t[1].st === 'sleep') S.t[1].st = 'done';
+    if (S.over && S.t[0].st === 'read') S.t[0].st = 'done';
+    // 调度：当前的不能跑了，或者（可抢占时）用完时间片且有人虚拟时间更小
+    let c = S.cur;
+    if (c >= 0 && S.t[c].st !== 'run') c = -1;
+    if (c >= 0 && pol === 0 && S.used >= SLICE) {
+      const n = pick();
+      if (n >= 0 && S.t[n].vr < S.t[c].vr) { S.t[c].st = 'ready'; S.t[c].since = S.T; c = -1; }
+    }
+    if (c < 0) {
+      const n = pick();
+      if (n >= 0) { if (n !== S.cur) S.sw++; c = n; S.t[n].st = 'run'; S.used = 0; }
+    }
+    S.cur = c;
+    // 拿锁
+    if (c >= 0) {
+      const t = S.t[c];
+      if (t.lockNeed && S.lock !== c) {
+        if (S.lock < 0) S.lock = c;
+        else { t.st = 'lock'; S.lockq.push(c); S.cur = c = -1; }
+      }
+    }
+    if (c >= 0) {
+      const t = S.t[c];
+      t.cpu += DT; t.vr += DT; t.job -= DT; S.used += DT;
+      if (t.job <= 0) { S.cur = -1; finish(c); }
+    }
+    S.t.forEach((t, i) => { if (t.st === 'ready' || t.st === 'lock') t.wait += DT; });
+    S.hist.push(c);
+    S.T += DT;
+  }
+  function frame(){
+    const n = Math.max(1, Math.round(spd * 8));
+    for (let k = 0; k < n; k++) step();
+    draw();
+    const all = S.t.every(t => t.st === 'done');
+    if (all) { stop(); S.msg += ' 所有任务都结束了。'; draw(); }
+  }
+  function start(){ if (timer) return; timer = setInterval(frame, 50); fig.focus({preventScroll: true}); }
+  function stop(){ if (timer) { clearInterval(timer); timer = null; } }
+  function key(k){
+    if (S.over) return;
+    S.ints++;
+    if (S.tty.length < 8) S.tty.push(k);
+    if (!timer) start();
+  }
+  const ST = {ready: '就绪', run: '运行', sleep: '睡觉', read: '等键盘', lock: '等锁', done: '结束'};
+  function draw(){
+    const rows = S.map.map((r, y) => r.map((c, x) => x === S.px && y === S.py ? '你' : x === S.mx && y === S.my ? '团' : {'~': '～', '.': '．', ':': '：', '#': '＃', 'T': 'Ｔ'}[c]).join(''));
+    scr.textContent = rows.join('\n');
+    const mx = Math.max(1, ...S.t.map(t => t.cpu));
+    tbl.innerHTML = '<table class="t tt"><thead><tr><th>任务</th><th>状态</th><th>用了 CPU</th><th>等 CPU</th><th>虚拟时间</th></tr></thead><tbody>' +
+      S.t.map((t, i) => '<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:' + COL[i] + ';margin-right:4px"></span>' + LABEL[i] + '</td><td>' + ST[t.st] + (S.lock === i ? ' 🔒' : '') + '</td><td>' + t.cpu + '</td><td>' + t.wait + '</td><td>' + (pol === 0 ? t.vr : '—') + '</td></tr>').join('') + '</tbody></table>';
+    // 时间线：最近 KEEP 格，每格 SLOT 拍，谁在跑
+    const per = SLOT / DT, h = S.hist, nslot = Math.floor(h.length / per), first = Math.max(0, nslot - KEEP);
+    let s = '';
+    for (let k = first; k < nslot; k++) {
+      const seg = h.slice(k * per, k * per + per), cnt = {};
+      seg.forEach(v => { cnt[v] = (cnt[v] || 0) + 1; });
+      const who = +Object.keys(cnt).reduce((a, b) => cnt[b] > cnt[a] ? b : a);
+      const x = 4 + (k - first) * 4;
+      if (who >= 0) s += '<rect x="' + x + '" y="' + (6 + who * 11) + '" width="4" height="9" fill="' + COL[who] + '"/>';
+    }
+    LABEL.forEach((l, i) => { s += '<line x1="4" y1="' + (15.5 + i * 11) + '" x2="644" y2="' + (15.5 + i * 11) + '" stroke="var(--rule)" stroke-width=".5"/>'; });
+    tl.innerHTML = s;
+    con.textContent = '控制台：' + (S.out.join(' ') || '—') + (S.over ? '　挖到 ' + S.bag + ' 样' + (S.caught ? '，被追上了' : '') : '');
+    say.innerHTML = '第 ' + S.T + ' 拍 · 挖到 ' + S.bag + ' 样 · 键盘中断 ' + S.ints + ' 次 · 上下文切换 ' + S.sw + ' 次 · 键盘缓冲区里还有 ' + S.tty.length + ' 个键<br>' + S.msg;
+  }
+  fig.setAttribute('tabindex', '0');
+  fig.addEventListener('keydown', e => {
+    const m = {ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd', w: 'w', a: 'a', s: 's', d: 'd', q: 'q'}[e.key];
+    if (m) { e.preventDefault(); key(m); }
+  });
+  fig.addEventListener('click', e => {
+    const b = e.target.closest('[data-x]'); if (!b) return;
+    const x = b.dataset.x;
+    if (x === 'go') timer ? stop() : start();
+    else if (x === 'reset') { stop(); init(); }
+    else key(x);
+    $('[data-x="go"]', fig).textContent = timer ? '暂停' : '开始';
+  });
+  new IntersectionObserver(es => es.forEach(en => { if (!en.isIntersecting) { stop(); const g = $('[data-x="go"]', fig); if (g) g.textContent = '开始'; } })).observe(fig);
+  init();
+});
+
+/* 全书地图：每一章 → 主线一步 → 408 */
+dev('#mapFig', fig => {
+  const box = $('.mapv', fig);
+  const ROWS = [
+    ['c0', '管家和多道程序', '0 搬来小芯', '概述'], ['c1', '开机', '1 引导块和 kmain', '概述'], ['c2', '系统调用', '2 SYS 和用户态', '概述'],
+    ['c3', '进程', '3 PCB 和分区', '进程'], ['c4', '上下文切换', '4 save/load、yield', '进程'], ['c5', '时钟中断', '5 时间片', '进程'],
+    ['c6', '调度算法', '6 七种算法', '进程'], ['c7', '线程', '7 thread/join', '进程'], ['c8', '公平调度', '8 CFS', '进程'],
+    ['c9', '竞态', '9 共享页', '进程'], ['c10', '锁', '10 XCHG 和睡眠锁', '进程'], ['c11', '信号量', '11 P/V', '进程'],
+    ['c12', '经典问题', '12 生产者消费者', '进程'], ['c13', '管程和通信', '13 管道', '进程'], ['c14', '死锁', '14 等待图', '进程'],
+    ['c15', '连续分配', '15 动态分区', '内存'], ['c16', '分页', '16 页表', '内存'], ['c17', '快表和多级页表', '17 快表', '内存'],
+    ['c18', '分段和写时复制', '18 fork', '内存'], ['c19', '请求分页', '19 缺页', '内存'], ['c20', '页面置换', '20 四种置换', '内存'],
+    ['c21', '工作集和抖动', '21 中级调度', '内存'], ['c22', '文件和目录', '22 内存文件系统', '文件'], ['c23', '分配和空闲', '23 磁盘文件系统', '文件'],
+    ['c24', '缓存和日志', '24 块缓存和日志', '文件'], ['c25', '输入输出软件', '25 驱动和设备开关', 'I/O'], ['c26', '缓冲和假脱机', '26 键盘和打印', 'I/O'],
+    ['c27', '磁盘调度', '27 六种算法', 'I/O'], ['c28', '外壳', '28 exec 和 sh', '文件 + 进程'], ['c29', '方格岛是一个进程', '29 一切合在一起', '全部']
+  ];
+  let f = 0;
+  const K = ['全部', '概述', '进程', '内存', '文件', 'I/O'];
+  btnRow($('[data-k="f"]', fig), K, 0, i => { f = i; draw(); });
+  function draw(){
+    const rs = ROWS.filter(r => !f || r[3].includes(K[f]));
+    box.innerHTML = '<table class="t tt"><thead><tr><th>章</th><th>讲什么</th><th>主线</th><th>408 哪一块</th></tr></thead><tbody>' +
+      rs.map(r => '<tr><td><a data-c="' + r[0] + '" href=".">' + r[0].slice(1) + '</a></td><td>' + r[1] + '</td><td>' + r[2] + '</td><td>' + r[3] + '</td></tr>').join('') + '</tbody></table>';
+    $$('a[data-c]', box).forEach(a => { a.href = href(a.dataset.c); });
+  }
+  draw();
 });
 
 })();

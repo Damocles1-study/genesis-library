@@ -1,0 +1,211 @@
+<section class="chap" id="c25" data-vol="卷九 · 设备">
+  <div class="vol-h">
+    <div class="k">卷九 · 设备</div>
+    <h2>和慢东西打交道</h2>
+    <p>三章。第二十五章：内核怎样把五花八门的设备都变成“文件”，交给一个个驱动程序；第二十六章：设备和 CPU 快慢差得太远，中间要放缓冲，打印机这样的独占设备还能“假装共享”；第二十七章：好几个请求排队等磁盘时，磁头先去哪一道。</p>
+  </div>
+  <div class="chead">
+    <div class="big">驱</div>
+    <div>
+      <div class="no">卷九 · 第二十五章</div>
+      <h2>输入输出软件</h2>
+      <dl><dt>讲什么</dt><dd>设备也是文件；设备开关表：每种设备一位翻译官；磁盘驱动的请求队列和中断；408 的设备分类、I/O 控制方式回顾、I/O 软件的层次和每层做什么、应用程序 I/O 接口（字符、块、网络，阻塞和非阻塞）、设备独立性和逻辑设备表、设备分配的数据结构和安全分配；Linux 的设备模型、macOS 的 DriverKit</dd><dt>装置</dt><dd>设备开关表；这件事归哪一层</dd></dl>
+      <div class="crs" data-c="系统 组成"></div>
+      <div class="lvs"><a data-l="1" href="#c25-1">第一层 · 25 分钟</a><a data-l="2" href="#c25-2">第二层 · 55 分钟</a><a data-l="3" href="#c25-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>键盘、屏幕、磁盘、打印机，长得完全不一样，程序怎么用同一个 read 去读它们？</span></div>
+    <div class="l"><i class="j">舅</i><span>内核给每种设备请了一位“翻译官”，叫驱动程序。程序只说 read，翻译官去和设备讲它听得懂的话。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出“设备也是文件”是什么意思，驱动程序是做什么的。</li>
+      <li><span class="lg lg1">一</span>说出程序读磁盘时，为什么要睡觉、谁来叫醒它。</li>
+      <li><span class="lg lg2">二</span>写出 I/O 软件的四个层次和每层的功能，判断一件事归哪一层；说出设备独立性和逻辑设备表。</li>
+      <li><span class="lg lg2">二</span>说出设备分配用到的四张表，比较独占、共享、虚拟设备，安全分配和不安全分配。</li>
+      <li><span class="lg lg3">三</span>说出 Linux 的 /dev、/sys 从哪儿来，以及苹果为什么把驱动搬到用户态。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c25-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第二、二十二章</span><span class="tm">约 25 分钟</span></div>
+    <div class="lyb">
+      <h3>设备也是文件</h3>
+      <p>Unix 有一个很妙的想法：<b>设备也当成文件</b>。在 <code>/dev</code> 这个目录下有一些“设备文件”：<code>/dev/console</code> 是屏幕和键盘，<code>/dev/null</code> 是一个“黑洞”（写进去的全扔掉，读永远读不到东西），<code>/dev/lp</code> 是打印机。</p>
+      <p>程序要用设备，就像用文件一样：open、read、write、close。程序不用知道键盘和打印机有什么不同。</p>
+<pre class="out">屏幕上： 设备也是文件  （写到 /dev/null 的那句被扔掉了）
+设备开关表： 1 console，2 null</pre>
+      <h3>翻译官：驱动程序</h3>
+      <p>设备文件的档案卡上没有数据块，只有一个<b>设备号</b>。内核有一张<b>设备开关表</b>：设备号 1 的读写交给“控制台驱动”，2 交给“黑洞驱动”，3 交给“打印机驱动”。</p>
+      <p>每个驱动程序就是一位翻译官：它知道自己那种设备的脾气（要往哪个端口写什么命令、数据从哪儿来），把内核的“请读几个字”翻译成设备听得懂的操作。新买一种设备，只要再请一位翻译官，内核别的地方都不用改。</p>
+      <div class="fig" id="devFig">
+        <div class="fig-label">装置 · 第二十五章 · 一</div>
+        <h4>设备开关表</h4>
+        <p class="how">选一个要打开的东西，再选读还是写，看内核把这件事交给了谁、发生了什么。</p>
+        <div class="row" data-k="dev"></div>
+        <div class="row" data-k="op"></div>
+        <div class="devv"></div>
+        <div class="say"></div>
+      </div>
+      <h3>读磁盘时去睡觉</h3>
+      <p>读一个普通文件，要的块不在块缓存里，就得去磁盘读。磁盘驱动把这个请求放进一条<b>请求队列</b>，进程去睡觉；磁盘读好了发一个<b>中断</b>，驱动叫醒那个进程，再去做队列里的下一个请求。</p>
+<pre class="out">只有一个读文件的进程：屏幕 2560；一共 1286 拍，CPU 闲着 455 拍；磁盘请求 41 个、中断 41 次；读进程睡了 497 拍
+再加一个只算的进程：屏幕 2560；一共 9368 拍，CPU 闲着 142 拍；磁盘请求 41 个、中断 41 次</pre>
+      <p>只有一个读文件的进程时，CPU 有三分之一的时间闲着等磁盘；加一个只算的进程，读的进程睡觉时它在算，CPU 几乎不闲。这又是第零章的多道程序。</p>
+      <div class="try">
+        <div class="th"><b>往黑洞里写</b><span class="tm">3 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% echo 你好 &gt; /dev/null
+% cat /dev/null
+% ls -l /dev/null /dev/tty</pre>
+          <p>写进 /dev/null 的东西没了，读出来什么也没有。<code>ls -l</code> 第一个字母是 <code>c</code>：字符设备；本来显示文件大小的地方，显示的是设备号。</p>
+        </div>
+      </div>
+      <div class="task" data-id="sched-t25a">
+        <div class="th"><b>再请一位翻译官</b></div>
+        <div class="tb"><p>在第 25 步的代码里，仿照 <code>driver(2, 'null', ...)</code> 加一个 4 号设备“zero”：读的时候给出一串 0，写的时候扔掉；再在 <code>mkdev</code> 里建 <code>/dev/zero</code>。写一个小芯程序读它几个字看看。</p></div>
+      </div>
+      <div class="pass" data-id="sched-q25a">
+        <div class="qq" data-a="1"><p>设备文件的档案卡上记着什么？</p><ol><li>一堆数据块</li><li>设备号</li><li>文件内容</li></ol><p class="ex">读写按设备号交给驱动。</p></div>
+        <div class="qq" data-in="驱动程序|驱动"><p>把内核的“请读几个字”翻译成设备听得懂的操作的，叫什么？</p><p class="ex">驱动程序。</p></div>
+        <div class="qq" data-a="2"><p>往 /dev/null 写的东西去哪儿了？</p><ol><li>存到磁盘上</li><li>打印出来</li><li>扔掉了</li></ol><p class="ex">一个黑洞。</p></div>
+        <div class="qq" data-a="0"><p>磁盘读好了，谁叫醒在等的进程？</p><ol><li>磁盘的中断，交给驱动处理</li><li>进程自己醒</li><li>用户</li></ol><p class="ex">中断处理程序叫醒它。</p></div>
+        <div class="qq" data-a="1"><p>“设备也是文件”的好处是？</p><ol><li>设备变快了</li><li>程序用同一套 open、read、write 就能用各种设备</li><li>不需要驱动了</li></ol><p class="ex">程序不用管设备之间的不同。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c25-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：I/O 管理概述、设备独立性软件、设备分配</span><span class="tm">约 55 分钟</span><span class="sum">设备分类；I/O 控制方式一句话回顾；I/O 软件的四层和每层的功能；应用程序 I/O 接口；设备独立性和逻辑设备表；设备控制表、控制器控制表、通道控制表、系统设备表；独占、共享、虚拟设备；安全分配；判断归哪一层的原创题。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>I/O 接口的组成、程序直接控制（查询）、中断驱动、DMA、通道四种控制方式，在《芯》<a href="../chip/four.html#c24">第二十四至二十六章</a>从硬件的角度讲过：从左到右，CPU 越来越少插手，设备和 CPU 越来越能并行。这一章从软件的角度看。</p>
+      <h3>设备分类</h3>
+      <ul class="plain">
+        <li>按信息交换的单位：<b>块设备</b>（以块为单位，可寻址、能随机读写，如磁盘）和<b>字符设备</b>（以字符为单位，不可寻址，如键盘、打印机、鼠标）；</li>
+        <li>按传输速率：低速（键盘）、中速（打印机）、高速（磁盘、网卡）；</li>
+        <li>按使用特性：人机交互类、存储类、网络通信类。</li>
+      </ul>
+      <h3>I/O 软件的层次</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>层（从上到下）</th><th>做什么</th><th>主线里</th></tr>
+          <tr><td><b>用户层 I/O 软件</b></td><td>库函数（如 printf），把用户的请求变成系统调用；SPOOLing 系统的一部分也在这一层</td><td>小芯程序里的 <code>SYS 18</code></td></tr>
+          <tr><td><b>设备独立性软件</b>（与设备无关的软件）</td><td>向上提供统一接口（read、write）；逻辑设备名到物理设备的映射；缓冲管理；设备的分配和回收；错误报告；设备保护（权限）</td><td><code>sys_open</code>、<code>sys_read</code>、文件描述符表、块缓存、<code>DEVSW</code> 的查找</td></tr>
+          <tr><td><b>设备驱动程序</b></td><td>和具体设备相关：把抽象的读写请求变成具体的命令和参数（比如算出柱面、扇区）；检查请求是否合法；向设备控制器发命令；启动设备；必要时阻塞进程；处理设备的状态</td><td><code>con_wr</code>、<code>lp_wr</code>、<code>disk_submit</code>、<code>disk_kick</code></td></tr>
+          <tr><td><b>中断处理程序</b></td><td>保存现场，判断是哪个设备的中断，读设备状态，把数据交给上层，唤醒等着的进程，恢复现场</td><td><code>disk_done</code>、<code>key_in</code></td></tr>
+          <tr><td>硬件</td><td>设备控制器和设备本身</td><td>磁盘、键盘、打印机</td></tr>
+        </table>
+      </div>
+      <p>一次请求从上往下走，完成的通知从下往上走。判断题的窍门：和具体设备的细节有关的（命令格式、寄存器、柱面扇区）归<b>驱动</b>；所有设备都要做的（名字映射、缓冲、权限、分配）归<b>设备独立性软件</b>；“唤醒”“保存现场”归<b>中断处理</b>。</p>
+      <div class="fig" id="layFig">
+        <div class="fig-label">装置 · 第二十五章 · 二</div>
+        <h4>这件事归哪一层</h4>
+        <p class="how">每一行是 I/O 过程里的一件事，它归哪一层？</p>
+        <div class="trapq"></div>
+        <div class="kv"></div>
+      </div>
+      <h3>应用程序 I/O 接口</h3>
+      <ul class="plain">
+        <li><b>字符设备接口</b>：get、put 一个字符，不可寻址，常用缓冲区；独占设备要先 open（申请）再用；</li>
+        <li><b>块设备接口</b>：read、write、seek，可寻址；内存映射文件（第二十一章）也建立在它之上；</li>
+        <li><b>网络设备接口</b>：套接字（socket），下一本书《包》细讲。</li>
+      </ul>
+      <p>还有一个区分：<b>阻塞 I/O</b>（数据没好就让进程睡，比如主线里的读键盘、读磁盘）和<b>非阻塞 I/O</b>（立刻返回“现在没有”，进程过一会儿再问，或者用 select、epoll 这类机制一次等很多个）。</p>
+      <h3>设备独立性</h3>
+      <p>用户程序里只用<b>逻辑设备名</b>（比如“打印机”、<code>/dev/lp</code>），由系统映射到某台物理设备。系统用一张<b>逻辑设备表</b>（LUT）记“逻辑设备名、物理设备名、驱动程序入口地址”。设置方式有两种：整个系统一张（不允许不同用户用相同的逻辑名），或者每个用户一张（放在用户的 PCB 里）。好处：程序和具体设备无关，换一台打印机程序不用改；系统也可以把请求分给任意一台空闲的同类设备。</p>
+      <h3>设备分配</h3>
+      <p>分配用到的数据结构（一层管一层）：</p>
+      <ul class="plain">
+        <li><b>设备控制表</b>（DCT）：每台设备一张，记设备类型、标识、状态（忙闲）、指向控制器表的指针、等待这台设备的进程队列；</li>
+        <li><b>控制器控制表</b>（COCT）：每个设备控制器一张，记控制器状态、指向通道表的指针、等待队列；</li>
+        <li><b>通道控制表</b>（CHCT）：每个通道一张；</li>
+        <li><b>系统设备表</b>（SDT）：整个系统一张，每台设备一项，记设备类型、标识、DCT 的位置、驱动程序入口。</li>
+      </ul>
+      <p>分配时要依次分到设备、控制器、通道，三者都空闲才能启动 I/O。按设备的固有属性分：<b>独占设备</b>（一段时间只给一个进程，如打印机）、<b>共享设备</b>（磁盘，多个进程交替使用）、<b>虚拟设备</b>（用 SPOOLing 把独占设备变成逻辑上的共享设备，下一章）。分配方式：<b>安全分配</b>（进程发出 I/O 请求后就阻塞，直到完成才唤醒，所以不会“拿着一台还要另一台”，不会死锁，但 CPU 和 I/O 串行，效率低）和<b>不安全分配</b>（发出请求后继续运行，可以再申请别的设备，效率高，但可能死锁，第十四章）。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>用户程序执行 <code>fread</code> 读文件的一段内容，下面几件事分别由哪一层完成？（1）把文件内容所在的逻辑块号换算成磁盘的柱面、磁头、扇区；（2）检查用户是否有读这个文件的权限；（3）要的块已经在缓冲区里，直接拷给用户；（4）磁盘完成传输后唤醒等待的进程；（5）把 fread 变成 read 系统调用；（6）向磁盘控制器的寄存器写入读命令。</p>
+        <details><summary>看解答</summary><div><p>（1）设备驱动程序；（2）设备独立性软件（设备保护）；（3）设备独立性软件（缓冲管理）；（4）中断处理程序；（5）用户层 I/O 软件；（6）设备驱动程序。</p></div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Linux 里看设备</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">$ ls -l /dev/null /dev/vda /dev/tty
+$ cat /proc/devices | head -20
+$ ls /sys/block
+$ cat /proc/interrupts | head -8
+$ lsmod | head</pre>
+          <p><code>ls -l</code> 里 c 是字符设备、b 是块设备，两个数字是主设备号和次设备号；<code>/proc/devices</code> 就是主设备号到驱动的对照表（主线的 <code>DEVSW</code>）。<code>/proc/interrupts</code> 每一行是一个中断号、每个核响应了多少次、是哪个驱动的。<code>lsmod</code> 列出加载进内核的驱动模块。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“为什么驱动程序的错误常常导致整个系统崩溃？有什么办法？”</p>
+        <details><summary>看要点</summary><div><p>在宏内核里，驱动作为内核模块运行在内核态，和内核共享同一个地址空间，没有任何隔离：驱动里一个野指针就能改坏内核的数据结构或直接触发内核崩溃。统计上，驱动是内核里 bug 最多的部分。办法：把驱动放到用户态（微内核的思路；macOS 的 DriverKit、Windows 的用户态驱动框架）；用更安全的语言写（Linux 已经开始接受用 Rust 写的驱动）；用 IOMMU 限制设备 DMA 能访问的内存（《芯》第二十六章）；静态分析和形式化验证。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q25b">
+        <div class="qq" data-a="1"><p>把逻辑设备名映射成物理设备，是哪一层的事？</p><ol><li>设备驱动程序</li><li>设备独立性软件</li><li>中断处理程序</li></ol><p class="ex">和具体设备无关的事。</p></div>
+        <div class="qq" data-a="0"><p>向设备控制器发出具体命令的是？</p><ol><li>设备驱动程序</li><li>用户层 I/O 软件</li><li>设备独立性软件</li></ol><p class="ex">只有驱动知道这个设备的命令格式。</p></div>
+        <div class="qq" data-a="2"><p>磁盘是？</p><ol><li>字符设备、独占设备</li><li>块设备、独占设备</li><li>块设备、共享设备</li></ol><p class="ex">按块寻址，多个进程交替使用。</p></div>
+        <div class="qq" data-a="1"><p>安全分配方式的特点是？</p><ol><li>效率高、可能死锁</li><li>不会死锁，但 CPU 和 I/O 串行</li><li>只用于磁盘</li></ol><p class="ex">请求后就阻塞，不会请求和保持。</p></div>
+        <div class="qq" data-in="DCT|设备控制表"><p>每台设备一张、记着设备状态和等待队列的表叫什么？</p><p class="ex">设备控制表（DCT）。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c25-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实的驱动</span><span class="tm">约 15 分钟</span><span class="sum">Linux 的设备模型、sysfs 和 udev；可加载模块；macOS 从 IOKit 内核扩展到 DriverKit。</span></div>
+    <div class="lyb">
+      <h3>Linux：设备模型</h3>
+      <p>Linux 的驱动大多编成<b>可加载内核模块</b>（<code>.ko</code> 文件），需要时 <code>modprobe</code> 加载进内核（第一章说的模块化结构）。2.6 内核（2003 年）起有了统一的<b>设备模型</b>：总线、设备、驱动三类对象互相匹配，通过 <code>/sys</code>（sysfs）展示给用户态。插上一个 U 盘，内核发出一个事件，用户态的 <code>udev</code> 收到后在 <code>/dev</code> 下建出设备文件、加载需要的模块。早年的 <code>/dev</code> 是一堆预先建好的静态文件，今天大多是这样动态生成的（devtmpfs）。</p>
+      <h3>macOS：把驱动请出内核</h3>
+      <p>macOS 的驱动原来用 IOKit 写成内核扩展（kext），运行在内核态，一个出错就可能让整台 Mac 崩溃（“内核恐慌”）。2019 年的 macOS Catalina 起，苹果推出 <b>DriverKit</b>：很多种驱动改写成运行在用户态的“系统扩展”，出错只会让它自己的进程崩溃；内核扩展被逐步限制，在 Apple Silicon 上要降低安全设置才能加载。这和第一章的“微内核”思路是一致的：用一点性能，换隔离和稳定。</p>
+      <div class="try">
+        <div class="th"><b>看看 Mac 上的系统扩展</b><span class="tm">2 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% systemextensionsctl list
+% kmutil showloaded 2&gt;/dev/null | head -5</pre>
+          <p>第一行列出用户态的系统扩展；第二行列出已经加载进内核的扩展（大多是苹果自己的）。</p>
+        </div>
+      </div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>J. Corbet, A. Rubini, G. Kroah-Hartman,《Linux 设备驱动程序》（LDD3，网上可免费阅读）。</li>
+          <li>Linux 内核文档 <code>Documentation/driver-api/driver-model/</code>。</li>
+          <li>Apple Developer, “DriverKit”和“System Extensions”文档。</li>
+          <li>A. Chou 等, “An Empirical Study of Operating Systems Errors”, SOSP 2001（驱动是内核错误的主要来源）。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="25">
+    <div class="mh"><b>主线 · 第 25 步</b><span>驱动程序</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>设备开关表、/dev 下的设备文件、磁盘请求队列和磁盘中断</i></p>
+      <p>/dev/console 和 /dev/null 是两个特殊文件，档案卡里记着设备号；read、write 按设备号查设备开关表，转给对应的驱动。磁盘改成真的设备：请求排进队列，磁盘做完发中断，等着的进程才醒。只有一个读文件的进程时，CPU 闲着 455 拍；再加一个只算的进程，只闲 142 拍。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>在 Lima 里 <code>ls -l /dev</code> 看主设备号和次设备号；读 <code>/proc/interrupts</code>，拷一个大文件前后对比中断次数。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>设备文件 <span class="en" data-say="device file">device file</span></b>代表一台设备的“文件”。</div>
+    <div data-l="1"><b>驱动程序 <span class="en" data-say="device driver">device driver</span></b>替内核和某种设备说话的翻译官。</div>
+    <div data-l="1"><b>请求队列 <span class="en" data-say="request queue">request queue</span></b>等着设备处理的请求排的队。</div>
+    <div data-l="2"><b>设备独立性 <span class="en" data-say="device independence">device independence</span></b>程序只用逻辑设备名，不管是哪一台。</div>
+    <div data-l="2"><b>块设备 <span class="en" data-say="block device">block device</span></b>按块读写、可以寻址的设备。</div>
+    <div data-l="2"><b>字符设备 <span class="en" data-say="character device">character device</span></b>按字符读写、不能寻址的设备。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>设备也是文件：open、read、write 一样用。设备开关表按设备号找翻译官（驱动）。读磁盘时进程睡觉，磁盘中断把它叫醒。</div>
+    <div><i>第二层带走</i>用户层、设备独立性软件、驱动、中断处理：跟具体设备有关的归驱动，大家都要做的归设备独立性，唤醒归中断。逻辑设备表做映射；DCT、COCT、CHCT、SDT；安全分配不死锁但串行。</div>
+    <div><i>第三层带走</i>Linux 用设备模型、sysfs 和 udev 动态建 /dev；macOS 用 DriverKit 把驱动请出内核。</div>
+  </div>
+</section>

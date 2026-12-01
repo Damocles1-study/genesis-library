@@ -1,0 +1,281 @@
+<section class="chap" id="c28" data-vol="卷九 · 设备">
+  <div class="chead">
+    <div class="big">壳</div>
+    <div>
+      <div class="no">卷九 · 第二十八章</div>
+      <h2>外壳</h2>
+      <dl><dt>讲什么</dt><dd>你在终端里敲一行字，外壳怎样把它变成进程：读一行、拆成词、分身、变身、等；竖线怎样接管道，大于号怎样把输出改到文件，&amp; 怎样放到后台；408 的用户接口、fork 和 exec 和 wait、僵尸和孤儿、重定向、作业控制和 fork 的计数题；macOS 的 zsh、launchd 和 posix_spawn</dd><dt>装置</dt><dd>一行命令变成几个进程</dd></dl>
+      <div class="crs" data-c="系统"></div>
+      <div class="lvs"><a data-l="1" href="#c28-1">第一层 · 30 分钟</a><a data-l="2" href="#c28-2">第二层 · 70 分钟</a><a data-l="3" href="#c28-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>终端是操作系统吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>不是，它里面跑着一个普通的程序，叫外壳。外壳只会做三件事：读你打的一行，叫内核开一个新进程去跑那个程序，再等它跑完。今天我们给小芯写一个。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出外壳收到一行命令后做的三件事：分身、变身、等。</li>
+      <li><span class="lg lg1">一</span>说出竖线 <code>|</code>、大于号 <code>&gt;</code> 和 <code>&amp;</code> 各做什么。</li>
+      <li><span class="lg lg2">二</span>说出 fork、exec、wait 各自做什么、哪些东西被继承；分清僵尸进程和孤儿进程；用 dup2 写出重定向和管道。</li>
+      <li><span class="lg lg2">二</span>算 fork 的计数题（包括输出缓冲的陷阱）；说出 408 的三类用户接口。</li>
+      <li><span class="lg lg3">三</span>说出前台和后台的进程组、Ctrl-Z 怎样停一个任务；说出 macOS 上谁收养孤儿、为什么常用 posix_spawn。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c28-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第二十二、二十五章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>外壳的三件事</h3>
+      <p>你在终端里打 <code>hello</code>、按回车，外壳（Mac 上叫 zsh）做了三件事：</p>
+      <ol class="plain">
+        <li><b>分身</b>（fork）：内核把外壳复制一份，变成两个一模一样的进程，一个是爸爸，一个是孩子（第十八章见过）。</li>
+        <li><b>变身</b>（exec）：孩子请内核把自己的内存整个换成磁盘上 <code>/bin/hello</code> 那个程序，从它的开头跑。进程还是那个进程，编号不变，可里面的程序变了。</li>
+        <li><b>等</b>（wait）：爸爸睡着，等孩子跑完，再打印下一个 <code>$</code>。</li>
+      </ol>
+      <p>为什么不让外壳自己变身？因为变了身就回不来了：外壳没了，谁来读你的下一行？所以先分身，让孩子去变。</p>
+      <div class="mc">
+        <h5>像你和你的分身</h5>
+        <p>你复制出一个一模一样的自己（分身），让分身换上厨师的衣服去做饭（变身），你在门口等他做完。做完了，你再问下一个人要吃什么。</p>
+      </div>
+      <h3>主线：小芯的外壳</h3>
+      <p>主线第 28 步给小芯写了一个外壳，它本身也是一个用小芯汇编写的普通程序，住在磁盘上的 <code>/bin/sh</code>。<code>/bin</code> 里还有 7 个小程序。下面是它真的跑起来的样子（<code>$</code> 后面是“有人打的字”）：</p>
+<pre class="out">$ ls
+bin/ dev/ home/ spool/
+$ ls /bin
+cat count echo hello ls ps sh upper
+$ cat /home/日记
+今天写了一个内核。
+$ echo hello | upper
+HELLO
+$ hello
+你好！我是从磁盘上的 /bin/hello 来的。
+$ count &amp;
+放到后台了，进程号 8
+$ 1 2 3 ps
+  进程 名字     状态
+     1 sh       blocked
+     8 count    僵尸（等父进程收）
+     9 ps       running
+$ nope
+找不到这个命令</pre>
+      <ul class="plain">
+        <li><code>echo hello | upper</code>：<b>竖线</b>是第二十二章的<b>管道</b>。外壳开两个孩子，左边的 echo 往管道里写，右边的 upper 从管道里读、变成大写再写到屏幕。</li>
+        <li><code>count &amp;</code>：最后的 <b>&amp;</b> 是说“别等它”。外壳马上打出下一个 <code>$</code>，count 在后台慢慢数。所以你会看到 <code>1 2 3</code> 插在了提示符后面：外壳在等你打字的时候，count 正好往屏幕上写。</li>
+        <li><code>ps</code> 列出所有进程。count 已经数完了，可它的状态是“<b>僵尸</b>”：进程死了，还剩一张卡片，上面记着它是怎样结束的，等爸爸来看一眼（wait）才能扔掉。这个小外壳从来不等后台的孩子，所以 count 一直是僵尸。</li>
+      </ul>
+      <p>还有一个常用的符号<b>大于号</b>：<code>ls &gt; 清单</code> 让 ls 的输出不去屏幕，而是写进文件“清单”。小芯的外壳还没有这个功能，第二层的任务里补上。</p>
+      <div class="fig" id="shFig">
+        <div class="fig-label">装置 · 第二十八章 · 一</div>
+        <h4>一行命令变成几个进程</h4>
+        <p class="how">挑一行命令，点“下一步”。每张卡片是一个进程，下面的 0、1 是它的“输入口”和“输出口”（文件描述符）接在哪儿。</p>
+        <div class="row" data-k="cmd"></div>
+        <div class="row"><button class="btn" data-x="next">下一步</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="shv"></div>
+        <div class="screen"></div>
+        <p class="say"></p>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 的终端里看外壳干活</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% echo $SHELL
+% echo $$
+% ps -o pid,ppid,comm
+% sleep 30 &amp;
+% jobs
+% echo hello | tr a-z A-Z
+% ls &gt; ~/清单.txt
+% cat ~/清单.txt</pre>
+          <p><code>$$</code> 是外壳自己的进程号。<code>ps</code> 那一行里，ps 的 PPID（爸爸的编号）就是外壳的编号：外壳分身生了它。<code>sleep 30 &amp;</code> 放到后台，<code>jobs</code> 能看到它。<code>tr</code> 是 Mac 自带的“换字”程序，和小芯的 upper 一样。最后两行把 ls 的输出写进了文件。</p>
+        </div>
+      </div>
+      <div class="task" data-id="sched-t28a">
+        <div class="th"><b>给小芯的外壳打字</b></div>
+        <div class="tb"><p>下载第 28 步，找到最后的 <code>type_lines(...)</code>，换成你自己的几行，比如 <code>cat /home/日记 | upper</code>、<code>ls /dev</code>、<code>echo 我 | cat</code>。哪一行会出问题？（提示：upper 只认英文字母。）</p></div>
+      </div>
+      <div class="pass" data-id="sched-q28a">
+        <div class="qq" data-a="1"><p>外壳跑一个命令，第一步做什么？</p><ol><li>把自己换成那个程序</li><li>分身（fork），让孩子去跑</li><li>关机</li></ol><p class="ex">自己变身就回不来了。</p></div>
+        <div class="qq" data-a="0"><p>exec 以后，进程的编号？</p><ol><li>不变</li><li>变成新的</li><li>变成 0</li></ol><p class="ex">进程还是那个进程，里面的程序换了。</p></div>
+        <div class="qq" data-in="管道|pipe"><p><code>a | b</code> 里的竖线让 a 的输出变成 b 的输入，这根东西叫什么？</p><p class="ex">管道。</p></div>
+        <div class="qq" data-a="2"><p>命令最后加 <code>&amp;</code> 是什么意思？</p><ol><li>跑两遍</li><li>跑得更快</li><li>放到后台，外壳不等它</li></ol><p class="ex">外壳马上回来接着读下一行。</p></div>
+        <div class="qq" data-in="僵尸"><p>进程死了但卡片还在、等爸爸来收，叫什么进程？（两个字）</p><p class="ex">僵尸进程。</p></div>
+        <div class="qq" data-a="1"><p><code>ls &gt; 清单</code> 做什么？</p><ol><li>比较 ls 和清单哪个大</li><li>把 ls 的输出写进文件“清单”</li><li>删掉清单</li></ol><p class="ex">重定向。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c28-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：用户接口、进程的创建和终止</span><span class="tm">约 70 分钟</span><span class="sum">三类用户接口；fork 返回两次、继承什么；exec 换掉什么、保留什么；wait、僵尸和孤儿；重定向和管道就是 dup2；作业控制；一个四十行的 C 外壳；fork 计数题和缓冲陷阱。</span></div>
+    <div class="lyb">
+      <h3>408 的用户接口</h3>
+      <ul class="plain">
+        <li><b>命令接口</b>：用户直接用的。分<b>联机命令接口</b>（交互式：输入一条、执行一条，外壳就是命令解释程序）和<b>脱机命令接口</b>（批处理：用作业控制语言把一串命令写好交给系统，用户不干预）。</li>
+        <li><b>程序接口</b>：给程序用的，就是系统调用（第二章），通过库函数间接使用。</li>
+        <li><b>图形接口</b>：窗口、图标、菜单，背后最终也是调系统调用。</li>
+      </ul>
+      <p>注意：外壳不在内核里，它是普通的用户程序，执行命令的过程中靠系统调用请内核干活。</p>
+      <h3>fork、exec、wait</h3>
+      <table class="t">
+        <thead><tr><th>调用</th><th>做什么</th><th>要点</th></tr></thead>
+        <tbody>
+          <tr><td><code>fork()</code></td><td>复制当前进程</td><td><b>调用一次、返回两次</b>：父进程得到孩子的 PID，孩子得到 0，失败返回 −1。孩子继承内存（写时复制，第十八章）、打开的文件描述符（和父进程<b>共享</b>同一个打开文件表项，所以共享读写位置）、当前目录、信号处理方式；不继承 PID、父进程号、未处理的信号、占用的 CPU 时间、文件锁</td></tr>
+          <tr><td><code>exec*()</code></td><td>用新程序替换当前进程的内存</td><td>成功就<b>不返回</b>（老代码已经没了）。保留 PID、父进程、打开的文件描述符（除非标了“exec 时关闭”）、当前目录；换掉代码、数据、堆、栈</td></tr>
+          <tr><td><code>wait(&amp;st)</code> / <code>waitpid</code></td><td>等一个孩子结束，收走它的退出状态</td><td>孩子已经是僵尸就马上返回；没有孩子返回 −1</td></tr>
+          <tr><td><code>exit(n)</code></td><td>结束自己</td><td>关闭文件、释放内存，留下 PCB 和退出码，给父进程发 SIGCHLD</td></tr>
+        </tbody>
+      </table>
+      <p><b>僵尸进程</b>：孩子已经结束，父进程还没 wait，PCB 留着。少量没关系，可一个不停地生孩子又从不 wait 的服务器会把进程表占满。<b>孤儿进程</b>：父进程先死了，孩子还活着。孤儿会被 1 号进程（Linux 的 init 或 systemd，macOS 的 launchd）收养，由它来 wait，所以孤儿不会变成永久的僵尸。</p>
+      <h3>重定向和管道，都是 dup2</h3>
+      <p>程序只管往 1 号描述符写，从 0 号读，不知道它们接着什么。外壳在孩子 fork 之后、exec 之前偷偷换掉这两个号码接的东西：</p>
+<pre class="code">/* ls &gt; 清单 */
+int fd = open("清单", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+dup2(fd, 1);       /* 1 号现在也指向“清单” */
+close(fd);         /* 原来的号码不要了 */
+execlp("ls", "ls", (char *)0);
+
+/* a | b */
+int p[2]; pipe(p);              /* p[0] 读端，p[1] 写端 */
+if (fork() == 0) { dup2(p[1], 1); close(p[0]); close(p[1]); execlp("a", "a", (char *)0); }
+if (fork() == 0) { dup2(p[0], 0); close(p[0]); close(p[1]); execlp("b", "b", (char *)0); }
+close(p[0]); close(p[1]);      /* 外壳自己也要关！ */
+wait(0); wait(0);</pre>
+      <p>最后那两个 close 最容易忘：只要还有一个进程开着管道的写端，读的人就永远读不到“结束”（第十三章的管道四种情况），b 会一直等，外壳也一直等 b。装置里的“忘了关”就是这个样子。</p>
+      <div class="try">
+        <div class="th"><b>四十行写一个外壳</b><span class="tm">20 分钟</span></div>
+        <div class="tb">
+          <p>把下面存成 <code>~/sched/msh.c</code>，在终端里编译运行。它会读一行、按空格拆开、fork、execvp、waitpid，支持 <code>&gt; 文件</code>。</p>
+<pre class="code">#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+#include &lt;fcntl.h&gt;
+#include &lt;unistd.h&gt;
+#include &lt;sys/wait.h&gt;
+
+int main(void) {
+    char line[256], *argv[32];
+    for (;;) {
+        printf("msh$ "); fflush(stdout);
+        if (!fgets(line, sizeof line, stdin)) break;      /* Ctrl-D */
+        int n = 0; char *out = NULL;
+        for (char *t = strtok(line, " \t\n"); t; t = strtok(NULL, " \t\n")) {
+            if (strcmp(t, "&gt;") == 0) { out = strtok(NULL, " \t\n"); continue; }
+            argv[n++] = t;
+        }
+        argv[n] = NULL;
+        if (n == 0) continue;
+        if (strcmp(argv[0], "cd") == 0) { chdir(argv[1] ? argv[1] : "/"); continue; }
+        pid_t pid = fork();
+        if (pid == 0) {
+            if (out) { int fd = open(out, O_WRONLY|O_CREAT|O_TRUNC, 0644); dup2(fd, 1); close(fd); }
+            execvp(argv[0], argv);
+            perror(argv[0]);                               /* 能走到这里就是 exec 失败了 */
+            _exit(127);
+        }
+        int st; waitpid(pid, &amp;st, 0);
+        if (WIFEXITED(st) &amp;&amp; WEXITSTATUS(st)) printf("[退出码 %d]\n", WEXITSTATUS(st));
+    }
+    return 0;
+}</pre>
+<pre class="sh">% cd ~/sched &amp;&amp; clang -Wall -o msh msh.c &amp;&amp; ./msh</pre>
+          <p>试试 <code>ls -l</code>、<code>ls &gt; a.txt</code>、<code>cat a.txt</code>、<code>nope</code>、<code>cd /tmp</code>。为什么 <code>cd</code> 不能 fork 一个孩子去做？（孩子改了自己的当前目录就死了，爸爸的没变。所以 cd 是外壳的<b>内建命令</b>，exit、export 也是。）</p>
+        </div>
+      </div>
+      <div class="os"><b>Windows：</b>没有 fork。<code>CreateProcess</code> 一步就新建进程并装入程序（相当于 fork 加 exec 合在一起），重定向通过它的 <code>STARTUPINFO</code> 里的标准句柄传进去。上面的 C 程序在 Windows 上要放进 WSL 才能编译。</div>
+      <h3>作业控制</h3>
+      <p>一行命令（可能是一串管道）是一个<b>作业</b>，它的所有进程放在同一个<b>进程组</b>里。终端同一时刻只有一个<b>前台</b>进程组，键盘输入和 Ctrl-C（SIGINT）、Ctrl-Z（SIGTSTP）只送给它；后台进程组要读终端会被停下来。<code>jobs</code> 列出作业，<code>fg %1</code> 拿到前台，<code>bg %1</code> 让停下的作业在后台接着跑。外壳收到 SIGCHLD 时用 <code>waitpid(-1, &amp;st, WNOHANG)</code> 把结束的后台孩子收掉，这样就没有僵尸了（小芯的外壳没做，所以 count 一直是僵尸）。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>下面的程序运行结束后，屏幕上一共出现几个 A？如果把输出重定向到文件（<code>./a.out &gt; f</code>），文件里有几个 A？</p>
+<pre class="code">int main(void) {
+    for (int i = 0; i &lt; 3; i++)
+        if (fork() == 0) printf("A\n");
+    return 0;
+}</pre>
+        <details><summary>看解答</summary><div>
+          <p>先数进程：循环三次，每次所有活着的进程都 fork 一次（孩子打完 A 并不退出，接着循环），所以共 2³ = 8 个进程；第 i 次新生的孩子有 2<sup>i</sup> 个，每个打一个 A：1 + 2 + 4 = <b>7</b> 个。输出到终端时 stdout 是<b>行缓冲</b>，打 "A\n" 时立刻写出去，所以屏幕上是 7 个。</p>
+          <p>重定向到文件时 stdout 是<b>全缓冲</b>，"A\n" 留在用户态缓冲区里，孩子 fork 时连缓冲区一起复制，最后每个进程退出时把自己缓冲区里的东西写出来。8 个进程缓冲区里的 A 分别是 0、1、1、1、2、2、2、3 个，共 <b>12</b> 个。这正是上一章面试题说的“用户层缓冲”。fork 之前先 <code>fflush(stdout)</code> 就没有这个问题。</p>
+        </div></details>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）外壳执行 <code>a | b | c</code>，至少要调用几次 fork、几次 pipe？（2）判断：孤儿进程会一直占着进程表，直到关机；（3）判断：exec 成功后，原来打开的文件全部关闭；（4）判断：父进程调用 wait 时孩子已经结束，wait 会立刻返回；（5）为什么 <code>cd</code> 必须是内建命令？</p>
+        <details><summary>看解答</summary><div><p>（1）三个孩子 3 次 fork，两根管道 2 次 pipe。（2）错，孤儿被 1 号进程收养，结束后会被收走；会一直占着的是父进程不 wait 的僵尸。（3）错，描述符默认保留，重定向正靠这一点；标了 FD_CLOEXEC 的才关。（4）对。（5）当前目录是每个进程自己的属性，孩子改了不影响外壳。</p></div></details>
+      </div>
+      <div class="task" data-id="sched-t28b">
+        <div class="th"><b>给小芯的外壳加 &gt; 和收僵尸</b></div>
+        <div class="tb"><p>（1）在第 28 步的外壳里，遇到 <code>&gt;</code> 就 open（16 号，带创建标志）那个文件，在孩子里 dup2 到 1 号。（2）每次打印提示符前，用 wait 收掉已经结束的后台孩子（需要给 24 号系统调用加一个“不阻塞”的参数）。改完再看 ps，count 还是僵尸吗？</p></div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“在终端里输入 <code>ls -l | grep txt</code> 按回车，到结果出现在屏幕上，发生了什么？”</p>
+        <details><summary>看要点</summary><div><p>终端程序把按键写进伪终端，行规程攒满一行（回显、退格）交给外壳的 read；外壳解析出两个命令和一个管道；pipe 建管道；fork 两次，孩子里 dup2 把 1 号或 0 号接到管道的写端或读端，关掉多余的描述符，把两个孩子放进同一个前台进程组；各自 execve，内核按 PATH 找到可执行文件、建新地址空间（请求分页，一页都不先装）；ls 调 getdents/stat 读目录（经过文件系统、块缓存、磁盘驱动），写进管道；grep 读管道、匹配、写到 1 号（伪终端），终端程序把它画到窗口；ls 写完退出，grep 读到结束也退出；外壳 wait 收走两个孩子，打印提示符。能按这条线把每一层说清楚，就把这本书串起来了。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q28b">
+        <div class="qq" data-a="2"><p>fork 在孩子进程里返回？</p><ol><li>孩子的 PID</li><li>父进程的 PID</li><li>0</li></ol><p class="ex">父进程得到孩子的 PID。</p></div>
+        <div class="qq" data-a="0"><p>下列哪个在 exec 后保留？</p><ol><li>进程号和打开的文件描述符</li><li>代码段</li><li>堆</li></ol><p class="ex">重定向就靠描述符保留。</p></div>
+        <div class="qq" data-in="7"><p>典型题里，输出到终端时一共几个 A？</p><p class="ex">1 + 2 + 4。</p></div>
+        <div class="qq" data-a="1"><p>孤儿进程由谁收养？</p><ol><li>没人收养</li><li>1 号进程（init、systemd 或 launchd）</li><li>外壳</li></ol><p class="ex">它负责 wait。</p></div>
+        <div class="qq" data-a="1"><p>批处理的作业控制语言属于？</p><ol><li>联机命令接口</li><li>脱机命令接口</li><li>程序接口</li></ol><p class="ex">用户不干预。</p></div>
+        <div class="qq" data-a="2"><p>管道两头外壳忘了关，会怎样？</p><ol><li>输出变成乱码</li><li>写的人报错</li><li>读的人永远等不到结束</li></ol><p class="ex">还有人开着写端。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c28-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实的外壳和进程创建</span><span class="tm">约 15 分钟</span><span class="sum">汤普森外壳到 zsh；launchd 是 1 号进程；fork 的代价和 posix_spawn；《路上的叉子》论文的批评。</span></div>
+    <div class="lyb">
+      <h3>一路演变</h3>
+      <div class="story">
+        <p>1971 年 Unix 第一版就带着肯·汤普森写的外壳；1973 年加进管道（第十三章）；1979 年第七版换成史蒂夫·伯恩的 Bourne shell，有了变量、if、循环，成了“写脚本”的语言。后来有 C shell、Korn shell、bash（1989，GNU）和 zsh（1990）。macOS 从 2019 年的 Catalina 起把默认外壳从 bash 换成 zsh，原因之一是新版 bash 的许可证（GPLv3）。</p>
+      </div>
+      <p>macOS 的 1 号进程是 <code>launchd</code>：开机后内核启动的第一个用户进程，负责启动各种服务、收养孤儿。<code>ps -o pid,ppid,comm -p 1</code> 能看到它。Linux 上大多是 <code>systemd</code>。</p>
+      <h3>fork 贵不贵</h3>
+      <p>写时复制让 fork 不用拷贝内存，可还是要复制整张页表、把所有可写的页标成只读；一个占了几十 GB 内存的进程 fork 一次也要好几毫秒，接着 exec 又全扔掉。所以 macOS 上的系统库和很多程序用 <code>posix_spawn</code>（一步新建并装入，第十八章提过），Linux 有 <code>vfork</code> 和 <code>clone(CLONE_VM|CLONE_VFORK)</code>。2019 年微软研究院和波士顿大学的论文《A fork() in the road》认为 fork 在多线程、安全和性能上都已经是负担，主张新程序别再用它；也有人反驳说 fork 加 exec 中间那一段正好方便外壳做重定向。两边都值得读一读。</p>
+      <div class="try">
+        <div class="th"><b>谁是谁的爸爸</b><span class="tm">2 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% ps -o pid,ppid,pgid,stat,comm -p 1,$$
+% sleep 100 | sleep 100 &amp;
+% ps -o pid,ppid,pgid,stat,comm | grep sleep</pre>
+          <p>两个 sleep 的 PGID（进程组号）一样，是同一个作业。<code>kill %1</code> 结束它。</p>
+        </div>
+      </div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>A. Baumann et al., “A fork() in the road”, HotOS 2019.</li>
+          <li>D. M. Ritchie, K. Thompson, “The UNIX Time-Sharing System”, CACM 1974：外壳、重定向和管道的原始描述。</li>
+          <li>W. R. Stevens, S. A. Rago,《UNIX 环境高级编程》第 8、9 章：进程控制、进程关系和作业控制。</li>
+          <li>R. Cox 等，xv6 的 <code>sh.c</code>：一个几百行、带管道和重定向的教学外壳。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="28">
+    <div class="mh"><b>主线 · 第 28 步</b><span>外壳</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>程序文件和 exec（23 号）、dup2（31 号）、ps（33 号）、/bin 下的 8 个程序、用小芯汇编写的外壳</i></p>
+      <p>/bin 下放着汇编好的程序（开头是魔数 XE），exec 照着它建一张新页表（一页都不先装），参数放在栈顶上面。外壳本身也是小芯汇编：读一行、拆词、fork、在孩子里 exec；遇到竖线就 pipe、fork 两次、dup2；最后一个词是 &amp; 就不等。跑了 ls、cat、echo hello | upper、count &amp; 和 ps。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>给外壳加 <code>&gt;</code> 重定向和收僵尸；在 Mac 上写第二十八章那个四十行的 C 外壳，再加上管道。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>外壳 <span class="en" data-say="shell">shell</span></b>读命令、开进程的普通程序。</div>
+    <div data-l="1"><b>分身 · 变身 <span class="en" data-say="fork, exec">fork · exec</span></b>复制一个进程；把进程里的程序换掉。</div>
+    <div data-l="1"><b>后台 <span class="en" data-say="background">background</span></b>外壳不等它跑完。</div>
+    <div data-l="1"><b>重定向 <span class="en" data-say="redirection">redirection</span></b>把输出改到文件，或从文件读输入。</div>
+    <div data-l="2"><b>僵尸 · 孤儿 <span class="en" data-say="zombie, orphan">zombie · orphan</span></b>死了没人收；爸爸先死了。</div>
+    <div data-l="2"><b>内建命令 <span class="en" data-say="built-in command">built-in</span></b>外壳自己做、不开新进程的命令，比如 cd。</div>
+    <div data-l="3"><b>进程组 <span class="en" data-say="process group">process group</span></b>一个作业里的所有进程。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>外壳是普通程序：读一行，分身，让孩子变身，自己等。竖线接管道，大于号写文件，&amp; 放后台。死了没人收的是僵尸。</div>
+    <div><i>第二层带走</i>fork 返回两次，exec 成功不返回，保留 PID 和描述符；重定向和管道都是 fork 之后 exec 之前的 dup2，多余的端要关。孤儿归 1 号进程。fork 计数先数进程，再想缓冲。</div>
+    <div><i>第三层带走</i>macOS 默认 zsh，1 号是 launchd；fork 的代价让 posix_spawn 流行，但重定向那一段 fork 很方便。</div>
+  </div>
+</section>

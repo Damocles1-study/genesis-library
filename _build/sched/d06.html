@@ -1,0 +1,229 @@
+<section class="chap" id="c27" data-vol="卷九 · 设备">
+  <div class="chead">
+    <div class="big">臂</div>
+    <div>
+      <div class="no">卷九 · 第二十七章</div>
+      <h2>磁盘调度</h2>
+      <dl><dt>讲什么</dt><dd>好几个人同时要读盘，磁头先去哪儿？先来先服务、最近的先去、像电梯一样扫过去；408 的六种磁盘调度算法和计算题、磁盘的格式化、分区、引导块和坏块、交替编号和错位命名、固态硬盘的读写和磨损均衡；Linux 的 I/O 调度器，为什么固态硬盘上常常“不调度”</dd><dt>装置</dt><dd>磁头走过的路</dd></dl>
+      <div class="crs" data-c="系统"></div>
+      <div class="lvs"><a data-l="1" href="#c27-1">第一层 · 25 分钟</a><a data-l="2" href="#c27-2">第二层 · 60 分钟</a><a data-l="3" href="#c27-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>电梯里一个人按 1 楼、一个人按 9 楼、一个人按 2 楼，电梯会先去 9 楼吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>聪明的电梯会顺路先停 2 楼。磁盘的磁头也一样，先去哪儿，差别大得很。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出磁头为什么要“调度”，以及“最近的先去”有什么坏处。</li>
+      <li><span class="lg lg1">一</span>用电梯的办法排一串请求。</li>
+      <li><span class="lg lg2">二</span>用 FCFS、SSTF、SCAN、C-SCAN、LOOK、C-LOOK 排出顺序，算出总移动道数和平均寻道长度。</li>
+      <li><span class="lg lg2">二</span>说出磁盘初始化的几步、坏块怎样处理、交替编号为什么能减少等待；说出固态硬盘和磁盘在调度上的不同。</li>
+      <li><span class="lg lg3">三</span>在 Linux 上看 I/O 调度器，说出固态硬盘上为什么常用“none”。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c27-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第二十五章</span><span class="tm">约 25 分钟</span></div>
+    <div class="lyb">
+      <h3>磁头要走路</h3>
+      <p>机械硬盘里有一摞转着的盘片，一根<b>磁臂</b>伸进去，头上的<b>磁头</b>读写。数据一圈一圈地放着，每一圈叫一个<b>磁道</b>（好几张盘片上同一圈合起来叫<b>柱面</b>）。要读某一块，磁臂得先挪到那一圈（<b>寻道</b>），再等盘片把那一块转过来。挪磁臂最慢，比读数据慢得多。（《芯》<a href="../chip/two.html#c14">第十四章</a>讲过磁盘长什么样、各段时间怎样算。）</p>
+      <p>好几个进程同时要读盘，请求就在队里排着。磁头先去哪个？</p>
+      <ul class="plain">
+        <li><b>先来先服务</b>：谁先来先去谁那儿。公平，可磁头会被支得东奔西跑。</li>
+        <li><b>最短寻道优先</b>：先去离磁头最近的。走得最少，可要是近处一直有新请求，远处那个人就永远轮不到：<b>饿死</b>（第六章见过）。</li>
+        <li><b>扫描</b>，也叫<b>电梯</b>：磁头朝一个方向走，顺路的都停，走到头再掉头。不会饿死，走得也不算多。</li>
+      </ul>
+      <p>主线里，磁头在 70 号柱面，正往大的方向走，排着 9 个请求：</p>
+<pre class="out">请求： 18 135 40 92 160 25 110 66 190
+先来先服务    一共移动 772 道
+最短寻道优先  一共移动 224 道
+电梯（扫描）  一共移动 310 道</pre>
+      <p>让 8 个进程真的同时读盘，每个请求平均要等的时间：先来先服务 285 拍，最短寻道优先 99 拍，电梯 148 拍。</p>
+      <div class="mc">
+        <h5>在方块世界里</h5>
+        <p>你要去 5 个地方挖矿：东边 3 个、西边 2 个。一会儿东一会儿西地跑，最累；先把东边的挖完再回西边，就是电梯。</p>
+      </div>
+      <h3>固态硬盘没有磁臂</h3>
+      <p>你的 Mac 用的是固态硬盘，里面全是芯片，没有会动的东西，读哪一块都一样快，所以“先去哪儿”几乎不要紧。它有另一个麻烦：每一格只能擦写几千次，用久了会坏。所以它会悄悄地把写入分散到所有格子上，别老写同一格：<b>磨损均衡</b>。</p>
+      <div class="try">
+        <div class="th"><b>看看你的盘</b><span class="tm">2 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% diskutil info / | grep -i -E 'solid|protocol|device / media'
+% iostat -d 2 3</pre>
+          <p>第一行会告诉你是不是固态（Solid State）、用的什么接口。第二行每两秒报一次读写了多少（KB/t 是平均每次多大，tps 是每秒几次）。在另一个窗口里拷一个大文件，看数字怎样变。</p>
+        </div>
+      </div>
+      <div class="task" data-id="sched-t27a">
+        <div class="th"><b>自己当磁头</b></div>
+        <div class="tb"><p>磁头在 50，请求是 10 90 45 60 20。用电梯法（先往大的方向走）在纸上排出顺序，算一共走多少道（走到头 99 再掉头）。再用装置检查。</p></div>
+      </div>
+      <div class="pass" data-id="sched-q27a">
+        <div class="qq" data-a="1"><p>读机械硬盘时，最慢的一步通常是？</p><ol><li>把数据传给内存</li><li>挪磁臂（寻道）</li><li>算地址</li></ol><p class="ex">所以要排一排先去哪儿。</p></div>
+        <div class="qq" data-a="2"><p>“先去最近的”有什么坏处？</p><ol><li>走得太多</li><li>太复杂</li><li>远处的请求可能一直轮不到</li></ol><p class="ex">饿死。</p></div>
+        <div class="qq" data-in="电梯|扫描|SCAN"><p>朝一个方向走、顺路都停、到头再掉头的办法叫什么？</p><p class="ex">扫描，也叫电梯算法。</p></div>
+        <div class="qq" data-a="0"><p>固态硬盘为什么不太需要“先去哪儿”？</p><ol><li>没有会动的磁臂，读哪儿都一样快</li><li>它一次只能读一块</li><li>它不存数据</li></ol><p class="ex">它要操心的是磨损均衡。</p></div>
+        <div class="qq" data-in="磨损均衡"><p>固态硬盘把写入分散到所有格子上，叫什么？（四个字）</p><p class="ex">磨损均衡。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c27-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：磁盘调度、磁盘管理、固态硬盘</span><span class="tm">约 60 分钟</span><span class="sum">读写时间 = 寻道 + 旋转延迟 + 传输；六种调度算法和它们的计算；磁盘初始化、引导块、坏块；交替编号和错位命名；固态硬盘的读写、FTL 和磨损均衡。</span></div>
+    <div class="lyb">
+      <h3>一次读写的时间</h3>
+      <p>T<sub>a</sub> = T<sub>s</sub> + 1/(2r) + b/(rN)：寻道时间 + 平均旋转延迟（转半圈）+ 传输时间（读 b 字节，每道 N 字节，转速 r）。（《芯》<a href="../chip/two.html#c14">第十四章</a>做过这类计算。）操作系统能改的只有寻道：调度算法排的是<b>柱面</b>的顺序。旋转延迟靠盘面上扇区的编号方式（下面的交替编号）和磁盘自己的固件来减。</p>
+      <h3>六种算法</h3>
+      <table class="t">
+        <thead><tr><th>算法</th><th>怎样选下一个</th><th>好处</th><th>毛病</th></tr></thead>
+        <tbody>
+          <tr><td>FCFS 先来先服务</td><td>按到达顺序</td><td>公平、简单</td><td>请求分散时寻道很长</td></tr>
+          <tr><td>SSTF 最短寻道优先</td><td>离磁头最近的</td><td>每次寻道最短，平均寻道少</td><td>可能饿死；总距离不一定最短（贪心）</td></tr>
+          <tr><td>SCAN 扫描（电梯）</td><td>沿当前方向最近的，<b>走到磁盘尽头</b>才掉头</td><td>不饿死</td><td>两端的请求等得久、刚扫过的位置要等很久</td></tr>
+          <tr><td>C-SCAN 循环扫描</td><td>只朝一个方向服务，到尽头后<b>直接回到另一端</b>重新扫</td><td>等待时间更均匀</td><td>回程空跑</td></tr>
+          <tr><td>LOOK</td><td>像 SCAN，但只走到这个方向<b>最远的请求</b>就掉头</td><td>比 SCAN 少走</td><td>同 SCAN</td></tr>
+          <tr><td>C-LOOK</td><td>像 C-SCAN，但到最远的请求就跳到另一侧<b>最远的请求</b></td><td>比 C-SCAN 少走</td><td>同 C-SCAN</td></tr>
+        </tbody>
+      </table>
+      <p>两个约定要看清题目：（1）SCAN 和 C-SCAN 题目里说不说“走到尽头”，很多题目里的 SCAN 其实按 LOOK 算；（2）C-SCAN / C-LOOK 回程那一段算不算移动距离，各书不一，题目没说时两种都写上。主线和装置里，回程<b>算</b>距离。</p>
+      <div class="fig" id="diskFig">
+        <div class="fig-label">装置 · 第二十七章 · 一</div>
+        <h4>磁头走过的路</h4>
+        <p class="how">改请求、起点和方向，点算法。横着是柱面号，往下是时间（一步一个请求）；虚线是没有请求的空跑。</p>
+        <div class="row">
+          <label class="lab" style="flex:1 1 220px">请求：<input type="text" class="dq" value="18 135 40 92 160 25 110 66 190" style="width:100%"></label>
+          <label class="lab">起点：<input type="number" class="ds" value="70" min="0" max="199" style="width:5em"></label>
+          <label class="lab">最大柱面：<input type="number" class="dm" value="199" min="10" max="999" style="width:5em"></label>
+        </div>
+        <div class="row" data-k="dir"></div>
+        <div class="row" data-k="alg"></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 300" role="img" aria-label="磁头移动路线"></svg></div>
+        <div class="kv"></div>
+        <p class="say"></p>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>磁盘有 200 个柱面（0—199），磁头在 70 号柱面，刚从 60 号移过来。请求队列按到达顺序是 18、135、40、92、160、25、110、66、190。分别用 FCFS、SSTF、SCAN（走到尽头）、C-SCAN（回程计入）、LOOK 写出服务顺序和总移动道数。</p>
+        <details><summary>看解答</summary><div>
+          <p>“从 60 移到 70”说明磁头正往大的方向走。</p>
+          <ul class="plain">
+            <li>FCFS：18 135 40 92 160 25 110 66 190，52 + 117 + 95 + 52 + 68 + 135 + 85 + 44 + 124 = 772。</li>
+            <li>SSTF：66 40 25 18 92 110 135 160 190。最近的是 66（4 道），接着 40、25、18 都比 92 近，再一路往大：4 + 26 + 15 + 7 + 74 + 18 + 25 + 25 + 30 = 224。</li>
+            <li>SCAN：92 110 135 160 190，走到 199，掉头 66 40 25 18：(199 − 70) + (199 − 18) = 129 + 181 = 310。</li>
+            <li>C-SCAN：92 … 190，走到 199，回到 0，再 18 25 40 66：129 + 199 + 66 = 394。</li>
+            <li>LOOK：到 190 就掉头：(190 − 70) + (190 − 18) = 120 + 172 = 292。</li>
+          </ul>
+          <p>平均寻道长度 = 总道数 ÷ 9。这组数里 SSTF 恰好最好，但它不保证总是最短（它是贪心），还会饿死。</p>
+        </div></details>
+      </div>
+      <p>主线第 27 步把这六种算法放进真的内核里：8 个进程各读 6 块、块号分散在 64 个柱面上，磁盘中断来了才挑下一个请求（新请求随时插进来，这是和纸面题最大的不同）：</p>
+<pre class="out">  FCFS  磁头一共移动 1212 道；每个请求平均等  285.4 拍
+  SSTF  磁头一共移动  612 道；每个请求平均等   99.3 拍
+  SCAN  磁头一共移动  806 道；每个请求平均等  148.1 拍
+  CSCAN 磁头一共移动 1069 道；每个请求平均等  197.9 拍
+  LOOK  磁头一共移动  691 道；每个请求平均等  120.1 拍
+  CLOOK 磁头一共移动  754 道；每个请求平均等  142.4 拍</pre>
+      <p>平均等待最短的是 SSTF，可它最坏的那个请求等多久？在第二层的任务里量一量。</p>
+      <h3>磁盘的管理</h3>
+      <ul class="plain">
+        <li><b>低级格式化</b>（物理格式化）：把每个磁道划成扇区，每个扇区有头部（扇区号等）、数据区、尾部（校验码 ECC）。通常出厂时就做好了。</li>
+        <li><b>分区</b>：把磁盘分成一个或几个逻辑磁盘，每个分区的起止扇区记在分区表里（第一章的 MBR 和 GPT）。</li>
+        <li><b>逻辑格式化</b>：在分区上建文件系统：写超级块、空闲空间表、根目录（主线第 23 步的 <code>mkfs</code>）。</li>
+        <li><b>引导块</b>：开机时 ROM 里的自举程序很小，只会把引导块读进来，引导块里的程序再装入操作系统（第一章，主线第 1 步的魔数 XK）。</li>
+        <li><b>坏块</b>：简单的磁盘由文件系统把坏块标在 FAT 或坏块表里，不再分配；复杂的磁盘由控制器维护坏块链表，出厂时留出备用扇区，用备用的替换坏的（<b>扇区备用</b>，对操作系统透明）。</li>
+      </ul>
+      <h3>减少旋转延迟</h3>
+      <p>读完一个扇区，磁盘要花一点时间把数据处理掉、准备下一次读；这时候盘片还在转，下一个相邻扇区已经从磁头下溜走了，要再等差不多一整圈。<b>交替编号</b>：让逻辑上相邻的扇区在物理上隔开几个，比如盘面上依次放 0 4 1 5 2 6 3 7，逻辑相邻的两个扇区中间隔着一个，读完 0 号、处理完正好转到 1 号。<b>错位命名</b>：相邻盘面上，0 号扇区的位置错开一点，因为从一个盘面切换到下一个盘面（同一柱面）也要时间。另外，磁盘地址常写成（柱面号，盘面号，扇区号），而不是（盘面号，柱面号，扇区号）：连续的块先排满同一柱面的各个盘面，读连续数据就不用挪磁臂。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某磁盘每道 8 个扇区，转一圈 8 ms。每读完一个扇区，磁盘要 2.5 ms 处理数据，处理期间不能读。要按逻辑顺序读完同一磁道上的 0—7 号扇区。（1）扇区按物理顺序 0 1 2 3 4 5 6 7 编号，至少要多久？（2）怎样交替编号最好？要多久？（从磁头刚到 0 号扇区开头时算起，不计寻道。）</p>
+        <details><summary>看解答</summary><div>
+          <p>读一个扇区 1 ms。（1）读完 0 号是 1 ms，处理到 3.5 ms，这时 1 号扇区已经溜走了，要等它下一圈转回来：9 ms 才开始读 1 号，10 ms 读完，处理到 12.5 ms，2 号又溜走了，18 ms 才开始读……每个扇区比上一个晚 9 ms（转一整圈再多一格），共 1 + 7 × 9 = 64 ms。</p>
+          <p>（2）处理 2.5 ms，要跳过至少 3 个扇区（3 ms），也就是逻辑相邻的两个扇区物理上至少相距 4 格。可每道只有 8 格，每次都隔 4 格会绕回 0 号的位置，所以只能 4 格、5 格交替：逻辑 0—7 号放在物理位置 0 4 1 5 2 6 3 7，绕着磁道看依次是逻辑 0 2 4 6 1 3 5 7。读 0 号用 1 ms，以后每个扇区比上一个晚 4 或 5 ms：1 + 4 × 4 + 3 × 5 = 32 ms，刚好四圈。不可能更快：连着两次都隔 4 格就会撞上同一个位置。</p>
+          <p>这道题提醒的是：交替编号要按处理时间选间隔，还要注意间隔和每道扇区数不能有公因数，否则会绕回原处。</p>
+        </div></details>
+      </div>
+      <h3>固态硬盘</h3>
+      <p>固态硬盘由闪存芯片和一个<b>闪存翻译层</b>（FTL）组成：闪存按<b>页</b>读写（几 KB），按<b>块</b>擦除（几十到几百页），一页写过就不能直接改写，要先擦掉整块。所以“改写”其实是写到一个新页上、把旧页标为无效，FTL 改一下逻辑块号到物理页的映射；没有空页时做垃圾回收，把一块里还有效的页搬走再擦这块（《芯》第十四章讲过写放大）。读很快，随机写比顺序写慢，擦除最慢。</p>
+      <p><b>磨损均衡</b>：<b>动态</b>的——写新数据时选擦除次数少的块；<b>静态</b>的——连很少改的“冷”数据也定期搬一搬，把它占着的、擦得少的块腾出来给写得勤的数据用。静态的更均匀，开销也更大。对调度来说，固态硬盘随机访问没有寻道，所以 SSTF、SCAN 这些按柱面排的算法没有意义了；操作系统更关心的是合并请求、多队列并行和 TRIM（告诉硬盘哪些块已经不用了）。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>判断：（1）SSTF 一定能使总寻道距离最短；（2）SCAN 算法不会产生饥饿；（3）固态硬盘的写比读快；（4）固态硬盘上一页数据可以直接覆盖改写；（5）静态磨损均衡比动态磨损均衡更均匀。</p>
+        <details><summary>看解答</summary><div><p>（1）错，贪心不保证全局最优，还可能饿死；（2）对（磁头扫一个来回必定经过每个柱面；但注意“磁臂黏着”：有进程一直读同一柱面时，SCAN 也可能卡住，所以有的系统把队列分成几段，叫 N-Step-SCAN 和 FSCAN）；（3）错；（4）错，要先擦整块；（5）对。</p></div></details>
+      </div>
+      <div class="task" data-id="sched-t27b">
+        <div class="th"><b>SSTF 最坏等多久</b></div>
+        <div class="tb"><p>在第 27 步的 <code>disk_done</code>（或 <code>pick_req</code>）里，记下每个请求从进队到被服务的等待时间，跑完后打印每种算法的<b>最大</b>等待。SSTF 的平均最小，最大呢？和 SCAN 比一比，用这个结果解释“饿死”。</p></div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“同样读 1 GB 数据，为什么一个大文件比十万个小文件快得多？在机械硬盘和固态硬盘上差距一样吗？”</p>
+        <details><summary>看要点</summary><div><p>小文件：每个文件要查目录、读索引节点、打开关闭（系统调用和元数据 I/O），数据块分散在盘上。机械硬盘上每次都可能要寻道加等旋转（几毫秒），十万次就是几百秒；大文件的块多半连续，一次寻道后连续传输。固态硬盘没有寻道，差距小很多，但元数据操作和每次 I/O 的固定开销（系统调用、命令处理）还在，小 I/O 也吃不满带宽，所以仍然慢几倍到几十倍。打包（tar）、批量读、预读都是应对办法。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q27b">
+        <div class="qq" data-in="292"><p>典型题的数据用 LOOK，总移动多少道？</p><p class="ex">120 + 172 = 292。</p></div>
+        <div class="qq" data-a="2"><p>C-SCAN 和 SCAN 的主要区别是？</p><ol><li>C-SCAN 会饿死</li><li>C-SCAN 走得一定更少</li><li>C-SCAN 只朝一个方向服务，到头跳回另一端</li></ol><p class="ex">等待时间更均匀。</p></div>
+        <div class="qq" data-a="0"><p>把磁盘划成扇区、写上扇区头和校验码的是？</p><ol><li>低级格式化</li><li>逻辑格式化</li><li>分区</li></ol><p class="ex">逻辑格式化是建文件系统。</p></div>
+        <div class="qq" data-a="1"><p>交替编号是为了减少？</p><ol><li>寻道时间</li><li>旋转延迟</li><li>传输时间</li></ol><p class="ex">别让下一个扇区在处理时溜走。</p></div>
+        <div class="qq" data-a="2"><p>固态硬盘擦除的单位是？</p><ol><li>字节</li><li>页</li><li>块</li></ol><p class="ex">按页读写、按块擦除。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c27-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实系统的 I/O 调度</span><span class="tm">约 15 分钟</span><span class="sum">Linux 的多队列块层和 mq-deadline、BFQ、kyber、none；硬盘自己的命令队列；macOS 不让你选调度器。</span></div>
+    <div class="lyb">
+      <h3>Linux</h3>
+      <p>Linux 早年有电梯算法的几种变体（noop、deadline、CFQ）。2013 年起块层改成<b>多队列</b>（blk-mq）：每个 CPU 一个软件队列，对应硬件的若干提交队列（NVMe 固态硬盘可以有几十上百个）。现在能选的调度器有 <code>mq-deadline</code>（按扇区排序，但每个请求有截止时间，过期优先，防饿死，和 LOOK 加老化很像）、<code>bfq</code>（按进程分配“预算”，像第八章的公平调度，适合桌面和慢盘）、<code>kyber</code>（按目标延迟限流）、<code>none</code>（不排序，固态硬盘上常用，因为硬盘自己并行处理得更好）。</p>
+      <div class="try">
+        <div class="th"><b>在 Linux 里看调度器</b><span class="tm">2 分钟</span></div>
+        <div class="tb">
+<pre class="sh">$ cat /sys/block/*/queue/scheduler
+$ cat /sys/block/*/queue/rotational</pre>
+          <p>方括号里的是正在用的。<code>rotational</code> 是 1 表示会转的盘。在 Lima 或 UTM 的虚拟机里，虚拟磁盘多半显示 <code>[none]</code> 或 <code>[mq-deadline]</code>。</p>
+        </div>
+      </div>
+      <h3>硬盘自己也排队</h3>
+      <p>SATA 机械硬盘有<b>原生命令队列</b>（NCQ），一次可以收 32 个命令，固件知道磁头和盘片转到哪儿了（操作系统不知道），按“寻道加旋转”一起最短来排。所以真实系统里，操作系统的调度器和硬盘的固件是两层调度。NVMe 把队列做得更深更多。</p>
+      <h3>macOS</h3>
+      <p>macOS 不让用户选 I/O 调度器。它在 I/O 上按服务质量分级（第八章的 QoS）：后台任务（比如时间机器备份、Spotlight 建索引）的磁盘 I/O 会被节流，让前台程序先读写。<code>taskpolicy -d throttle</code> 可以把一个命令的磁盘 I/O 设成节流。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>R. Arpaci-Dusseau, A. Arpaci-Dusseau,《Operating Systems: Three Easy Pieces》第 37 章“硬盘”、第 44 章“固态硬盘”（网上免费）。</li>
+          <li>P. J. Denning, “Effects of scheduling on file memory operations”, 1967：最早比较 FCFS、SSTF、SCAN 的论文之一。</li>
+          <li>Linux 内核文档 <code>Documentation/block/</code>：blk-mq、mq-deadline、bfq。</li>
+          <li>汤小丹等《计算机操作系统》第 7 章：408 的磁盘调度约定。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="27">
+    <div class="mh"><b>主线 · 第 27 步</b><span>磁头先去哪儿</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>FCFS、SSTF、SCAN、C-SCAN、LOOK、C-LOOK：离线的 dsched 和在线的 pick_req</i></p>
+      <p><code>dsched</code> 按一种算法把一串柱面号排好、算出移动道数，和第二十七章的典型题对答案；<code>pick_req</code> 在每次磁盘中断时从队列里挑下一个请求。8 个进程同时读盘：先来先服务磁头移动 1212 道、每个请求平均等 285 拍，最短寻道优先 612 道、99 拍。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 kern.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>给每个请求记下等待时间，打印每种算法的最大等待，量出 SSTF 的“饿”；生成集中在几个区域的请求，看结论会不会变。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>磁道和柱面 <span class="en" data-say="track, cylinder">track · cylinder</span></b>盘片上的一圈；各盘片同一圈合起来。</div>
+    <div data-l="1"><b>寻道 <span class="en" data-say="seek">seek</span></b>把磁臂挪到要去的柱面。</div>
+    <div data-l="1"><b>电梯算法 <span class="en" data-say="elevator algorithm">elevator / SCAN</span></b>朝一个方向扫过去，到头再掉头。</div>
+    <div data-l="1"><b>磨损均衡 <span class="en" data-say="wear leveling">wear leveling</span></b>把写入分散开，别老写同一格。</div>
+    <div data-l="2"><b>闪存翻译层 <span class="en" data-say="flash translation layer">FTL</span></b>固态硬盘里把逻辑块号映射到物理页的那一层。</div>
+    <div data-l="2"><b>交替编号 <span class="en" data-say="interleaving">interleaving</span></b>逻辑相邻的扇区物理上隔开几个。</div>
+    <div data-l="3"><b>原生命令队列 <span class="en" data-say="native command queuing">NCQ</span></b>硬盘自己按位置重排命令。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>挪磁臂最慢。先来先服务公平但跑得多，最近的先去走得少却会饿死，电梯两头兼顾。固态硬盘没有磁臂，要操心的是磨损均衡。</div>
+    <div><i>第二层带走</i>六种算法会排会算，看清“走不走到尽头”“回程算不算”。初始化三步：低级格式化、分区、逻辑格式化；坏块靠标记或备用扇区。交替编号减旋转延迟。固态硬盘按页写按块擦，FTL 加磨损均衡。</div>
+    <div><i>第三层带走</i>Linux 有 mq-deadline、bfq、kyber、none；硬盘固件自己还排一层；macOS 只按服务质量节流。</div>
+  </div>
+</section>

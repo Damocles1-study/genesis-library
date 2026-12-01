@@ -1,0 +1,252 @@
+<section class="chap" id="c22" data-vol="卷八 · 文件">
+  <div class="vol-h">
+    <div class="k">卷八 · 文件</div>
+    <h2>断电也不忘</h2>
+    <p>三章。第二十二章：文件、目录、打开文件表，和“一个文件两个名字”；第二十三章：一个文件的内容放在磁盘的哪些块上，哪些块还空着；第二十四章：块缓存让读写变快，可断电时写到一半，日志怎样保住一致。</p>
+  </div>
+  <div class="chead">
+    <div class="big">档</div>
+    <div>
+      <div class="no">卷八 · 第二十二章</div>
+      <h2>文件和目录</h2>
+      <dl><dt>讲什么</dt><dd>文件是有名字的一串字；档案卡（索引节点）和名字是分开的；目录是一张“名字 → 卡号”的表；打开文件的三张表；一个文件两个名字；408 的文件的概念和操作、文件控制块和索引节点、逻辑结构（顺序、索引、索引顺序）、目录结构、文件共享（硬链接和软链接）、文件保护；Linux 的目录项缓存、macOS 不区分大小写</dd><dt>装置</dt><dd>打开文件的三张表；索引顺序文件要找几次</dd></dl>
+      <div class="crs" data-c="系统 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c22-1">第一层 · 30 分钟</a><a data-l="2" href="#c22-2">第二层 · 55 分钟</a><a data-l="3" href="#c22-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>文件名和文件是一回事吧？</span></div>
+    <div class="l"><i class="j">舅</i><span>不是。名字只是贴在外面的标签，真正的文件是一张档案卡。一张卡可以贴好几个标签。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出文件、索引节点、目录各是什么；顺着一个路径一级一级找到文件。</li>
+      <li><span class="lg lg1">一</span>说出打开一个文件时内核建了哪几样东西；说出“一个文件两个名字”时删掉一个会怎样。</li>
+      <li><span class="lg lg2">二</span>说出文件控制块和索引节点的内容；比较顺序、索引、索引顺序三种逻辑结构的查找次数；比较几种目录结构。</li>
+      <li><span class="lg lg2">二</span>分清硬链接和软链接；说出打开文件表的两级结构和 fork 以后谁共享读写位置。</li>
+      <li><span class="lg lg3">三</span>说出 Linux 怎样让“按路径找文件”变快，以及 macOS 的文件名为什么默认不分大小写。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c22-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十三章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <p>《地基》<a href="../base/four.html#c28">第二十八章</a>讲过索引节点、硬链接和软链接。这一章在小芯的内核里把它们一样样做出来。</p>
+      <h3>文件和档案卡</h3>
+      <p><b>文件</b>就是存在磁盘上、有名字的一串数据：一篇作文、一张图、一个程序。</p>
+      <p>内核给每个文件一张<b>档案卡</b>，叫<b>索引节点</b>：上面记着它是文件还是目录、有多长、内容放在磁盘的哪几块、有几个名字……可是卡上<b>没有名字</b>。</p>
+      <h3>目录：名字和卡号的对照表</h3>
+      <p><b>目录</b>（文件夹）本身也是一个文件，里面是一张表：“作业 → 4 号卡”“日记 → 5 号卡”。找 <code>/home/日记</code> 时，内核：</p>
+      <ol class="plain">
+        <li>从根目录 <code>/</code>（固定是 1 号卡）开始，在它的表里找“home”，得到 2 号卡；</li>
+        <li>打开 2 号卡（它也是个目录），在它的表里找“日记”，得到 5 号卡；</li>
+        <li>5 号卡上写着内容在哪几块，去读就是了。</li>
+      </ol>
+      <div class="mc">
+        <h5>像访达里的文件夹</h5>
+        <p>你在访达里点开一层一层的文件夹，内核做的就是这件事：一个目录一个目录地查表。</p>
+      </div>
+      <h3>打开一个文件</h3>
+      <p>程序要读写文件，先 <code>open</code>（16 号系统调用）。内核做三件事：</p>
+      <ul class="plain">
+        <li>顺着路径找到那张档案卡；</li>
+        <li>在全系统的<b>打开文件表</b>里加一行，记着“读写到第几个字了”；</li>
+        <li>在这个进程自己的<b>文件描述符表</b>里找一个空号（比如 3），指向那一行，把 3 交给程序。</li>
+      </ul>
+      <p>以后程序只说“读 3 号”“写 3 号”，内核就知道是哪个文件、读到哪儿了。0 号和 1 号一开始就有：键盘和屏幕（第十三章）。</p>
+<pre class="out">程序写进去又读出来： 今天写了一个内核。</pre>
+      <div class="fig" id="fdFig">
+        <div class="fig-label">装置 · 第二十二章 · 一</div>
+        <h4>打开文件的三张表</h4>
+        <p class="how">左边是两个进程的文件描述符表，中间是系统打开文件表（记着读写位置），右边是档案卡。点按钮，看每一步多了什么、谁指向谁。</p>
+        <div class="row"><button class="btn" data-x="openA">甲 open 日记</button><button class="btn" data-x="readA">甲读 4 个字</button><button class="btn" data-x="openB">乙也 open 日记</button><button class="btn" data-x="fork">甲 fork 一个孩子</button><button class="btn" data-x="readC">孩子读 4 个字</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 210" role="img" aria-label="文件描述符表、打开文件表和索引节点"></svg></div>
+        <div class="say"></div>
+      </div>
+      <h3>一个文件两个名字</h3>
+      <p>既然名字只是目录里的一行，那两个目录行可以写同一个卡号：“日记 → 5 号卡”“备份 → 5 号卡”。这叫<b>硬链接</b>，档案卡上记着“2 个名字”。</p>
+      <p>删掉“日记”（unlink）只是擦掉那一行，卡上的数字变成 1；文件还在，用“备份”照样能读。只有最后一个名字也删掉、而且没人开着它时，内核才真的收回这张卡和它的磁盘块。</p>
+<pre class="out">给日记再起一个名字“备份”以后：
+home/
+  作业  （索引节点 4，6 个字，1 个名字）
+  备份  （索引节点 5，9 个字，2 个名字）
+  日记  （索引节点 5，9 个字，2 个名字）
+删掉“日记”这个名字： 还能用“备份”读到： 今天写了一个内核。</pre>
+      <div class="try">
+        <div class="th"><b>看档案卡的号码</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% cd ~ &amp;&amp; echo 你好 &gt; a.txt
+% ln a.txt b.txt
+% ls -li a.txt b.txt
+% rm a.txt &amp;&amp; cat b.txt &amp;&amp; rm b.txt</pre>
+          <p><code>ls -li</code> 第一列是索引节点号，两个名字的号码一样；第三列是名字的个数，是 2。删掉 a.txt，b.txt 照样能读。</p>
+        </div>
+      </div>
+      <div class="task" data-id="sched-t22a">
+        <div class="th"><b>数一数路径要查几次表</b></div>
+        <div class="tb"><p>打开 <code>/Users/你的名字/Desktop/作业/语文.txt</code>，内核要在几个目录里查表？写下每一次查的是哪个目录、找的是哪个名字。</p></div>
+      </div>
+      <div class="pass" data-id="sched-q22a">
+        <div class="qq" data-a="1"><p>索引节点（档案卡）上<b>没有</b>记什么？</p><ol><li>文件有多长</li><li>文件的名字</li><li>内容在哪几块</li></ol><p class="ex">名字写在目录里。</p></div>
+        <div class="qq" data-a="0"><p>目录里放的是什么？</p><ol><li>名字和卡号的对照表</li><li>文件的内容</li><li>磁盘的大小</li></ol><p class="ex">目录也是一个文件，内容是一张表。</p></div>
+        <div class="qq" data-in="3"><p>程序 open 了一个文件，0、1 号已经有了，2 号也空着但本书的内核从 3 号开始给，它拿到几号？</p><p class="ex">从 3 号往后找第一个空号。</p></div>
+        <div class="qq" data-a="2"><p>一个文件有两个名字，删掉一个，会怎样？</p><ol><li>文件没了</li><li>两个名字都没了</li><li>文件还在，用另一个名字照样能读</li></ol><p class="ex">名字个数减成 1。</p></div>
+        <div class="qq" data-in="硬链接"><p>两个目录行写同一个卡号，叫什么？（三个字）</p><p class="ex">硬链接。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c22-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：文件的基本概念、逻辑结构、目录、共享和保护</span><span class="tm">约 55 分钟</span><span class="sum">文件的属性和操作；文件控制块和索引节点；打开文件表的两级结构；顺序、索引、索引顺序文件和查找次数；单级、两级、树形、无环图目录；硬链接和软链接的计数；文件保护；两道原创题。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>索引节点的大意、硬链接和软链接、文件描述符 0/1/2、rwx 权限，在《地基》<a href="../base/four.html#c28-2">第二十八章第二层</a>和<a href="../base/#c7-2">第七章第二层</a>。这里按考纲写全。</p>
+      <h3>文件、文件控制块、索引节点</h3>
+      <p>文件的属性：名称、类型、创建者、所有者、位置、大小、保护信息、创建（修改、访问）时间等。基本操作：创建、删除、打开、关闭、读、写、定位（seek）。</p>
+      <p>存放文件属性的数据结构叫<b>文件控制块</b>（FCB）；FCB 的有序集合就是<b>文件目录</b>，一个 FCB 就是一个目录项。为了让目录变小、查找时少读几块磁盘，UNIX 把 FCB 拆开：目录项里只留<b>文件名和索引节点号</b>，其余属性放进<b>索引节点</b>。例如一个 FCB 64 B、一块 1 KB 时一块只放 16 项；拆成“文件名 14 B + 索引节点号 2 B”的 16 B 目录项后，一块能放 64 项，查找时读的块少了很多。</p>
+      <p>索引节点分两种：<b>磁盘索引节点</b>（存在磁盘上：主标识符、类型、存取权限、物理地址、长度、链接计数、时间）和<b>内存索引节点</b>（文件被打开时从磁盘拷进内存，多了索引节点号、状态、访问计数、逻辑设备号、链接指针）。</p>
+      <h3>打开文件表的两级结构</h3>
+      <ul class="plain">
+        <li><b>系统打开文件表</b>：整个系统一张，每个被打开的文件一项（主线的 <code>K['oft']</code>：索引节点、读写位置、方式、被引用几次）；</li>
+        <li><b>进程打开文件表</b>（文件描述符表）：每个进程一张，下标就是文件描述符，指向系统表的一项。</li>
+      </ul>
+      <p>两个进程各自 open 同一个文件：系统表里有两项，各有各的读写位置；fork 出的孩子继承父亲的描述符表：父子指向系统表里的<b>同一项</b>，共享读写位置。上面的装置正好演示了这一点。open 返回的是文件描述符，而不是文件名：之后的读写都不必再查目录。</p>
+      <h3>逻辑结构</h3>
+      <ul class="plain">
+        <li><b>无结构文件</b>（流式文件）：一串字节，今天绝大多数文件都是这样，结构由程序自己解释。</li>
+        <li><b>顺序文件</b>：记录按顺序排列（串结构按存入时间，顺序结构按关键字）。定长记录可以直接算出第 i 条的位置；按关键字找要平均比较 N/2 次。</li>
+        <li><b>索引文件</b>：为变长记录建一张索引表（每条记录一项：长度和指针），按索引查找快，索引表本身要占空间。</li>
+        <li><b>索引顺序文件</b>：记录分组，每组建一个索引项。N 条记录分成 √N 组，每组 √N 条：先在索引表里找组（平均 √N/2 次），再在组内找（平均 √N/2 次），平均约 √N 次。记录更多时可以建两级索引，约 3 × N<sup>1/3</sup>/2 次。</li>
+      </ul>
+      <div class="fig" id="isqFig">
+        <div class="fig-label">装置 · 第二十二章 · 二</div>
+        <h4>索引顺序文件要找几次</h4>
+        <p class="how">拖动记录条数，比较三种组织方式平均要比较几次（顺序文件按关键字顺序找、一级索引顺序、两级索引顺序）。</p>
+        <label class="lab">记录条数：<b id="isNO"></b></label><input type="range" id="isN" min="2" max="7" step="0.1" value="4">
+        <div class="kv"></div>
+      </div>
+      <h3>目录结构</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>结构</th><th>特点</th><th>问题</th></tr>
+          <tr><td>单级目录</td><td>整个系统一张目录表</td><td>不允许重名；查找慢；不便共享</td></tr>
+          <tr><td>两级目录</td><td>主文件目录 + 每个用户一个用户文件目录</td><td>不同用户可以重名；但同一用户的文件没法再分类</td></tr>
+          <tr><td>树形目录</td><td>多级，有根目录；路径分<b>绝对路径</b>（从根开始）和<b>相对路径</b>（从当前目录开始）</td><td>查找要一级一级读目录，磁盘访问多；不便共享</td></tr>
+          <tr><td>无环图目录</td><td>在树形的基础上允许多个目录项指向同一个文件（共享）</td><td>要用计数决定何时真正删除</td></tr>
+        </table>
+      </div>
+      <h3>文件共享</h3>
+      <ul class="plain">
+        <li><b>硬链接</b>（基于索引节点的共享）：多个目录项指向同一个索引节点，索引节点里的链接计数 count 记有几个。删除一个目录项，count 减 1；减到 0 才真正删除文件。不能跨文件系统，一般不能给目录建。</li>
+        <li><b>软链接</b>（符号链接）：新建一个类型为“链接”的小文件，内容是被链接文件的<b>路径名</b>。访问时按路径再找一遍（多读几次磁盘）。原文件删了，软链接就“断”了；但它能跨文件系统、能指向目录。软链接<b>不增加</b>原文件的 count。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>用户在目录 /a 下建立文件 f（索引节点 count = 1）。然后依次执行：在 /b 下建立 f 的硬链接 g；在 /c 下建立 f 的软链接 h；删除 /a/f。问：（1）每一步之后 f 的索引节点的 count；（2）删除 /a/f 后，能通过 /b/g 和 /c/h 访问文件内容吗？（3）再删除 /b/g 呢？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）建 g 后 count = 2；建软链接 h 不改变 count，仍是 2；删除 /a/f 后 count = 1。</p>
+          <p>（2）/b/g 可以（它直接指向索引节点）；/c/h 不行：h 里存的是路径 “/a/f”，这个路径已经不存在了。</p>
+          <p>（3）count 变成 0，文件被真正删除（若此时没有进程打开着它），磁盘块被回收。</p>
+        </div></details>
+      </div>
+      <h3>文件保护</h3>
+      <p>三种办法：<b>口令保护</b>（访问时提供口令，口令存在系统里，不太安全）、<b>加密保护</b>（用密钥加密文件内容）、<b>访问控制</b>（按用户身份控制能做哪些操作）。访问控制最常见的形式是<b>访问控制列表</b>（ACL）；为了精简，UNIX 把用户分成三类：拥有者、同组用户、其他用户，每类三位 rwx。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某文件系统的 FCB 为 48 B，磁盘块 512 B。（1）一个有 160 个文件的目录占几块？查找一个文件平均要读几块（假设顺序查找、目标等概率）？（2）若把目录项改成 “文件名 10 B + 索引节点号 6 B”，答案变成多少？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）一块放 512 ÷ 48 = 10 项（取整），160 个文件占 16 块；平均读 (1 + 16) ÷ 2 = 8.5 块，再读 0 次索引节点（FCB 里已有全部信息）。</p>
+          <p>（2）一块放 512 ÷ 16 = 32 项，占 5 块；平均读 (1 + 5) ÷ 2 = 3 块目录，再读 1 块索引节点，共约 4 块。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Linux 里：fork 以后共享读写位置</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="off.c">#include &lt;stdio.h&gt;
+#include &lt;fcntl.h&gt;
+#include &lt;unistd.h&gt;
+#include &lt;sys/wait.h&gt;
+int main(void) {
+    int fd = open("/etc/passwd", O_RDONLY);
+    char c[4];
+    if (fork() == 0) { read(fd, c, 4); return 0; }     /* 孩子先读 4 个字节 */
+    wait(NULL);
+    printf("父亲的读写位置：%ld\n", (long)lseek(fd, 0, SEEK_CUR));   /* 是 4，不是 0 */
+    int fd2 = open("/etc/passwd", O_RDONLY);
+    printf("另开一次的位置：%ld\n", (long)lseek(fd2, 0, SEEK_CUR));  /* 是 0 */
+    return 0;
+}</pre>
+<pre class="sh">$ gcc off.c -o off &amp;&amp; ./off
+$ ln -s /etc/passwd p &amp;&amp; ls -l p &amp;&amp; stat -c '%h %i' /etc/passwd</pre>
+          <p>孩子读了 4 个字节，父亲的位置也变成了 4：它们共享系统打开文件表里的同一项。软链接 <code>p</code> 的 <code>ls -l</code> 显示 <code>p -&gt; /etc/passwd</code>，<code>/etc/passwd</code> 的链接数不变。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“一个进程打开了一个大文件，另一个人用 rm 把它删了，磁盘空间为什么没有释放？”</p>
+        <details><summary>看要点</summary><div><p>rm 只是删除目录项（unlink），索引节点的链接计数变成 0；可还有进程打开着它（系统打开文件表里有引用），内核要等最后一个打开者关闭后才真正回收索引节点和数据块。所以 <code>df</code> 显示空间没变，<code>ls</code> 却看不到这个文件。用 <code>lsof | grep deleted</code> 能找到是谁还开着它；重启那个进程（或者往它的 <code>/proc/&lt;pid&gt;/fd/</code> 里写空）就能释放。主线第 22 步的 <code>close_fd</code> 也是这样：名字早没了，最后一个人关掉才真的删。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q22b">
+        <div class="qq" data-a="1"><p>UNIX 把 FCB 拆成目录项和索引节点，主要是为了？</p><ol><li>更安全</li><li>目录项变小，查目录时读的块少</li><li>能存更大的文件</li></ol><p class="ex">一块能放更多目录项。</p></div>
+        <div class="qq" data-a="0"><p>父进程 open 一个文件后 fork，父子的读写位置？</p><ol><li>共享</li><li>各自独立</li><li>孩子的总是 0</li></ol><p class="ex">指向系统打开文件表的同一项。</p></div>
+        <div class="qq" data-in="100"><p>10000 条记录的索引顺序文件（分成 100 组），平均约比较几次？</p><p class="ex">约 √N = 100 次（顺序文件要 5000 次）。</p></div>
+        <div class="qq" data-a="2"><p>建立软链接后，原文件的链接计数？</p><ol><li>加 1</li><li>减 1</li><li>不变</li></ol><p class="ex">软链接是一个存着路径的新文件。</p></div>
+        <div class="qq" data-a="1"><p>可以跨文件系统的是？</p><ol><li>硬链接</li><li>软链接</li><li>两种都不行</li></ol><p class="ex">硬链接的索引节点号只在一个文件系统里有意义。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c22-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">按路径找得快</span><span class="tm">约 15 分钟</span><span class="sum">Linux 的目录项缓存；ext4 的散列目录；macOS 的 APFS 默认不区分大小写和 Unicode 规范化。</span></div>
+    <div class="lyb">
+      <h3>目录项缓存</h3>
+      <p>按路径找文件要一级一级查目录，主线每次都读磁盘（或块缓存）。Linux 在内存里专门缓存“某个目录下的某个名字对应哪个索引节点”，叫<b>目录项缓存</b>（dentry cache），连“这个名字不存在”也缓存（负目录项），所以一个程序反复 open 同一个路径几乎不碰文件系统。目录很大时（几十万个文件），ext4 还会把目录组织成一棵按文件名散列值排序的树（htree），而不是从头到尾一项项比较。</p>
+      <h3>大小写和“看起来一样”的名字</h3>
+      <p>Linux 的文件系统一般<b>区分大小写</b>：<code>A.txt</code> 和 <code>a.txt</code> 是两个文件。macOS 的 APFS 默认<b>不区分大小写、但保留大小写</b>：你存成 <code>A.txt</code>，它就显示 <code>A.txt</code>，可再建 <code>a.txt</code> 会被当成同一个。另一件更隐蔽的事是 Unicode 规范化：“é”可以写成一个字符，也可以写成“e + 重音符号”两个字符，看起来一样、字节不同。《地基》<a href="../base/#c5-3">第五章第三层</a>讲过 NFC 和 NFD；APFS 比较文件名时会把两种写法当成相同的。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上试大小写</b><span class="tm">2 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% cd /tmp &amp;&amp; echo 1 &gt; Abc.txt &amp;&amp; echo 2 &gt; abc.txt
+% ls *bc.txt; cat Abc.txt; rm Abc.txt</pre>
+          <p>只剩一个 <code>Abc.txt</code>，内容是 2：第二次写的其实是同一个文件。</p>
+        </div>
+      </div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>OSTEP 第 39 章“Interlude: Files and Directories”。</li>
+          <li>D. M. Ritchie, K. Thompson, “The UNIX Time-Sharing System”, 1974（索引节点和目录的原始设计）。</li>
+          <li>Linux 内核文档 <code>Documentation/filesystems/vfs.rst</code>（dentry）。</li>
+          <li>Apple, “Apple File System Guide”（大小写和规范化）。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="22">
+    <div class="mh"><b>主线 · 第 22 步</b><span>内存里的文件</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>索引节点和目录、打开文件表；open、read、write、close（16—19 号），mkdir、unlink、link、readdir（27—30 号）</i></p>
+      <p>文件先放在内存里：每个文件一张档案卡（索引节点：类型、大小、链接数、内容），目录是“名字 → 卡号”的表，<code>namei</code> 沿着路径一段一段找。进程打开文件得到一个号码（描述符），指向系统的打开文件表（记着读写位置）。日记程序写进去又读出来；给日记再起一个名字“备份”，两个名字指向同一张卡，删掉一个，另一个还在。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>在 Mac 上用 <code>ls -i</code>、<code>ln</code>、<code>ln -s</code> 和 <code>stat</code> 对照链接数；用 C 的 open、read、write 复制一个文件，比较每次读 1 字节和 4096 字节的耗时。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>文件 <span class="en" data-say="file">file</span></b>存在磁盘上、有名字的一串数据。</div>
+    <div data-l="1"><b>索引节点 <span class="en" data-say="inode">inode</span></b>文件的档案卡，上面没有名字。</div>
+    <div data-l="1"><b>目录 <span class="en" data-say="directory">directory</span></b>名字和卡号的对照表。</div>
+    <div data-l="1"><b>文件描述符 <span class="en" data-say="file descriptor">file descriptor</span></b>进程用来指代打开文件的小号码。</div>
+    <div data-l="2"><b>文件控制块 <span class="en" data-say="file control block">FCB</span></b>存放文件属性的数据结构。</div>
+    <div data-l="2"><b>符号链接 <span class="en" data-say="symbolic link">symbolic link</span></b>内容是另一个路径的小文件。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>名字在目录里，内容和属性在档案卡上。open 时建一行打开文件表、给一个描述符号。一张卡可以有几个名字，最后一个名字没了、也没人开着，才真的删。</div>
+    <div><i>第二层带走</i>FCB 拆成目录项和索引节点；系统表加进程表两级；fork 共享读写位置。索引顺序约 √N 次。硬链接加计数、不能跨文件系统，软链接存路径、会断。保护用 ACL 或 rwx。</div>
+    <div><i>第三层带走</i>目录项缓存让按路径查找几乎不碰磁盘；APFS 默认不分大小写、会把两种 Unicode 写法当成一样。</div>
+  </div>
+</section>

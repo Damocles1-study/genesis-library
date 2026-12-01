@@ -1,0 +1,195 @@
+# 第 1 步（共 7 步）的完整代码：包含第 0—1 步
+# ---------- 第 0 步 · 两台小芯，一根线 ----------
+# 《调度》里，每台小芯上跑着一个内核。这本书只写内核里管网络的那一部分，
+# 所以不再一条一条跑小芯的指令，只模拟“线上发生了什么、什么时候发生”。
+# 时间的单位是微秒（百万分之一秒）。
+import heapq
+import random
+from collections import deque
+
+
+class Sim:
+    """一个按时间顺序处理事件的“钟”：at(t, 事) 预约 t 时刻做一件事，run() 一件一件做完"""
+    def __init__(self):
+        self.now = 0.0
+        self.q = []
+        self.k = 0                       # 同一时刻的事，按预约的先后做
+
+    def at(self, t, fn, *args):
+        self.k += 1
+        heapq.heappush(self.q, (t, self.k, fn, args))
+
+    def after(self, dt, fn, *args):
+        self.at(self.now + dt, fn, *args)
+
+    def run(self, until=float('inf')):
+        while self.q and self.q[0][0] <= until:
+            t, _, fn, args = heapq.heappop(self.q)
+            self.now = t
+            fn(*args)
+        self.now = max(self.now, min(until, self.now if not self.q else until))
+
+
+SIM = Sim()
+LIGHT = 2e8                              # 信号在铜线和光纤里大约每秒走 2 亿米（光速的三分之二）
+
+
+def us(t):
+    """把微秒写成好读的样子"""
+    if t >= 1e6:
+        return f'{t / 1e6:.3f} 秒'
+    if t >= 1e3:
+        return f'{t / 1e3:.3f} 毫秒'
+    return f'{t:.2f} 微秒'
+
+
+class Wire:
+    """一根线：两头各接一台机器。bps 是每秒能送多少位，meters 是线有多长"""
+    def __init__(self, a, b, bps=1e6, meters=1000):
+        self.ends = [a, b]
+        self.bps = bps
+        self.meters = meters
+        self.busy_until = {a: 0.0, b: 0.0}   # 每个方向各自排队（全双工）
+        a.wire = self
+        b.wire = self
+
+    def other(self, me):
+        return self.ends[1] if self.ends[0] is me else self.ends[0]
+
+    def send(self, me, data):
+        """me 把 data（字节串）放上线；返回对方收齐的时刻"""
+        bits = len(data) * 8
+        start = max(SIM.now, self.busy_until[me])
+        t_tx = bits / self.bps * 1e6           # 发送时延：一位一位推上线
+        t_prop = self.meters / LIGHT * 1e6     # 传播时延：信号在线上走
+        self.busy_until[me] = start + t_tx
+        done = start + t_tx + t_prop
+        SIM.at(done, self.other(me).receive, data)
+        return start, t_tx, t_prop, done
+
+
+class Host:
+    """一台小芯。现在它只会两件事：往线上发一串字节，收到了记下来"""
+    def __init__(self, name):
+        self.name = name
+        self.wire = None
+        self.inbox = []
+
+    def send(self, data):
+        return self.wire.send(self, data)
+
+    def receive(self, data):
+        self.inbox.append((SIM.now, data))
+
+
+def demo():
+    a, b = Host('甲'), Host('乙')
+    Wire(a, b, bps=1e6, meters=2000)
+    msg = '你好'.encode('utf-8')
+    start, tx, prop, done = a.send(msg)
+    SIM.run()
+    print(f'甲发“你好”：{len(msg)} 个字节 = {len(msg) * 8} 位，线速 1 Mbps，线长 2 千米')
+    print(f'  发送时延 {us(tx)}（把 {len(msg) * 8} 位推上线），传播时延 {us(prop)}（信号走 2 千米）')
+    print(f'  乙在 {us(b.inbox[0][0])} 收齐：“{b.inbox[0][1].decode()}”')
+    print(f'  线上同时“飞着”的位数（时延带宽积）= 1 Mbps × {us(prop)} = {1e6 * prop / 1e6:.0f} 位')
+
+# ---------- 第 1 步 · 把 0 和 1 变成电压 ----------
+# 线上没有“0”和“1”，只有高电压和低电压。一位切成两个半格，用不同的办法画出来。
+def nrz(bits):
+    """不归零：1 是高，0 是低。每一位两个半格一样"""
+    out = []
+    for b in bits:
+        out += [1, 1] if b else [0, 0]
+    return out
+
+
+def manchester(bits):
+    """曼彻斯特（以太网的约定）：每一位中间都跳一下；0 是高→低，1 是低→高"""
+    out = []
+    for b in bits:
+        out += [0, 1] if b else [1, 0]
+    return out
+
+
+def diff_manchester(bits):
+    """差分曼彻斯特：每一位中间都跳；位开头跳一下是 0，不跳是 1"""
+    out, level = [], 1
+    for b in bits:
+        if b == 0:
+            level = 1 - level              # 开头跳
+        out += [level, 1 - level]
+        level = 1 - level                  # 中间跳
+    return out
+
+
+def to_bits(data):
+    return [(byte >> (7 - i)) & 1 for byte in data for i in range(8)]
+
+
+def from_bits(bits):
+    return bytes(sum(bits[i + k] << (7 - k) for k in range(8)) for i in range(0, len(bits) - 7, 8))
+
+
+def wave(levels):
+    """把电压画成一行字：高是 ‾，低是 _"""
+    return ''.join('‾' if v else '_' for v in levels)
+
+
+def fine(levels, per_half=10):
+    """把每个半格拉长成 per_half 个小刻度：这就是线上的“电压随时间”"""
+    return [v for v in levels for _ in range(per_half)]
+
+
+def edges(sig):
+    return [i for i in range(1, len(sig)) if sig[i] != sig[i - 1]]
+
+
+def read_nrz(sig, drift, per_bit=20):
+    """接收方的钟快了 drift：每一位它以为只有 per_bit × (1 − drift) 个刻度。
+    在一位的正中间读；看到电压一跳，就知道到了一位的开头，重新对表。"""
+    p, e = per_bit * (1 - drift), edges(sig)
+    bits, t, k = [], p / 2, 0
+    while t < len(sig):
+        bits.append(sig[int(t)])
+        while k < len(e) and e[k] <= t:
+            k += 1
+        if k < len(e) and e[k] < t + p:            # 下一位之前有一跳：照这一跳对表
+            t = e[k] + p / 2
+        else:                                      # 一长串一样的位，没有跳：只能照自己的钟数
+            t += p
+    return bits
+
+
+def read_manchester(sig, drift, per_bit=20):
+    """每一位中间都有一跳。找到这一跳，读它往哪边跳；下一跳应该在一位以后，在那附近找"""
+    p, e = per_bit * (1 - drift), edges(sig)
+    if not e:
+        return []
+    bits, cur = [], e[0]
+    while True:
+        bits.append(sig[cur])                      # 跳到高是 1，跳到低是 0
+        near = [x for x in e if cur + 0.7 * p <= x <= cur + 1.3 * p]
+        if not near:
+            break
+        cur = min(near, key=lambda x: abs(x - cur - p))
+    return bits
+
+
+def demo():
+    bits = [0, 1, 0, 0, 0, 0, 0, 1]
+    print('一个字节 01000001（字母 A）的三种画法：')
+    print('  不归零      ', wave(nrz(bits)))
+    print('  曼彻斯特    ', wave(manchester(bits)))
+    print('  差分曼彻斯特', wave(diff_manchester(bits)))
+    data = b'\x00\x00\x00\x00\x00\x00 OK'           # 前面一长串 0：不归零最怕这个
+    sent = to_bits(data)
+    for drift in (0.0, 0.01, 0.03, 0.06):
+        a = read_nrz(fine(nrz(sent)), drift)[:len(sent)]
+        b = read_manchester(fine(manchester(sent)), drift)[:len(sent)]
+        ea = sum(x != y for x, y in zip(a, sent)) + abs(len(a) - len(sent))
+        eb = sum(x != y for x, y in zip(b, sent)) + abs(len(b) - len(sent))
+        print(f'接收方的钟快 {drift:.0%}：不归零读错 {ea:2} 位，曼彻斯特读错 {eb:2} 位')
+    print('曼彻斯特每一位都跳一下，接收方跟着跳对表；代价是同样的位要跳两倍那么快。')
+
+if __name__ == '__main__':
+    demo()

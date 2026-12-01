@@ -1,0 +1,228 @@
+<section class="chap" id="c2" data-vol="卷一 · 信号">
+  <div class="chead">
+    <div class="big">速</div>
+    <div>
+      <div class="no">卷一 · 第二章</div>
+      <h2>一根线有多快</h2>
+      <dl><dt>讲什么</dt><dd>带宽是什么；没有噪声时的上限（奈奎斯特）和有噪声时的上限（香农）；分贝；单工、半双工、全双工；双绞线、同轴电缆、光纤和无线；中继器和集线器</dd><dt>装置</dt><dd>两个上限；四种线比一比</dd></dl>
+      <div class="crs" data-c="网络 物理 数学"></div>
+      <div class="lvs"><a data-l="1" href="#c2-1">第一层 · 30 分钟</a><a data-l="2" href="#c2-2">第二层 · 45 分钟</a><a data-l="3" href="#c2-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>那让电压跳得再快一点，一秒发一万亿位，不就行了？</span></div>
+    <div class="l"><i class="j">舅</i><span>线跟不上。跳得太快，到了那头就糊成一片；再加上噪声，就更分不清了。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出为什么一根线不能无限快：信号会变模糊，还有噪声。</li>
+      <li><span class="lg lg1">一</span>说出网线、光纤、Wi-Fi 各自的长处和短处。</li>
+      <li><span class="lg lg2">二</span>用奈奎斯特定理和香农定理算信道的极限速率；在分贝和倍数之间换算。</li>
+      <li><span class="lg lg2">二</span>分清单工、半双工、全双工；说出物理层设备（中继器、集线器）能做什么、不能做什么。</li>
+      <li><span class="lg lg3">三</span>说出一根光纤、一条海底光缆、一个 5G 基站大约能送多少数据，以及香农的极限为什么还“管用”。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c2-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第一章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>跳得太快，就糊了</h3>
+      <p>在纸上用铅笔快速地画“高、低、高、低”的方波。画得慢，方方正正；画得越快，拐角越圆，最后变成一条歪歪扭扭的波浪线，分不清哪儿高哪儿低。</p>
+      <p>线也是这样。电压想从低一下子跳到高，线跟不上，总要“慢慢爬上去”。一根线每秒能跟上多少次来回变化，叫它的<b>带宽</b>。带宽越大，电压可以跳得越快，每秒能送的位就越多。</p>
+
+      <h3>还有噪声</h3>
+      <p>线旁边有电灯、电机、别人的手机，它们都会在线上留下一点乱七八糟的电压，叫<b>噪声</b>。信号越弱、噪声越大，就越容易把 0 看成 1。</p>
+      <p>你可能想：那让电压分成很多档，比如 0、1、2、3 四档，一跳就带两位，不就快了吗？没错，第一章的 QAM 就是这么干的。可是档分得越细，两档之间挨得越近，噪声一抖就看错了。</p>
+      <p>所以一根线的速度有两个上限：</p>
+      <ul class="plain">
+        <li><b>没有噪声时</b>，最多每秒跳“2 × 带宽”次（一个叫奈奎斯特的工程师在 1920 年代算出来的）。</li>
+        <li><b>有噪声时</b>，不管你怎么分档、怎么编码，都超不过一个更紧的上限（一个叫香农的数学家在 1948 年算出来的）。信号比噪声强得越多，这个上限越高。</li>
+      </ul>
+      <div class="fig" id="shannonFig">
+        <div class="fig-label">装置 · 第二章 · 一</div>
+        <h4>两个上限</h4>
+        <p class="how">拖一拖带宽、分几档、信号比噪声强多少。蓝色是奈奎斯特的上限（只看带宽和档数），紫色是香农的上限（只看带宽和噪声）。真正能达到的，是两个里小的那个。</p>
+        <label class="lab">带宽：<b id="sfWO"></b></label><input type="range" id="sfW" min="0" max="5" step="1" value="0">
+        <label class="lab">每一跳分几档：<b id="sfVO"></b></label><input type="range" id="sfV" min="1" max="10" step="1" value="1">
+        <label class="lab">信号比噪声强：<b id="sfNO"></b></label><input type="range" id="sfN" min="0" max="60" step="5" value="30">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 150" role="img" aria-label="奈奎斯特和香农两个上限"></svg></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>三种路</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th></th><th>网线（双绞线）</th><th>光纤</th><th>无线（Wi-Fi、手机）</th></tr>
+          <tr><td>里面走的是</td><td>电</td><td>光</td><td>看不见的电波</td></tr>
+          <tr><td>长处</td><td>便宜、好接，家里和学校最常见</td><td>极快、极远，几十千米不用放大；不怕电磁干扰</td><td>不用拉线，拿着就能走</td></tr>
+          <tr><td>短处</td><td>一般一百米以内；怕干扰</td><td>贵，接头要专门的工具</td><td>穿墙就变弱，大家抢一个信道，容易受干扰</td></tr>
+        </table>
+      </div>
+      <p>网线里的线为什么要两根两根地绞在一起？外面来的干扰，会在两根线上留下几乎一样的电压；接收方看的是<b>两根线之间的差</b>，一样的那部分就抵消了。绞得越紧，抵消得越好。</p>
+      <p>线太长，信号会越走越弱。在中间放一个<b>中继器</b>，把弱信号重新整形、放大，再送出去，就能走得更远。<b>集线器</b>是有很多个口的中继器：从一个口进来的信号，原样从所有别的口送出去。它们都不认识地址，只管把电压“复读”一遍。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>家里的路由器后面插的就是双绞线；楼下或马路边那个灰箱子里，往往有光纤进来（“光纤入户”）。Wi-Fi 隔一堵墙就慢了，是因为信号变弱，香农上限也跟着变低了。</p>
+      </div>
+      <div class="fig" id="mediaFig">
+        <div class="fig-label">装置 · 第二章 · 二</div>
+        <h4>四种线比一比</h4>
+        <p class="how">把一个文件送过四种线。拖一拖文件大小：小文件看谁的路近，大文件看谁的线快。</p>
+        <label class="lab">文件大小：<b id="mfSO"></b></label><input type="range" id="mfS" min="0" max="8" step="1" value="4">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 190" role="img" aria-label="四种线送同一个文件的时间"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>主线：第 2 步</h3>
+      <p>第 2 步写两个函数 <code>nyquist</code> 和 <code>shannon</code>，再写一根会出错的线 <code>NoisyWire</code>：每一位都有一点点可能被噪声翻过来。同一个 1 MB 的文件送过四种线：</p>
+<pre class="out">  双绞线（教室里）   发送    80.000 毫秒  传播      0.50 微秒  共    80.001 毫秒  翻了 0 位
+  光纤（北京到上海）  发送     8.000 毫秒  传播     6.000 毫秒  共    14.000 毫秒  翻了 0 位
+  无线（隔一堵墙）   发送   148.148 毫秒  传播      0.15 微秒  共   148.148 毫秒  翻了 75 位
+  同步卫星（一上一下） 发送   160.000 毫秒  传播   360.000 毫秒  共   520.000 毫秒  翻了 2 位</pre>
+      <p>（卫星那一行的传播时延，按模拟里设的 7.2 万千米、每秒 20 万千米算；真实的无线电波在太空里接近光速，大约 240 毫秒。）</p>
+      <div class="task" data-id="net-t2a">
+        <div class="th"><b>找一找家里的线</b></div>
+        <div class="tb"><p>和大人一起找：家里的网线外皮上印着一串字，里面一般有 <code>CAT5E</code> 或 <code>CAT6</code>（“类别”，数字越大支持的带宽越高）。路由器上写着 Wi-Fi 的速度（比如 AX3000）。再拿着平板走到离路由器最远的房间，用浏览器打开一个测速网站（请大人选），和在路由器旁边测的比一比。</p></div>
+      </div>
+      <div class="pass" data-id="net-q2a">
+        <div class="qq" data-a="1"><p>一根线不能无限快，第一个原因是？</p><ol><li>电太贵</li><li>电压跳得太快，到那头就糊成一片</li><li>网线太短</li></ol><p class="ex">线的带宽有限，跟不上太快的变化。</p></div>
+        <div class="qq" data-a="0"><p>电压分的档越多，越怕什么？</p><ol><li>噪声</li><li>下雨</li><li>停电</li></ol><p class="ex">档挨得越近，噪声一抖就看错。</p></div>
+        <div class="qq" data-a="2"><p>又快又远、不怕电磁干扰的是？</p><ol><li>双绞线</li><li>Wi-Fi</li><li>光纤</li></ol><p class="ex">光纤里走的是光。</p></div>
+        <div class="qq" data-a="1"><p>网线为什么要两根绞在一起？</p><ol><li>为了好看</li><li>干扰在两根线上差不多，接收方看两根的差，就抵消了</li><li>为了更结实</li></ol><p class="ex">看差值，一样的干扰就消掉了。</p></div>
+        <div class="qq" data-a="0"><p>集线器能认出包上的地址吗？</p><ol><li>不能，它只把电压原样复读到所有口</li><li>能，它只送给收件人</li><li>能，还会改地址</li></ol><p class="ex">它是多口的中继器，只在物理层干活。会认地址的是第七章的交换机。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c2-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第二章 · 物理层：两个定理、介质和设备</span><span class="tm">约 45 分钟</span><span class="sum">奈奎斯特定理和香农定理；分贝换算；常见题型；单工、半双工、全双工；导向和非导向介质；物理层接口的四个特性；中继器和集线器。</span></div>
+    <div class="lyb">
+      <h3>两个定理</h3>
+      <ul class="plain">
+        <li><b>奈奎斯特定理</b>（理想低通、无噪声）：码元速率最高 2<i>W</i> 波特，<i>W</i> 是带宽（赫兹）。每个码元 <i>V</i> 种状态，极限比特率 = 2<i>W</i> log₂<i>V</i>。</li>
+        <li><b>香农定理</b>（有高斯白噪声）：极限比特率 <i>C</i> = <i>W</i> log₂(1 + <i>S</i>/<i>N</i>)。<i>S</i>/<i>N</i> 是信号功率和噪声功率的比，常用分贝给出：信噪比(dB) = 10 log₁₀(<i>S</i>/<i>N</i>)。30 dB 就是 1000 倍，20 dB 是 100 倍，3 dB 约 2 倍。</li>
+      </ul>
+      <p>两者的关系：奈奎斯特告诉你“码元最多多快”，然后状态数越多越快；香农告诉你“不管多少状态，噪声封顶在这儿”。题目里一个信道两个都给时，<b>取较小的那个</b>。</p>
+      <div class="pit"><h5>分贝不是倍数</h5><p>香农公式里的 <i>S</i>/<i>N</i> 要用倍数。30 dB 代进去是 1000，不是 30。还有：带宽的单位是赫兹，不是 bit/s；“带宽 4 kHz”要先换成 4000。</p></div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>一条带宽 4 kHz 的信道，信噪比 30 dB。（1）香农极限是多少？（2）如果用 8 种电平的调制，按奈奎斯特定理最高比特率是多少？实际最多能达到多少？（3）若要按奈奎斯特定理达到香农极限，至少要多少种电平？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）<i>S</i>/<i>N</i> = 10³ = 1000，<i>C</i> = 4000 × log₂1001 ≈ 4000 × 9.97 ≈ 39.9 kbit/s。</p>
+          <p>（2）2 × 4000 × log₂8 = 24 kbit/s；小于香农极限，所以实际最多 24 kbit/s。</p>
+          <p>（3）要 2 × 4000 × log₂<i>V</i> ≥ 39.9 k，log₂<i>V</i> ≥ 4.99，<i>V</i> ≥ 32（取 2 的整数次幂时为 32 种）。电平再多也没用：香农封顶。</p>
+        </div></details>
+      </div>
+
+      <h3>通信方式</h3>
+      <ul class="plain">
+        <li><b>单工</b>：只能一个方向（广播电台）。</li>
+        <li><b>半双工</b>：两个方向都行，但不能同时（对讲机；早年共用一根电缆的以太网；Wi-Fi 的一个信道）。</li>
+        <li><b>全双工</b>：两个方向同时（电话；今天的交换式以太网，发和收各用不同的线对，或者用回声消除）。</li>
+      </ul>
+      <p>另外还有“串行和并行”（一位一位送还是几位一起送）、“同步和异步”（收发双方怎样对齐时钟：异步传输每个字符前面加起始位、后面加停止位，同步传输靠时钟信号或第一章的自同步编码）。</p>
+
+      <h3>介质</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>介质</th><th>要点</th></tr>
+          <tr><td>双绞线</td><td>两根绝缘铜线绞合，减少电磁干扰和串扰；非屏蔽（UTP）和屏蔽（STP）；类别越高带宽越高（Cat5e 100 MHz，Cat6 250 MHz，Cat6A 500 MHz）；以太网一般限 100 米</td></tr>
+          <tr><td>同轴电缆</td><td>中心导体加屏蔽层，抗干扰好；早年的以太网（10BASE5、10BASE2）和有线电视</td></tr>
+          <tr><td>光纤</td><td>利用全反射传光；多模光纤芯粗，有模态色散，适合短距离；单模光纤芯细（约 9 微米），只走一条模，适合长距离；损耗可低到每千米约 0.2 分贝</td></tr>
+          <tr><td>无线</td><td>非导向介质：无线电（Wi-Fi、蜂窝）、微波（视距，地面中继或卫星）、红外、可见光</td></tr>
+        </table>
+      </div>
+      <p><b>物理层接口的四个特性</b>：机械特性（接口的形状、针脚数）、电气特性（电压范围）、功能特性（每根线上的电压表示什么意思）、过程特性（各种事件出现的顺序）。</p>
+      <h3>物理层设备</h3>
+      <p><b>中继器</b>对信号整形放大，延长距离；两端的网段必须用同样的协议和速率。<b>集线器</b>是多口中继器，所有口在同一个<b>冲突域</b>里（同一时刻只能有一台发，第六章）；它不能隔离冲突、不能识别地址，也不能把不同速率的网段连起来。物理层设备不会让网络的“带宽”变多：十台机器接在一个 10 Mbps 的集线器上，大家一共分 10 Mbps。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）某调制方式码元有 16 种，信道无噪声，带宽 3 kHz，最高比特率是多少？（2）同一信道实测信噪比 20 dB，若要在这条信道上可靠地传 30 kbit/s，可能吗？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）2 × 3000 × 4 = 24 kbit/s。</p>
+          <p>（2）香农极限 3000 × log₂101 ≈ 3000 × 6.66 ≈ 20 kbit/s，小于 30 kbit/s，不可能可靠地传。注意（1）里说“无噪声”只是理想情况，实际信道两个上限都要满足。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：看看你的网卡和 Wi-Fi</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+          <ol class="steps">
+            <li>按住 <kbd>⌥ option</kbd> 点屏幕右上角的 Wi-Fi 图标，能看到 RSSI（信号强度，负数，越接近 0 越强）、Noise（噪声，比如 −90 dBm）、Tx Rate（当前协商出来的速率）。信号减噪声，就是信噪比的分贝数。</li>
+            <li>走到别的房间再看一次，Tx Rate 跟着信噪比变：信噪比下降，就换成更“稀”的调制，速率降下来。</li>
+            <li>插网线的 Mac，可以看有线网卡协商的速度：</li>
+          </ol>
+<pre class="sh">% networksetup -getMedia "Ethernet"</pre>
+          <p>（名字可能是 “USB 10/100/1000 LAN” 之类，用 <code>networksetup -listallhardwareports</code> 查。）</p>
+        </div>
+      </div>
+      <div class="os"><b>Windows / Linux</b>Windows 在命令提示符里运行 <code>netsh wlan show interfaces</code>，可以看到信号百分比和接收、传输速率。Linux 用 <code>iw dev wlan0 link</code>（网卡名可能不同）和 <code>ethtool eth0</code>。</div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>香农定理说信道容量有上限，那为什么 Wi-Fi 一代比一代快？</p>
+        <details><summary>看要点</summary><div><p>香农公式里有两个量：带宽 <i>W</i> 和信噪比。新一代 Wi-Fi 一是用更宽的信道（20 → 40 → 80 → 160 → 320 MHz）和新频段（6 GHz），直接加大 <i>W</i>；二是用多天线（MIMO）同时传几路独立的流，相当于有好几条“信道”并排；三是更好的编码（LDPC）让实际速率更接近香农极限。单条信道在给定信噪比下的极限，并没有被突破。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q2b">
+        <div class="qq" data-in="1000"><p>信噪比 30 dB，换成倍数是多少？</p><p class="ex">10^(30/10) = 1000。</p></div>
+        <div class="qq" data-in="12000|12k|12kbps"><p>无噪声、带宽 3 kHz、4 种电平，奈奎斯特极限是多少 bit/s？</p><p class="ex">2 × 3000 × log₂4 = 12000。</p></div>
+        <div class="qq" data-a="2"><p>对讲机是哪种通信方式？</p><ol><li>单工</li><li>全双工</li><li>半双工</li></ol><p class="ex">两个方向都能说，但不能同时。</p></div>
+        <div class="qq" data-a="0"><p>适合长距离的光纤是？</p><ol><li>单模光纤</li><li>多模光纤</li><li>两种一样</li></ol><p class="ex">单模没有模态色散。</p></div>
+        <div class="qq" data-a="1"><p>十台电脑接在一台 100 Mbps 集线器上，它们一共能分到多少？</p><ol><li>1000 Mbps</li><li>100 Mbps</li><li>10 Mbps</li></ol><p class="ex">同一个冲突域，大家共用 100 Mbps。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c2-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">香农的极限和真实的数字</span><span class="tm">约 20 分钟</span><span class="sum">1948 年的那篇论文；一根光纤里能并排走多少路光；海底光缆；为什么手机信号满格还慢。</span></div>
+    <div class="lyb">
+      <h3>1948 年的那篇论文</h3>
+      <p>克劳德·香农 1948 年发表《通信的数学理论》，第一次说清楚“信息”可以用位来量，并证明了：只要速率低于信道容量，就<b>存在</b>一种编码，能让出错的概率任意小；高于容量，就做不到。他只证明了好编码存在，没说怎样找到。之后半个世纪，工程师一直在逼近这个极限：1993 年的 Turbo 码、1960 年代提出后被重新发现的 LDPC 码、2008 年的极化码，已经离极限只差零点几分贝。今天的 Wi-Fi、5G、万兆以太网都在用它们。《地基》<a href="../base/#c1-3">第一章第三层</a>讲过香农的信息量，这里是同一个人的另一半工作。</p>
+      <h3>一根光纤能走多少</h3>
+      <p>光纤的带宽极大，限制它的主要是两头的电子设备。<b>波分复用</b>（WDM）让一根光纤里同时走几十到上百种颜色（波长）的光，每种颜色各是一路信号。商用的系统一根光纤对能达到几十 Tbps（每秒几十万亿位）。一条跨洋海底光缆有好几对光纤，总容量可以到每秒几百 Tbps。中间每隔几十千米有一个放大器，用掺铒光纤直接放大光，不用先变成电。</p>
+      <h3>为什么信号满格还慢</h3>
+      <p>手机上的“格数”大致反映信号强度，可速率还取决于：同一个基站下有多少人在分（大家共享带宽，第六章）、干扰多不多（信噪比，不只是信号）、基站后面的线路有多快（回传），以及你要去的服务器有多远、有多忙。香农公式里的 <i>S</i> 大，不代表分到你手里的 <i>W</i> 大。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>C. E. Shannon, “A Mathematical Theory of Communication”, <i>Bell System Technical Journal</i>, 1948。</li>
+          <li>H. Nyquist, “Certain Topics in Telegraph Transmission Theory”, 1928。</li>
+          <li>谢希仁《计算机网络》第 2 章；Kurose & Ross 第 6、7 章（链路层与无线）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q2c">
+        <div class="qq" data-a="0"><p>香农 1948 年证明了什么？</p><ol><li>低于容量时，存在能让错误任意少的编码</li><li>任何编码都能达到容量</li><li>容量可以无限大</li></ol><p class="ex">他证明了存在性，后人花了几十年去找具体的编码。</p></div>
+        <div class="qq" data-a="1"><p>让一根光纤里同时走很多种颜色的光，叫？</p><ol><li>时分复用</li><li>波分复用</li><li>码分复用</li></ol><p class="ex">每种波长一路信号。</p></div>
+        <div class="qq" data-a="2"><p>手机满格却很慢，下面哪个<b>不是</b>可能的原因？</p><ol><li>同一基站下人太多</li><li>干扰大，信噪比低</li><li>手机壳的颜色</li></ol><p class="ex">格数主要反映信号强度。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="2">
+    <div class="mh"><b>主线 · 第 2 步</b><span>带宽和噪声</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>奈奎斯特和香农两个公式、会把位翻过来的线</i></p>
+      <p><code>nyquist</code> 和 <code>shannon</code> 两个函数算出一根电话线的上限；<code>NoisyWire</code> 每一位都有一点可能被噪声翻过来。同一个 1 MB 的文件送过双绞线、光纤、无线和卫星：短线看发送时延，长线看传播时延，无线翻了几十位。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 net.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>把四种线的“发送时延”“传播时延”画成柱状图（用文字画就行）；推导：当文件多大时，北京到上海的光纤上传播时延和发送时延一样大？用代码验证。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>带宽 <span class="en" data-say="bandwidth">bandwidth</span></b>线每秒能跟上多少次变化。</div>
+    <div data-l="1"><b>噪声 <span class="en" data-say="noise">noise</span></b>线上乱七八糟的电压。</div>
+    <div data-l="1"><b>光纤 <span class="en" data-say="optical fiber">optical fiber</span></b>里面走光的细玻璃丝。</div>
+    <div data-l="1"><b>中继器 <span class="en" data-say="repeater">repeater</span></b>把弱信号整形放大再送出去。</div>
+    <div data-l="2"><b>信噪比 <span class="en" data-say="signal to noise ratio">SNR</span></b>信号比噪声强多少，常用分贝。</div>
+    <div data-l="2"><b>全双工 <span class="en" data-say="full duplex">full duplex</span></b>两个方向同时说。</div>
+    <div data-l="2"><b>集线器 <span class="en" data-say="hub">hub</span></b>多口的中继器。</div>
+    <div data-l="3"><b>波分复用 <span class="en" data-say="wavelength division multiplexing">WDM</span></b>一根光纤里走很多种颜色的光。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>线有带宽，跳得太快就糊；还有噪声，档分得太细就看错。网线便宜、光纤又快又远、无线方便但怕墙。</div>
+    <div><i>第二层带走</i>奈奎斯特 2W log₂V，香农 W log₂(1 + S/N)，取小的那个；分贝先换倍数。中继器和集线器在物理层，所有口一个冲突域。</div>
+    <div><i>第三层带走</i>香农证明了好编码存在，后人用 Turbo、LDPC、极化码逼近它；光纤靠波分复用，一根就是几十 Tbps。</div>
+  </div>
+</section>

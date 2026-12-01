@@ -1,0 +1,295 @@
+<section class="chap" id="c0" data-vol="序 · 网">
+  <div class="vol-h">
+    <div class="k">序</div>
+    <h2>寄一封信要经过谁</h2>
+    <p>你在我的世界里和朋友联机：你挖掉一块方块，他屏幕上那块方块马上消失。这条“我挖了一块”的消息，是怎样从你的电脑跑到他的电脑的？这一章先把这一路看个大概，再把两台小芯用一根线连起来。</p>
+  </div>
+  <div class="chead">
+    <div class="big">网</div>
+    <div>
+      <div class="no">序 · 第零章</div>
+      <h2>网络是什么</h2>
+      <dl><dt>讲什么</dt><dd>寄信和发消息有什么像；为什么要切成一小包一小包；五层一句话回顾；一包要等四种时间；时延带宽积；电路交换、报文交换和分组交换；两台小芯，一根线</dd><dt>装置</dt><dd>寄一封信要多久；线上飞着多少位</dd></dl>
+      <div class="crs" data-c="网络"></div>
+      <div class="lvs"><a data-l="1" href="#c0-1">第一层 · 30 分钟</a><a data-l="2" href="#c0-2">第二层 · 50 分钟</a><a data-l="3" href="#c0-3">第三层 · 25 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我在我的世界里挖一块方块，豆子那边马上就没了。消息是从哪儿走过去的？</span></div>
+    <div class="l"><i class="j">舅</i><span>切成一小包，写上地址，一站一站转过去。这本书就讲这一路上的每一站。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用寄信打比方，说出一条消息从你的电脑到朋友的电脑要经过哪些地方。</li>
+      <li><span class="lg lg1">一</span>说出为什么要把消息切成一小包一小包，说出一包路上要等的四种时间。</li>
+      <li><span class="lg lg2">二</span>算发送时延、传播时延、时延带宽积；比较电路交换、报文交换、分组交换的总时间。</li>
+      <li><span class="lg lg2">二</span>在 Mac 上用 <code>ping</code>、<code>traceroute</code>、<code>networkQuality</code> 量出真实的往返时间和吞吐量。</li>
+      <li><span class="lg lg3">三</span>说出 RFC 是什么、协议是怎样被“定下来”的，以及几条真实线路的时延数量级。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c0-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：《地基》第一层的第三十章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>寄一封信</h3>
+      <p>你给住在另一个城市的奶奶写信。写好以后：</p>
+      <ol class="plain">
+        <li>装进信封，写上奶奶的地址，也写上你自己的地址。</li>
+        <li>投进邮筒。</li>
+        <li>邮局把信分拣好，看地址该往哪个城市送，装上卡车、火车或飞机。</li>
+        <li>到了奶奶那个城市的邮局，再分拣一次，交给邮递员。</li>
+        <li>奶奶拆开信封，读信。</li>
+      </ol>
+      <p>你只管写信，不用知道卡车走哪条路；邮递员只管送，不用看信里写了什么。<b>每个人只做自己那一段</b>，信就到了。</p>
+      <p>电脑之间发消息，也是这样：程序把要说的话交下去，一层一层套上“信封”；网卡把它变成线上的信号；路上的机器（交换机、路由器）只看信封上的地址，一站一站往前转；到了对方的电脑，再一层一层拆开，交给那边的程序。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>我的世界联机时右上角的“延迟”（ping），是一包消息跑一个来回要多少毫秒。看视频时转圈圈，多半是包来得太慢，或者丢了正在补。</p>
+      </div>
+
+      <h3>为什么要切成一小包</h3>
+      <p>打电话的时候，你和对方之间像是接了一根专门的线：你不说话，这根线也占着，别人用不了。早年的电话就是这样。</p>
+      <p>电脑不这么干。它把一首歌、一个视频切成很多<b>小包</b>（每包一千多个字节），每一包都写上“寄给谁、从哪儿来、第几包”，分开送。这样有三个好处：</p>
+      <ul class="plain">
+        <li><b>大家轮流用线</b>：你的包和别人的包排着队走同一根线，线一刻也不闲着。</li>
+        <li><b>丢了只补一小包</b>：一包坏了，只要重发那一包，不用从头再来。</li>
+        <li><b>可以走不同的路</b>：一条路堵了或者断了，后面的包换条路走。</li>
+      </ul>
+      <p>这本书叫《包》，讲的就是这些小包。</p>
+
+      <h3>五层楼</h3>
+      <p>《地基》<a href="../base/four.html#c30">第三十章</a>讲过：网络像一座五层楼，每一层只管一件事，往下交的时候套一层信封。这本书一部讲一两层：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>层</th><th>管什么</th><th>像寄信里的</th><th>在本书</th></tr>
+          <tr><td><b>应用层</b></td><td>说什么：聊天、网页、邮件</td><td>信里写的话</td><td>第四部</td></tr>
+          <tr><td><b>运输层</b>（也叫传输层）</td><td>交给对方电脑上的哪个程序；丢了补</td><td>“请交给三楼的奶奶”</td><td>第三部</td></tr>
+          <tr><td><b>网络层</b></td><td>从哪台电脑到哪台电脑，路怎么走</td><td>信封上的城市和街道</td><td>第二部</td></tr>
+          <tr><td><b>链路层</b></td><td>这一站到下一站</td><td>邮局到邮局的那一段车</td><td>第一部</td></tr>
+          <tr><td><b>物理层</b></td><td>把 0 和 1 变成电、光、无线电</td><td>卡车和公路</td><td>第一部</td></tr>
+        </table>
+      </div>
+
+      <h3>一包要等四种时间</h3>
+      <p>一包从你的电脑到朋友的电脑，路上要花四种时间。想象一队车过收费站：</p>
+      <ul class="plain">
+        <li><b>排队</b>：前面还有车，先等着。（排队时延）</li>
+        <li><b>看地址</b>：收费员看一眼，决定往哪边放。（处理时延）</li>
+        <li><b>一辆一辆开出去</b>：车队有十辆车，一辆一辆过闸口要时间。包也是一位一位推上线的，包越大、线越慢，越久。（发送时延）</li>
+        <li><b>在路上跑</b>：从这个收费站开到下一个，路越长越久。信号在线上也要跑，每秒大约二十万公里。（传播时延）</li>
+      </ul>
+      <p>下面的装置改一改包的大小、线有多快、有多远，看哪一段最费时间。</p>
+      <div class="fig" id="delayFig">
+        <div class="fig-label">装置 · 第零章 · 一</div>
+        <h4>寄一封信要多久</h4>
+        <p class="how">一包从你的电脑出发，中间经过几台路由器，到朋友的电脑。每台路由器要把整包收齐了才往下转（“存储转发”）。拖一拖下面四个滑块。</p>
+        <label class="lab">包有多大：<b id="dfSO"></b></label><input type="range" id="dfS" min="0" max="12" step="1" value="4">
+        <label class="lab">线有多快：<b id="dfRO"></b></label><input type="range" id="dfR" min="0" max="8" step="1" value="4">
+        <label class="lab">一共多远：<b id="dfDO"></b></label><input type="range" id="dfD" min="0" max="8" step="1" value="3">
+        <label class="lab">中间几台路由器（每台排队 1 毫秒）：<b id="dfHO"></b></label><input type="range" id="dfH" min="0" max="10" step="1" value="3">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 150" role="img" aria-label="四种时延各占多少"></svg></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>主线：两台小芯，一根线</h3>
+      <p>每章末尾有“主线”：用 Python 一步一步搭一张网。第 0 步只有两台小芯和一根线。</p>
+      <p>这本书的主线和前几本有点不一样。网络里要紧的是<b>什么时候</b>：这一位什么时候上线、什么时候到。所以我们写一个“钟”（<code>Sim</code>）：你可以预约“58 微秒以后，乙收到这串字节”，它就按时间先后，一件一件地做。小芯本身怎样跑指令，前几本已经做过了，这里不再一条一条地跑。</p>
+      <div class="try">
+        <div class="th"><b>运行第 0 步</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+          <ol class="steps">
+            <li>打开“终端”，确认 Python 能用：</li>
+          </ol>
+<pre class="sh">% python3 --version</pre>
+<pre class="out">Python 3.9.6</pre>
+          <ol class="steps" start="2">
+            <li>在章末的主线框里点“到这一步的完整文件”，把下载的文件改名叫 <code>net.py</code>，放进一个新文件夹，比如 <code>~/net</code>。然后：</li>
+          </ol>
+<pre class="sh">% cd ~/net
+% python3 net.py</pre>
+<pre class="out">甲发“你好”：6 个字节 = 48 位，线速 1 Mbps，线长 2 千米
+  发送时延 48.00 微秒（把 48 位推上线），传播时延 10.00 微秒（信号走 2 千米）
+  乙在 58.00 微秒 收齐：“你好”
+  线上同时“飞着”的位数（时延带宽积）= 1 Mbps × 10.00 微秒 = 10 位</pre>
+          <p>“你好”两个字，用 UTF-8 存是 6 个字节（一个汉字 3 个字节，《地基》第五章讲过），也就是 48 位。线每秒送一百万位，推完 48 位要 48 微秒；信号再跑 2 千米，又要 10 微秒。</p>
+        </div>
+      </div>
+      <div class="task" data-id="net-t0a">
+        <div class="th"><b>量一量“一个来回”</b></div>
+        <div class="tb"><p>请大人在终端里输入 <code>ping -c 5 127.0.0.1</code>（发给自己），再输入 <code>ping -c 5</code> 后面加一个你常去的网站的名字（比如学校的网站）。每一行最后的 <code>time=</code> 就是一个来回用的毫秒数。发给自己的快多少倍？在我的世界里看一看你的延迟，是哪一种的大小？</p></div>
+      </div>
+      <div class="pass" data-id="net-q0a">
+        <div class="qq" data-a="1"><p>电脑之间发一个视频，为什么要切成很多小包？</p><ol><li>因为小包更好看</li><li>大家可以轮流用线，丢了只补一小包</li><li>因为线只能装一个字节</li></ol><p class="ex">轮流用线、只补丢的、还能换路走。</p></div>
+        <div class="qq" data-a="2"><p>路上的路由器主要看包上的什么？</p><ol><li>包里写的聊天内容</li><li>包的颜色</li><li>信封上的地址</li></ol><p class="ex">只看地址，决定往哪边转，不看里面的话。</p></div>
+        <div class="qq" data-a="0"><p>包越大、线越慢，哪一种时间越长？</p><ol><li>发送时延</li><li>传播时延</li><li>都不变</li></ol><p class="ex">一位一位推上线：发送时延。路越长，传播时延越长。</p></div>
+        <div class="qq" data-a="1"><p>“你的包和别人的包排着队走同一根线”，这样做的方式叫？</p><ol><li>打电话那样占一根线</li><li>分组交换</li><li>寄挂号信</li></ol><p class="ex">切成小包、排队轮流走，叫分组交换。</p></div>
+        <div class="qq" data-in="6"><p>“你好”用 UTF-8 存一共几个字节？</p><p class="ex">一个汉字 3 个字节，两个汉字 6 个字节。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c0-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 计算机网络第一章 · 体系结构</span><span class="tm">约 50 分钟</span><span class="sum">五层和七层一句话回顾；三种交换方式和它们的总时间；速率、带宽、吞吐量、四种时延、时延带宽积、往返时间、利用率；在 Mac 上量。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>计算机网络的定义、OSI 七层和 TCP/IP 四层、五层教学模型、封装和各层数据单元的名字（报文、报文段/用户数据报、分组/数据报、帧、比特）、协议三要素（语法、语义、同步）、协议和服务的区别（协议水平、服务垂直；下层通过服务访问点向上层提供服务），在《地基》<a href="../base/four.html#c30-2">第三十章第二层</a>讲过。这里补 408 第一章另外两块：三种交换方式，和性能指标的计算。</p>
+
+      <h3>三种交换方式</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th></th><th>电路交换</th><th>报文交换</th><th>分组交换</th></tr>
+          <tr><td>怎么走</td><td>先建一条专用通路，通话期间一直占着，再拆掉</td><td>整条报文一站一站存储转发</td><td>切成分组，每组一站一站存储转发</td></tr>
+          <tr><td>好处</td><td>建好以后时延小且固定，不会乱序</td><td>不用建连接，线路利用率高</td><td>同报文交换，而且分组小：转发快、缓冲小、出错只重传一小段</td></tr>
+          <tr><td>坏处</td><td>建连接要时间；空闲时也占着；突发的数据很浪费</td><td>报文大小不定，结点要很大的缓冲；整条要收齐才能转发，时延大</td><td>每组要带首部；可能乱序、丢失；排队时延不确定</td></tr>
+          <tr><td>例子</td><td>老式电话网</td><td>早年的电报</td><td>今天的互联网</td></tr>
+        </table>
+      </div>
+      <p>408 爱考“报文交换和分组交换谁快”。设报文长 <i>M</i> 位，链路速率 <i>R</i>，经过 <i>k</i> 段链路（中间 <i>k</i> − 1 个结点），分组的数据部分 <i>p</i> 位、首部 <i>h</i> 位，忽略传播和排队：</p>
+      <ul class="plain">
+        <li>报文交换：每一段都要把整条报文发一遍，总时间 = <i>k</i> · <i>M</i> / <i>R</i>。</li>
+        <li>分组交换：一共 <i>n</i> = ⌈<i>M</i> / <i>p</i>⌉ 组。第一组走完 <i>k</i> 段要 <i>k</i>(<i>p</i> + <i>h</i>) / <i>R</i>，以后每隔 (<i>p</i> + <i>h</i>) / <i>R</i> 到一组，总时间 = (<i>k</i> + <i>n</i> − 1)(<i>p</i> + <i>h</i>) / <i>R</i>。像流水线：第一组在第二段上走的时候，第二组已经在第一段上了（《芯》<a href="../chip/three.html#c20">第二十章</a>的时空图是同一个道理）。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>一个 8 Mb（8 × 10⁶ 位）的文件，从主机 A 经过两台路由器到主机 B，三段链路都是 10 Mbps，忽略传播、处理和排队时延。（1）报文交换要多久？（2）切成 1000 个分组，每组 8000 位数据加 400 位首部，要多久？（3）分组切得越小越好吗？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）每段 8 × 10⁶ ÷ 10⁷ = 0.8 秒，三段 2.4 秒。</p>
+          <p>（2）每组 8400 位，发一组 0.84 毫秒；<i>k</i> = 3，<i>n</i> = 1000，总时间 (3 + 1000 − 1) × 0.84 毫秒 = 1002 × 0.84 ≈ 0.842 秒。比报文交换快了将近三倍：三段线路同时在忙。</p>
+          <p>（3）不是。组越小，首部占的比例越大（每组都要 400 位首部），总位数变多；组数太多，每个结点的处理开销也变大。总时间对分组大小有一个最小值，在 <i>p</i> ≈ √(<i>M h</i> / (<i>k</i> − 1)) 附近（对总时间公式求导可得）；这一题约 √(8 × 10⁶ × 400 ÷ 2) ≈ 40000 位。</p>
+        </div></details>
+      </div>
+
+      <h3>性能指标</h3>
+      <ul class="plain">
+        <li><b>速率</b>：每秒送多少位（bit/s）。网络里 k、M、G 是 10³、10⁶、10⁹（和存储容量的 2¹⁰ 不同，《地基》<a href="../base/#c2-2">第二章</a>讲过两套前缀）。</li>
+        <li><b>带宽</b>：本来是信号能用的频率范围（赫兹，第二章细讲）；在网络里常借来指“最高速率”。</li>
+        <li><b>吞吐量</b>：实际每秒送过去多少数据。一条路上的吞吐量由最窄的那一段决定。</li>
+        <li><b>时延</b> = 发送时延（数据长 ÷ 速率）+ 传播时延（距离 ÷ 信号速度）+ 处理时延 + 排队时延。存储转发的每一个结点，都要把发送时延再付一遍。</li>
+        <li><b>时延带宽积</b> = 传播时延 × 带宽：第一位到达对方时，线上一共“飞着”多少位。它是第五章算窗口、第十九章算拥塞窗口的基础。</li>
+        <li><b>往返时间 RTT</b>：从发出到收到对方确认的时间，一般约是两倍传播时延加对方的处理时间。</li>
+        <li><b>利用率</b>：线路有多少时间在忙。排队论里有个常用的近似：时延 <i>D</i> ≈ <i>D</i>₀ ÷ (1 − <i>U</i>)，<i>D</i>₀ 是空闲时的时延。利用率接近 100% 时，时延会急剧变大，所以运营商不会让骨干链路长期跑满。</li>
+      </ul>
+      <div class="fig" id="bdpFig">
+        <div class="fig-label">装置 · 第零章 · 二</div>
+        <h4>线上飞着多少位</h4>
+        <p class="how">一根线就像一根水管，时延带宽积就是水管里装了多少水。管子越粗（速率越高）、越长（传播时延越大），里面同时飞着的位越多。每个小点代表一些位。</p>
+        <label class="lab">速率：<b id="bfRO"></b></label><input type="range" id="bfR" min="0" max="6" step="1" value="2">
+        <label class="lab">距离：<b id="bfDO"></b></label><input type="range" id="bfD" min="0" max="5" step="1" value="2">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 120" role="img" aria-label="一根线里同时飞着的位"></svg></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>北京到上海的光纤约 1200 千米，信号速度 2 × 10⁸ 米/秒，链路 1 Gbps。（1）单程传播时延和时延带宽积各是多少？（2）发一个 1500 字节的包，发送时延是多少？哪一种时延大？（3）A 发完一个 1500 字节的包后，要等对方的确认才能发下一个，链路利用率是多少？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）1.2 × 10⁶ ÷ 2 × 10⁸ = 6 毫秒；6 × 10⁻³ × 10⁹ = 6 × 10⁶ 位，约 750 KB。</p>
+          <p>（2）12000 ÷ 10⁹ = 12 微秒，比传播时延小五百倍。高速长途线路上，传播时延占大头。</p>
+          <p>（3）一个周期 = 12 微秒 + 往返 12 毫秒（确认很短，忽略它的发送时延），利用率 = 0.012 ÷ 12.012 ≈ 0.1%。这就是“停等”的问题，第五章用窗口解决。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：量往返时间、路径和吞吐量</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+          <ol class="steps">
+            <li>往返时间：<code>ping</code> 发 ICMP 回送请求（第十章细讲），最后一行是最小、平均、最大和抖动：</li>
+          </ol>
+<pre class="sh">% ping -c 10 www.apple.com</pre>
+<pre class="out">round-trip min/avg/max/stddev = 8.912/10.355/13.207/1.270 ms</pre>
+          <ol class="steps" start="2">
+            <li>路径：<code>traceroute</code> 列出一路经过的路由器（原理也在第十章）。有的路由器不回答，显示 <code>* * *</code>：</li>
+          </ol>
+<pre class="sh">% traceroute -q 1 -w 1 www.apple.com</pre>
+          <ol class="steps" start="3">
+            <li>吞吐量：macOS 12 以后自带一个测速命令，会连苹果的服务器测上行和下行（会用掉一些流量）：</li>
+          </ol>
+<pre class="sh">% networkQuality</pre>
+          <p>它还报告“响应度”（RPM，每分钟能完成多少个往返）：线路忙的时候往返时间变长，就是上面说的利用率越高、排队越长。</p>
+        </div>
+      </div>
+      <div class="os"><b>Windows / Linux</b>Windows 上 <code>ping</code> 默认发 4 次，<code>tracert</code> 代替 <code>traceroute</code>，没有 <code>networkQuality</code>。Linux 的 <code>ping</code> 要加 <code>-c</code> 才会停；<code>traceroute</code> 可能要先装（<code>sudo apt install traceroute</code>），或者用 <code>tracepath</code>、<code>mtr</code>。</div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么互联网用分组交换，而不用电话网那样的电路交换？分组交换付出了什么代价？</p>
+        <details><summary>看要点</summary><div><p>计算机通信是突发的：大部分时间没数据，有数据时又很多。电路交换要预留带宽，空闲时浪费，建连接也慢；分组交换按需共享，统计复用，同一条线能服务多得多的用户，一条路断了还能绕开。代价：每个分组要带首部；时延不固定（排队）；可能丢包、乱序、重复，需要上层（TCP）来补；拥塞时性能会急剧变差，所以有了拥塞控制（第十九章）和服务质量的种种办法。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q0b">
+        <div class="qq" data-a="2"><p>链路层的数据单元一般叫？</p><ol><li>报文段</li><li>分组</li><li>帧</li></ol><p class="ex">应用层报文、运输层报文段（UDP 叫用户数据报）、网络层分组（IP 数据报）、链路层帧、物理层比特。</p></div>
+        <div class="qq" data-a="0"><p>存储转发经过 3 段链路，报文交换的发送时延要付几次？</p><ol><li>3 次</li><li>1 次</li><li>2 次</li></ol><p class="ex">每个结点收齐再发，每段都要发一遍。</p></div>
+        <div class="qq" data-in="1000"><p>10 Mbps 的链路，发 10000 位要多少微秒？</p><p class="ex">10⁴ ÷ 10⁷ = 10⁻³ 秒 = 1000 微秒。</p></div>
+        <div class="qq" data-a="1"><p>时延带宽积的意思是？</p><ol><li>发送时延乘以带宽</li><li>第一位到达时线上一共有多少位</li><li>一秒钟能送多少字节</li></ol><p class="ex">传播时延 × 带宽，管子里装了多少位。</p></div>
+        <div class="qq" data-a="2"><p>利用率从 50% 涨到 90%，按 <i>D</i> = <i>D</i>₀ ÷ (1 − <i>U</i>)，时延变成原来的几倍？</p><ol><li>1.8 倍</li><li>2 倍</li><li>5 倍</li></ol><p class="ex">1 ÷ 0.5 = 2，1 ÷ 0.1 = 10，10 ÷ 2 = 5 倍。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c0-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">RFC、真实线路的时延、带宽不等于速度</span><span class="tm">约 25 分钟</span><span class="sum">协议是怎样定下来的：RFC 和“粗略共识、能跑的代码”；1983 年的切换日；几条真实线路的时延数量级；带宽和时延哪个更难改。</span></div>
+    <div class="lyb">
+      <h3>协议是怎样定下来的</h3>
+      <p>互联网的协议写在一种叫 <b>RFC</b>（请求评论，Request for Comments）的文档里。1969 年，一群研究生为了给阿帕网的主机互相通信定规矩，开始写这些文档，第一份 RFC 1 由史蒂夫·克罗克（Steve Crocker）执笔；他们特意起了个谦虚的名字，免得像在“发号施令”。今天 RFC 已经编到九千多号，IP 是 RFC 791，TCP 原来是 RFC 793（2022 年由 RFC 9293 取代），HTTP/1.1 的现行版本是 RFC 9112。这本书每一部都会告诉你该去读哪几份。</p>
+      <p>互联网工程任务组（IETF）有一句常被引用的话，大意是：我们不要国王、总统和投票，我们信的是粗略的共识和能跑的代码（出自大卫·克拉克 1992 年的一次演讲）。和它对照的是国际标准化组织的 OSI：七层模型先在纸上设计周全，再去实现。1980 年代两边打过一场“协议战争”，最后 TCP/IP 靠着已经在跑、免费、跟着 BSD Unix 一起发布赢了；OSI 的七层模型作为“讲道理的框架”留了下来，教科书和 408 都还在用。</p>
+      <div class="story"><h5>1983 年 1 月 1 日</h5><p>阿帕网原来用一套叫 NCP 的协议。1983 年 1 月 1 日是“切换日”：所有主机必须改用 TCP/IP，不改的就连不上。这样一刀切的切换，在今天的互联网上已经不可能了：第十一章会讲，IPv4 换 IPv6 从 1990 年代谈到现在，还在“两种一起用”的过渡期里。</p></div>
+
+      <h3>真实线路的时延</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>路</th><th>大约多远</th><th>单程传播时延</th></tr>
+          <tr><td>同一台机器（发给 127.0.0.1）</td><td>不出机器</td><td>几十微秒（主要是软件开销）</td></tr>
+          <tr><td>家里的 Wi-Fi 到路由器</td><td>几米</td><td>纳秒级；实际往返几毫秒，主要是无线抢信道和排队</td></tr>
+          <tr><td>北京到上海的光纤</td><td>约 1200 千米（实际线路更长）</td><td>约 6 毫秒</td></tr>
+          <tr><td>跨太平洋海底光缆</td><td>约 1 万千米</td><td>约 50 毫秒</td></tr>
+          <tr><td>地球同步卫星（地面—卫星—地面）</td><td>约 3.6 万千米 × 2</td><td>约 240 毫秒</td></tr>
+          <tr><td>低轨卫星网络</td><td>几百到一千多千米高</td><td>几毫秒到十几毫秒（加上星间和地面的路程）</td></tr>
+        </table>
+      </div>
+      <p>光纤里的光比真空慢三分之一（折射率约 1.5），所以有高频交易公司专门在城市之间架微波塔，就为了比光纤快几毫秒：电磁波在空气里几乎是光速，走的也是直线。</p>
+      <h3>带宽可以买，时延买不来</h3>
+      <p>想把速率提高十倍，可以多铺几根光纤、换更好的设备；可是北京到上海的 6 毫秒，是光速决定的，花多少钱也压不下去。所以网络设计里很多聪明的办法，都是在“少来回几次”上下功夫：TCP 连接复用（第二十三章）、TLS 1.3 把握手从两个来回减到一个（第二十六章）、把内容放到离你近的服务器上（内容分发网络）。斯图尔特·切希尔（Stuart Cheshire）1996 年有一篇很有名的短文，题目大意是“这是时延，笨蛋”，讲的就是这件事。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>RFC 1（S. Crocker, 1969）、RFC 791（IP）、RFC 9293（TCP）。所有 RFC 都可以在 rfc-editor.org 免费读。</li>
+          <li>D. Clark, “A Cloudy Crystal Ball”，IETF 第 24 次会议演讲，1992。</li>
+          <li>J. F. Kurose, K. W. Ross,《计算机网络：自顶向下方法》第 1 章；谢希仁《计算机网络》第 1 章（408 的术语和约定）。</li>
+          <li>S. Cheshire, “It's the Latency, Stupid”, 1996（作者的个人网页上可读）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q0c">
+        <div class="qq" data-a="1"><p>互联网的协议文档叫什么？</p><ol><li>OSI 手册</li><li>RFC</li><li>ISO 9000</li></ol><p class="ex">请求评论（RFC），免费公开。</p></div>
+        <div class="qq" data-a="0"><p>地球同步卫星一上一下，单程传播时延大约是？</p><ol><li>240 毫秒</li><li>2.4 毫秒</li><li>2.4 秒</li></ol><p class="ex">约 7.2 万千米 ÷ 3 × 10⁵ 千米/秒 ≈ 0.24 秒。</p></div>
+        <div class="qq" data-a="2"><p>下面哪一样最难靠花钱改善？</p><ol><li>速率</li><li>吞吐量</li><li>远距离的传播时延</li></ol><p class="ex">光速定死了。只能少来回几次，或者把服务器搬近。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="0">
+    <div class="mh"><b>主线 · 第 0 步</b><span>两台小芯，一根线</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>一个按时间排事件的“钟”、一根线、两台会收发字节的小芯</i></p>
+      <p>新建 <code>net.py</code>。<code>Sim</code> 是一个按时间先后处理事件的钟：预约“几微秒以后做什么”，它就按顺序一件一件做。<code>Wire</code> 算出一串字节放上线要多久（发送时延）、在线上走多久（传播时延）。甲给乙发“你好”：6 个字节，1 Mbps 的线，2 千米，乙在 58 微秒收齐。</p>
+      <div class="who1"><b>第一层</b>这一步的代码很长，直接下载“到这一步的完整文件”，改名叫 net.py，运行，和“应该看到”对一对。以后每一步都往这个文件里加一段。</div>
+      <div class="who2"><b>第二层</b>把 <code>Wire</code> 改成能设“处理时延”（每收到一串先等 5 微秒），再算一遍；用 <code>ping -c 5 127.0.0.1</code> 和 <code>ping -c 5</code> 一个远处的网站，看真实的往返时间差多少。建一个 git 仓库，每做完一步提交一次。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>包 <span class="en" data-say="packet">packet</span></b>切开以后带着地址的一小段数据。</div>
+    <div data-l="1"><b>协议 <span class="en" data-say="protocol">protocol</span></b>两边说好的规矩：先说什么、后说什么、每一格是什么意思。</div>
+    <div data-l="1"><b>路由器 <span class="en" data-say="router">router</span></b>看地址、把包往下一站转的机器。</div>
+    <div data-l="1"><b>时延 <span class="en" data-say="delay">delay</span></b>一包在路上花的时间。</div>
+    <div data-l="2"><b>分组交换 <span class="en" data-say="packet switching">packet switching</span></b>切成分组，一站一站存储转发。</div>
+    <div data-l="2"><b>吞吐量 <span class="en" data-say="throughput">throughput</span></b>实际每秒送过去多少数据。</div>
+    <div data-l="2"><b>往返时间 <span class="en" data-say="round-trip time">RTT</span></b>发出去到收到确认的时间。</div>
+    <div data-l="3"><b>请求评论 <span class="en" data-say="request for comments">RFC</span></b>互联网的协议文档。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>消息切成小包，写上地址，一站一站转过去。每一层只做自己那一段。一包要等四种时间：排队、看地址、推上线、在路上跑。</div>
+    <div><i>第二层带走</i>报文交换 k·M/R，分组交换 (k + n − 1)(p + h)/R。时延 = 发送 + 传播 + 处理 + 排队；时延带宽积 = 传播 × 带宽；利用率越高，排队越长。</div>
+    <div><i>第三层带走</i>协议写在 RFC 里，靠粗略共识和能跑的代码定下来。带宽可以买，时延买不来，所以好设计都在少来回几次。</div>
+  </div>
+</section>

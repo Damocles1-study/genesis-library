@@ -1,0 +1,242 @@
+<section class="chap" id="c1" data-vol="卷一 · 信号">
+  <div class="vol-h">
+    <div class="k">卷一 · 信号</div>
+    <h2>线上只有电</h2>
+    <p>网线里没有“0”和“1”，只有电压一会儿高、一会儿低；光纤里是光一闪一灭；Wi-Fi 是看不见的无线电波。这一卷讲最底下的一层：怎样用电、光、电波表示 0 和 1，以及一根线最快能有多快。</p>
+  </div>
+  <div class="chead">
+    <div class="big">码</div>
+    <div>
+      <div class="no">卷一 · 第一章</div>
+      <h2>0 和 1 怎样走过一根线</h2>
+      <dl><dt>讲什么</dt><dd>高电压和低电压；不归零；接收方怎样对表；曼彻斯特和差分曼彻斯特；码元和波特；调幅、调频、调相和 QAM；真实的网线和 Wi-Fi 用的编码</dd><dt>装置</dt><dd>四种画法；钟走快了会怎样</dd></dl>
+      <div class="crs" data-c="网络 物理"></div>
+      <div class="lvs"><a data-l="1" href="#c1-1">第一层 · 30 分钟</a><a data-l="2" href="#c1-2">第二层 · 45 分钟</a><a data-l="3" href="#c1-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>红石线亮就是 1、不亮就是 0。那网线也是这样吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>差不多。难的是：一连亮了很久，对方怎么知道你说的是五个 1 还是六个 1？</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>把一串 0 和 1 画成“不归零”和“曼彻斯特”两种电压波形。</li>
+      <li><span class="lg lg1">一</span>说出为什么一长串一样的位会让接收方数错，曼彻斯特是怎样解决的。</li>
+      <li><span class="lg lg2">二</span>分清码元和比特、波特率和比特率；从波形读出曼彻斯特和差分曼彻斯特编码的数据。</li>
+      <li><span class="lg lg2">二</span>说出调幅、调频、调相、QAM 的区别，算出 QAM 的比特率。</li>
+      <li><span class="lg lg3">三</span>说出真实的以太网和 Wi-Fi 用的编码和调制，以及为什么速度越高编码越复杂。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c1-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：《地基》第一层的第一章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>高电压是 1，低电压是 0</h3>
+      <p>最简单的办法：电压高表示 1，电压低表示 0。每一位占一小段时间，比如百万分之一秒。发 <code>1011</code>，线上的电压就是：高、低、高、高。</p>
+      <p>这种画法叫<b>不归零</b>：一位从头到尾都是同一个电压，中间不回到零。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>红石线就像不归零：有信号是 1，没信号是 0。可在我的世界里，你一眼就能看出红石线亮了几格。网线另一头的电脑看不见格子，它只能<b>数时间</b>。</p>
+      </div>
+
+      <h3>麻烦：数不清有几个</h3>
+      <p>你和朋友玩一个游戏：你拍手是 1，不拍是 0，每秒一位。你发 <code>1 0 0 0 0 0 0 0 1</code>。朋友听到一声拍手，然后安静了好一会儿，又一声。中间到底是七秒还是八秒？要是他心里数得稍微快了一点，就会多数出一个 0。</p>
+      <p>电脑也一样。接收方有自己的钟，可两台电脑的钟不可能一模一样快。一连串一样的位，电压一直不变，接收方没法对表，数着数着就差出一位来。</p>
+
+      <h3>曼彻斯特：每一位中间都跳一下</h3>
+      <p>办法是：<b>让每一位的正中间都跳一下</b>。往上跳（低变高）表示 1，往下跳（高变低）表示 0。这样，不管发什么，线上每一位都有一跳。接收方每看到一跳，就知道“又过了一位”，顺手对一下表。这种画法叫<b>曼彻斯特编码</b>，早年 10 兆的以太网就用它。</p>
+      <p>代价是：同样一秒发一百万位，电压要跳两倍那么快。</p>
+      <p>还有一种<b>差分曼彻斯特</b>：每一位中间也都跳，但 0 和 1 不看往哪边跳，而看<b>这一位开头跳没跳</b>：开头跳是 0，开头不跳是 1。</p>
+      <div class="fig" id="encFig">
+        <div class="fig-label">装置 · 第一章 · 一</div>
+        <h4>四种画法</h4>
+        <p class="how">点上面的八个格子，把 0 改成 1、1 改成 0。下面是同一串位的四种画法；灰色竖线是每一位的边界，虚线是一位的正中间。</p>
+        <div class="ef-bits"></div>
+        <div class="row"><button class="btn" data-p="65">字母 A</button><button class="btn" data-p="0">全是 0</button><button class="btn" data-p="255">全是 1</button><button class="btn" data-p="85">01010101</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 300" role="img" aria-label="同一串位的四种电压波形"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="fig" id="clockFig">
+        <div class="fig-label">装置 · 第一章 · 二</div>
+        <h4>钟走快了会怎样</h4>
+        <p class="how">接收方的钟比发送方快一点点。红点是它读电压的时刻。不归零在一长串一样的位里没法对表；曼彻斯特每一位中间都跳一下，它跟着对表。</p>
+        <div class="row"><button class="btn on" data-d="0">一长串 0</button><button class="btn" data-d="1">0 和 1 轮流</button><button class="btn" data-d="2">随便一串</button></div>
+        <label class="lab">接收方的钟快了：<b id="cfDO"></b></label><input type="range" id="cfD" min="0" max="10" step="1" value="4">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 230" role="img" aria-label="接收方读到的位和发的位"></svg></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>主线：第 1 步</h3>
+      <p>第 1 步把这三种画法写成三个函数，再写两个接收方：一个按不归零读、一个按曼彻斯特读。让接收方的钟快 1%、3%、6%，发一串前面有很多 0 的数据，看谁读错：</p>
+<pre class="out">接收方的钟快 0%：不归零读错  0 位，曼彻斯特读错  0 位
+接收方的钟快 1%：不归零读错 11 位，曼彻斯特读错  0 位
+接收方的钟快 3%：不归零读错 10 位，曼彻斯特读错  0 位
+接收方的钟快 6%：不归零读错  8 位，曼彻斯特读错  0 位</pre>
+      <p>不归零只要在那串 0 里多数了一个，后面的位就全错开了一格，所以一错就是好几位。</p>
+      <div class="task" data-id="net-t1a">
+        <div class="th"><b>拍手发字母</b></div>
+        <div class="tb"><p>和大人一起玩：你背对着他，按节拍器（手机上搜“节拍器”，每分钟 60 下）拍手发一个字母的 8 位，拍手是 1、不拍是 0。大人在纸上写下听到的位。先发 <code>01000001</code>（A），再发 <code>00000001</code>。哪一个容易写错？再试试“曼彻斯特”：每一拍都要出声，1 是“哒—咚”，0 是“咚—哒”，还会错吗？</p></div>
+      </div>
+      <div class="pass" data-id="net-q1a">
+        <div class="qq" data-a="1"><p>不归零编码里，一长串 0 为什么容易读错？</p><ol><li>0 的电压太低，听不见</li><li>电压一直不变，接收方没法对表，可能数多或数少</li><li>线会断</li></ol><p class="ex">两边的钟不一样快，没有跳变就没法校准。</p></div>
+        <div class="qq" data-a="0"><p>曼彻斯特编码每一位的中间都有什么？</p><ol><li>一次跳变</li><li>一段空白</li><li>一个 7E</li></ol><p class="ex">每一位中间都跳，接收方靠它对表。</p></div>
+        <div class="qq" data-a="2"><p>按以太网的约定，曼彻斯特里“低变高”表示？</p><ol><li>0</li><li>什么也不表示</li><li>1</li></ol><p class="ex">往上跳是 1，往下跳是 0。</p></div>
+        <div class="qq" data-a="1"><p>曼彻斯特编码的代价是？</p><ol><li>只能发字母</li><li>同样的位，电压要跳两倍那么快</li><li>要两根线</li></ol><p class="ex">每一位要两个半格。</p></div>
+        <div class="qq" data-in="开头|开头跳没跳|位开头"><p>差分曼彻斯特里，0 和 1 看的是一位的哪儿跳没跳？（两个字）</p><p class="ex">看开头：开头跳是 0，不跳是 1。中间总是跳的。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c1-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第二章 · 物理层：编码与调制</span><span class="tm">约 45 分钟</span><span class="sum">码元、波特和比特；不归零、反向不归零、归零、曼彻斯特、差分曼彻斯特；调幅、调频、调相和 QAM；比特率的计算；让 Mac 用声音“发”一个字节。</span></div>
+    <div class="lyb">
+      <h3>码元、波特、比特</h3>
+      <p><b>码元</b>是一段固定时长的信号波形，是线上真正的“一拍”。每秒有多少个码元，叫<b>码元速率</b>（波特率，单位波特 Baud）。一个码元如果有 <i>M</i> 种不同的样子（<i>M</i> 种电平、相位……），它就能带 log₂<i>M</i> 位，所以：</p>
+      <p style="text-align:center"><b>比特率 = 波特率 × log₂<i>M</i></b></p>
+      <p>两种电平一个码元带 1 位，比特率等于波特率；十六种样子带 4 位，同样的波特率比特率翻四倍。注意曼彻斯特反过来：<b>一位要两个码元</b>（两个半格），所以 10 Mbps 的以太网，线上是 20 M 波特。</p>
+
+      <h3>五种数字编码</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>编码</th><th>规则</th><th>自同步？</th><th>备注</th></tr>
+          <tr><td>不归零 NRZ</td><td>高电平 1，低电平 0（或反过来）</td><td>否</td><td>最简单；一长串同样的位没有跳变；可能有直流分量</td></tr>
+          <tr><td>反向不归零 NRZI</td><td>遇 1 跳变、遇 0 不跳（有的约定相反，USB 是遇 0 跳）</td><td>只对一长串 0 有问题</td><td>配合“填充”或 4B/5B 用</td></tr>
+          <tr><td>归零 RZ</td><td>每一位后半段都回到零电平</td><td>是（靠回零）</td><td>浪费带宽；408 里较少考</td></tr>
+          <tr><td>曼彻斯特</td><td>每位中间跳变；跳变方向表示数据</td><td>是</td><td>10BASE-T 以太网；方向约定各书不同，题目会说明</td></tr>
+          <tr><td>差分曼彻斯特</td><td>每位中间跳变（只作时钟）；位开头有跳变是 0，无跳变是 1</td><td>是</td><td>令牌环网；抗干扰好（只看跳不跳，线接反了也不怕）</td></tr>
+        </table>
+      </div>
+      <div class="pit"><h5>曼彻斯特往哪边跳</h5><p>曼彻斯特“上跳是 0 还是 1”，不同教材约定相反：IEEE 802.3 是下跳 0、上跳 1，谢希仁教材里写的是中心向上跳变表示 0。考试题目一般会给出约定，没给时两种都要会，答题时写清楚你用了哪一种。差分曼彻斯特看的是位<b>开头</b>，不是中间。</p></div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>一段波形按“半格”记作：<code>LH HL HL LH LH HL LH LH</code>（L 低、H 高，每两个半格一位）。（1）按 IEEE 802.3 的曼彻斯特约定，数据是什么？（2）同一段波形如果按差分曼彻斯特读（第一位前面的电平是 H），数据是什么？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）LH 是上跳 = 1，HL 是下跳 = 0：<code>1 0 0 1 1 0 1 1</code>。</p>
+          <p>（2）看每一位的第一个半格和前一位最后一个半格是否相同（相同就是开头没跳 = 1，不同就是跳了 = 0）。前面是 H，第一位以 L 开头：跳了，0；第一位末尾 H，第二位以 H 开头：没跳，1；第二位末尾 L，第三位 H：跳，0；第三位末尾 L，第四位 L：没跳，1；末尾 H，第五位 L：跳，0；末尾 H，第六位 H：没跳，1；末尾 L，第七位 L：没跳，1；末尾 H，第八位 L：跳，0。数据是 <code>0 1 0 1 0 1 1 0</code>。</p>
+        </div></details>
+      </div>
+
+      <h3>调制：让数据骑在波上</h3>
+      <p>电话线、无线电只适合传一定频率范围的正弦波，不适合传方方正正的电平。这时要用数据去改变一个正弦波（<b>载波</b>）的某个性质，这叫<b>调制</b>；收的人再从波里把数据取出来，叫<b>解调</b>。做这两件事的设备就是“调制解调器”（modem，俗称“猫”）。</p>
+      <ul class="plain">
+        <li><b>调幅 ASK</b>：用振幅表示数据（大是 1、小是 0）。怕噪声。</li>
+        <li><b>调频 FSK</b>：用频率表示数据（高音是 1、低音是 0）。早年的拨号上网能听见它的叫声。</li>
+        <li><b>调相 PSK</b>：用相位（波从哪儿开始）表示数据。四个相位就是 QPSK，一个码元带 2 位。</li>
+        <li><b>正交振幅调制 QAM</b>：振幅和相位一起变。16-QAM 有 16 种组合，一个码元带 4 位；Wi-Fi 6 用到 1024-QAM，一个码元带 10 位。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某信道码元速率 2400 波特，采用 4 种相位、每种相位 2 种振幅的 QAM。（1）比特率是多少？（2）要在同样的码元速率下达到 19200 bit/s，至少要多少种码元？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）4 × 2 = 8 种码元，每个带 log₂8 = 3 位，比特率 2400 × 3 = 7200 bit/s。</p>
+          <p>（2）19200 ÷ 2400 = 8 位，需要 2⁸ = 256 种码元（256-QAM）。码元越多，相邻两种越难分辨，对信噪比要求越高：下一章的香农公式会说，它最终受噪声限制。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：让电脑“唱”一个字节</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+          <p>用调频的办法，把字母 A 的 8 位变成一段声音：1 是 2400 赫兹的高音，0 是 1200 赫兹的低音，每位 0.2 秒。只用 Python 自带的 <code>wave</code> 模块。</p>
+          <ol class="steps">
+            <li>新建 <code>fsk.py</code>：</li>
+          </ol>
+<pre class="code">import math, struct, wave
+
+RATE = 44100
+bits = [0, 1, 0, 0, 0, 0, 0, 1]          # 字母 A
+frames = bytearray()
+for b in bits:
+    f = 2400 if b else 1200
+    for i in range(int(RATE * 0.2)):
+        frames += struct.pack('&lt;h', int(12000 * math.sin(2 * math.pi * f * i / RATE)))
+with wave.open('a.wav', 'wb') as w:
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(RATE)
+    w.writeframes(bytes(frames))</pre>
+          <ol class="steps" start="2">
+            <li>运行，再用 Mac 自带的 <code>afplay</code> 放出来（先把音量调小）：</li>
+          </ol>
+<pre class="sh">% python3 fsk.py
+% afplay a.wav</pre>
+          <p>你会听到“低高低低低低低高”。把每位改成 0.01 秒再听：早年拨号上网的声音，就是这样（只是快得多、还同时用了调相）。</p>
+        </div>
+      </div>
+      <div class="os"><b>Windows / Linux</b>Windows 没有 <code>afplay</code>，双击 <code>a.wav</code> 用自带的播放器打开；Linux 用 <code>aplay a.wav</code>（ALSA）或 <code>paplay a.wav</code>。</div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么高速以太网不用曼彻斯特编码了？</p>
+        <details><summary>看要点</summary><div><p>曼彻斯特每位两个码元，波特率是比特率的两倍，对线缆的频率要求翻倍。100 Mbps 起改用效率更高的 4B/5B（每 4 位换成 5 位，保证有足够的跳变，效率 80%）、8B/10B（千兆光口，80%）、64B/66B（万兆，约 97%），再配合多电平信号（MLT-3、PAM-5、PAM-16）和扰码，既保证时钟恢复，又不让波特率翻倍。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q1b">
+        <div class="qq" data-in="4800"><p>码元速率 1200 波特，每个码元 16 种状态，比特率是多少 bit/s？</p><p class="ex">1200 × log₂16 = 1200 × 4 = 4800。</p></div>
+        <div class="qq" data-a="1"><p>10 Mbps 的曼彻斯特编码，线上码元速率是？</p><ol><li>10 M 波特</li><li>20 M 波特</li><li>5 M 波特</li></ol><p class="ex">一位两个码元。</p></div>
+        <div class="qq" data-a="2"><p>差分曼彻斯特编码里，表示数据的是？</p><ol><li>位中间跳变的方向</li><li>电平的高低</li><li>位开头有没有跳变</li></ol><p class="ex">中间的跳变只当时钟，开头跳不跳才是数据。</p></div>
+        <div class="qq" data-a="0"><p>用不同的频率表示 0 和 1，叫？</p><ol><li>调频 FSK</li><li>调幅 ASK</li><li>调相 PSK</li></ol><p class="ex">拨号上网的叫声里能听出两种音高。</p></div>
+        <div class="qq" data-in="10"><p>1024-QAM 的一个码元带几位？</p><p class="ex">log₂1024 = 10。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c1-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实的网线和无线</span><span class="tm">约 20 分钟</span><span class="sum">十兆、百兆、千兆、万兆以太网各用什么编码；时钟恢复和扰码；Wi-Fi 的正交频分复用；拨号上网的叫声里有什么。</span></div>
+    <div class="lyb">
+      <h3>一代一代的以太网</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>标准</th><th>速率</th><th>线上的办法</th></tr>
+          <tr><td>10BASE-T</td><td>10 Mbps</td><td>曼彻斯特，20 M 波特，用两对线</td></tr>
+          <tr><td>100BASE-TX</td><td>100 Mbps</td><td>4B/5B 变成 125 M 波特，再用 MLT-3（三个电平轮流：0、+、0、−，遇 1 才换下一个）把主要频率压到约 31 兆赫</td></tr>
+          <tr><td>1000BASE-T</td><td>1 Gbps</td><td>四对线同时双向传，每对 125 M 波特、五个电平（PAM-5），再加纠错编码和回声消除</td></tr>
+          <tr><td>10GBASE-T</td><td>10 Gbps</td><td>16 个电平（PAM-16）配合 LDPC 纠错码，800 M 波特</td></tr>
+          <tr><td>光纤以太网</td><td>10 G 到 400 G</td><td>光一闪一灭（NRZ）或四个光强（PAM4），64B/66B 编码</td></tr>
+        </table>
+      </div>
+      <p>趋势很清楚：线缆的频率很难再高了，就让每个码元带更多位（更多电平），用纠错码去对付因此变多的错误，并且四对线一起用、两个方向同时用。</p>
+      <h3>时钟恢复和扰码</h3>
+      <p>真实的接收器用<b>锁相环</b>从跳变里“锁住”发送方的时钟，像跟着鼓点调整自己的步子。为了保证总有足够的跳变，除了 4B/5B 这类编码，还会用<b>扰码</b>：把数据和一个伪随机序列异或，让一长串 0 变得像随机数；收的人再异或一次就还原了。万兆以太网的 64B/66B，每 66 位里只有 2 位是“同步头”，其余靠扰码保证跳变，所以效率比 8B/10B 高得多。</p>
+      <h3>Wi-Fi：很多个小载波一起传</h3>
+      <p>无线信号会在墙壁之间反射，同一个码元从几条路先后到达，会和下一个码元叠在一起。Wi-Fi 用<b>正交频分复用</b>（OFDM）：把一个宽信道切成几十到几千个窄的子载波，每个子载波慢慢地传（码元时间长，反射的影响就小），所有子载波加起来速度就上去了；每个子载波上再用 QAM。Wi-Fi 6 最高 1024-QAM，Wi-Fi 7 到 4096-QAM：信号离路由器越近、越干净，它就自动换越“密”的调制。</p>
+      <div class="story"><h5>拨号上网的叫声</h5><p>1990 年代，家里用电话线上网，“猫”接通时会先发出一串尖叫和沙沙声。那是两台调制解调器在“试探”：先用几种固定的音调互相认出对方，再一段一段地测这条电话线的频率响应和噪声，最后商量出这条线能承受的最快的调制方式。听起来像噪音，其实是一段非常讲究的对话。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>IEEE 802.3 以太网标准（各条款分别定义 10BASE-T、100BASE-TX、1000BASE-T、10GBASE-T 的物理层）。</li>
+          <li>IEEE 802.11ax、802.11be（Wi-Fi 6、Wi-Fi 7）。</li>
+          <li>谢希仁《计算机网络》第 2 章；A. S. Tanenbaum,《计算机网络》第 2 章。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q1c">
+        <div class="qq" data-a="1"><p>100BASE-TX 先用 4B/5B，线上码元速率是？</p><ol><li>100 M 波特</li><li>125 M 波特</li><li>200 M 波特</li></ol><p class="ex">100 × 5 ÷ 4 = 125。</p></div>
+        <div class="qq" data-a="0"><p>扰码的作用是？</p><ol><li>让一长串 0 变得像随机数，保证有足够的跳变</li><li>加密数据</li><li>压缩数据</li></ol><p class="ex">不是加密：伪随机序列是公开的。</p></div>
+        <div class="qq" data-a="2"><p>Wi-Fi 把一个宽信道切成很多窄的子载波，主要为了对付什么？</p><ol><li>电池不够</li><li>密码被猜</li><li>墙壁反射造成的码元重叠</li></ol><p class="ex">每个子载波码元时间长，反射的影响就小。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="1">
+    <div class="mh"><b>主线 · 第 1 步</b><span>编码</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>不归零、曼彻斯特、差分曼彻斯特，和会对表的接收方</i></p>
+      <p>一位切成两个半格，三种画法画出“A”。再让接收方的钟快 1%、3%、6%：一长串 0 的时候，不归零没有跳变可以对表，就多读或少读了几位；曼彻斯特每一位中间都跳一下，接收方每次都跟着对表，一位也没错。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 net.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>给 <code>diff_manchester</code> 写一个解码函数，再写单元测试：随机生成一千个字节，编码再解码要一模一样；再写 4B/5B 编码（每 4 位换成一个不会有太多 0 的 5 位码），统计最长的连续 0。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>编码 <span class="en" data-say="encoding">encoding</span></b>把 0 和 1 画成电压的规矩。</div>
+    <div data-l="1"><b>曼彻斯特编码 <span class="en" data-say="Manchester encoding">Manchester</span></b>每一位中间都跳一下。</div>
+    <div data-l="1"><b>时钟 <span class="en" data-say="clock">clock</span></b>一拍一拍的节奏。</div>
+    <div data-l="2"><b>码元 <span class="en" data-say="symbol">symbol</span></b>线上的一拍信号，可以带好几位。</div>
+    <div data-l="2"><b>波特 <span class="en" data-say="baud">baud</span></b>每秒多少个码元。</div>
+    <div data-l="2"><b>调制 <span class="en" data-say="modulation">modulation</span></b>用数据去改变载波的振幅、频率或相位。</div>
+    <div data-l="3"><b>扰码 <span class="en" data-say="scrambling">scrambling</span></b>和伪随机序列异或，保证跳变。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>线上只有电压高低。一长串一样的位，接收方会数错；曼彻斯特每位中间跳一下，让它对表，代价是跳得快一倍。</div>
+    <div><i>第二层带走</i>比特率 = 波特率 × log₂M；曼彻斯特一位两个码元。差分曼彻斯特看开头跳不跳。ASK、FSK、PSK、QAM。</div>
+    <div><i>第三层带走</i>速度越高，越靠多电平、多对线、纠错和扰码；无线用 OFDM 加 QAM，离得近就换更密的调制。</div>
+  </div>
+</section>

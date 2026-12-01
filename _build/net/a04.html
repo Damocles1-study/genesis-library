@@ -1,0 +1,185 @@
+<section class="chap" id="c3" data-vol="卷二 · 链路">
+  <div class="vol-h">
+    <div class="k">卷二 · 链路</div>
+    <h2>这一站到下一站</h2>
+    <p>物理层只会送一位一位的电压。可是电脑要送的是一段一段的数据，还要知道送对了没有、丢了怎么办、好几台机器共用一根线时谁先说。这一卷是<b>数据链路层</b>：只管“这一站到相邻的下一站”，把它做得又整齐又可靠。</p>
+  </div>
+  <div class="chead">
+    <div class="big">帧</div>
+    <div>
+      <div class="no">卷二 · 第三章</div>
+      <h2>组帧</h2>
+      <dl><dt>讲什么</dt><dd>一段从哪儿开始、到哪儿结束；旗子和转义；字节填充和比特填充；数一数有几个字节；用“不合规矩的信号”当边界；帧有多长：MTU</dd><dt>装置</dt><dd>插旗子的机器</dd></dl>
+      <div class="crs" data-c="网络"></div>
+      <div class="lvs"><a data-l="1" href="#c3-1">第一层 · 25 分钟</a><a data-l="2" href="#c3-2">第二层 · 40 分钟</a><a data-l="3" href="#c3-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>线上全是 0 和 1，一封信从哪儿开始？</span></div>
+    <div class="l"><i class="j">舅</i><span>在开头和结尾各插一面小旗子。难的是：信里要是正好写着一面旗子呢？</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出为什么要把数据切成帧，帧的开头和结尾是怎样标出来的。</li>
+      <li><span class="lg lg1">一</span>用“转义”的办法，让数据里出现的旗子不被当成结尾。</li>
+      <li><span class="lg lg2">二</span>说出四种组帧方法的做法和缺点；手算字节填充和零比特填充。</li>
+      <li><span class="lg lg3">三</span>说出 PPP、HDLC、以太网各自怎样找帧的边界，以及 MTU 是怎么来的。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c3-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第一章</span><span class="tm">约 25 分钟</span></div>
+    <div class="lyb">
+      <h3>一段一段地送</h3>
+      <p>线上的位一个接一个，不停地流过来。要是整本书连成一长串，中间错了一位，整本书都不知道哪儿错了；中间断了，也不知道从哪儿接上。</p>
+      <p>所以链路层把数据切成一段一段，每段几十到一千多个字节，叫一<b>帧</b>。每一帧自己检查对不对（下一章），错了只丢这一帧。</p>
+
+      <h3>旗子</h3>
+      <p>怎样让对方知道一帧从哪儿开始、到哪儿结束？在每一帧的前后，各放一个特别的字节当“旗子”，比如 <code>7E</code>（二进制 <code>01111110</code>）。对方一看到旗子，就知道“新的一帧开始了”；再看到旗子，“这一帧结束了”。</p>
+
+      <h3>数据里正好有旗子怎么办</h3>
+      <p>数据可以是任何字节：一张图片、一段声音，里面很可能正好有一个 <code>7E</code>。对方会以为这一帧到这儿就结束了，后面全乱了。</p>
+      <p>办法和你在小蟒里写引号一样。字符串用引号括起来，可要是字符串里也想要一个引号呢？前面加一个反斜杠：<code>'I\'m'</code>。反斜杠的意思是“后面这个不是结尾，是普通的字”。</p>
+      <p>帧也这样：再找一个字节 <code>7D</code> 当“转义符”。数据里每碰到一个 <code>7E</code>，就换成 <code>7D 5E</code>；碰到 <code>7D</code> 本身，换成 <code>7D 5D</code>（<code>5E</code> 和 <code>5D</code> 是原来的字节改一位得到的）。这样，真正的数据里就<b>永远不会出现</b> <code>7E</code>，旗子就不会认错。对方收到以后，看到 <code>7D</code> 就把后面那个字节改回去。这叫<b>字节填充</b>。</p>
+      <div class="fig" id="stuffFig">
+        <div class="fig-label">装置 · 第三章 · 一</div>
+        <h4>插旗子的机器</h4>
+        <p class="how">在框里打几个字，或者点按钮往数据里塞一个“捣乱”的字节。下面是线上真正走的字节：<b style="color:var(--main)">紫红</b>的是旗子，<b style="color:var(--ter)">青色</b>的是加进去的转义。</p>
+        <div class="inrow"><input type="text" id="sfIn" value="Hi~} 小格" aria-label="要发的字" autocomplete="off"></div>
+        <div class="row"><button class="btn" data-a="7E">塞一个 7E</button><button class="btn" data-a="7D">塞一个 7D</button><button class="btn" data-x="clr">清空</button></div>
+        <div class="bytes" id="sfOut"></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>小蟒里的 <code>'\n'</code> 是换行，<code>'\\'</code> 才是一个反斜杠。网页里想显示一个 <code>&lt;</code>，要写成 <code>&amp;lt;</code>。都是“转义”：用一个特别的记号，说“后面这个照字面意思理解”。</p>
+      </div>
+
+      <h3>主线：第 3 步</h3>
+      <p>第 3 步写 <code>stuff</code>（加旗子、做转义）和 <code>unstuff_stream</code>（从一长串字节里按旗子切出一帧一帧）。甲发三帧，第二帧故意放了 <code>7E</code> 和 <code>7D</code>：</p>
+<pre class="out">线上走的字节： 7E 41 7D 5E 42 7D 5D 43 7E   ← 数据里的 7E、7D 前面都加了 7D
+乙切出第 1 帧：E7 AC AC E4 B8 80 E5 B8 A7     和发的一样吗？True
+乙切出第 2 帧：41 7E 42 7D 43                 和发的一样吗？True
+乙切出第 3 帧：E6 9C 80 E5 90 8E E4 B8 80 E5 B8 A7 和发的一样吗？True</pre>
+      <div class="task" data-id="net-t3a">
+        <div class="th"><b>纸上的帧</b></div>
+        <div class="tb"><p>在一张纸条上，用“★”当旗子、用“/”当转义，给大人“发”一句话：<code>我有3★和1/</code>。先自己写出纸条上应该是什么（提示：“★”写成“/☆”，“/”写成“//”，开头结尾各一个★）。请大人只看纸条还原这句话。</p></div>
+      </div>
+      <div class="pass" data-id="net-q3a">
+        <div class="qq" data-a="1"><p>为什么要把数据切成一帧一帧？</p><ol><li>帧比较好看</li><li>出错了只丢一帧，还能知道从哪儿接上</li><li>线只能送一个字节</li></ol><p class="ex">一段一段检查，一段一段补。</p></div>
+        <div class="qq" data-a="0"><p>帧前后的旗子是什么作用？</p><ol><li>标出一帧的开头和结尾</li><li>表示这一帧很重要</li><li>加密</li></ol><p class="ex">看到旗子就知道一帧开始或结束了。</p></div>
+        <div class="qq" data-a="2"><p>数据里有一个 7E，填充以后变成？</p><ol><li>7E 7E</li><li>什么都不变</li><li>7D 5E</li></ol><p class="ex">前面加转义符 7D，原字节改成 5E。</p></div>
+        <div class="qq" data-a="1"><p>小蟒里 <code>'I\'m'</code> 的反斜杠，和帧里的什么一样？</p><ol><li>旗子</li><li>转义符 7D</li><li>CRC</li></ol><p class="ex">都是在说“后面这个不是结尾”。</p></div>
+        <div class="qq" data-in="7D 5D|7d 5d|7D5D"><p>数据里的 7D 本身，填充以后写成什么？（两个十六进制字节，用空格隔开）</p><p class="ex">转义符自己也要转义：7D 5D。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c3-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第三章 · 数据链路层：功能和组帧</span><span class="tm">约 40 分钟</span><span class="sum">链路层的功能；透明传输；字符计数法、字节填充、零比特填充、违规编码法；手算题。</span></div>
+    <div class="lyb">
+      <h3>链路层管什么</h3>
+      <p>408 把数据链路层的功能归成几条：为网络层提供服务（无确认无连接、有确认无连接、有确认面向连接）、<b>组帧</b>、<b>差错控制</b>（第四章）、<b>流量控制和可靠传输</b>（第五章）、<b>介质访问控制</b>（第六章）。这一卷一章讲一样。今天的有线以太网只做“组帧 + 检错 + 介质访问”，提供<b>无确认无连接</b>服务：错帧直接丢，可靠性交给上面的 TCP；无线局域网出错率高，所以在链路层就做确认和重传。</p>
+      <p><b>透明传输</b>：不管上层交下来的数据是什么样的位组合，链路层都能原样送过去，不会把数据误当成控制信息。组帧方法的核心难点就在这里。</p>
+      <h3>四种组帧方法</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>方法</th><th>做法</th><th>问题</th></tr>
+          <tr><td>字符计数法</td><td>帧头放一个数，说这一帧有几个字节</td><td>计数字段一错，后面全部失去同步，再也找不回边界</td></tr>
+          <tr><td>字符（字节）填充的首尾定界符法</td><td>用特定字符（如 PPP 的 7E）标开头结尾；数据中的定界符和转义符前加转义符 7D</td><td>帧长随数据变化，最坏情况翻倍</td></tr>
+          <tr><td>零比特填充的首尾标志法</td><td>标志 01111110；发送方在数据中每遇到连续 5 个 1 就插一个 0，接收方连续 5 个 1 后删掉一个 0</td><td>按位处理，适合硬件；HDLC 和同步 PPP 用它</td></tr>
+          <tr><td>违规编码法</td><td>用物理层里“正常数据不会出现”的码元当边界（比如曼彻斯特里“高—高”“低—低”）</td><td>依赖具体的物理层编码；不用填充，效率高</td></tr>
+        </table>
+      </div>
+      <div class="pit"><h5>零比特填充数的是“五个 1”</h5><p>是“连续 5 个 1 后插 0”，不是 6 个；插的这个 0 不管后面是 0 还是 1 都要插。接收方是“连续 5 个 1 后面的 0 删掉”；如果 5 个 1 后面是 1，说明是标志或出错。</p></div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）要发送的位串是 <code>0111111111110111110</code>，零比特填充后是什么？（2）接收方收到（已去掉首尾标志）<code>0110111110111110001</code>，原始数据是什么？（3）PPP 异步链路上要发 4 个字节 <code>7E 31 7D 32</code>，线上（含首尾标志）是什么？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）从左往右数连续的 1：开头一个 0，接着十一个 1，在第 5 个 1 后插 0，再数 5 个 1 后又插 0，剩一个 1；然后 0；再五个 1 后插 0；最后 0。结果 <code>0111110111110101111100</code>（原来 19 位，插了 3 个 0，22 位）。</p>
+          <p>（2）找“11111 0”删掉那个 0：<code>011011111<s>0</s>11111<s>0</s>001</code> → <code>01101111111111001</code>。</p>
+          <p>（3）<code>7E 7D 5E 31 7D 5D 32 7E</code>。（这几题的答案都可以用主线第 3 步的函数验证。）</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>验证你的手算</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+          <p>主线第 3 步的文件里有 <code>stuff</code>、<code>bit_stuff</code>、<code>bit_unstuff</code>。在终端里进入 Python 的交互模式，导入它们（文件名要是 <code>net.py</code>；导入时文件末尾的 <code>demo()</code> 不会运行，因为它写在 <code>if __name__ == '__main__'</code> 下面）：</p>
+<pre class="sh">% python3
+&gt;&gt;&gt; from net import *
+&gt;&gt;&gt; ''.join(map(str, bit_stuff([int(c) for c in '0111111111110111110'])))
+'0111110111110101111100'
+&gt;&gt;&gt; stuff(bytes([0x7E, 0x31, 0x7D, 0x32])).hex(' ')
+'7e 7d 5e 31 7d 5d 32 7e'</pre>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>TCP 是“字节流”，应用层自己定的协议怎样从字节流里切出一条一条消息？</p>
+        <details><summary>看要点</summary><div><p>和链路层组帧是同一个问题，办法也一样：（1）长度前缀（先发 4 字节长度，再发内容：字符计数法，HTTP 的 Content-Length、很多二进制协议）；（2）定界符（每条以换行结束，配合转义：Redis 的 RESP、SMTP 用 “.” 单独一行结束并做“点填充”）；（3）固定长度。长度前缀最常用，但要防止对方给一个超大的长度把内存耗尽。第二十一章的聊天室会自己定一个。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q3b">
+        <div class="qq" data-a="0"><p>计数字段出错后再也找不回帧边界的是？</p><ol><li>字符计数法</li><li>字节填充法</li><li>零比特填充法</li></ol><p class="ex">没有定界符，一错到底。</p></div>
+        <div class="qq" data-in="011111010"><p><code>01111110</code> 做零比特填充，结果是？</p><p class="ex">五个 1 后插 0：0 11111 0 10。</p></div>
+        <div class="qq" data-a="2"><p>链路层的“透明传输”指的是？</p><ol><li>数据加密后别人看不见</li><li>数据走光纤</li><li>任意位组合都能原样送达，不会被误当成控制信息</li></ol><p class="ex">填充就是为了透明。</p></div>
+        <div class="qq" data-a="1"><p>有线以太网向上提供的服务是？</p><ol><li>有确认面向连接</li><li>无确认无连接</li><li>有确认无连接</li></ol><p class="ex">错帧直接丢，可靠交给 TCP。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c3-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实协议怎样找边界</span><span class="tm">约 15 分钟</span><span class="sum">PPP 的 7E 和 7D；以太网的前导码、帧间隔和“载波消失”；MTU 1500 是怎么来的；COBS。</span></div>
+    <div class="lyb">
+      <h3>PPP 和 HDLC</h3>
+      <p>点对点协议 PPP（RFC 1661、1662）在拨号、ADSL（PPPoE）这些点对点链路上用了几十年。它的帧就是本章的样子：<code>7E</code> 开头，地址 <code>FF</code>、控制 <code>03</code>、两字节的协议号（表示里面装的是 IP 还是别的）、数据、2 或 4 字节的校验、<code>7E</code> 结尾。在面向字节的异步链路上用 <code>7D</code> 转义，在同步链路上用零比特填充，这一套直接继承自更早的 HDLC。</p>
+      <h3>以太网不用填充</h3>
+      <p>以太网帧前面有 7 个字节 <code>10101010</code> 的<b>前导码</b>（让接收方锁住时钟）和 1 个字节 <code>10101011</code> 的<b>帧开始定界符</b>（最后两个 1 说“下一位就是帧了”）。帧的结尾靠物理层：10 兆以太网是“载波消失”（线上没有跳变了），快速以太网用 4B/5B 里专门留出的、数据里不会出现的符号（这就是“违规编码法”）。帧与帧之间至少空 96 位的时间。所以以太网的数据里出现什么字节都不用转义。</p>
+      <h3>MTU 1500 是怎么来的</h3>
+      <p>以太网帧的数据部分最多 1500 字节，这个数字决定了今天互联网上绝大多数包的大小（第八章的“最大传送单元” MTU）。它是 1970 年代末定下的折中：帧越长，出错的可能越大、别人等得越久、网卡要的缓冲内存越多（当时内存很贵）；帧越短，首部占的比例越大。后来有了“巨型帧”（9000 字节），只在数据中心等少数地方用：一路上所有设备都得支持才行。</p>
+      <h3>COBS：只多一个字节</h3>
+      <p>字节填充最坏情况会让帧长翻倍（数据全是 7E）。1997 年有人提出 COBS（固定开销字节填充）：把数据切成不含 0 的小段，每段前面写“到下一个 0 还有几个字节”，于是数据里就没有 0 了，可以拿 0 当帧边界；每 254 个字节最多多 1 个字节的开销。很多单片机之间的串口通信用它。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>RFC 1661（PPP）、RFC 1662（PPP 的 HDLC 式成帧）。</li>
+          <li>IEEE 802.3 第 3、4 章（MAC 帧格式和帧间隔）。</li>
+          <li>S. Cheshire, M. Baker, “Consistent Overhead Byte Stuffing”, <i>SIGCOMM</i>, 1997。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q3c">
+        <div class="qq" data-a="1"><p>以太网的帧开始定界符最后两位是？</p><ol><li>10</li><li>11</li><li>00</li></ol><p class="ex">10101011：最后的 11 说帧要开始了。</p></div>
+        <div class="qq" data-a="0"><p>以太网帧的数据部分最多多少字节？</p><ol><li>1500</li><li>9000</li><li>64</li></ol><p class="ex">标准 MTU 1500；巨型帧不是标准的一部分。</p></div>
+        <div class="qq" data-a="2"><p>COBS 拿什么当帧边界？</p><ol><li>7E</li><li>FF</li><li>0</li></ol><p class="ex">编码后数据里没有 0。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="3">
+    <div class="mh"><b>主线 · 第 3 步</b><span>帧</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>旗子 7E、转义 7D 的字节填充，和 HDLC 的比特填充</i></p>
+      <p>每一帧前后各放一个旗子 7E；数据里碰到 7E 或 7D，就在前面加 7D、自己异或 20。乙从一长串字节里按旗子切出三帧，和发的一模一样，包括中间那个故意放进去的 7E。比特填充：连着五个 1 塞一个 0。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 net.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>给 <code>stuff</code> 和 <code>unstuff_stream</code> 写“往返”测试（随机数据，包括全是 7E 的）；算一算：随机数据里字节填充平均让帧长多百分之几（理论上约 2 ÷ 256 ≈ 0.8%），用代码验证。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>帧 <span class="en" data-say="frame">frame</span></b>链路层送的一段数据。</div>
+    <div data-l="1"><b>旗子 <span class="en" data-say="flag">flag</span></b>标出帧开头和结尾的特别字节。</div>
+    <div data-l="1"><b>转义 <span class="en" data-say="escape">escape</span></b>说“后面这个照字面理解”。</div>
+    <div data-l="2"><b>透明传输 <span class="en" data-say="transparent transmission">transparency</span></b>任何数据都能原样送过去。</div>
+    <div data-l="2"><b>零比特填充 <span class="en" data-say="bit stuffing">bit stuffing</span></b>连续五个 1 后插一个 0。</div>
+    <div data-l="3"><b>前导码 <span class="en" data-say="preamble">preamble</span></b>以太网帧前面让对方对表的 7 个字节。</div>
+    <div data-l="3"><b>最大传送单元 <span class="en" data-say="maximum transmission unit">MTU</span></b>一帧能装的最多数据。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>数据切成帧，前后插旗子；数据里的旗子和转义符前面再加一个转义符，旗子就不会认错。</div>
+    <div><i>第二层带走</i>四种组帧：计数、字节填充（7E 变 7D 5E）、零比特填充（五个 1 插 0）、违规编码。核心是透明传输。</div>
+    <div><i>第三层带走</i>PPP 用 7E/7D；以太网靠前导码和物理层的特殊符号，不用填充；MTU 1500 是 1970 年代的折中。</div>
+  </div>
+</section>

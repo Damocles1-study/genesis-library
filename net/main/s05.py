@@ -1,0 +1,495 @@
+# 第 5 步（共 7 步）的完整代码：包含第 0—5 步
+# ---------- 第 0 步 · 两台小芯，一根线 ----------
+# 《调度》里，每台小芯上跑着一个内核。这本书只写内核里管网络的那一部分，
+# 所以不再一条一条跑小芯的指令，只模拟“线上发生了什么、什么时候发生”。
+# 时间的单位是微秒（百万分之一秒）。
+import heapq
+import random
+from collections import deque
+
+
+class Sim:
+    """一个按时间顺序处理事件的“钟”：at(t, 事) 预约 t 时刻做一件事，run() 一件一件做完"""
+    def __init__(self):
+        self.now = 0.0
+        self.q = []
+        self.k = 0                       # 同一时刻的事，按预约的先后做
+
+    def at(self, t, fn, *args):
+        self.k += 1
+        heapq.heappush(self.q, (t, self.k, fn, args))
+
+    def after(self, dt, fn, *args):
+        self.at(self.now + dt, fn, *args)
+
+    def run(self, until=float('inf')):
+        while self.q and self.q[0][0] <= until:
+            t, _, fn, args = heapq.heappop(self.q)
+            self.now = t
+            fn(*args)
+        self.now = max(self.now, min(until, self.now if not self.q else until))
+
+
+SIM = Sim()
+LIGHT = 2e8                              # 信号在铜线和光纤里大约每秒走 2 亿米（光速的三分之二）
+
+
+def us(t):
+    """把微秒写成好读的样子"""
+    if t >= 1e6:
+        return f'{t / 1e6:.3f} 秒'
+    if t >= 1e3:
+        return f'{t / 1e3:.3f} 毫秒'
+    return f'{t:.2f} 微秒'
+
+
+class Wire:
+    """一根线：两头各接一台机器。bps 是每秒能送多少位，meters 是线有多长"""
+    def __init__(self, a, b, bps=1e6, meters=1000):
+        self.ends = [a, b]
+        self.bps = bps
+        self.meters = meters
+        self.busy_until = {a: 0.0, b: 0.0}   # 每个方向各自排队（全双工）
+        a.wire = self
+        b.wire = self
+
+    def other(self, me):
+        return self.ends[1] if self.ends[0] is me else self.ends[0]
+
+    def send(self, me, data):
+        """me 把 data（字节串）放上线；返回对方收齐的时刻"""
+        bits = len(data) * 8
+        start = max(SIM.now, self.busy_until[me])
+        t_tx = bits / self.bps * 1e6           # 发送时延：一位一位推上线
+        t_prop = self.meters / LIGHT * 1e6     # 传播时延：信号在线上走
+        self.busy_until[me] = start + t_tx
+        done = start + t_tx + t_prop
+        SIM.at(done, self.other(me).receive, data)
+        return start, t_tx, t_prop, done
+
+
+class Host:
+    """一台小芯。现在它只会两件事：往线上发一串字节，收到了记下来"""
+    def __init__(self, name):
+        self.name = name
+        self.wire = None
+        self.inbox = []
+
+    def send(self, data):
+        return self.wire.send(self, data)
+
+    def receive(self, data):
+        self.inbox.append((SIM.now, data))
+
+
+def demo():
+    a, b = Host('甲'), Host('乙')
+    Wire(a, b, bps=1e6, meters=2000)
+    msg = '你好'.encode('utf-8')
+    start, tx, prop, done = a.send(msg)
+    SIM.run()
+    print(f'甲发“你好”：{len(msg)} 个字节 = {len(msg) * 8} 位，线速 1 Mbps，线长 2 千米')
+    print(f'  发送时延 {us(tx)}（把 {len(msg) * 8} 位推上线），传播时延 {us(prop)}（信号走 2 千米）')
+    print(f'  乙在 {us(b.inbox[0][0])} 收齐：“{b.inbox[0][1].decode()}”')
+    print(f'  线上同时“飞着”的位数（时延带宽积）= 1 Mbps × {us(prop)} = {1e6 * prop / 1e6:.0f} 位')
+
+# ---------- 第 1 步 · 把 0 和 1 变成电压 ----------
+# 线上没有“0”和“1”，只有高电压和低电压。一位切成两个半格，用不同的办法画出来。
+def nrz(bits):
+    """不归零：1 是高，0 是低。每一位两个半格一样"""
+    out = []
+    for b in bits:
+        out += [1, 1] if b else [0, 0]
+    return out
+
+
+def manchester(bits):
+    """曼彻斯特（以太网的约定）：每一位中间都跳一下；0 是高→低，1 是低→高"""
+    out = []
+    for b in bits:
+        out += [0, 1] if b else [1, 0]
+    return out
+
+
+def diff_manchester(bits):
+    """差分曼彻斯特：每一位中间都跳；位开头跳一下是 0，不跳是 1"""
+    out, level = [], 1
+    for b in bits:
+        if b == 0:
+            level = 1 - level              # 开头跳
+        out += [level, 1 - level]
+        level = 1 - level                  # 中间跳
+    return out
+
+
+def to_bits(data):
+    return [(byte >> (7 - i)) & 1 for byte in data for i in range(8)]
+
+
+def from_bits(bits):
+    return bytes(sum(bits[i + k] << (7 - k) for k in range(8)) for i in range(0, len(bits) - 7, 8))
+
+
+def wave(levels):
+    """把电压画成一行字：高是 ‾，低是 _"""
+    return ''.join('‾' if v else '_' for v in levels)
+
+
+def fine(levels, per_half=10):
+    """把每个半格拉长成 per_half 个小刻度：这就是线上的“电压随时间”"""
+    return [v for v in levels for _ in range(per_half)]
+
+
+def edges(sig):
+    return [i for i in range(1, len(sig)) if sig[i] != sig[i - 1]]
+
+
+def read_nrz(sig, drift, per_bit=20):
+    """接收方的钟快了 drift：每一位它以为只有 per_bit × (1 − drift) 个刻度。
+    在一位的正中间读；看到电压一跳，就知道到了一位的开头，重新对表。"""
+    p, e = per_bit * (1 - drift), edges(sig)
+    bits, t, k = [], p / 2, 0
+    while t < len(sig):
+        bits.append(sig[int(t)])
+        while k < len(e) and e[k] <= t:
+            k += 1
+        if k < len(e) and e[k] < t + p:            # 下一位之前有一跳：照这一跳对表
+            t = e[k] + p / 2
+        else:                                      # 一长串一样的位，没有跳：只能照自己的钟数
+            t += p
+    return bits
+
+
+def read_manchester(sig, drift, per_bit=20):
+    """每一位中间都有一跳。找到这一跳，读它往哪边跳；下一跳应该在一位以后，在那附近找"""
+    p, e = per_bit * (1 - drift), edges(sig)
+    if not e:
+        return []
+    bits, cur = [], e[0]
+    while True:
+        bits.append(sig[cur])                      # 跳到高是 1，跳到低是 0
+        near = [x for x in e if cur + 0.7 * p <= x <= cur + 1.3 * p]
+        if not near:
+            break
+        cur = min(near, key=lambda x: abs(x - cur - p))
+    return bits
+
+
+def demo():
+    bits = [0, 1, 0, 0, 0, 0, 0, 1]
+    print('一个字节 01000001（字母 A）的三种画法：')
+    print('  不归零      ', wave(nrz(bits)))
+    print('  曼彻斯特    ', wave(manchester(bits)))
+    print('  差分曼彻斯特', wave(diff_manchester(bits)))
+    data = b'\x00\x00\x00\x00\x00\x00 OK'           # 前面一长串 0：不归零最怕这个
+    sent = to_bits(data)
+    for drift in (0.0, 0.01, 0.03, 0.06):
+        a = read_nrz(fine(nrz(sent)), drift)[:len(sent)]
+        b = read_manchester(fine(manchester(sent)), drift)[:len(sent)]
+        ea = sum(x != y for x, y in zip(a, sent)) + abs(len(a) - len(sent))
+        eb = sum(x != y for x, y in zip(b, sent)) + abs(len(b) - len(sent))
+        print(f'接收方的钟快 {drift:.0%}：不归零读错 {ea:2} 位，曼彻斯特读错 {eb:2} 位')
+    print('曼彻斯特每一位都跳一下，接收方跟着跳对表；代价是同样的位要跳两倍那么快。')
+
+# ---------- 第 2 步 · 线有多快：带宽、噪声和两个公式 ----------
+import math
+
+
+def nyquist(hz, levels):
+    """奈奎斯特：没有噪声时，每秒最多传 2 × 带宽 × log2(电平数) 位"""
+    return 2 * hz * math.log2(levels)
+
+
+def shannon(hz, snr_db):
+    """香农：有噪声时，每秒最多传 带宽 × log2(1 + 信噪比) 位（信噪比要先从分贝换回倍数）"""
+    return hz * math.log2(1 + 10 ** (snr_db / 10))
+
+
+class NoisyWire(Wire):
+    """会出错的线：每一位都有 ber 的可能被噪声翻过来"""
+    def __init__(self, a, b, bps=1e6, meters=1000, ber=0.0, seed=1):
+        super().__init__(a, b, bps, meters)
+        self.ber = ber
+        self.rng = random.Random(seed)
+        self.flipped = 0
+
+    def send(self, me, data):
+        if self.ber:
+            data = bytearray(data)
+            for i in range(len(data)):
+                for k in range(8):
+                    if self.rng.random() < self.ber:
+                        data[i] ^= 1 << k
+                        self.flipped += 1
+            data = bytes(data)
+        return super().send(me, data)
+
+
+LINKS = [('双绞线（教室里）', 100e6, 100, 1e-9), ('光纤（北京到上海）', 1e9, 1.2e6, 1e-12),
+         ('无线（隔一堵墙）', 54e6, 30, 1e-5), ('同步卫星（一上一下）', 50e6, 7.2e7, 1e-7)]
+
+
+def demo():
+    print(f'电话线 3000 赫兹、两种电平，奈奎斯特上限 {nyquist(3000, 2):.0f} 位/秒；十六种电平 {nyquist(3000, 16):.0f} 位/秒')
+    print(f'同一根线信噪比 30 分贝（一千倍），香农上限 {shannon(3000, 30):.0f} 位/秒：电平再多也超不过它')
+    size = 1_000_000                                   # 一个 1 MB 的文件
+    print(f'把一个 {size // 1000} KB 的文件送过四种线：')
+    for name, bps, m, ber in LINKS:
+        SIM.__init__()
+        a, b = Host('甲'), Host('乙')
+        w = NoisyWire(a, b, bps, m, ber, seed=7)
+        start, tx, prop, done = a.send(bytes(size))
+        SIM.run()
+        print(f'  {name:<10} 发送 {us(tx):>12}  传播 {us(prop):>12}  共 {us(done):>12}  翻了 {w.flipped} 位')
+    print('线越长，传播时延越大；线越快，发送时延越小。噪声会把 0 翻成 1，第 4 步要能发现它。')
+
+# ---------- 第 3 步 · 帧：一段一段地发 ----------
+# 线上是一长串字节。收的人怎么知道一段从哪儿开始、到哪儿结束？在两头放一个“旗子” 7E。
+# 要是数据里本来就有 7E 呢？就在它前面放一个“转义” 7D，再把它改一改（PPP 的办法）。
+FLAG, ESC = 0x7E, 0x7D
+
+
+def stuff(payload):
+    """字节填充：数据里的 7E、7D 都换成 7D 加（原字节 ^ 0x20）"""
+    out = bytearray([FLAG])
+    for x in payload:
+        if x in (FLAG, ESC):
+            out += bytes([ESC, x ^ 0x20])
+        else:
+            out.append(x)
+    out.append(FLAG)
+    return bytes(out)
+
+
+def unstuff_stream(stream):
+    """从一长串字节里切出一帧一帧"""
+    frames, cur, inside, esc = [], bytearray(), False, False
+    for x in stream:
+        if x == FLAG:
+            if inside and cur:
+                frames.append(bytes(cur))
+            cur, inside, esc = bytearray(), True, False
+        elif inside:
+            if esc:
+                cur.append(x ^ 0x20)
+                esc = False
+            elif x == ESC:
+                esc = True
+            else:
+                cur.append(x)
+    return frames
+
+
+def bit_stuff(bits):
+    """比特填充（HDLC）：连着五个 1，后面塞一个 0，数据里就永远不会出现旗子 01111110"""
+    out, run = [], 0
+    for b in bits:
+        out.append(b)
+        run = run + 1 if b else 0
+        if run == 5:
+            out.append(0)
+            run = 0
+    return out
+
+
+def bit_unstuff(bits):
+    out, run, skip = [], 0, False
+    for b in bits:
+        if skip:
+            skip = False
+            run = 0
+            continue
+        out.append(b)
+        run = run + 1 if b else 0
+        if run == 5:
+            skip = True
+    return out
+
+
+class FrameHost(Host):
+    """收到的字节先堆起来，再按旗子切成帧"""
+    def __init__(self, name):
+        super().__init__(name)
+        self.stream = bytearray()
+        self.frames = []
+
+    def send_frame(self, payload):
+        return self.send(stuff(payload))
+
+    def receive(self, data):
+        self.stream += data
+        self.frames = unstuff_stream(self.stream)
+
+
+def demo():
+    SIM.__init__()
+    a, b = FrameHost('甲'), FrameHost('乙')
+    Wire(a, b, bps=1e6, meters=100)
+    msgs = ['第一帧'.encode(), bytes([0x41, 0x7E, 0x42, 0x7D, 0x43]), '最后一帧'.encode()]
+    for m in msgs:
+        a.send_frame(m)
+    SIM.run()
+    print('线上走的字节：', stuff(msgs[1]).hex(' ').upper(), '  ← 数据里的 7E、7D 前面都加了 7D')
+    for i, f in enumerate(b.frames):
+        print(f'乙切出第 {i + 1} 帧：{f.hex(" ").upper():<30} 和发的一样吗？{f == msgs[i]}')
+    bits = [0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0]
+    s = bit_stuff(bits)
+    print('比特填充：', ''.join(map(str, bits)), '→', ''.join(map(str, s)), '→ 去掉以后', ''.join(map(str, bit_unstuff(s))))
+
+# ---------- 第 4 步 · 出错了吗：CRC ----------
+# 每一帧末尾附上 4 个字节的“指纹”CRC-32。收的人重算一遍，对不上就扔掉。
+def crc32(data):
+    """一位一位地做模 2 除法（以太网用的生成多项式 04C11DB7，反着排是 EDB88320）"""
+    crc = 0xFFFFFFFF
+    for x in data:
+        crc ^= x
+        for _ in range(8):
+            crc = (crc >> 1) ^ (0xEDB88320 if crc & 1 else 0)
+    return crc ^ 0xFFFFFFFF
+
+
+def checksum16(data):
+    """互联网校验和：两个字节一组加起来，进位绕回来加，最后取反（IP、UDP、TCP 用它）"""
+    if len(data) % 2:
+        data += b'\x00'
+    s = 0
+    for i in range(0, len(data), 2):
+        s += (data[i] << 8) | data[i + 1]
+        s = (s & 0xFFFF) + (s >> 16)
+    return ~s & 0xFFFF
+
+
+def seal(payload):
+    return payload + crc32(payload).to_bytes(4, 'big')
+
+
+def check(frame):
+    """返回 (对不对, 数据)"""
+    body, tail = frame[:-4], frame[-4:]
+    return crc32(body).to_bytes(4, 'big') == tail, body
+
+
+class CRCHost(FrameHost):
+    def __init__(self, name):
+        super().__init__(name)
+        self.good, self.bad = [], 0
+
+    def send_frame(self, payload):
+        return self.send(stuff(seal(payload)))
+
+    def receive(self, data):
+        super().receive(data)
+        self.good, self.bad = [], 0
+        for f in self.frames:
+            ok, body = check(f) if len(f) >= 4 else (False, b'')
+            if ok:
+                self.good.append(body)
+            else:
+                self.bad += 1
+
+
+def demo():
+    import zlib
+    print('自己算的 CRC-32 和 Python 自带的 zlib.crc32 一样吗？', crc32(b'xiaoxin') == zlib.crc32(b'xiaoxin'))
+    print(f'“123456789” 的 CRC-32 = {crc32(b"123456789"):08X}（这是公认的检验值 CBF43926）')
+    for ber in (1e-4, 1e-3):
+        SIM.__init__()
+        a, b = CRCHost('甲'), CRCHost('乙')
+        w = NoisyWire(a, b, bps=1e6, meters=100, ber=ber, seed=3)
+        sent = [f'第{i:03d}帧：小芯的网'.encode() for i in range(500)]
+        for p in sent:
+            a.send_frame(p)
+        SIM.run()
+        wrong = sum(1 for p in b.good if p not in sent)
+        print(f'误码率 {ber}：线上翻了 {w.flipped} 位；乙收下 {len(b.good)} 帧，扔掉 {b.bad} 帧，'
+              f'收下的里头错的 {wrong} 帧，丢了旗子没切出来的 {500 - len(b.good) - b.bad} 帧')
+    print('CRC 只负责“发现”，不负责“改对”。扔掉的帧怎么办？下一步：重发。')
+
+# ---------- 第 5 步 · 丢了就重发：停等、回退 N、选择重传 ----------
+# 为了看清楚，这一步不再一个字节一个字节地模拟，只看“一帧什么时候到、到没到”。
+class Link:
+    """一条会丢帧的线：发一帧要 t_frame 微秒，走过去要 t_prop 微秒，loss 是丢掉的可能"""
+    def __init__(self, t_frame, t_prop, loss, seed=5):
+        self.t_frame, self.t_prop, self.loss = t_frame, t_prop, loss
+        self.rng = random.Random(seed)
+        self.free = 0.0
+
+    def send(self, deliver, *msg, ack=False):
+        start = max(SIM.now, self.free) if not ack else SIM.now
+        t = self.t_frame if not ack else self.t_frame / 20      # 确认帧很短
+        if not ack:
+            self.free = start + t
+        if self.rng.random() >= self.loss:
+            SIM.at(start + t + self.t_prop, deliver, *msg)
+        return start + t
+
+
+def arq(kind, n=200, W=7, t_frame=100.0, t_prop=500.0, loss=0.1, seed=5):
+    """用 kind（'stop' / 'gbn' / 'sr'）把 n 帧可靠地送过去。返回 (总时间, 发了几次, 信道利用率)"""
+    SIM.__init__()
+    fwd, back = Link(t_frame, t_prop, loss, seed), Link(t_frame, t_prop, loss, seed + 1)
+    if kind == 'stop':
+        W = 1
+    timeout = 2 * (t_frame + t_prop) + 50
+    st = {'base': 0, 'next': 0, 'sent': 0, 'expect': 0, 'acked': set(), 'got': set(), 'timer': {}}
+
+    def pump():
+        while st['next'] < n and st['next'] < st['base'] + W:
+            transmit(st['next'])
+            st['next'] += 1
+
+    def transmit(i):
+        st['sent'] += 1
+        end = fwd.send(on_frame, i)
+        st['timer'][i] = end + timeout
+        SIM.at(end + timeout, on_timeout, i, end + timeout)
+
+    def on_timeout(i, when):
+        if st['timer'].get(i) != when or i < st['base'] or i in st['acked']:
+            return
+        if kind == 'sr':
+            transmit(i)                        # 只重发这一帧
+        else:
+            for k in range(st['base'], st['next']):
+                transmit(k)                    # 从没确认的那一帧起，全部重发
+
+    def on_frame(i):
+        if kind == 'sr':
+            if i < st['expect'] + W:
+                st['got'].add(i)
+                while st['expect'] in st['got']:
+                    st['expect'] += 1
+            back.send(on_ack, i, ack=True)     # 每一帧单独确认
+        else:
+            if i == st['expect']:
+                st['expect'] += 1
+            back.send(on_ack, st['expect'] - 1, ack=True)   # 累积确认：这一帧以前的都收到了
+
+    def on_ack(a):
+        if kind == 'sr':
+            st['acked'].add(a)
+            while st['base'] in st['acked']:
+                st['base'] += 1
+        elif a >= st['base']:
+            st['base'] = a + 1
+        pump()
+
+    pump()
+    SIM.run()
+    total = SIM.now
+    return total, st['sent'], n * t_frame / total
+
+
+def demo():
+    t_frame, t_prop = 100.0, 500.0
+    print(f'一帧发 {t_frame:.0f} 微秒，走过去 {t_prop:.0f} 微秒；一共送 200 帧')
+    print(f'{"":14}{"丢帧率":>6}{"发了几次":>8}{"总时间":>14}{"利用率":>8}{"公式（不丢时）":>14}')
+    for loss in (0.0, 0.1, 0.3):
+        for kind, W, name in (('stop', 1, '停等'), ('gbn', 7, '回退 N（窗口 7）'), ('sr', 7, '选择重传（7）'), ('gbn', 13, '回退 N（窗口 13）')):
+            total, sent, u = arq(kind, W=W, loss=loss)
+            f = min(1, W * t_frame / (t_frame + 2 * t_prop))
+            print(f'{name:<14}{loss:>6.0%}{sent:>8}{us(total):>14}{u:>8.1%}{f:>14.1%}')
+    print('窗口要多大才能让线一直忙？W ≥ (发一帧 + 两倍传播) ÷ 发一帧 = (100 + 1000) ÷ 100 = 11。')
+
+if __name__ == '__main__':
+    demo()

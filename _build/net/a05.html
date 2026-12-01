@@ -1,0 +1,215 @@
+<section class="chap" id="c4" data-vol="卷二 · 链路">
+  <div class="chead">
+    <div class="big">错</div>
+    <div>
+      <div class="no">卷二 · 第四章</div>
+      <h2>差错检测</h2>
+      <dl><dt>讲什么</dt><dd>噪声会把位翻过来；用余数当指纹；模 2 除法和循环冗余校验（CRC）；生成多项式；互联网校验和；检错和纠错</dd><dt>装置</dt><dd>一步一步的模 2 除法；三种指纹谁抓得住</dd></dl>
+      <div class="crs" data-c="网络 数学"></div>
+      <div class="lvs"><a data-l="1" href="#c4-1">第一层 · 30 分钟</a><a data-l="2" href="#c4-2">第二层 · 45 分钟</a><a data-l="3" href="#c4-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>《地基》里学过：多发一位“奇偶校验”。网线也这样？</span></div>
+    <div class="l"><i class="j">舅</i><span>奇偶只能抓住翻了一位的。网线上噪声一来，常常一连翻好几位。要一个更厉害的“指纹”。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用“除以一个数的余数”当指纹，说出对方是怎样发现出错的。</li>
+      <li><span class="lg lg1">一</span>说出为什么出错的帧直接扔掉，而不是想办法改对。</li>
+      <li><span class="lg lg2">二</span>手算 CRC：给出数据和生成多项式，算出要附加的余数，判断收到的帧有没有错。</li>
+      <li><span class="lg lg2">二</span>说出 CRC 能保证抓住哪些错；分清 CRC、校验和、海明码的用途。</li>
+      <li><span class="lg lg3">三</span>说出 CRC-32 在哪儿用、为什么它不能防坏人，以及“CRC 对了 TCP 校验和却不对”的真实研究。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c4-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：《地基》第一层的第八章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>噪声会把位翻过来</h3>
+      <p>第二章说过：线上有噪声。噪声一大，一个 0 就被看成了 1。主线第 2 步里，Wi-Fi 那一行，一个文件被翻了七十多位。</p>
+      <p>《地基》<a href="../base/#c8">第八章</a>讲过一个办法：多发一位<b>奇偶校验</b>，让 1 的个数凑成偶数。翻了一位，个数就变成奇数，对方一看就知道。可要是一下翻了两位呢？个数又变回偶数，就发现不了了。网线上的噪声常常一来就是一串，需要更厉害的办法。</p>
+
+      <h3>用余数当指纹</h3>
+      <p>先用平常的数试试。你要发一个数 <b>1234</b>。你和朋友事先说好一个数 <b>7</b>。发之前算一下：1234 除以 7，余 2。于是你发“1234，余 2”。</p>
+      <p>朋友收到以后，自己也算一遍：1234 除以 7，余 2，对上了，放心。要是路上 1234 被弄成了 1244 呢？1244 除以 7 余 5，和你说的“余 2”对不上：<b>出错了</b>。</p>
+      <p>这个余数就像这段数据的<b>指纹</b>：数据改了一点点，指纹几乎一定跟着变。</p>
+
+      <h3>CRC：二进制里不进位的除法</h3>
+      <p>电脑用的是同一个想法，只是换成二进制，而且用一种更简单的除法：<b>减法不借位，就是异或</b>（两位一样得 0，不一样得 1）。这种指纹叫<b>循环冗余校验</b>，英文缩写 CRC。</p>
+      <p>以太网的每一帧末尾都带着 4 个字节的 CRC。对方收到一帧，重算一遍，和帧末尾的对不上，<b>就直接把这一帧扔掉</b>。</p>
+      <div class="fig" id="crcFig">
+        <div class="fig-label">装置 · 第四章 · 一</div>
+        <h4>一步一步的模 2 除法</h4>
+        <p class="how">上面是要发的数据，后面补了几个 0；左边是双方说好的“除数”。每一步：看最前面那一位，是 1 就在下面写上除数、做异或；是 0 就写一排 0。最后剩下的就是余数（CRC）。点格子能改数据。</p>
+        <div class="cf-bits"></div>
+        <div class="row"><button class="btn on" data-g="1101">除数 1101</button><button class="btn" data-g="10011">除数 10011</button><button class="btn" data-x="step">下一步</button><button class="btn" data-x="all">一下做完</button><button class="btn" data-x="flip">在线上翻一位</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 260" role="img" aria-label="模 2 除法的竖式"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>为什么扔掉，不改对</h3>
+      <p>CRC 只能告诉你“错了”，说不出错在哪一位。要能改对，得发更多的校验位（《地基》第八章的海明码就能改对一位），平时每一帧都要多背一些东西。网线上出错很少，大多数帧都是好的，所以划算的做法是：<b>只检查，错了就扔，要的话请对方重发</b>（下一章）。</p>
+      <div class="fig" id="detFig">
+        <div class="fig-label">装置 · 第四章 · 二</div>
+        <h4>三种指纹，谁抓得住</h4>
+        <p class="how">发一千帧，每帧在随机的地方翻掉几位（翻的位挨在一起，像真的噪声一样一来一串）。看三种指纹各漏掉几帧坏的。</p>
+        <label class="lab">每帧翻几位：<b id="dfKO"></b></label><input type="range" id="dfK" min="1" max="16" step="1" value="2">
+        <div class="row"><button class="btn" data-x="go">再发一千帧</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 140" role="img" aria-label="三种校验漏掉的坏帧"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>主线：第 4 步</h3>
+      <p>第 4 步写 <code>crc32</code>，一位一位做模 2 除法，和 Python 自带的 <code>zlib.crc32</code> 一对，一模一样。每一帧加上 4 个字节的 CRC，在会出错的线上发 500 帧：</p>
+<pre class="out">误码率 0.001：线上翻了 127 位；乙收下 387 帧，扔掉 113 帧，收下的里头错的 0 帧</pre>
+      <p>收下的 387 帧一帧也没错。扔掉的 113 帧怎么办？下一章：重发。</p>
+      <div class="task" data-id="net-t4a">
+        <div class="th"><b>书背后的校验码</b></div>
+        <div class="tb"><p>找一本书，看封底条形码下面 13 位的 ISBN。前 12 位从左往右，一个乘 1、一个乘 3、一个乘 1、一个乘 3……加起来；再看 10 减去和的个位数（个位是 0 就是 0），是不是正好等于第 13 位？故意改错一位再算一次。这也是一种“指纹”。</p></div>
+      </div>
+      <div class="pass" data-id="net-q4a">
+        <div class="qq" data-a="1"><p>奇偶校验的毛病是？</p><ol><li>太长了</li><li>一下翻两位就发现不了</li><li>只能用在光纤上</li></ol><p class="ex">翻两位，1 的个数的奇偶不变。</p></div>
+        <div class="qq" data-in="5"><p>1244 除以 7，余几？</p><p class="ex">7 × 177 = 1239，余 5。</p></div>
+        <div class="qq" data-a="0"><p>CRC 的除法里，“减法”用的是？</p><ol><li>异或，不借位</li><li>普通减法</li><li>加法</li></ol><p class="ex">模 2 运算：一样得 0，不一样得 1。</p></div>
+        <div class="qq" data-a="2"><p>以太网发现一帧的 CRC 对不上，会怎样？</p><ol><li>想办法改对</li><li>原样交给上层</li><li>扔掉</li></ol><p class="ex">CRC 只检错，不纠错。</p></div>
+        <div class="qq" data-in="4"><p>以太网帧末尾的 CRC 有几个字节？</p><p class="ex">4 个字节，32 位：CRC-32。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c4-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第三章 · 差错控制</span><span class="tm">约 45 分钟</span><span class="sum">CRC 的手算方法和生成多项式；CRC 能保证检出的错误；海明码一句话回顾；互联网校验和；检错和纠错怎样选。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>奇偶校验、码距、海明码（校验位个数满足 2<sup><i>r</i></sup> ≥ <i>k</i> + <i>r</i> + 1，能纠一位错）、CRC 的模 2 除法和用途，在《地基》<a href="../base/#c8-2">第八章第二层</a>讲过。这里把 408 链路层最爱考的 CRC 手算练熟，再补它的检错能力。</p>
+      <h3>CRC 的手算</h3>
+      <ol class="plain">
+        <li>生成多项式 <i>G</i>(<i>x</i>) 写成位串：<i>x</i>³ + <i>x</i>² + 1 是 <code>1101</code>（从最高次往下，有这一项写 1）。最高次 <i>r</i> 就是余数的位数。</li>
+        <li>数据后面补 <i>r</i> 个 0。</li>
+        <li>用模 2 除法除以 <i>G</i>，得到 <i>r</i> 位余数（帧检验序列 FCS）。</li>
+        <li>发送：数据 + 余数。接收方把整串除以 <i>G</i>，余数全 0 就认为没错。</li>
+      </ol>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>数据 <code>101001</code>，生成多项式 <i>G</i>(<i>x</i>) = <i>x</i>³ + <i>x</i>² + 1。（1）CRC 是什么？发送的位串是什么？（2）接收方收到 <code>101011001</code>，能否发现出错？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）<i>G</i> = <code>1101</code>，<i>r</i> = 3，数据补三个 0：<code>101001000</code>。从左往右，哪一位是 1，就在那儿对齐 1101 做异或：</p>
+<pre class="out">  101001000
+  1101          第 1 位是 1
+  ---------
+  011101000
+   1101         第 2 位是 1
+  ---------
+  000111000     第 3 位是 0，跳过
+     1101       第 4 位是 1
+  ---------
+  000001100     第 5 位是 0，跳过
+       1101     第 6 位是 1
+  ---------
+  000000001     最后三位就是余数</pre>
+          <p>余数是 <code>001</code>，发送 <code>101001001</code>。</p>
+          <p>（2）<code>101011001</code> 除以 <code>1101</code>，余数 <code>111</code> ≠ 0，发现出错（第 5 位被翻了）。</p>
+        </div></details>
+      </div>
+      <h3>CRC 能保证抓住哪些错</h3>
+      <p>设生成多项式最高次为 <i>r</i>，选得好时（这些是数学结论，记住即可）：</p>
+      <ul class="plain">
+        <li>所有<b>一位</b>错（<i>G</i> 至少两项）；</li>
+        <li>所有<b>两位</b>错（在帧长不超过某个值时）；</li>
+        <li>所有<b>奇数位</b>错（<i>G</i> 含因子 <i>x</i> + 1）；</li>
+        <li>所有长度 ≤ <i>r</i> 的<b>突发</b>错（一串挨着的错）；更长的突发错，漏检的概率约 1/2<sup><i>r</i></sup>。CRC-32 约四十亿分之一。</li>
+      </ul>
+      <div class="pit"><h5>“没检出错”不等于“没有错”</h5><p>CRC 是“检错”：余数为 0 只说明极大概率没错。还有，408 里说数据链路层用 CRC 实现的是“无比特差错”的传输，不是“可靠传输”：帧丢了、重了、乱序了，CRC 都管不了，要靠确认和重传（下一章）。</p></div>
+      <h3>互联网校验和</h3>
+      <p>IP、UDP、TCP 的首部用的是更简单的<b>互联网校验和</b>：把数据按 16 位一组加起来，最高位的进位绕回来加到最低位（反码求和），最后取反。接收方把包括校验和在内的全部加起来，结果应该是全 1。它用软件算得很快，但检错能力比 CRC 弱：两个 16 位字交换位置，它就发现不了。链路层的 CRC 在硬件里算，挡在前面；校验和是最后一道把关（第八、十五章还会算它）。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>两个 16 位字 <code>0x4500</code> 和 <code>0xC0A8</code>，互联网校验和是多少？</p>
+        <details><summary>看解答</summary><div><p>0x4500 + 0xC0A8 = 0x105A8，进位 1 绕回来：0x05A8 + 1 = 0x05A9；取反得 <code>0xFA56</code>。验算：0x4500 + 0xC0A8 + 0xFA56 = 0x1FFFE，绕回得 0xFFFF，全 1，正确。</p></div></details>
+      </div>
+      <h3>检错还是纠错</h3>
+      <p><b>检错 + 重传</b>（ARQ）适合出错少、有回头路的场合：有线网络。<b>前向纠错</b>（FEC）多带冗余，接收方自己改对，适合出错多、来回很贵或者没法回头的场合：卫星、深空探测、光盘、二维码、实时音视频，以及第一章说的高速以太网（编码器自带纠错）。很多无线系统两者都用（混合 ARQ）。</p>
+      <div class="try">
+        <div class="th"><b>验证 CRC 和校验和</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% python3
+&gt;&gt;&gt; from net import *
+&gt;&gt;&gt; hex(crc32(b'123456789'))
+'0xcbf43926'
+&gt;&gt;&gt; import zlib; hex(zlib.crc32(b'123456789'))
+'0xcbf43926'
+&gt;&gt;&gt; hex(checksum16(bytes.fromhex('4500c0a8')))
+'0xfa56'</pre>
+          <p><code>CBF43926</code> 是 CRC-32 公认的“检验值”：任何实现算“123456789”都应该得到它。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>以太网已经有 CRC 了，为什么 TCP 还要校验和？</p>
+        <details><summary>看要点</summary><div><p>CRC 只保护一跳：帧在路由器里被收下、拆开、重新封装时，CRC 会被重新计算；如果数据在路由器的内存、总线或软件里被弄坏，下一跳的 CRC 是按“坏数据”算的，照样对得上。TCP 校验和是端到端的，从发送方一直保护到接收方。这就是《地基》<a href="../base/four.html#c30-3">第三十章第三层</a>说的端到端原则。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q4b">
+        <div class="qq" data-in="1101"><p><i>G</i>(<i>x</i>) = <i>x</i>³ + <i>x</i>² + 1 写成位串是？</p><p class="ex">x³、x²、x¹、x⁰ 的系数：1 1 0 1。</p></div>
+        <div class="qq" data-a="2"><p>生成多项式最高次是 16，CRC 有几位？</p><ol><li>17</li><li>15</li><li>16</li></ol><p class="ex">余数比除数少一位：16 位。</p></div>
+        <div class="qq" data-a="0"><p>链路层只用 CRC，能做到？</p><ol><li>无比特差错（错帧被丢掉）</li><li>可靠传输（不丢不重不乱）</li><li>纠正任意错误</li></ol><p class="ex">丢、重、乱要靠确认和重传。</p></div>
+        <div class="qq" data-a="1"><p>适合用前向纠错的是？</p><ol><li>办公室的网线</li><li>深空探测器传回的照片</li><li>键盘</li></ol><p class="ex">来回要几十分钟，没法“请重发”。</p></div>
+        <div class="qq" data-in="001"><p>典型题里数据 101001、<i>G</i> = 1101 的 CRC 是？</p><p class="ex">001，发送 101001001。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c4-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">CRC 在真实世界</span><span class="tm">约 15 分钟</span><span class="sum">查表法；CRC-32 到处都是；它挡不住坏人；CRC 和 TCP 校验和对不上的研究。</span></div>
+    <div class="lyb">
+      <h3>查表法</h3>
+      <p>主线里一位一位算，一个字节要循环 8 次。真实的软件预先算好一张 256 项的表，每次查一个字节；还有一次处理 4 或 8 个字节的“切片”算法。新的 CPU 干脆有专门的指令：x86 的 <code>crc32</code>（算的是另一种多项式 CRC-32C）、ARM 的 <code>crc32b</code> 和 <code>crc32cb</code>。你的 M 系列 Mac 也有。</p>
+      <h3>到处都是 CRC-32</h3>
+      <p>以太网、Wi-Fi、ZIP 和 gzip 压缩包、PNG 图片的每一块（《地基》<a href="../base/#c2-3">第二章第三层</a>讲过 PNG 的签名）用的都是同一个 CRC-32。存储系统（比如 iSCSI、一些文件系统）偏爱 CRC-32C，它的检错性能在常见长度上更好。</p>
+      <h3>它挡不住坏人</h3>
+      <p>CRC 是线性的：改动数据以后，攻击者可以很容易地算出该怎么再改几位，让 CRC 照样对得上。所以它只防噪声，不防篡改。防篡改要用密码学的消息认证码（第二十六章）。早年 Wi-Fi 的 WEP 加密，就是因为拿 CRC 当完整性检查，被人轻易地篡改了数据包。</p>
+      <div class="story"><h5>CRC 对了，校验和却不对</h5><p>2000 年，斯通（J. Stone）和帕特里奇（C. Partridge）在真实网络上抓了大量的包，发现大约每几千个包里就有一个 TCP 校验和对不上，而以太网的 CRC 却是对的：错误发生在网卡和主机之间、在路由器的内存里，或者是软件的问题。更糟的是，以 16 位校验和的强度，其中有一部分坏包会“蒙混过关”。这篇论文常被用来说明：只靠链路层的检查不够，端到端的检查（甚至应用层自己的校验，比如下载文件后核对哈希值）是必要的。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>J. Stone, C. Partridge, “When the CRC and TCP Checksum Disagree”, <i>SIGCOMM</i>, 2000。</li>
+          <li>P. Koopman, “32-Bit Cyclic Redundancy Codes for Internet Applications”, <i>DSN</i>, 2002（比较各种 32 位多项式的检错能力）。</li>
+          <li>RFC 1071（互联网校验和的计算）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q4c">
+        <div class="qq" data-a="1"><p>为什么 CRC 不能防止坏人改数据？</p><ol><li>它太短</li><li>它是线性的，改了数据很容易算出怎样让 CRC 照样对</li><li>它是保密的</li></ol><p class="ex">防篡改要用带密钥的消息认证码。</p></div>
+        <div class="qq" data-a="0"><p>下面哪个也用 CRC-32 检查每一块？</p><ol><li>PNG 图片</li><li>JPEG 的颜色</li><li>键盘</li></ol><p class="ex">PNG 每个数据块末尾 4 字节 CRC。</p></div>
+        <div class="qq" data-a="2"><p>斯通和帕特里奇的研究说明了什么？</p><ol><li>CRC 没用</li><li>TCP 校验和完美无缺</li><li>错误也会发生在链路之外，需要端到端的检查</li></ol><p class="ex">网卡、内存、软件都可能出错。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="4">
+    <div class="mh"><b>主线 · 第 4 步</b><span>CRC</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>一位一位算的 CRC-32、互联网校验和、扔掉坏帧</i></p>
+      <p><code>crc32</code> 用以太网的多项式一位一位做模 2 除法，和 Python 自带的 <code>zlib.crc32</code> 结果一样。每一帧末尾附 4 字节 CRC；在误码率 0.001 的线上发 500 帧，乙扔掉了 113 帧坏的，收下的 387 帧一帧也没错。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 net.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>把 CRC 换成“所有字节加起来取最后一个字节”的简单校验，同样的实验里有多少坏帧漏网？再用一张 256 项的表把 <code>crc32</code> 改成一次算一个字节，用 <code>time</code> 比一比快多少。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>校验 <span class="en" data-say="check">check</span></b>检查数据有没有出错。</div>
+    <div data-l="1"><b>余数 <span class="en" data-say="remainder">remainder</span></b>除不尽剩下的那一点。</div>
+    <div data-l="1"><b>循环冗余校验 <span class="en" data-say="cyclic redundancy check">CRC</span></b>用模 2 除法的余数当指纹。</div>
+    <div data-l="2"><b>生成多项式 <span class="en" data-say="generator polynomial">generator</span></b>双方说好的除数。</div>
+    <div data-l="2"><b>校验和 <span class="en" data-say="checksum">checksum</span></b>16 位一组加起来再取反。</div>
+    <div data-l="2"><b>前向纠错 <span class="en" data-say="forward error correction">FEC</span></b>多带冗余，收的人自己改对。</div>
+    <div data-l="3"><b>消息认证码 <span class="en" data-say="message authentication code">MAC</span></b>带密钥的指纹，防篡改。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>余数是数据的指纹。CRC 用不进位的二进制除法算余数；对不上就扔掉这一帧。</div>
+    <div><i>第二层带走</i>补 r 个 0，模 2 除以 G，余数附在后面；接收方余数全 0 才收。CRC 抓住所有 ≤ r 位的突发错。链路层 CRC 只保证无比特差错。</div>
+    <div><i>第三层带走</i>CRC 防噪声不防坏人；错误也会出在链路之外，所以要端到端校验。</div>
+  </div>
+</section>

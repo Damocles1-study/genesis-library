@@ -1,0 +1,212 @@
+<section class="chap" id="c5" data-vol="卷二 · 链路">
+  <div class="chead">
+    <div class="big">停</div>
+    <div>
+      <div class="no">卷二 · 第五章</div>
+      <h2>可靠传输</h2>
+      <dl><dt>讲什么</dt><dd>回执和超时；停等太慢；一次发好几帧：窗口；回退 N 和选择重传；序号要几位；信道利用率怎样算；流量控制</dd><dt>装置</dt><dd>三种重发的时空图；窗口要多大</dd></dl>
+      <div class="crs" data-c="网络"></div>
+      <div class="lvs"><a data-l="1" href="#c5-1">第一层 · 35 分钟</a><a data-l="2" href="#c5-2">第二层 · 55 分钟</a><a data-l="3" href="#c5-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>坏帧扔了，那对方不就少了一段吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>所以要回执：收到了就回一句“收到”。等了半天没回音，就再发一遍。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用寄挂号信打比方，说出确认、超时、重发是怎样配合的；说出给帧编号的原因。</li>
+      <li><span class="lg lg1">一</span>说出“停等”为什么慢，“一次发好几帧”为什么快。</li>
+      <li><span class="lg lg2">二</span>画出停等、回退 N、选择重传的时空图；算信道利用率、最小窗口和序号位数。</li>
+      <li><span class="lg lg2">二</span>说出回退 N 和选择重传的窗口大小限制，以及为什么。</li>
+      <li><span class="lg lg3">三</span>说出 Wi-Fi、4G/5G、TCP 各在哪一层、用哪一种重传。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c5-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第四章</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>挂号信和回执</h3>
+      <p>寄挂号信，对方签收以后，邮局会给你一张<b>回执</b>。你没收到回执，就知道信可能丢了，再寄一封。</p>
+      <p>帧也这样。乙每收到一帧好的，就回一个很短的帧：“收到了”，叫<b>确认</b>（ACK）。甲发出一帧以后，开始计时；过了一段时间还没收到确认，叫<b>超时</b>，就再发一遍。</p>
+      <p>可是还有一种麻烦：要是帧到了，<b>确认丢了</b>呢？甲以为没到，又发一遍，乙就收到了两份一样的。所以每一帧都要<b>编号</b>。乙一看：“3 号我已经收过了”，就扔掉重复的，但还是再回一个确认，免得甲一直重发。</p>
+
+      <h3>停等：发一帧，等一下</h3>
+      <p>最简单的办法：发一帧，停下来，等到确认再发下一帧。这叫<b>停等</b>。</p>
+      <p>它的问题是：慢。第零章算过，北京到上海的光纤，发一个包只要 12 微秒，可等确认回来要 12 毫秒。甲大部分时间在干等，线是空的。</p>
+
+      <h3>一次发好几帧</h3>
+      <p>那就不等了：一口气先发好几帧，比如 7 帧，再等确认。确认一回来，就往后多发一帧。像一个能滑动的小框：框里是“发了还没确认”的帧，框的大小叫<b>窗口</b>。</p>
+      <p>中间丢了一帧怎么办？有两种做法：</p>
+      <ul class="plain">
+        <li><b>回退 N</b>：乙只收“正好轮到的那一帧”，后面先到的都扔掉；甲超时以后，从丢的那帧起<b>全部</b>重发。简单，但浪费。</li>
+        <li><b>选择重传</b>：乙把后面先到的帧先存起来；甲只重发丢的那一帧。省，但乙要有地方存。</li>
+      </ul>
+      <div class="fig" id="arqFig">
+        <div class="fig-label">装置 · 第五章 · 一</div>
+        <h4>三种重发的时空图</h4>
+        <p class="how">左边竖线是甲，右边是乙，时间从上往下走。斜线是一帧在路上：紫红的是数据帧，青色的是确认，断掉的是丢了的。点上面的号码，选哪几帧第一次发会丢。</p>
+        <div class="row"><button class="btn on" data-k="stop">停等</button><button class="btn" data-k="gbn">回退 N</button><button class="btn" data-k="sr">选择重传</button></div>
+        <div class="lossbox"></div>
+        <label class="lab">窗口：<b id="afWO"></b></label><input type="range" id="afW" min="2" max="7" step="1" value="4">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 460" role="img" aria-label="甲乙之间数据帧和确认的时空图"></svg></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>老师收作业：要是一个一个交、一个一个批，大家在讲台前排长队（停等）。全班一起交，老师批完发现张三的没写名字，只把张三叫回来（选择重传）；要是老师规定“缺了一本，从那本起全部重交”，就是回退 N。</p>
+      </div>
+
+      <h3>主线：第 5 步</h3>
+      <p>第 5 步写一个会丢帧的 <code>Link</code>，再用一个函数 <code>arq</code> 做三种重发，把 200 帧送过去。一帧发 100 微秒，走过去 500 微秒：</p>
+<pre class="out">                 丢帧率    发了几次           总时间     利用率       公式（不丢时）
+停等                0%     200    221.245 毫秒    9.0%          9.1%
+回退 N（窗口 7）        0%     200     32.590 毫秒   61.4%         63.6%
+回退 N（窗口 13）       0%     200     21.250 毫秒   94.1%        100.0%
+回退 N（窗口 7）       30%     793    142.475 毫秒   14.0%         63.6%
+选择重传（7）          30%     403    140.320 毫秒   14.3%         63.6%</pre>
+      <p>不丢帧时，窗口越大越快；丢得多时，回退 N 发了将近四倍的帧，选择重传只多发了丢的那些。</p>
+      <div class="task" data-id="net-t5a">
+        <div class="th"><b>纸条接力</b></div>
+        <div class="tb"><p>三个人玩：一个人当甲，一个人当乙，一个人当“线”（站中间传纸条，可以偷偷扔掉一张）。甲在纸条上写“1 号：我”“2 号：们”“3 号：去”“4 号：玩”。先玩停等（乙回“收到 1”甲才发 2），再玩一次发三张。哪种更快？“线”扔掉一张时，你们怎么发现的？</p></div>
+      </div>
+      <div class="pass" data-id="net-q5a">
+        <div class="qq" data-a="1"><p>甲发了一帧，等了很久没收到确认，就怎样？</p><ol><li>放弃</li><li>超时，重发这一帧</li><li>发下一帧</li></ol><p class="ex">超时重传。</p></div>
+        <div class="qq" data-a="2"><p>为什么帧要编号？</p><ol><li>好看</li><li>为了加密</li><li>确认丢了甲会重发，乙靠编号认出重复的</li></ol><p class="ex">没有编号就分不清新帧和重发的旧帧。</p></div>
+        <div class="qq" data-a="0"><p>停等为什么慢？</p><ol><li>大部分时间在等确认，线空着</li><li>帧太大</li><li>确认太长</li></ol><p class="ex">发一帧很快，等一个来回很慢。</p></div>
+        <div class="qq" data-a="1"><p>中间丢了一帧，只重发那一帧的是？</p><ol><li>回退 N</li><li>选择重传</li><li>停等</li></ol><p class="ex">回退 N 要从那帧起全部重发。</p></div>
+        <div class="qq" data-in="窗口"><p>“发了还没确认的帧”组成的那个会滑动的小框叫什么？（两个字）</p><p class="ex">窗口。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c5-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第三章 · 流量控制与可靠传输机制</span><span class="tm">约 55 分钟</span><span class="sum">三种协议的规则；信道利用率；最小窗口；序号位数和窗口大小的限制；重传帧数；捎带确认；408 的计算题。</span></div>
+    <div class="lyb">
+      <h3>三种协议</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th></th><th>停止—等待（SW）</th><th>后退 N 帧（GBN）</th><th>选择重传（SR）</th></tr>
+          <tr><td>发送窗口 <i>W</i><sub>T</sub></td><td>1</td><td>1 &lt; <i>W</i><sub>T</sub> ≤ 2<sup><i>n</i></sup> − 1</td><td><i>W</i><sub>T</sub> ≤ 2<sup><i>n</i>−1</sup></td></tr>
+          <tr><td>接收窗口 <i>W</i><sub>R</sub></td><td>1</td><td>1</td><td><i>W</i><sub>R</sub> ≤ 2<sup><i>n</i>−1</sup>（一般 = <i>W</i><sub>T</sub>）</td></tr>
+          <tr><td>确认</td><td>每帧</td><td>累积确认：确认 <i>k</i> 表示 <i>k</i> 及以前都收到（教材约定不一，有的确认“期望的下一帧”）</td><td>逐帧单独确认</td></tr>
+          <tr><td>出错时</td><td>超时重发这一帧</td><td>超时后，从出错帧起，已发出的全部重发</td><td>只重发出错（超时）的那一帧</td></tr>
+          <tr><td>序号</td><td>1 位（0、1 交替）</td><td><i>n</i> 位</td><td><i>n</i> 位</td></tr>
+        </table>
+      </div>
+      <p><b>为什么有窗口上限</b>：序号是 <i>n</i> 位、循环使用的。GBN 如果窗口等于 2<sup><i>n</i></sup>，发了 0～7 号（<i>n</i> = 3），确认全丢，甲超时重发 0 号；乙却以为这是“下一轮的新 0 号”，收下了：错。少一个就分得开。SR 的接收方要把一个窗口里的帧都存起来，新旧两个窗口不能重叠，所以 <i>W</i><sub>T</sub> + <i>W</i><sub>R</sub> ≤ 2<sup><i>n</i></sup>。</p>
+      <h3>信道利用率</h3>
+      <p>设发一帧 <i>T</i><sub>D</sub>，单程传播 <i>T</i><sub>P</sub>，确认帧发送时间 <i>T</i><sub>A</sub>（常忽略），一个发送周期 <i>T</i> = <i>T</i><sub>D</sub> + 2<i>T</i><sub>P</sub> + <i>T</i><sub>A</sub>。</p>
+      <ul class="plain">
+        <li>停等：<i>U</i> = <i>T</i><sub>D</sub> / <i>T</i>。</li>
+        <li>窗口为 <i>W</i>：一个周期里能发 <i>W</i> 帧，<i>U</i> = min(1, <i>W T</i><sub>D</sub> / <i>T</i>)。要让 <i>U</i> = 1，<i>W</i> ≥ <i>T</i> / <i>T</i><sub>D</sub>。</li>
+      </ul>
+      <div class="fig" id="utilFig">
+        <div class="fig-label">装置 · 第五章 · 二</div>
+        <h4>窗口要多大</h4>
+        <p class="how">调一调发一帧的时间、单程传播时延、窗口和序号的位数。看利用率，和这个序号位数允许的最大窗口。</p>
+        <label class="lab">发一帧：<b id="ufDO"></b></label><input type="range" id="ufD" min="1" max="20" step="1" value="4">
+        <label class="lab">单程传播：<b id="ufPO"></b></label><input type="range" id="ufP" min="0" max="60" step="2" value="20">
+        <label class="lab">窗口：<b id="ufWO"></b></label><input type="range" id="ufW" min="1" max="64" step="1" value="7">
+        <label class="lab">序号位数：<b id="ufNO"></b></label><input type="range" id="ufN" min="1" max="8" step="1" value="3">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 110" role="img" aria-label="一个周期里线忙的时间"></svg></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>卫星链路 1 Mbps，单程传播时延 270 ms，帧长 1000 位，确认帧很短可以忽略。（1）停等协议的信道利用率？（2）窗口 7 的后退 N 帧呢？（3）要让利用率达到 100%，后退 N 帧至少要几位序号？选择重传呢？</p>
+        <details><summary>看解答</summary><div>
+          <p>发一帧 <i>T</i><sub>D</sub> = 1000 / 10⁶ = 1 ms，周期 <i>T</i> = 1 + 540 = 541 ms。</p>
+          <p>（1）1 / 541 ≈ 0.18%。</p>
+          <p>（2）7 / 541 ≈ 1.29%。</p>
+          <p>（3）要 <i>W</i> ≥ 541。后退 N 帧：2<sup><i>n</i></sup> − 1 ≥ 541，<i>n</i> = 10（最大窗口 1023）。选择重传：2<sup><i>n</i>−1</sup> ≥ 541，<i>n</i> = 11。</p>
+        </div></details>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>序号 4 位，发送方已发出 0～6 号帧。超时时，发送方只收到了 0、2、3 号帧的确认。（1）若用后退 N 帧（累积确认：确认 <i>k</i> 表示 <i>k</i> 及以前都收到），要重发哪几帧？（2）若用选择重传（逐帧确认），要重发哪几帧？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）累积确认 3 说明 0～3 都收到了（1 号的确认丢了没关系）。要重发 4、5、6 号，共 3 帧。</p>
+          <p>（2）逐帧确认，没确认的是 1、4、5、6 号，各自超时后各自重发，共 4 帧。注意：同一个场景，GBN 里 1 号不用重发（被累积确认覆盖），SR 里却要。</p>
+        </div></details>
+      </div>
+      <div class="pit"><h5>确认号的两种约定</h5><p>“确认 <i>k</i>”可能表示“<i>k</i> 号收到了”，也可能表示“期望下一个是 <i>k</i>”（TCP 是后者）。做题先看题目怎么定义。</p></div>
+      <h3>流量控制和捎带确认</h3>
+      <p><b>流量控制</b>是让发送方别发得比接收方处理得快：链路层靠接收窗口（接收方不确认，发送方的窗口就不滑动），TCP 靠接收方在首部里告诉对方自己还剩多少缓冲（第十八章）。<b>捎带确认</b>：双向都有数据时，确认不单独发，“搭”在反方向的数据帧上。</p>
+      <div class="try">
+        <div class="th"><b>改主线：序号只有 3 位会怎样</b><span class="tm">20 分钟</span></div>
+        <div class="tb">
+          <p>主线的 <code>arq</code> 里，帧号是一直往上数的整数。把发送和确认的号码都改成 <code>i % 8</code>，接收方也只记模 8 的号码；把选择重传的窗口设成 5，丢帧率调到 30%，运行几次，检查乙收到的数据顺序有没有错；再把窗口改成 4。这就是“窗口 ≤ 2<sup><i>n</i>−1</sup>”的来历。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>TCP 用的是回退 N 还是选择重传？</p>
+        <details><summary>看要点</summary><div><p>都不完全是。TCP 用累积确认（像 GBN），但接收方会把乱序到达的段先缓存起来（像 SR），重传时通常只重传第一个没确认的段（超时或快重传），不会把后面的全部重发。加上 SACK 选项（RFC 2018）以后，接收方能告诉发送方“哪几段我已经有了”，更接近选择重传。第十七章细讲。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q5b">
+        <div class="qq" data-in="7"><p>序号 3 位，后退 N 帧的发送窗口最大是？</p><p class="ex">2³ − 1 = 7。</p></div>
+        <div class="qq" data-in="4"><p>序号 3 位，选择重传的发送窗口最大是？</p><p class="ex">2² = 4。</p></div>
+        <div class="qq" data-a="1"><p>后退 N 帧的接收窗口是？</p><ol><li>等于发送窗口</li><li>1</li><li>2<sup><i>n</i></sup></li></ol><p class="ex">只收按序到达的那一帧。</p></div>
+        <div class="qq" data-a="2"><p>发一帧 2 ms、单程 9 ms，停等协议利用率是？（忽略确认）</p><ol><li>2/9</li><li>2/11</li><li>2/20</li></ol><p class="ex">2 ÷ (2 + 18) = 10%。</p></div>
+        <div class="qq" data-a="0"><p>确认搭在反方向的数据帧上一起送，叫？</p><ol><li>捎带确认</li><li>累积确认</li><li>否定确认</li></ol><p class="ex">捎带：省掉单独的确认帧。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c5-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实世界的重传</span><span class="tm">约 15 分钟</span><span class="sum">Wi-Fi 的逐帧确认和块确认；4G/5G 的混合重传；有线以太网为什么不重传；逐跳和端到端。</span></div>
+    <div class="lyb">
+      <h3>Wi-Fi：链路层自己重传</h3>
+      <p>无线出错多，要是全靠 TCP 两头去重传，一个来回可能是几十毫秒，太慢。所以 802.11 在链路层就做停等式的确认：每个单播帧发完，接收方隔一个很短的间隔（SIFS）回 ACK，没收到 ACK 就重发，到一定次数才放弃。802.11n 以后，好几帧聚合成一大帧发，接收方回一个<b>块确认</b>（Block Ack），用一个位图说明哪几帧收到了：这就是选择重传。</p>
+      <h3>4G、5G：混合自动重传</h3>
+      <p>蜂窝网络用<b>混合 ARQ</b>（HARQ）：每个数据块带前向纠错码；解不出来，就请求重传，而且接收方不扔掉坏的那份，把重传来的和原来的“合并”起来一起解（软合并），成功率比单独解高得多。同时开好几个“停等”并行进行，填满信道。</p>
+      <h3>有线以太网为什么不重传</h3>
+      <p>网线和光纤的误码率极低（比如十万亿位里错一位），出错的帧扔掉就是了，偶尔丢的交给 TCP。链路层做重传反而增加设备的复杂度和时延。这又是端到端原则：只在“不做就太慢太差”的地方，链路层才帮忙。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>IEEE 802.11（DCF 的确认和重传、块确认）。</li>
+          <li>3GPP TS 36.321、38.321（LTE、5G NR 的 MAC 层与 HARQ）。</li>
+          <li>J. H. Saltzer, D. P. Reed, D. D. Clark, “End-to-End Arguments in System Design”, 1984。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q5c">
+        <div class="qq" data-a="0"><p>Wi-Fi 的块确认用什么说明哪几帧收到了？</p><ol><li>一个位图</li><li>一个计数器</li><li>CRC</li></ol><p class="ex">每帧一位，像选择重传。</p></div>
+        <div class="qq" data-a="2"><p>HARQ 的“软合并”是？</p><ol><li>把坏帧扔掉重新收</li><li>把帧压缩</li><li>把重传的和原来坏的那份合起来一起解</li></ol><p class="ex">两份都有用，合起来成功率高。</p></div>
+        <div class="qq" data-a="1"><p>有线以太网不在链路层重传，主要因为？</p><ol><li>网线不会出错</li><li>误码率极低，偶尔丢的交给 TCP 更划算</li><li>以太网没有编号</li></ol><p class="ex">端到端原则。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="5">
+    <div class="mh"><b>主线 · 第 5 步</b><span>重发</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>停等、回退 N、选择重传三种自动重传</i></p>
+      <p>发一帧要 100 微秒，走过去要 500 微秒。<code>arq</code> 用三种办法把 200 帧可靠地送过去：停等每次都干等一个来回，利用率只有 9%；窗口 7 的回退 N 和选择重传约 61%；窗口 13 跑满了线（94%）。丢帧多的时候，回退 N 要多发很多帧，选择重传只补丢的那几帧。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>把序号改成只有 3 位（0—7 循环），故意让选择重传的窗口取 5，构造一个“新帧被当成旧帧”的例子，验证窗口必须 ≤ 2³⁻¹ = 4；给三种协议都加上“乱序到达”（随机多等一会儿），看谁会出错。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>确认 <span class="en" data-say="acknowledgement">ACK</span></b>“收到了”的回执。</div>
+    <div data-l="1"><b>超时 <span class="en" data-say="timeout">timeout</span></b>等太久没回音。</div>
+    <div data-l="1"><b>重传 <span class="en" data-say="retransmission">retransmission</span></b>再发一遍。</div>
+    <div data-l="1"><b>窗口 <span class="en" data-say="window">window</span></b>发了还没确认的那几帧。</div>
+    <div data-l="2"><b>后退 N 帧 <span class="en" data-say="go back N">Go-Back-N</span></b>出错就从那帧起全部重发。</div>
+    <div data-l="2"><b>选择重传 <span class="en" data-say="selective repeat">Selective Repeat</span></b>只重发出错的那帧。</div>
+    <div data-l="2"><b>捎带确认 <span class="en" data-say="piggybacking">piggybacking</span></b>确认搭在数据帧上。</div>
+    <div data-l="3"><b>混合自动重传 <span class="en" data-say="hybrid ARQ">HARQ</span></b>纠错码加重传，坏的那份也留着合并。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>收到就回确认，等不到就重发；帧要编号，才认得出重复。停等太慢，一次发一窗口。回退 N 全部重发，选择重传只补丢的。</div>
+    <div><i>第二层带走</i>U = W·T<sub>D</sub> / (T<sub>D</sub> + 2T<sub>P</sub>)，满了就是 1。GBN 窗口 ≤ 2ⁿ − 1，SR ≤ 2ⁿ⁻¹。累积确认能覆盖丢掉的确认。</div>
+    <div><i>第三层带走</i>出错多、来回慢的链路（Wi-Fi、蜂窝）在链路层重传；有线网交给端到端的 TCP。</div>
+  </div>
+</section>

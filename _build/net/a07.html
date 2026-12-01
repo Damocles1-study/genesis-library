@@ -1,0 +1,221 @@
+<section class="chap" id="c6" data-vol="卷二 · 链路">
+  <div class="chead">
+    <div class="big">抢</div>
+    <div>
+      <div class="no">卷二 · 第六章</div>
+      <h2>大家共用一根线</h2>
+      <dl><dt>讲什么</dt><dd>好几台机器挂在一根线上、或者在同一个无线信道里，谁先说？分着用：频分、时分、码分；抢着用：ALOHA、先听后说、边说边听；撞了怎么办：退避；最短帧长；Wi-Fi 为什么不能边说边听</dd><dt>装置</dt><dd>三种规矩的利用率；撞车以后等多久；码分多址</dd></dl>
+      <div class="crs" data-c="网络 数学"></div>
+      <div class="lvs"><a data-l="1" href="#c6-1">第一层 · 35 分钟</a><a data-l="2" href="#c6-2">第二层 · 60 分钟</a><a data-l="3" href="#c6-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>上课讨论的时候，大家一起说话，老师谁也听不清。</span></div>
+    <div class="l"><i class="j">舅</i><span>一根线上好几台电脑，也是这样。要么排好顺序，要么抢着说，撞了就各自等一会儿。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出“分着用”和“抢着用”两类办法；说出 ALOHA、先听后说、边说边听的区别。</li>
+      <li><span class="lg lg1">一</span>说出撞车以后为什么要随机等一会儿，而且撞得越多等得越久。</li>
+      <li><span class="lg lg2">二</span>计算最短帧长、退避时间；用码片序列做码分多址的计算。</li>
+      <li><span class="lg lg2">二</span>说出 CSMA/CD 和 CSMA/CA 的区别，隐蔽站问题和 RTS/CTS。</li>
+      <li><span class="lg lg3">三</span>说出以太网和 ALOHA 网的来历，以及为什么今天的有线以太网已经不用 CSMA/CD 了。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c6-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第三章</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>分着用</h3>
+      <p>一根线，好几个人要用。第一类办法是事先分好，谁也不碰谁：</p>
+      <ul class="plain">
+        <li><b>按频率分</b>：像收音机，每个电台占一个频道，同时广播也不打架。</li>
+        <li><b>按时间分</b>：像轮流值日，每人每次用一小段时间，轮到谁谁说。</li>
+        <li><b>按“口令”分</b>：大家同时说，但每人用一种只有对方懂的“口令”说，对方只挑出自己的那份。（第二层讲怎么做到的。）</li>
+      </ul>
+      <p>分着用很公平，可是浪费：轮到你了你没话说，那段时间也只能空着。电脑的数据是一阵一阵的，大部分时间没话说，有话时又一大堆。</p>
+
+      <h3>抢着用</h3>
+      <p>第二类办法：谁有话谁说。可两个人同时说，声音叠在一起，谁也听不清：这叫<b>冲突</b>，两边的帧都坏了。三种规矩，一种比一种聪明：</p>
+      <ul class="plain">
+        <li><b>想说就说</b>（ALOHA）：说完了，看对方有没有回确认，没回就是撞了，等一会儿再说。最乱。</li>
+        <li><b>先听后说</b>（CSMA）：先听一听线上有没有人说话，没人再说。好多了。可是两个人可能同时听到“没人”，同时开口，还是会撞。</li>
+        <li><b>边说边听</b>（CSMA/CD）：说的时候也一直听，一发现撞了，马上闭嘴，不用把一整帧说完再发现。最省。</li>
+      </ul>
+      <div class="fig" id="macFig">
+        <div class="fig-label">装置 · 第六章 · 一</div>
+        <h4>三种规矩的利用率</h4>
+        <p class="how">横轴是大家想说的话一共是线能送的几倍（越往右越挤），竖轴是线真正送成功的比例。两条细线是 ALOHA 的公式，点是按“先听后说”和“边说边听”模拟出来的（五台机器）。</p>
+        <label class="lab">有多挤：<b id="mcGO"></b></label><input type="range" id="mcG" min="1" max="40" step="1" value="10">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 260" role="img" aria-label="四种访问方式的利用率曲线"></svg></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>撞了以后，随机等一会儿</h3>
+      <p>撞了以后，两个人要是都等 1 秒再说，又会撞在一起。所以要<b>各自随便等一会儿</b>：每人从几个数里随便挑一个，等那么多拍。</p>
+      <p>要是又撞了，说明人挺多，就把挑数的范围<b>翻一倍</b>：第一次从 0、1 里挑，第二次从 0～3 里挑，第三次从 0～7 里挑……范围越大，两人挑到同一个数的可能越小。这叫<b>二进制指数退避</b>。</p>
+      <div class="fig" id="boFig">
+        <div class="fig-label">装置 · 第六章 · 二</div>
+        <h4>撞车以后等多久</h4>
+        <p class="how">两台机器同时开口，撞了。点“各自挑一个数”，看它们会不会又撞上。撞一次，挑数的范围翻一倍。</p>
+        <div class="row"><button class="btn" data-x="pick">各自挑一个数</button><button class="btn" data-x="reset">重来</button><button class="btn" data-x="many">试一千回，平均撞几次</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 170" role="img" aria-label="两台机器每次挑的等待数"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>Wi-Fi 不能边说边听</h3>
+      <p>无线电自己说话的声音太大了，说的时候根本听不见别人。所以 Wi-Fi 不能“边说边听”，改成“<b>先等一会儿再说</b>”：听到没人以后，再随便等一小会儿才开口（大家等的长短不一样，就不容易同时开口），说完等对方回确认，没回就当撞了。这叫 CSMA/CA，CA 是“尽量避免冲突”。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>家里人多同时看视频，Wi-Fi 就变慢：大家在同一个信道里抢，撞得多、退避得多。新的 Wi-Fi 6 路由器能把一个信道切成小块分给好几台设备同时用，这就是“分着用”和“抢着用”的结合。</p>
+      </div>
+
+      <h3>主线：第 6 步</h3>
+      <p>第 6 步写一根大家共用的线 <code>Bus</code>，五台很忙的机器按三种规矩去抢：</p>
+<pre class="out">规矩                        送成的帧    冲突次数      线的有效利用
+ALOHA（想说就说）                 75     247       19.2%
+CSMA（先听后说）                 170     426       43.5%
+CSMA/CD（边说边听）              317     381       81.2%</pre>
+      <div class="task" data-id="net-t6a">
+        <div class="th"><b>闭着眼睛抢话</b></div>
+        <div class="tb"><p>四个人围坐，闭上眼睛，每人轮流想说一句“我是某某”。规则一：想说就说；规则二：先听，没人说才说；规则三：一听到别人也开口就马上闭嘴，然后心里从 1 到 4 随便挑一个数，数到再说。各玩一分钟，数一数每种规则下一共有几句话被完整听清。</p></div>
+      </div>
+      <div class="pass" data-id="net-q6a">
+        <div class="qq" data-a="1"><p>两台机器同时在一根线上说话叫什么？</p><ol><li>广播</li><li>冲突</li><li>确认</li></ol><p class="ex">信号叠在一起，两帧都坏了。</p></div>
+        <div class="qq" data-a="2"><p>三种抢法里，最省线的是？</p><ol><li>想说就说</li><li>先听后说</li><li>边说边听，撞了马上闭嘴</li></ol><p class="ex">一发现冲突就停，浪费最少。</p></div>
+        <div class="qq" data-a="0"><p>撞了以后为什么要随机等？</p><ol><li>都等一样久会再撞一次</li><li>为了省电</li><li>为了让线凉一凉</li></ol><p class="ex">各挑各的数，才容易错开。</p></div>
+        <div class="qq" data-in="0～7|0-7|0到7|8"><p>第三次冲突后，从哪几个数里挑？（写成 0～几）</p><p class="ex">第 k 次从 0 到 2ᵏ − 1：0～7，一共 8 个。</p></div>
+        <div class="qq" data-a="1"><p>Wi-Fi 为什么不能边说边听？</p><ol><li>它太快了</li><li>自己说话的声音太大，听不见别人</li><li>它没有天线</li></ol><p class="ex">所以用“避免冲突”的 CSMA/CA。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c6-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第三章 · 介质访问控制</span><span class="tm">约 60 分钟</span><span class="sum">信道划分：频分、时分、统计时分、波分、码分和码片计算；随机访问：ALOHA、三种 CSMA、CSMA/CD 的争用期、最短帧长和截断二进制指数退避；CSMA/CA、隐蔽站和 RTS/CTS；轮询和令牌。</span></div>
+    <div class="lyb">
+      <h3>信道划分</h3>
+      <ul class="plain">
+        <li><b>频分多路复用 FDM</b>：各用户占不同频带，同时传。</li>
+        <li><b>时分多路复用 TDM</b>：时间分成帧，每个用户固定占其中一个时隙。用户没数据时时隙空着。</li>
+        <li><b>统计时分复用 STDM</b>：按需分配时隙，时隙里要带地址。利用率高。</li>
+        <li><b>波分复用 WDM</b>：光的频分（第二章第三层）。</li>
+        <li><b>码分多址 CDMA</b>：每个站分到一个 <i>m</i> 位的<b>码片序列</b>（用 ±1 表示），各站的码片序列两两<b>正交</b>（内积为 0）。发 1 就发自己的码片序列，发 0 就发它的反码，不发就是 0。信道上各站的信号线性相加；接收方拿某站的码片序列和收到的叠加信号做<b>规格化内积</b>（对应相乘求和再除以 <i>m</i>）：+1 说明那站发了 1，−1 是 0，0 是没发。</li>
+      </ul>
+      <div class="fig" id="cdmaFig">
+        <div class="fig-label">装置 · 第六章 · 三</div>
+        <h4>码分多址</h4>
+        <p class="how">四个站的码片序列两两正交。让每个站发 1、发 0 或不发，看线上叠加出来的信号，再用每个站的码片去“挑”。</p>
+        <div class="cdrows"></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>A、B、C、D 的码片序列分别是 (+1 +1 +1 +1)、(+1 −1 +1 −1)、(+1 +1 −1 −1)、(+1 −1 −1 +1)。接收方收到叠加信号 (+1 +1 −1 +3)。各站发了什么？</p>
+        <details><summary>看解答</summary><div>
+          <p>A：(1 + 1 − 1 + 3) / 4 = 1，发了 1。B：(1 − 1 − 1 − 3) / 4 = −1，发了 0。C：(1 + 1 + 1 − 3) / 4 = 0，没发。D：(1 − 1 + 1 + 3) / 4 = 1，发了 1。验算：A − B + D = (1, 1, −1, 3)。</p>
+        </div></details>
+      </div>
+
+      <h3>随机访问</h3>
+      <ul class="plain">
+        <li><b>纯 ALOHA</b>：想发就发。一帧的“易受冲突期”是两倍帧长，最高吞吐 <i>S</i> = <i>G</i> e<sup>−2<i>G</i></sup>，在 <i>G</i> = 0.5 时约 18.4%。</li>
+        <li><b>时隙 ALOHA</b>：只能在时隙开头发，易受冲突期缩成一个帧长，<i>S</i> = <i>G</i> e<sup>−<i>G</i></sup>，最高约 36.8%。</li>
+        <li><b>CSMA</b>：先监听。<b>1-坚持</b>：忙就一直听，一空马上发（多个站同时等着时必撞）；<b>非坚持</b>：忙就随机等一段再听（时延大）；<b>p-坚持</b>（用于时隙信道）：空闲时以概率 <i>p</i> 发，以 1 − <i>p</i> 推迟到下一时隙。</li>
+        <li><b>CSMA/CD</b>（传统总线以太网）：先听后发，边发边听，检测到冲突立即停止，发 32 位或 48 位的“干扰信号”通知大家，然后退避重发。</li>
+      </ul>
+      <h3>争用期和最短帧长</h3>
+      <p>设单程传播时延 τ。甲开始发，信号最晚 τ 才到乙；乙恰好在信号到达之前开始发，它的信号又要 τ 才回到甲。所以甲最多要 <b>2τ（争用期）</b>才能确定没有冲突。为了让甲在发完之前一定能发现冲突，帧的发送时间必须 ≥ 2τ：</p>
+      <p style="text-align:center"><b>最短帧长 = 2τ × 数据率</b></p>
+      <p>10 Mbps 以太网规定争用期 51.2 μs，最短帧 512 位 = 64 字节；比它短的帧都是冲突留下的碎片，直接丢掉。</p>
+      <p><b>截断二进制指数退避</b>：第 <i>k</i> 次重传，从 {0, 1, …, 2<sup><i>k</i></sup> − 1} 中随机取 <i>r</i>，等 <i>r</i> 个争用期，<i>k</i> = min(重传次数, 10)；重传 16 次还不成功就丢弃并报告上层。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>一个 CSMA/CD 网络，电缆长 2 km，信号传播速度 2 × 10⁸ m/s，数据率 10 Mbps。（1）最短帧长是多少？（2）数据率提高到 100 Mbps、最短帧长不变，电缆最长多少？（3）某站第 4 次发生冲突后，它的退避时间可能是多少个争用期？它和另一台同样第 4 次冲突的站选到同一个数的概率是多少？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）τ = 2000 / (2 × 10⁸) = 10 μs，2τ = 20 μs，最短帧长 = 20 × 10⁻⁶ × 10⁷ = 200 位。</p>
+          <p>（2）帧长不变而速率提高 10 倍，帧的发送时间缩短 10 倍，2τ 也必须缩短 10 倍：电缆最长 200 m。这正是快速以太网、千兆以太网遇到的问题（千兆以太网在半双工下用“载波延伸”把短帧拉长到 512 字节）。</p>
+          <p>（3）<i>k</i> = 4，从 0～15 中取，可能是 0～15 个争用期。两站独立地各取一个，相同的概率 1/16。</p>
+        </div></details>
+      </div>
+      <h3>CSMA/CA 和隐蔽站</h3>
+      <p>无线局域网不能检测冲突，还有<b>隐蔽站问题</b>：A 和 C 都能听到中间的 B，却互相听不到，于是都以为信道空，同时发给 B。802.11 的做法：</p>
+      <ul class="plain">
+        <li>信道空闲还要再等一个 <b>DIFS</b>，然后随机退避（退避计数器只在信道空闲时减，忙时冻结），减到 0 才发；</li>
+        <li>接收方正确收到后，等一个更短的 <b>SIFS</b> 就回 ACK（SIFS 短，保证 ACK 优先）；没收到 ACK 就当冲突，退避范围翻倍重发；</li>
+        <li>可选的 <b>RTS/CTS</b>：发长帧前先发一个很短的“请求发送”，接收方回“允许发送”。CTS 是接收方发的，A 和 C 都听得到，于是 C 知道要等多久（帧里有“持续时间”字段，叫网络分配向量 NAV）。</li>
+      </ul>
+      <div class="pit"><h5>CD 和 CA 别弄混</h5><p>CSMA/CD 用于有线（总线、半双工），能检测冲突、冲突后立即停止；CSMA/CA 用于无线，不检测冲突，靠退避、确认和预约来<b>避免</b>冲突。CSMA/CA 的确认是链路层自己的，有线以太网没有链路层确认。</p></div>
+      <h3>轮询访问</h3>
+      <p>主站一个一个地问（轮询），或者一个“令牌”在环上传，拿到令牌的才能发（令牌环）。不会冲突，但有轮询开销、令牌丢失等问题。今天主要见于蓝牙（主设备轮询从设备）和一些工业网络。</p>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么以太网有最小帧长？今天全双工的交换式以太网还需要它吗？</p>
+        <details><summary>看要点</summary><div><p>为了让 CSMA/CD 在发完帧之前一定能检测到冲突：帧的发送时间 ≥ 争用期。全双工交换式以太网每条链路只有两端、收发分开，根本没有冲突，CSMA/CD 不再起作用；但为了兼容，标准仍然保留 64 字节的最小帧长，不够的数据要填充。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q6b">
+        <div class="qq" data-in="64"><p>10 Mbps 以太网的最短帧是多少字节？</p><p class="ex">51.2 μs × 10 Mbps = 512 位 = 64 字节。</p></div>
+        <div class="qq" data-a="1"><p>纯 ALOHA 的最高吞吐约是？</p><ol><li>36.8%</li><li>18.4%</li><li>50%</li></ol><p class="ex">1 / (2e)。时隙 ALOHA 才是 1/e。</p></div>
+        <div class="qq" data-a="0"><p>重传多少次仍失败，以太网就放弃？</p><ol><li>16 次</li><li>10 次</li><li>永不放弃</li></ol><p class="ex">k 截断在 10，16 次放弃。</p></div>
+        <div class="qq" data-a="2"><p>RTS/CTS 主要解决？</p><ol><li>暴露站问题</li><li>帧太短</li><li>隐蔽站问题</li></ol><p class="ex">CTS 由接收方发，隐蔽的那个站也听得到。</p></div>
+        <div class="qq" data-in="1"><p>码片 (+1 −1 −1 +1) 和叠加信号 (+1 +1 −1 +3) 的规格化内积是？</p><p class="ex">(1 − 1 + 1 + 3) / 4 = 1。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c6-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">从夏威夷到 Wi-Fi 6</span><span class="tm">约 20 分钟</span><span class="sum">ALOHA 网；梅特卡夫和以太网；全双工交换让 CSMA/CD 退场；Wi-Fi 6 的正交频分多址；蜂窝网络为什么不抢。</span></div>
+    <div class="lyb">
+      <h3>从夏威夷到施乐</h3>
+      <p>1971 年，夏威夷大学的诺曼·艾布拉姆森（Norman Abramson）用无线电把分散在几个岛上的终端连到主机，规矩就是“想发就发、没确认就随机等一会儿重发”：ALOHA 网（ALOHA 是夏威夷语的问候）。两年后，施乐帕洛阿尔托研究中心的鲍勃·梅特卡夫（Bob Metcalfe）读了 ALOHA 的论文，把它搬到一根同轴电缆上，加上“先听后说”和“边说边听”，起名以太网（Ethernet）：“以太”是 19 世纪物理学家假想的、传播光的介质。1976 年梅特卡夫和博格斯发表了论文，1980 年代以太网成了标准。</p>
+      <h3>CSMA/CD 已经退场</h3>
+      <p>今天你插网线连的是交换机，每条线只连两端，收发各用不同的线对（或者用回声消除同时双向），全双工，<b>根本不会冲突</b>。所以 CSMA/CD 在实际网络里已经不起作用了，万兆以太网的标准甚至只定义了全双工。它留下来的，是 64 字节的最短帧，和面试题。</p>
+      <h3>Wi-Fi 6：抢一次，大家一起用</h3>
+      <p>Wi-Fi 一直是“抢”：设备一多，冲突和退避的开销就上去了。Wi-Fi 6（802.11ax）加入了<b>正交频分多址</b>（OFDMA）：路由器抢到信道以后，把它切成很多“资源单元”，同时分给好几台设备，上行时还由路由器统一安排谁在哪个资源单元上发。这就是把“抢着用”和“分着用”结合起来。</p>
+      <h3>手机为什么不抢</h3>
+      <p>蜂窝网络里，基站是绝对的“主人”：它把时间和频率切成很多小格子，每一毫秒都告诉每部手机“下一次你用哪几格”。只有手机刚开机、第一次要联系基站时，才在专门的“随机接入”信道上像 ALOHA 那样抢一下。所以人再多，手机之间也不会撞，只是每人分到的格子变少了。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>N. Abramson, “The ALOHA System—Another Alternative for Computer Communications”, 1970。</li>
+          <li>R. M. Metcalfe, D. R. Boggs, “Ethernet: Distributed Packet Switching for Local Computer Networks”, <i>CACM</i>, 1976。</li>
+          <li>IEEE 802.3、802.11（DCF、RTS/CTS、OFDMA）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q6c">
+        <div class="qq" data-a="1"><p>以太网的规矩是从哪儿学来的？</p><ol><li>电话网</li><li>夏威夷的 ALOHA 无线网</li><li>邮局</li></ol><p class="ex">梅特卡夫读了 ALOHA 的论文。</p></div>
+        <div class="qq" data-a="0"><p>今天插网线连交换机，还会发生冲突吗？</p><ol><li>不会，全双工、每条线只有两端</li><li>经常会</li><li>只在晚上会</li></ol><p class="ex">CSMA/CD 已经不起作用。</p></div>
+        <div class="qq" data-a="2"><p>Wi-Fi 6 的 OFDMA 是？</p><ol><li>更快地抢</li><li>不用天线</li><li>把一个信道切成很多小块，同时分给好几台设备</li></ol><p class="ex">抢一次，大家一起用。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="6">
+    <div class="mh"><b>主线 · 第 6 步</b><span>抢着说话</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>共用一根线的 ALOHA、CSMA、CSMA/CD 和二进制指数退避</i></p>
+      <p>五台很忙的机器挂在一根线上。想说就说的 ALOHA 只送成两成；先听后说的 CSMA 四成多；边说边听、一撞就闭嘴的 CSMA/CD 八成多。撞了就退避：第 k 次撞，从 0 到 2<sup>k</sup> − 1 里随便挑一个数，等那么多个争用期。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>把机器数从 2 加到 50，画出三种规矩的利用率；对照公式：纯 ALOHA 最多 1 ÷ (2e) ≈ 18%，时隙 ALOHA 最多 1 ÷ e ≈ 37%；把帧缩短到 2 个争用期，看 CSMA/CD 的利用率怎样下降。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>冲突 <span class="en" data-say="collision">collision</span></b>两台同时说，信号叠在一起。</div>
+    <div data-l="1"><b>退避 <span class="en" data-say="backoff">backoff</span></b>撞了以后随机等一会儿。</div>
+    <div data-l="1"><b>载波监听 <span class="en" data-say="carrier sense">carrier sense</span></b>说之前先听线上有没有人。</div>
+    <div data-l="2"><b>争用期 <span class="en" data-say="contention period">contention period</span></b>2τ，确认没有冲突要等的最长时间。</div>
+    <div data-l="2"><b>码分多址 <span class="en" data-say="code division multiple access">CDMA</span></b>各用正交的码片序列同时发。</div>
+    <div data-l="2"><b>隐蔽站 <span class="en" data-say="hidden terminal">hidden terminal</span></b>两站都能听到中间的站，却互相听不到。</div>
+    <div data-l="3"><b>正交频分多址 <span class="en" data-say="OFDMA">OFDMA</span></b>一个信道切成小块分给多台设备。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>共用一根线：分着用公平但浪费，抢着用要定规矩。先听后说、边说边听；撞了各自随机等，越撞等得越久。</div>
+    <div><i>第二层带走</i>最短帧长 = 2τ × 速率；k = min(次数, 10)，16 次放弃。CDMA 用规格化内积。无线用 CSMA/CA：DIFS、退避、SIFS 后 ACK、RTS/CTS 治隐蔽站。</div>
+    <div><i>第三层带走</i>以太网学自 ALOHA；全双工交换让 CSMA/CD 退场；Wi-Fi 6 把抢和分结合起来；蜂窝网络由基站统一分配。</div>
+  </div>
+</section>

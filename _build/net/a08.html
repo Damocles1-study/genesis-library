@@ -1,0 +1,221 @@
+<section class="chap" id="c7" data-vol="卷二 · 链路">
+  <div class="chead">
+    <div class="big">交</div>
+    <div>
+      <div class="no">卷二 · 第七章</div>
+      <h2>以太网和交换机</h2>
+      <dl><dt>讲什么</dt><dd>网卡的门牌号：MAC 地址；以太网帧的样子；集线器像大喇叭，交换机像记性好的传达室；自学习；广播；冲突域和广播域；连成环会怎样：生成树；一台交换机分成几个组：VLAN</dd><dt>装置</dt><dd>交换机怎样学会；虚拟局域网</dd></dl>
+      <div class="crs" data-c="网络"></div>
+      <div class="lvs"><a data-l="1" href="#c7-1">第一层 · 35 分钟</a><a data-l="2" href="#c7-2">第二层 · 55 分钟</a><a data-l="3" href="#c7-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>家里的路由器后面有四个网口，插的都是网线。它是怎么知道把帧送到哪个口的？</span></div>
+    <div class="l"><i class="j">舅</i><span>它会记。每来一帧，它就看看“这是谁发的、从哪个口进来”，记在小本子上。下次有人找他，就知道往哪个口送了。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出 MAC 地址是什么；在 Mac 上找到自己的 MAC 地址。</li>
+      <li><span class="lg lg1">一</span>说出集线器和交换机的区别；说出交换机是怎样一边转发一边学会“谁在哪个口”的。</li>
+      <li><span class="lg lg2">二</span>写出以太网 V2 帧的格式和最短最长帧；按顺序填交换表；数冲突域和广播域。</li>
+      <li><span class="lg lg2">二</span>说出 VLAN 标签的格式、生成树要解决的问题。</li>
+      <li><span class="lg lg3">三</span>用 <code>tcpdump -e</code> 看真实的以太网帧首部；说出 Wi-Fi 的随机 MAC 地址和数据中心不用生成树的原因。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c7-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第三、四、六章</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>每块网卡一个门牌号</h3>
+      <p>每一块网卡（插网线的、Wi-Fi 的都算）出厂时都有一个号码，叫 <b>MAC 地址</b>。它有 6 个字节，写成十六进制，中间用冒号隔开，比如 <code>a4:83:e7:1f:00:2c</code>。前 3 个字节是厂家的编号，后 3 个字节由厂家自己排。</p>
+      <p>以太网的一帧，就像一封贴好地址的信：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>目的地址</th><th>源地址</th><th>类型</th><th>数据</th><th>CRC</th></tr>
+          <tr><td>6 字节：寄给谁</td><td>6 字节：谁寄的</td><td>2 字节：里面装的是什么</td><td>46～1500 字节</td><td>4 字节：第四章的指纹</td></tr>
+        </table>
+      </div>
+      <p>目的地址是 <code>ff:ff:ff:ff:ff:ff</code>（全是 1）的帧，叫<b>广播</b>：寄给“这里的每一个人”。</p>
+
+      <h3>集线器：大喇叭</h3>
+      <p>第二章说过，集线器从一个口收到信号，就原样从所有别的口送出去。它像一个大喇叭：你对喇叭说一句话，屋里每个人都听见了。每台电脑收到帧，看一眼目的地址，不是给自己的就扔掉。浪费，还容易撞车（第六章）。</p>
+
+      <h3>交换机：记性好的传达室</h3>
+      <p><b>交换机</b>看起来和集线器一样，也是一排网口，可它会看帧上的地址，还会<b>记</b>：</p>
+      <ol class="plain">
+        <li>每收到一帧，先看<b>源地址</b>和它是从哪个口进来的，记在一张表上：“甲在 1 号口”。</li>
+        <li>再看<b>目的地址</b>：表上有，就只往那一个口送；表上没有（或者是广播），就只好往所有别的口都送一遍，这叫<b>泛洪</b>。</li>
+      </ol>
+      <p>一开始表是空的，交换机什么都不知道。可是大家一说话，它很快就学会了。这叫<b>自学习</b>。</p>
+      <div class="fig" id="swFig">
+        <div class="fig-label">装置 · 第七章 · 一</div>
+        <h4>交换机怎样学会</h4>
+        <p class="how">四台小芯接在中间的盒子上。点下面的按钮发一帧，亮起来的线是这一帧走过的路，亮起来的电脑是收到了它的。把盒子切换成集线器比一比。</p>
+        <div class="row"><button class="btn on" data-m="sw">交换机</button><button class="btn" data-m="hub">集线器</button><button class="btn" data-x="clear">清空交换表</button></div>
+        <div class="row"><button class="btn" data-f="0,1">甲 → 乙</button><button class="btn" data-f="1,0">乙 → 甲</button><button class="btn" data-f="2,0">丙 → 甲</button><button class="btn" data-f="0,3">甲 → 丁</button><button class="btn" data-f="3,-1">丁 → 大家</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 230" role="img" aria-label="四台电脑和一台交换机"></svg></div>
+        <table class="mtab"></table>
+        <div class="say"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>家里的“路由器”其实是好几样东西装在一个盒子里：后面那几个网口之间是一台小交换机，Wi-Fi 是一个无线接入点，再加上一台真正的路由器（第二部讲）。</p>
+      </div>
+
+      <h3>连成一个圈会怎样</h3>
+      <p>要是不小心把两台交换机用两根线连成了一个圈：一个广播帧从交换机 1 送到交换机 2，交换机 2 把它泛洪出去，又从另一根线回到交换机 1，交换机 1 再泛洪……这个帧会永远转下去，而且越转越多，几秒钟就把网络堵死。这叫<b>广播风暴</b>。</p>
+      <p>在我的世界里，把红石线接成一个圈，信号就会一直绕着转，你用它做过时钟。网络里可不想要这种“时钟”。所以交换机之间会商量出一棵<b>生成树</b>：把多余的线暂时“关掉”，只留下一棵没有圈的树；正在用的线断了，再把关掉的线打开顶上。</p>
+
+      <h3>主线：第 7 步</h3>
+      <p>第 7 步给每台小芯一块有 MAC 地址的网卡，写出以太网帧，再写一台集线器和一台交换机。同样发五帧：</p>
+<pre class="out">集线器：一共往外送了 15 次；收到“不是给自己的帧”的次数 8；乙收到 3 帧
+交换机：一共往外送了 9 次；收到“不是给自己的帧”的次数 2；乙收到 3 帧
+    学到 02:00:00:00:00:01 在 0 号口
+    学到 02:00:00:00:00:02 在 1 号口</pre>
+      <p>第一部到这里就搭好了：几台小芯，用网线接到一台交换机上，能互相发帧，出错能发现，丢了能重发。可是它们只能在一个“局域网”里说话。怎样和另一个城市的小芯说话？第二部《路》。</p>
+      <div class="task" data-id="net-t7a">
+        <div class="th"><b>找到自己的 MAC 地址</b></div>
+        <div class="tb"><p>在 Mac 上点左上角苹果菜单 → 系统设置 → Wi-Fi → 你连着的那个网络右边的“详细信息”，找“Wi-Fi 地址”。或者在终端里输入 <code>ifconfig en0 | grep ether</code>。数一数它有几组、每组几个字。（Wi-Fi 设置里如果打开了“私有 Wi-Fi 地址”，看到的是一个随机编的地址，第三层讲为什么。）</p></div>
+      </div>
+      <div class="pass" data-id="net-q7a">
+        <div class="qq" data-in="6"><p>MAC 地址有几个字节？</p><p class="ex">6 个字节，48 位。</p></div>
+        <div class="qq" data-a="1"><p>交换机记下“谁在哪个口”，看的是帧上的？</p><ol><li>目的地址</li><li>源地址</li><li>CRC</li></ol><p class="ex">源地址告诉它“发这帧的人在这个口”。</p></div>
+        <div class="qq" data-a="0"><p>交换机表上没有目的地址时，怎么办？</p><ol><li>往所有别的口都送（泛洪）</li><li>扔掉</li><li>原路退回</li></ol><p class="ex">先泛洪，等对方回话就学会了。</p></div>
+        <div class="qq" data-a="2"><p>集线器和交换机的区别是？</p><ol><li>交换机的口更多</li><li>集线器更贵</li><li>集线器每个口都送，交换机只往目的那个口送</li></ol><p class="ex">一个是大喇叭，一个是传达室。</p></div>
+        <div class="qq" data-a="1"><p>交换机连成一个圈，广播帧会怎样？</p><ol><li>自动消失</li><li>一直转下去越来越多，堵死网络</li><li>只转一圈</li></ol><p class="ex">广播风暴。生成树把多余的线关掉。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c7-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第三章 · 局域网、以太网、交换机、VLAN</span><span class="tm">约 55 分钟</span><span class="sum">以太网 V2 帧格式和 802.3 的区别；适配器；交换机的转发方式和自学习；冲突域和广播域的计数；VLAN 和 802.1Q 标签；生成树；PPP；无线局域网帧的四个地址。</span></div>
+    <div class="lyb">
+      <h3>以太网帧</h3>
+      <p><b>以太网 V2 帧</b>：目的地址 6 + 源地址 6 + 类型 2 + 数据 46～1500 + FCS 4，帧长 64～1518 字节。前面的 7 字节前导码和 1 字节帧开始定界符是物理层加的，不算在帧长里。类型字段 <code>0x0800</code> 是 IPv4，<code>0x0806</code> 是 ARP，<code>0x86DD</code> 是 IPv6。IEEE 802.3 帧把这两个字节当“长度”用（值 ≤ 1500），今天实际网络里几乎都是 V2 格式。数据不足 46 字节时要<b>填充</b>，接收方靠上层（比如 IP 首部里的总长度）去掉填充。</p>
+      <p>MAC 地址第一个字节的最低位是 1 表示组播地址（广播是全 1 的特例），次低位是 1 表示本地管理（自己编的，主线里用 <code>02</code> 开头就是这个意思）。</p>
+      <h3>交换机</h3>
+      <ul class="plain">
+        <li>工作在链路层，每个端口是一个独立的<b>冲突域</b>；全双工时没有冲突。</li>
+        <li><b>存储转发</b>：收齐整帧、检查 CRC 再转发（坏帧不转，可以连不同速率的端口）；<b>直通</b>：收到目的地址（前 6 字节）就开始转发，时延小但会转发坏帧。</li>
+        <li><b>自学习</b>：按源地址登记“地址—端口—时间”，表项超时（老化，常见 300 秒）就删除；按目的地址查表转发，查不到或广播就泛洪；目的端口就是进入端口时丢弃。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>交换机 S 的 1～4 号口分别接主机 A、B、C、D，交换表开始为空。依次发生：① A 发给 D；② D 发给 A；③ B 发广播；④ C 发给 B；⑤ A 发给 C。每一步 S 从哪些口转发？结束时交换表有哪几项？</p>
+        <details><summary>看解答</summary><div>
+          <p>① 登记 A—1；不知道 D，从 2、3、4 泛洪。② 登记 D—4；查到 A 在 1，只从 1 转发。③ 登记 B—2；广播，从 1、3、4 转发。④ 登记 C—3；B 在 2，只从 2 转发。⑤ A 已在表中；C 在 3，只从 3 转发。结束时表里有 A—1、D—4、B—2、C—3 四项。</p>
+        </div></details>
+      </div>
+      <h3>冲突域和广播域</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>设备</th><th>工作层次</th><th>隔离冲突域？</th><th>隔离广播域？</th></tr>
+          <tr><td>中继器、集线器</td><td>物理层</td><td>否</td><td>否</td></tr>
+          <tr><td>网桥、交换机</td><td>链路层</td><td>是（每个端口一个）</td><td>否（VLAN 除外）</td></tr>
+          <tr><td>路由器</td><td>网络层</td><td>是</td><td>是（每个接口一个）</td></tr>
+        </table>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>路由器 R 有两个接口。左边接交换机 S1，S1 的另外三个口分别接：集线器 H1（下面 4 台主机）、集线器 H2（下面 3 台主机）、主机 X。右边接交换机 S2，S2 的另外四个口各接一台主机。一共有几个冲突域、几个广播域？</p>
+        <details><summary>看解答</summary><div>
+          <p>冲突域：交换机和路由器的每条链路各一个。S1 的四条（到 H1 及其下所有主机算一个、到 H2 算一个、到 X 一个、到 R 一个）共 4 个；S2 的五条（四台主机各一个、到 R 一个）共 5 个；合计 <b>9</b> 个。广播域：路由器隔开，左右各一个，共 <b>2</b> 个。</p>
+        </div></details>
+      </div>
+      <h3>虚拟局域网 VLAN</h3>
+      <p>把一台（或几台）交换机的端口按逻辑分组，每组是一个独立的广播域，组和组之间要经过路由器（或三层交换机）才能通信。跨交换机时，帧上要插一个 4 字节的 <b>802.1Q 标签</b>：放在源地址和类型之间，前 2 字节固定是 <code>0x8100</code>，后 2 字节里有 3 位优先级、1 位、12 位的 VLAN 号（0 和 4095 保留，可用 4094 个）。插标签以后要重新计算 FCS，最长帧变成 1522 字节。</p>
+      <div class="fig" id="vlanFig">
+        <div class="fig-label">装置 · 第七章 · 二</div>
+        <h4>虚拟局域网</h4>
+        <p class="how">一台交换机八个口。点一个口，把它在“红组”“蓝组”之间切换。再点“从 1 号口发广播”，看谁收得到。</p>
+        <div class="row"><button class="btn" data-x="bc">从 1 号口发广播</button><button class="btn" data-x="bc5">从 5 号口发广播</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 170" role="img" aria-label="一台交换机的八个口分成两组"></svg></div>
+        <div class="say"></div>
+      </div>
+      <h3>生成树</h3>
+      <p>为了可靠，交换机之间常常故意连成环（一根线断了还有另一根），可环会造成广播风暴、同一帧被重复收到、交换表来回跳。<b>生成树协议</b>（STP，IEEE 802.1D）让交换机交换消息，选出一台“根桥”（编号最小的），每台交换机找到离根最近的那个口，其余会成环的口进入阻塞状态，结果是一棵覆盖所有交换机的树。和《链与树》<a href="../tree/three.html#c19">第十九章</a>的最小生成树是同一类问题，只是这里由交换机分布式地算出来。</p>
+      <h3>PPP 和无线局域网的帧</h3>
+      <p><b>PPP</b>：点对点链路的协议，第三章讲过它的成帧；它不需要 MAC 地址（只有两端），也不做可靠传输（不编号、不确认），只检错。<b>802.11 帧</b>有最多四个地址：在“基础设施模式”下，手机发给接入点的帧，地址 1 是接入点（接收方）、地址 2 是手机（发送方）、地址 3 是最终的目的地；接入点再把它转成以太网帧送出去。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：看邻居的 MAC 地址</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% ifconfig en0 | grep ether
+% arp -a</pre>
+          <p>第二条列出你的 Mac 最近和同一个局域网里的哪些机器说过话，每一行有它们的 IP 地址和 MAC 地址（第十章讲这张表怎么来的）。路由器的那一行，前三个字节就是路由器厂家的编号。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>交换机和路由器有什么区别？为什么不能只用交换机连起整个互联网？</p>
+        <details><summary>看要点</summary><div><p>交换机按 MAC 地址在链路层转发，靠泛洪和自学习，表项是平的（每台主机一项）；路由器按 IP 地址在网络层转发，靠路由协议算出的路由表，表项可以聚合（一项代表一整个网络）。只用交换机：每台交换机要记住全世界几十亿个 MAC 地址；不认识的目的地址要泛洪到全世界；广播（比如 ARP）会传遍全网；环路只能靠生成树把大多数线路关掉。所以局域网用交换机，局域网之间用路由器。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q7b">
+        <div class="qq" data-in="64"><p>以太网的最短帧是多少字节（不含前导码）？</p><p class="ex">6 + 6 + 2 + 46 + 4 = 64。</p></div>
+        <div class="qq" data-in="0x0800|0800|800"><p>以太网 V2 帧里，IPv4 的类型字段是？（十六进制）</p><p class="ex">0x0800。ARP 是 0x0806。</p></div>
+        <div class="qq" data-a="1"><p>收到整帧并检查 CRC 后才转发的方式是？</p><ol><li>直通</li><li>存储转发</li><li>泛洪</li></ol><p class="ex">直通只看前 6 字节就转。</p></div>
+        <div class="qq" data-a="2"><p>能隔离广播域的设备是？</p><ol><li>集线器</li><li>交换机（不分 VLAN）</li><li>路由器</li></ol><p class="ex">路由器每个接口一个广播域。</p></div>
+        <div class="qq" data-in="12"><p>802.1Q 标签里 VLAN 号有几位？</p><p class="ex">12 位，可用 4094 个。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c7-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实的帧和真实的交换机</span><span class="tm">约 20 分钟</span><span class="sum">用 tcpdump 看以太网首部；随机 MAC 地址；交换机里的查表硬件；生成树的来历；数据中心为什么不用生成树。</span></div>
+    <div class="lyb">
+      <h3>看真实的以太网首部</h3>
+      <p>macOS 自带 <code>tcpdump</code>（要管理员密码）。加 <code>-e</code> 会打印每一帧的源和目的 MAC 地址、类型：</p>
+<pre class="sh">% sudo tcpdump -e -n -c 5 -i en0</pre>
+<pre class="out">12:01:03.512 a4:83:e7:1f:00:2c &gt; 3c:22:fb:10:aa:01, ethertype IPv4 (0x0800), length 98: 192.168.1.23 &gt; 1.1.1.1: ICMP echo request ...</pre>
+      <p>（地址是示意的。）同时开一个终端 <code>ping 1.1.1.1</code>，就能抓到上面这样的帧：目的 MAC 是你家路由器的，不是 1.1.1.1 那台机器的。为什么？第十章讲。想要图形界面，可以装免费的 Wireshark。</p>
+      <h3>随机的 MAC 地址</h3>
+      <p>MAC 地址出厂就定了，又会在 Wi-Fi 里不停地广播出去，商场、车站的设备就能靠它认出“同一部手机又来了”。所以 iOS、Android、macOS 和 Windows 都加了“私有地址”：对每个 Wi-Fi 网络用一个随机编的 MAC 地址（第一个字节的次低位是 1，表示本地管理）。代价是：一些靠 MAC 地址认设备的网络（比如按设备收费的酒店网络）会以为你换了一台新设备。</p>
+      <h3>交换机里面</h3>
+      <p>一台机房里的交换机每秒要转发几亿帧，不可能用软件一帧一帧地查表。它的地址表放在专门的硬件里（内容寻址存储器 CAM：给它一个地址，它一拍之内告诉你在哪儿），转发由专用芯片完成，整台交换机的转发能力可以到每秒几十 Tbps。</p>
+      <div class="story"><h5>生成树和一首小诗</h5><p>生成树协议是拉迪亚·珀尔曼（Radia Perlman）1985 年在数字设备公司（DEC）设计的。她给这个算法写了一首小诗，题目叫“Algorhyme”（算法和押韵的合成词），开头把它比作“一棵树”，常被印在教科书里。她后来说，自己更希望大家用路由（网络层）而不是靠一棵树把大部分线路关掉的大二层网络。</p></div>
+      <h3>数据中心不用生成树</h3>
+      <p>生成树把多余的线关掉，等于花钱买的带宽有一大半在闲着。今天的大型数据中心一般用“叶脊”结构：每台机柜顶上的交换机（叶）连到每一台脊交换机，交换机之间跑的是第三层的路由（第二部），用“等价多路径”同时用上所有的线，坏一条就少一条，不用关掉任何线。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>IEEE 802.3（帧格式）、IEEE 802.1Q（VLAN 和桥接，包括生成树和快速生成树）。</li>
+          <li>R. Perlman, “An Algorithm for Distributed Computation of a Spanning Tree in an Extended LAN”, 1985；R. Perlman,《Interconnections》。</li>
+          <li>A. Greenberg 等, “VL2: A Scalable and Flexible Data Center Network”, <i>SIGCOMM</i>, 2009。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q7c">
+        <div class="qq" data-a="0"><p>为什么手机连 Wi-Fi 时要用随机的 MAC 地址？</p><ol><li>防止被不同地方的设备靠 MAC 地址追踪</li><li>为了更快</li><li>为了省电</li></ol><p class="ex">MAC 地址会被广播出去。</p></div>
+        <div class="qq" data-a="2"><p>交换机硬件里“给地址、一拍就告诉你在哪儿”的存储器是？</p><ol><li>DRAM</li><li>硬盘</li><li>CAM</li></ol><p class="ex">内容寻址存储器。</p></div>
+        <div class="qq" data-a="1"><p>数据中心不用生成树，主要因为？</p><ol><li>生成树太新</li><li>它会把多余的线关掉，浪费带宽</li><li>数据中心没有环</li></ol><p class="ex">用三层路由和等价多路径，所有线一起用。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="7">
+    <div class="mh"><b>主线 · 第 7 步</b><span>交换机</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>MAC 地址、以太网帧、集线器和会自学习的交换机</i></p>
+      <p>每块网卡一个 6 字节的 MAC 地址；以太网帧是目的、源、类型、数据（不够 46 字节补零）、CRC。四台小芯接在集线器上，每一帧都送到所有人那儿；换成交换机，它看每一帧的源地址，记下“谁在哪个口”，学会以后只往那一个口送。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>给交换机的表加上“老化”（300 秒没见过就忘掉），把乙从 1 号口拔下来插到 3 号口，看要多久才通；接两台交换机成一个环，广播一帧，看会发生什么（广播风暴），再想一想生成树要解决什么。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>MAC 地址 <span class="en" data-say="MAC address">MAC address</span></b>网卡的门牌号，6 个字节。</div>
+    <div data-l="1"><b>交换机 <span class="en" data-say="switch">switch</span></b>会记“谁在哪个口”的盒子。</div>
+    <div data-l="1"><b>广播 <span class="en" data-say="broadcast">broadcast</span></b>寄给这里的每一个人。</div>
+    <div data-l="1"><b>泛洪 <span class="en" data-say="flooding">flooding</span></b>不知道往哪儿送，就每个口都送。</div>
+    <div data-l="2"><b>冲突域 <span class="en" data-say="collision domain">collision domain</span></b>会互相撞车的那一片。</div>
+    <div data-l="2"><b>广播域 <span class="en" data-say="broadcast domain">broadcast domain</span></b>一个广播能传到的那一片。</div>
+    <div data-l="2"><b>虚拟局域网 <span class="en" data-say="VLAN">VLAN</span></b>一台交换机分成几个独立的组。</div>
+    <div data-l="2"><b>生成树 <span class="en" data-say="spanning tree">spanning tree</span></b>把环关掉、只留一棵树。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>每块网卡一个 6 字节的 MAC 地址。集线器每个口都送；交换机看源地址学、看目的地址送，不认识就泛洪。连成环会风暴，生成树把多余的线关掉。</div>
+    <div><i>第二层带走</i>V2 帧 6 + 6 + 2 + 46～1500 + 4。交换机每端口一个冲突域，路由器每接口一个广播域。802.1Q 4 字节、VID 12 位。</div>
+    <div><i>第三层带走</i>tcpdump -e 看帧头；手机用随机 MAC 防追踪；数据中心用三层路由和等价多路径代替生成树。</div>
+  </div>
+</section>

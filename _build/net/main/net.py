@@ -694,6 +694,933 @@ def demo():
                 print('   ', line)
     print('交换机第一次不认识乙，只好每个口都送（泛洪）；乙一回话，它就学会了。')
 
+#>> 8
+# ---------- 第 8 步 · IP 分组：能跨过好几个局域网的信封 ----------
+# MAC 地址只在一个局域网里管用。IP 地址分成“哪个网”和“网里第几台”，路由器只看前一半就知道往哪儿送。
+# IPv4 首部 20 字节：版本和首部长度、服务类型、总长度、标识、标志和片偏移、TTL、协议、首部校验和、源地址、目的地址。
+IP_HDR = 20
+
+
+def ip_aton(s):
+    return bytes(int(x) for x in s.split('.'))
+
+
+def ip_ntoa(b):
+    return '.'.join(str(x) for x in b)
+
+
+def ip_int(s):
+    return int.from_bytes(ip_aton(s), 'big')
+
+
+def ip_str(n):
+    return ip_ntoa(n.to_bytes(4, 'big'))
+
+
+def ip_packet(src, dst, proto, payload, ttl=64, ident=0, df=0, mf=0, offset=0):
+    total = IP_HDR + len(payload)
+    h = (bytes([0x45, 0]) + total.to_bytes(2, 'big') + ident.to_bytes(2, 'big')
+         + ((df << 14) | (mf << 13) | offset).to_bytes(2, 'big') + bytes([ttl, proto]) + b'\0\0'
+         + ip_aton(src) + ip_aton(dst))
+    h = h[:10] + checksum16(h).to_bytes(2, 'big') + h[12:]          # 第 4 步的互联网校验和
+    return h + payload
+
+
+def ip_parse(pkt):
+    total = int.from_bytes(pkt[2:4], 'big')
+    fo = int.from_bytes(pkt[6:8], 'big')
+    return {'ver': pkt[0] >> 4, 'ihl': pkt[0] & 15, 'total': total, 'ident': int.from_bytes(pkt[4:6], 'big'),
+            'df': (fo >> 14) & 1, 'mf': (fo >> 13) & 1, 'offset': fo & 0x1FFF, 'ttl': pkt[8], 'proto': pkt[9],
+            'src': ip_ntoa(pkt[12:16]), 'dst': ip_ntoa(pkt[16:20]), 'ok': checksum16(pkt[:20]) == 0,
+            'data': pkt[20:total]}
+
+
+def set_ttl(pkt, ttl):
+    """路由器每转一次，TTL 减 1；首部变了，校验和要重算"""
+    h = bytearray(pkt[:20])
+    h[8] = ttl
+    h[10:12] = b'\0\0'
+    h[10:12] = checksum16(bytes(h)).to_bytes(2, 'big')
+    return bytes(h) + pkt[20:]
+
+
+def fragment(pkt, mtu):
+    """包比下一段线的 MTU 大，就切成几片；每片的数据长度（最后一片除外）必须是 8 的倍数"""
+    if len(pkt) <= mtu:
+        return [pkt]
+    p = ip_parse(pkt)
+    if p['df']:
+        return None                                 # 不许分片：只能扔掉（第 10 步会回一个 ICMP）
+    room = (mtu - IP_HDR) // 8 * 8
+    out = []
+    for i in range(0, len(p['data']), room):
+        chunk = p['data'][i:i + room]
+        mf = 1 if i + room < len(p['data']) else p['mf']
+        out.append(ip_packet(p['src'], p['dst'], p['proto'], chunk, p['ttl'], p['ident'], 0, mf, p['offset'] + i // 8))
+    return out
+
+
+def reassemble(frags):
+    """目的主机按标识收齐所有片，按片偏移排好，拼回去"""
+    ps = sorted((ip_parse(f) for f in frags), key=lambda p: p['offset'])
+    data, at = b'', 0
+    for p in ps:
+        if p['offset'] * 8 != at:
+            return None                             # 中间缺了一片
+        data += p['data']
+        at += len(p['data'])
+    if ps[-1]['mf']:
+        return None                                 # 最后一片还没到
+    return data
+
+
+def demo():
+    pkt = ip_packet('10.0.1.10', '10.0.2.20', 253, '你好，丙'.encode(), ident=7)
+    p = ip_parse(pkt)
+    print('一个 IP 分组的首部（20 字节）：', pkt[:20].hex(' '))
+    print(f"  版本 {p['ver']}  首部长 {p['ihl']}×4={p['ihl'] * 4} 字节  总长 {p['total']}  标识 {p['ident']}  TTL {p['ttl']}"
+          f"  协议 {p['proto']}  {p['src']} → {p['dst']}  校验和对吗？{p['ok']}")
+    big = ip_packet('10.0.1.10', '10.0.2.20', 17, bytes(3980), ident=42)
+    frags = fragment(big, 1500)
+    print(f'一个总长 {len(big)} 字节的分组，要过 MTU 1500 的线，切成 {len(frags)} 片：')
+    for f in frags:
+        q = ip_parse(f)
+        print(f"  总长 {q['total']:4}  数据 {len(q['data']):4}  片偏移 {q['offset']:3}（= {q['offset'] * 8} 字节）  MF {q['mf']}")
+    print('  拼回去和原来一样吗？', reassemble(frags) == bytes(3980), '  少一片还能拼吗？', reassemble(frags[:2]) is not None)
+    print('  再过一段 MTU 576 的线：第一片又切成', len(fragment(frags[0], 576)), '片（片偏移接着原来的往下数）')
+
+#>> 9
+# ---------- 第 9 步 · 子网和转发：路由器只看前几位 ----------
+TRACE = []
+
+
+def log(s):
+    TRACE.append(f'{SIM.now:9.2f} 微秒  {s}')
+
+
+def mask_of(plen):
+    return (0xFFFFFFFF << (32 - plen)) & 0xFFFFFFFF if plen else 0
+
+
+def in_net(ip, net, plen):
+    return ip_int(ip) & mask_of(plen) == ip_int(net) & mask_of(plen)
+
+
+def net_of(ip, plen):
+    return ip_str(ip_int(ip) & mask_of(plen))
+
+
+def _port_send(self, frame):
+    """线可以有长有短：delay 是这根线的传播时延（微秒）"""
+    if self.peer:
+        SIM.after(len(frame) * 8 / 100e6 * 1e6 + getattr(self, 'delay', 0.5), self.peer.owner.on_frame, self.peer, frame)
+
+
+Port.send = _port_send
+
+
+def plug(p, q, delay=0.5):
+    p.peer, q.peer = q, p
+    p.delay = q.delay = delay
+
+
+class Iface:
+    """接网线的一个口：有 MAC 地址，也有 IP 地址和前缀长度"""
+    def __init__(self, owner, n, ip, plen):
+        self.owner, self.mac, self.ip, self.plen = owner, mac(n), ip, plen
+        self.port = Port(self)
+
+    def send_eth(self, dst_mac, etype, payload):
+        self.port.send(eth_frame(dst_mac, self.mac, etype, payload))
+
+    def on_frame(self, port, frame):
+        ok, dst, src, etype, data = eth_parse(frame)
+        if ok and (dst == self.mac or dst == BROADCAST):
+            self.owner.on_eth(self, src, etype, data)
+
+
+ARP_STATIC = {}          # 这一步先手写一张“IP → MAC”对照表；第 10 步换成 ARP 自己去问
+
+
+class Node:
+    """主机和路由器都是 Node：有几个口，有一张转发表 [(网络, 前缀长度, 下一跳, 口)]"""
+    MTU = 1500
+
+    def __init__(self, name):
+        self.name, self.ifaces, self.routes = name, [], []
+
+    def add_if(self, n, ip, plen):
+        i = Iface(self, n, ip, plen)
+        self.ifaces.append(i)
+        self.routes.append((net_of(ip, plen), plen, None, i))     # 直接相连的网络：下一跳就是目的地本身
+        return i
+
+    def add_route(self, net, plen, gw):
+        i = self.route(gw)[3]
+        self.routes.append((net, plen, gw, i))
+
+    def route(self, dst):
+        """最长前缀匹配：能匹配上的里面，前缀最长的那一条"""
+        best = None
+        for r in self.routes:
+            if in_net(dst, r[0], r[1]) and (best is None or r[1] > best[1]):
+                best = r
+        return best
+
+    def mine(self, ip):
+        return any(i.ip == ip for i in self.ifaces)
+
+    def resolve(self, iface, ip, then):
+        if ip in ARP_STATIC:
+            then(ARP_STATIC[ip])
+        else:
+            log(f'{self.name}：不知道 {ip} 的 MAC 地址，扔掉')
+
+    def send_ip(self, pkt):
+        p = ip_parse(pkt)
+        r = self.route(p['dst'])
+        if r is None:
+            self.no_route(pkt, p)
+            return
+        net, plen, gw, i = r
+        hop = gw or p['dst']
+        for f in fragment(pkt, self.MTU) or []:
+            self.resolve(i, hop, lambda m, f=f: i.send_eth(m, 0x0800, f))
+
+    def no_route(self, pkt, p):
+        log(f'{self.name}：没有去 {p["dst"]} 的路，扔掉')
+
+    def on_eth(self, iface, src, etype, data):
+        if etype == 0x0800:
+            p = ip_parse(data)
+            if p['ok']:
+                self.on_ip(iface, data[:p['total']], p)
+
+
+class Machine(Node):
+    """一台小芯（主机）：一个口，一条默认路由指向网关"""
+    def __init__(self, name, n, ip, plen, gw=None):
+        super().__init__(name)
+        self.if0 = self.add_if(n, ip, plen)
+        if gw:
+            self.routes.append(('0.0.0.0', 0, gw, self.if0))
+        self.inbox = []
+
+    def send(self, dst, proto, data, ttl=64):
+        self.send_ip(ip_packet(self.if0.ip, dst, proto, data, ttl))
+
+    def on_ip(self, iface, pkt, p):
+        if self.mine(p['dst']) or p['dst'] == '255.255.255.255':
+            self.deliver(p)
+
+    def deliver(self, p):
+        self.inbox.append(p)
+        log(f'{self.name} 收到 {p["src"]} 的 “{p["data"].decode(errors="replace")}”（TTL 还剩 {p["ttl"]}）')
+
+
+class Router(Node):
+    """路由器：不是给自己的分组，TTL 减 1，查表，往下一跳送"""
+    def on_ip(self, iface, pkt, p):
+        if self.mine(p['dst']):
+            self.local(iface, pkt, p)
+            return
+        if p['ttl'] <= 1:
+            self.ttl_expired(iface, pkt, p)
+            return
+        r = self.route(p['dst'])
+        if r:
+            log(f'{self.name}：{p["dst"]} 匹配 {r[0]}/{r[1]}，下一跳 {r[2] or "直接交付"}')
+        self.send_ip(set_ttl(pkt, p['ttl'] - 1))
+
+    def local(self, iface, pkt, p):
+        log(f'{self.name} 收到发给自己的分组')
+
+    def ttl_expired(self, iface, pkt, p):
+        log(f'{self.name}：TTL 用完了，扔掉')
+
+
+def lan(*ifaces):
+    """把几个口接到同一台交换机上，成一个局域网"""
+    sw = Switch(len(ifaces))
+    for k, i in enumerate(ifaces):
+        plug(i.port, sw.ports[k])
+    return sw
+
+
+def aggregate(prefixes):
+    """把相邻的两个同样长的前缀并成一个短一位的（路由聚合），一直并到并不动为止"""
+    s = {(ip_int(n) & mask_of(l), l) for n, l in prefixes}
+    changed = True
+    while changed:
+        changed = False
+        for n, l in sorted(s):
+            if l == 0:
+                continue
+            buddy = n ^ (1 << (32 - l))
+            if (buddy, l) in s:
+                s -= {(n, l), (buddy, l)}
+                s.add((n & mask_of(l - 1), l - 1))
+                changed = True
+                break
+    return sorted((ip_str(n), l) for n, l in s)
+
+
+def net9():
+    """两个局域网，中间两台路由器：甲乙在 10.0.1.0/24，丙在 10.0.2.0/24"""
+    SIM.__init__()
+    TRACE.clear()
+    a = Machine('甲', 10, '10.0.1.10', 24, '10.0.1.1')
+    b = Machine('乙', 11, '10.0.1.11', 24, '10.0.1.1')
+    c = Machine('丙', 20, '10.0.2.20', 24, '10.0.2.1')
+    r1, r2 = Router('R1'), Router('R2')
+    r1a = r1.add_if(101, '10.0.1.1', 24)
+    r1b = r1.add_if(102, '10.0.12.1', 30)
+    r2b = r2.add_if(201, '10.0.12.2', 30)
+    r2c = r2.add_if(202, '10.0.2.1', 24)
+    lan(a.if0, b.if0, r1a)
+    lan(c.if0, r2c)
+    plug(r1b.port, r2b.port, delay=50)          # 两台路由器之间的线长一点：10 千米
+    r1.add_route('10.0.2.0', 24, '10.0.12.2')
+    r2.add_route('10.0.1.0', 24, '10.0.12.1')
+    return a, b, c, r1, r2
+
+
+def demo():
+    a, b, c, r1, r2 = net9()
+    for n in (a, b, c, r1, r2):
+        for i in n.ifaces:
+            ARP_STATIC[i.ip] = i.mac
+    a.send('10.0.2.20', 253, '你好，丙'.encode())
+    a.send('10.0.1.11', 253, '你好，乙'.encode())
+    SIM.run()
+    print('\n'.join(TRACE))
+    r1.add_route('10.0.0.0', 16, '10.0.12.2')
+    r1.add_route('0.0.0.0', 0, '10.0.12.2')
+    print('R1 的转发表：' + '；'.join(f'{n}/{l} → {g or "直连"}' for n, l, g, i in r1.routes))
+    for d in ('10.0.1.99', '10.0.2.7', '10.0.9.9', '8.8.8.8'):
+        n, l, g, i = r1.route(d)
+        print(f'  {d:10} 能匹配的最长前缀是 {n}/{l}，下一跳 {g or "直接交付"}')
+    print('四个 /24 聚合：', aggregate([('192.168.0.0', 24), ('192.168.1.0', 24), ('192.168.2.0', 24), ('192.168.3.0', 24)]))
+    print('三个 /24 聚合：', aggregate([('192.168.0.0', 24), ('192.168.1.0', 24), ('192.168.2.0', 24)]))
+
+#>> 10
+# ---------- 第 10 步 · ARP 和 ICMP：问邻居的 MAC，ping 和 traceroute ----------
+ARP = 0x0806
+
+
+def arp_pkt(op, sha, spa, tha, tpa):
+    return (1).to_bytes(2, 'big') + (0x0800).to_bytes(2, 'big') + bytes([6, 4]) + op.to_bytes(2, 'big') + sha + ip_aton(spa) + tha + ip_aton(tpa)
+
+
+def _resolve(self, iface, ip, then):
+    """先查 ARP 缓存；没有就广播问一声“谁是 ip？”，等回答的时候把要发的东西排着队"""
+    cache = self.__dict__.setdefault('arp', {})
+    wait = self.__dict__.setdefault('waiting', {})
+    if ip in cache:
+        then(cache[ip])
+        return
+    if ip in wait:
+        wait[ip].append(then)
+        return
+    wait[ip] = [then]
+    log(f'{self.name}：谁是 {ip}？请告诉 {iface.ip}（ARP 广播）')
+    iface.send_eth(BROADCAST, ARP, arp_pkt(1, iface.mac, iface.ip, b'\0' * 6, ip))
+
+
+_old_on_eth = Node.on_eth
+
+
+def _on_eth(self, iface, src, etype, data):
+    if etype != ARP:
+        _old_on_eth(self, iface, src, etype, data)
+        return
+    op = int.from_bytes(data[6:8], 'big')
+    sha, spa, tpa = data[8:14], ip_ntoa(data[14:18]), ip_ntoa(data[24:28])
+    cache = self.__dict__.setdefault('arp', {})
+    if tpa == iface.ip or spa in cache:
+        cache[spa] = sha                               # 顺手记下问的人是谁
+    if op == 1 and tpa == iface.ip:
+        log(f'{self.name}：我是 {tpa}，我的 MAC 是 {mac_str(iface.mac)}（ARP 回答）')
+        iface.send_eth(sha, ARP, arp_pkt(2, iface.mac, iface.ip, sha, spa))
+    if op == 2:
+        for then in self.__dict__.setdefault('waiting', {}).pop(spa, []):
+            then(sha)
+
+
+Node.resolve = _resolve
+Node.on_eth = _on_eth
+
+
+def icmp(type_, code, ident, seq, data=b''):
+    h = bytes([type_, code]) + b'\0\0' + ident.to_bytes(2, 'big') + seq.to_bytes(2, 'big') + data
+    return h[:2] + checksum16(h).to_bytes(2, 'big') + h[4:]
+
+
+def icmp_in(self, p):
+    """收到 ICMP：别人 ping 我就回答；我的 ping 有了回音就交给等着的人"""
+    d = p['data']
+    t, ident, seq = d[0], int.from_bytes(d[4:6], 'big'), int.from_bytes(d[6:8], 'big')
+    if t == 8:                                         # 回送请求：原样回一个回送回答
+        self.send_ip(ip_packet(p['dst'], p['src'], 1, icmp(0, 0, ident, seq, d[8:])))
+        return
+    if t in (11, 3):                                   # 超时、终点不可达：里面装着原来那个分组的首部
+        inner = d[8:]
+        ident = int.from_bytes(inner[24:26], 'big')
+        seq = int.from_bytes(inner[26:28], 'big')
+    cb = self.__dict__.setdefault('pending', {}).pop((ident, seq), None)
+    if cb:
+        cb(t, p['src'])
+
+
+Node.icmp_in = icmp_in
+
+
+def _deliver(self, p):
+    if p['proto'] == 1:
+        self.icmp_in(p)
+    else:
+        Machine.deliver_old(self, p)
+
+
+Machine.deliver_old = Machine.deliver
+Machine.deliver = _deliver
+
+
+def _local(self, iface, pkt, p):
+    if p['proto'] == 1:
+        self.icmp_in(p)
+
+
+def _ttl_expired(self, iface, pkt, p):
+    log(f'{self.name}：TTL 用完了，扔掉，回一个“超时”给 {p["src"]}')
+    self.send_ip(ip_packet(iface.ip, p['src'], 1, icmp(11, 0, 0, 0, pkt[:28])))
+
+
+def _no_route(self, pkt, p):
+    log(f'{self.name}：没有去 {p["dst"]} 的路，回一个“终点不可达”')
+    if p['proto'] != 1 or p['data'][0] == 8:
+        self.send_ip(ip_packet(self.ifaces[0].ip, p['src'], 1, icmp(3, 0, 0, 0, pkt[:28])))
+
+
+Router.local = _local
+Router.ttl_expired = _ttl_expired
+Router.no_route = _no_route
+
+
+def ping(host, dst, count=4, gap=2000.0, ident=1):
+    """每隔 gap 微秒发一个回送请求，记下每个回答用了多久"""
+    out = []
+
+    def one(seq):
+        t0 = SIM.now
+        host.pending[(ident, seq)] = lambda t, src: out.append((seq, src, SIM.now - t0, t))
+        host.send(dst, 1, icmp(8, 0, ident, seq, b'xiaoxin!'))
+    host.__dict__.setdefault('pending', {})
+    for s in range(count):
+        SIM.after(s * gap, one, s)
+    return out
+
+
+def traceroute(host, dst, maxhops=8, ident=2):
+    """TTL 从 1 开始一个一个加：第 k 站的路由器会把 TTL 减到 0，回一个“超时”，就知道它是谁了"""
+    hops = []
+    host.__dict__.setdefault('pending', {})
+
+    def probe(ttl):
+        t0 = SIM.now
+
+        def back(t, src):
+            hops.append((ttl, src, SIM.now - t0, t))
+            if t == 11 and ttl < maxhops:
+                probe(ttl + 1)
+        host.pending[(ident, ttl)] = back
+        host.send(dst, 1, icmp(8, 0, ident, ttl, b'trace'), ttl=ttl)
+    probe(1)
+    return hops
+
+
+def net10():
+    """甲 — R1 — R2 — R3 — 丙，三段路由器之间的线分别是 10、200、10 千米"""
+    SIM.__init__()
+    TRACE.clear()
+    a = Machine('甲', 10, '10.0.1.10', 24, '10.0.1.1')
+    c = Machine('丙', 20, '10.0.4.20', 24, '10.0.4.1')
+    rs = [Router('R1'), Router('R2'), Router('R3')]
+    r1a = rs[0].add_if(101, '10.0.1.1', 24)
+    lan(a.if0, r1a)
+    links = []
+    for k in range(2):
+        x = rs[k].add_if(110 + k * 10, f'10.0.{12 + 11 * k}.1', 30)
+        y = rs[k + 1].add_if(111 + k * 10, f'10.0.{12 + 11 * k}.2', 30)
+        plug(x.port, y.port, delay=[50, 1000][k])
+        links.append((x, y))
+    r3c = rs[2].add_if(130, '10.0.4.1', 24)
+    lan(c.if0, r3c)
+    rs[0].add_route('0.0.0.0', 0, '10.0.12.2')
+    rs[1].add_route('10.0.1.0', 24, '10.0.12.1')
+    rs[1].add_route('10.0.4.0', 24, '10.0.23.2')
+    rs[2].add_route('0.0.0.0', 0, '10.0.23.1')
+    return a, c, rs
+
+
+def demo():
+    a, c, rs = net10()
+    res = ping(a, '10.0.4.20', 4)
+    SIM.run()
+    print('\n'.join(TRACE[:8]))
+    print(f'…… 第一次 ping 一路上一共问了 {sum("ARP 广播" in t for t in TRACE)} 次 ARP')
+    for seq, src, rtt, t in res:
+        print(f'来自 {src} 的回答：seq={seq} 时间={rtt:.1f} 微秒' + ('  ← 第一次要先问 ARP，慢一点' if seq == 0 else ''))
+    TRACE.clear()
+    hops = traceroute(a, '10.0.4.20')
+    SIM.run()
+    print('traceroute 10.0.4.20：')
+    for ttl, src, rtt, t in hops:
+        print(f'  {ttl}  {src:10} {rtt:7.1f} 微秒  {"（终点回答）" if t == 0 else "（超时）"}')
+    TRACE.clear()
+    ping(a, '172.16.0.1', 1)
+    SIM.run()
+    print([t for t in TRACE if '不可达' in t][0])
+
+#>> 11
+# ---------- 第 11 步 · DHCP 和 NAT：开机要一个地址；一个公网地址给一家人用 ----------
+# 这两样都跑在 UDP 上。UDP 的首部只有 8 个字节：源端口、目的端口、长度、校验和（第 15 步细讲）。
+def udp(sport, dport, data):
+    return sport.to_bytes(2, 'big') + dport.to_bytes(2, 'big') + (8 + len(data)).to_bytes(2, 'big') + b'\0\0' + data
+
+
+def udp_parse(seg):
+    return int.from_bytes(seg[0:2], 'big'), int.from_bytes(seg[2:4], 'big'), seg[8:int.from_bytes(seg[4:6], 'big')]
+
+
+def _send_ip11(self, pkt):
+    p = ip_parse(pkt)
+    if p['dst'] == '255.255.255.255':                  # 受限广播：不查路由，直接从口上广播出去
+        for i in self.ifaces:
+            i.send_eth(BROADCAST, 0x0800, pkt)
+        return
+    Node.send_ip_old(self, pkt)
+
+
+Node.send_ip_old = Node.send_ip
+Node.send_ip = _send_ip11
+
+
+def _deliver11(self, p):
+    if p['proto'] == 17:
+        sport, dport, data = udp_parse(p['data'])
+        h = self.__dict__.setdefault('udp', {}).get(dport)
+        if h:
+            h(p['src'], sport, data)
+        return
+    _deliver(self, p)
+
+
+Machine.deliver = _deliver11
+
+
+def configure(m, ip, plen, gw):
+    m.if0.ip, m.if0.plen = ip, plen
+    m.routes = [(net_of(ip, plen), plen, None, m.if0), ('0.0.0.0', 0, gw, m.if0)]
+
+
+def dhcp_client(m):
+    """开机：广播“谁能给我一个地址？”（DISCOVER），挑一个回答（OFFER），再广播“我就要这个”（REQUEST），等确认（ACK）"""
+    me = mac_str(m.if0.mac)
+
+    def got(src, sport, data):
+        w = data.decode().split()
+        if w[0] == 'OFFER' and w[1] == me:
+            log(f'{m.name}：收到 {src} 的报价 {w[2]}，广播：我就要它（REQUEST）')
+            m.send('255.255.255.255', 17, udp(68, 67, f'REQUEST {me} {w[2]}'.encode()))
+        if w[0] == 'ACK' and w[1] == me:
+            configure(m, w[2], int(w[3]), w[4])
+            log(f'{m.name}：拿到地址 {w[2]}/{w[3]}，网关 {w[4]}，DNS {w[5]}，租期 {w[6]} 秒')
+    m.__dict__.setdefault('udp', {})[68] = got
+    log(f'{m.name}：我还没有地址，广播：谁能给我一个？（DISCOVER）')
+    m.send_ip(ip_packet('0.0.0.0', '255.255.255.255', 17, udp(68, 67, f'DISCOVER {me}'.encode())))
+
+
+class Home(Router):
+    """家里的路由器：里面一个口、外面一个口；里面的口上跑一个 DHCP 服务器；出去的分组做 NAT"""
+    def __init__(self, name):
+        super().__init__(name)
+        self.pool, self.leases = 100, {}
+        self.nat, self.back, self.next_port = {}, {}, 40000
+        self.drops = 0
+
+    def on_eth(self, iface, src, etype, data):
+        if etype == 0x0800 and iface is self.ifaces[0]:
+            p = ip_parse(data)
+            if p['dst'] == '255.255.255.255' and p['proto'] == 17:
+                self.dhcp(iface, p)
+                return
+        _on_eth(self, iface, src, etype, data)
+
+    def dhcp(self, iface, p):
+        sport, dport, data = udp_parse(p['data'])
+        w = data.decode().split()
+        if w[0] == 'DISCOVER':
+            ip = self.leases.get(w[1]) or f'192.168.1.{self.pool}'
+            if w[1] not in self.leases:
+                self.leases[w[1]] = ip
+                self.pool += 1
+            msg = f'OFFER {w[1]} {ip}'
+        elif w[0] == 'REQUEST':
+            msg = f'ACK {w[1]} {w[2]} 24 {iface.ip} 192.168.1.1 86400'
+        else:
+            return
+        iface.send_eth(BROADCAST, 0x0800, ip_packet(iface.ip, '255.255.255.255', 17, udp(67, 68, msg.encode())))
+
+    def on_ip(self, iface, pkt, p):
+        inside, outside = self.ifaces
+        if iface is inside and not in_net(p['dst'], inside.ip, inside.plen):
+            pkt, p = self.out(pkt, p)
+        elif iface is outside and p['dst'] == outside.ip:
+            r = self.inbound(pkt, p)
+            if r is None:
+                self.drops += 1
+                log(f'{self.name}：外面来的 {p["src"]} 不在 NAT 表里，扔掉')
+                return
+            pkt, p = r
+        Router.on_ip(self, iface, pkt, p)
+
+    @staticmethod
+    def l4key(p):
+        d = p['data']
+        return int.from_bytes(d[4:6] if p['proto'] == 1 else d[0:2], 'big')
+
+    @staticmethod
+    def rewrite(p, src, dst, port, which):
+        d = bytearray(p['data'])
+        if p['proto'] == 1:
+            d[4:6] = port.to_bytes(2, 'big')
+            d[2:4] = b'\0\0'
+            d[2:4] = checksum16(bytes(d)).to_bytes(2, 'big')
+        else:
+            k = 0 if which == 'src' else 2
+            d[k:k + 2] = port.to_bytes(2, 'big')
+        pkt = ip_packet(src, dst, p['proto'], bytes(d), p['ttl'], p['ident'])
+        return pkt, ip_parse(pkt)
+
+    def out(self, pkt, p):
+        key = (p['proto'], p['src'], self.l4key(p))
+        if key not in self.nat:
+            self.nat[key] = self.next_port
+            self.back[(p['proto'], self.next_port)] = key
+            self.next_port += 1
+        port = self.nat[key]
+        log(f'{self.name}：NAT  {p["src"]}:{key[2]} → {self.ifaces[1].ip}:{port}')
+        return self.rewrite(p, self.ifaces[1].ip, p['dst'], port, 'src')
+
+    def inbound(self, pkt, p):
+        if p['proto'] == 1:
+            port = self.l4key(p)
+        else:
+            port = int.from_bytes(p['data'][2:4], 'big')
+        key = self.back.get((p['proto'], port))
+        if not key:
+            return None
+        return self.rewrite(p, p['src'], key[1], key[2], 'dst')
+
+
+def demo():
+    SIM.__init__()
+    TRACE.clear()
+    pa = Machine('平板', 50, '0.0.0.0', 0)
+    pb = Machine('电脑', 51, '0.0.0.0', 0)
+    home = Home('家里的路由器')
+    hin = home.add_if(150, '192.168.1.1', 24)
+    hout = home.add_if(151, '203.0.113.5', 24)
+    server = Machine('服务器', 80, '203.0.113.80', 24, '203.0.113.1')
+    lan(pa.if0, pb.if0, hin)
+    lan(hout, server.if0)
+    seen = []
+    server.udp = {7: lambda src, sport, data: (seen.append((src, sport)), server.send(src, 17, udp(7, sport, b'echo ' + data)))}
+    dhcp_client(pa)
+    SIM.run()
+    dhcp_client(pb)
+    SIM.run()
+    print('\n'.join(TRACE))
+    TRACE.clear()
+    got = []
+    for m in (pa, pb):
+        m.udp[5000] = lambda src, sport, data, m=m: got.append((m.name, src, data.decode()))
+        m.send('203.0.113.80', 17, udp(5000, 7, f'{m.name}来了'.encode()))
+    ping(pa, '203.0.113.80', 1, ident=9)
+    SIM.run()
+    print('\n'.join(t for t in TRACE if 'NAT' in t))
+    print('服务器看见的来信地址：', seen)
+    print('回信到了谁手里：', got)
+    print('NAT 表：' + '；'.join(f'{k[1]}:{k[2]}（{"ICMP" if k[0] == 1 else "UDP"}）↔ {hout.ip}:{v}' for k, v in home.nat.items()))
+    server.send('203.0.113.5', 17, udp(7, 41234, b'hi'))
+    SIM.run()
+    print(TRACE[-1])
+
+#>> 12
+# ---------- 第 12 步 · 距离向量：只听邻居的 ----------
+# 从这一步起，路由协议只看“谁和谁相连”，不再一个字节一个字节地模拟。时间单位换成秒。
+INF = 16                                  # RIP 里 16 就是“到不了”
+
+
+class Rip:
+    def __init__(self, name):
+        self.name, self.nbrs, self.table = name, set(), {name: (0, name)}
+
+    def vector_for(self, nbr, poison):
+        """发给邻居 nbr 的那份距离表；毒性逆转：从 nbr 那儿学来的路，告诉它“我到不了”"""
+        return {d: (INF if poison and nh == nbr and d != self.name else c) for d, (c, nh) in self.table.items()}
+
+    def hear(self, nbr, vec):
+        changed = False
+        for d, c in vec.items():
+            new = min(INF, c + 1)
+            cur = self.table.get(d)
+            if cur is None or cur[1] == nbr or new < cur[0]:
+                if cur != (new, nbr):
+                    self.table[d] = (new, nbr)
+                    changed = True
+        return changed
+
+
+def rip_net(edges):
+    rs = {}
+    for x, y in edges:
+        rs.setdefault(x, Rip(x)).nbrs.add(y)
+        rs.setdefault(y, Rip(y)).nbrs.add(x)
+    return rs
+
+
+def rip_run(rs, until, poison=False, period=30.0, fail=None, watch=None):
+    """每台路由器每 30 秒把自己的表发给所有邻居。fail = (时刻, x, y)：那时 x—y 断了"""
+    SIM.__init__()
+    rnd = random.Random(12)
+    hist = []
+
+    def tick(r):
+        for n in list(r.nbrs):
+            SIM.after(0.01, deliver, rs[n], r.name, r.vector_for(n, poison))
+        SIM.after(period + rnd.uniform(-1, 1), tick, r)
+
+    def deliver(r, frm, vec):
+        if frm in r.nbrs and r.hear(frm, vec) and watch:
+            hist.append((SIM.now, watch[0] == r.name and r.table.get(watch[1])))
+
+    def cut(x, y):
+        for a, b in ((x, y), (y, x)):
+            rs[a].nbrs.discard(b)
+            for d, (c, nh) in list(rs[a].table.items()):
+                if nh == b:
+                    rs[a].table[d] = (INF, b)
+    for r in rs.values():
+        SIM.at(rnd.uniform(0, 2), tick, r)
+    if fail:
+        SIM.at(fail[0], cut, fail[1], fail[2])
+    SIM.run(until)
+    return hist
+
+
+def demo():
+    edges = [('A', 'B'), ('B', 'C'), ('C', 'D'), ('A', 'E'), ('E', 'D'), ('B', 'E')]
+    rs = rip_net(edges)
+    rip_run(rs, 200)
+    print('五台路由器跑 200 秒以后，A 的路由表：' + '  '.join(f'{d}:{c} 跳经 {nh}' for d, (c, nh) in sorted(rs['A'].table.items())))
+    for poison in (False, True):
+        rs = rip_net([('A', 'B'), ('B', 'C')])
+        hist = rip_run(rs, 900, poison=poison, fail=(100, 'B', 'C'), watch=('A', 'C'))
+        seq = [f'{t:.0f}s:{v[0]}' for t, v in hist if v and t > 100]
+        print(f'A—B—C 一条线，第 100 秒 B—C 断了。{"毒性逆转" if poison else "不加任何办法"}：A 到 C 的距离 ' + ' → '.join(seq[:16]))
+
+#>> 13
+# ---------- 第 13 步 · 链路状态：每人一张全图 ----------
+class Ospf:
+    def __init__(self, name):
+        self.name, self.links, self.lsdb, self.seq = name, {}, {}, 0
+        self.table, self.dirty, self.sent = {}, False, 0
+
+    def lsa(self):
+        self.seq += 1
+        return (self.name, self.seq, dict(self.links))
+
+    def spf(self):
+        """迪杰斯特拉：以自己为起点，算出到每台路由器的最短距离和第一跳（《链与树》第十八章）"""
+        dist, first, done = {self.name: 0}, {self.name: None}, set()
+        heap = [(0, self.name)]
+        while heap:
+            d, u = heapq.heappop(heap)
+            if u in done:
+                continue
+            done.add(u)
+            for v, c in self.lsdb.get(u, (0, {}))[1].items():
+                if u not in self.lsdb.get(v, (0, {}))[1]:
+                    continue                          # 两边都说相连，才算这条线是通的
+                if d + c < dist.get(v, 1e18):
+                    dist[v] = d + c
+                    first[v] = v if u == self.name else first[u]
+                    heapq.heappush(heap, (d + c, v))
+        self.table = {v: (dist[v], first[v]) for v in dist if v != self.name}
+
+
+def ospf_net(edges):
+    rs = {}
+    for x, y, c in edges:
+        rs.setdefault(x, Ospf(x)).links[y] = c
+        rs.setdefault(y, Ospf(y)).links[x] = c
+    return rs
+
+
+def ospf_run(rs, events=(), hop=0.005, spf_delay=0.05):
+    """每台路由器把自己的“链路状态通告”泛洪给所有人；谁的表变了，过 50 毫秒重算一次最短路"""
+    SIM.__init__()
+    stamp = {}
+
+    def flood(r, msg, frm):
+        name, seq, links = msg
+        if r.lsdb.get(name, (0,))[0] >= seq:
+            return                                    # 旧的或者见过的：不转
+        r.lsdb[name] = (seq, links)
+        for n in r.links:
+            if n != frm:
+                r.sent += 1
+                SIM.after(hop, flood, rs[n], msg, r.name)
+        if not r.dirty:
+            r.dirty = True
+            SIM.after(spf_delay, recompute, r)
+
+    def recompute(r):
+        r.dirty = False
+        old = dict(r.table)
+        r.spf()
+        if r.table != old:
+            stamp[r.name] = SIM.now
+
+    def originate(r):
+        flood(r, r.lsa(), None)
+
+    def cut(x, y):
+        rs[x].links.pop(y, None)
+        rs[y].links.pop(x, None)
+        originate(rs[x])
+        originate(rs[y])
+    for r in rs.values():
+        SIM.at(0, originate, r)
+    for t, x, y in events:
+        SIM.at(t, cut, x, y)
+    SIM.run()
+    return stamp
+
+
+def demo():
+    edges = [('A', 'B', 2), ('B', 'C', 3), ('C', 'D', 1), ('A', 'E', 6), ('E', 'D', 2), ('B', 'E', 1), ('E', 'F', 4), ('D', 'F', 5)]
+    rs = ospf_net(edges)
+    ospf_run(rs)
+    show = lambda: '  '.join(f'{d}:{c} 经 {nh}' for d, (c, nh) in sorted(rs['A'].table.items()))
+    print('开始时 A 的表：' + show())
+    print('一共发了', sum(r.sent for r in rs.values()), '份通告')
+    rs = ospf_net(edges)
+    stamp = ospf_run(rs, events=[(10, 'B', 'E')])
+    print('第 10 秒 B—E 断了以后 A 的表：' + show())
+    late = max(t for t in stamp.values())
+    print(f'所有路由器在 {late - 10:.3f} 秒之内都改好了（RIP 要好几个 30 秒）')
+
+#>> 14
+# ---------- 第 14 步 · 自治系统之间：路径向量和规矩 ----------
+# 互联网是几万个“自治系统”（AS）连成的。AS 之间不只看远近，更看生意：
+# 客户付钱给提供者；对等的两家互不收钱。路由先挑客户给的，再挑对等的，最后才走提供者。
+CUSTOMER, PEER, PROVIDER = 3, 2, 1
+
+
+class AS:
+    def __init__(self, n):
+        self.n, self.rel, self.best, self.rpki = n, {}, {}, False
+
+    def pick(self, cands):
+        """先比关系（客户 > 对等 > 提供者），再比路径长短，最后比邻居的号码"""
+        return max(cands, key=lambda r: (self.rel[r[0]] if r[0] in self.rel else 9, -len(r[1]), -r[0]))
+
+
+def bgp_run(ases, announces, roa=None):
+    """announces = [(AS 号, 前缀)]。roa：前缀 → 合法的起源 AS（开了 RPKI 的 AS 会丢掉起源不对的）"""
+    for a in ases.values():
+        a.best, a.heard = {}, {}
+    q = deque()
+    for n, pfx in announces:
+        a = ases[n]
+        a.best[pfx] = (n, (n,))
+        q.append((n, pfx))
+    rejected = 0
+    while q:
+        n, pfx = q.popleft()
+        a = ases[n]
+        frm, path = a.best[pfx]
+        learned = CUSTOMER if frm == n else a.rel[frm]
+        for m, r in a.rel.items():
+            if learned != CUSTOMER and r != CUSTOMER:
+                continue                              # 从对等或提供者学来的，只告诉自己的客户
+            b = ases[m]
+            if m in path:
+                rejected += 1                         # 路径里已经有自己：成环了，不要
+                continue
+            if b.rpki and roa and pfx in roa and path[-1] != roa[pfx]:
+                continue
+            b.heard.setdefault(pfx, {})[n] = (n, (m,) + path)
+            new = b.pick(list(b.heard[pfx].values()) + ([b.best[pfx]] if b.best.get(pfx, (None,))[0] == m else []))
+            if b.best.get(pfx) != new:
+                b.best[pfx] = new
+                q.append((m, pfx))
+    return rejected
+
+
+def as_net():
+    ases = {n: AS(n) for n in (100, 200, 300, 400, 500, 600, 666)}
+
+    def prov(p, c):
+        ases[p].rel[c] = CUSTOMER
+        ases[c].rel[p] = PROVIDER
+
+    def peer(x, y):
+        ases[x].rel[y] = PEER
+        ases[y].rel[x] = PEER
+    peer(200, 300)
+    prov(200, 400)
+    prov(300, 500)
+    prov(400, 100)
+    prov(500, 600)
+    prov(500, 666)
+    prov(400, 600)
+    return ases
+
+
+def route_for(a, ip):
+    """数据走哪条路：所有能匹配的前缀里挑最长的"""
+    best = None
+    for pfx, r in a.best.items():
+        net, l = pfx.split('/')
+        if in_net(ip, net, int(l)) and (best is None or int(l) > best[0]):
+            best = (int(l), r)
+    return best and best[1][1]
+
+
+def demo():
+    ases = as_net()
+    rej = bgp_run(ases, [(100, '198.51.100.0/22')])
+    print('AS100 宣告 198.51.100.0/22，各家选的路（AS 路径，从自己到起源）：')
+    for n in (200, 300, 400, 500, 600, 666):
+        print(f'  AS{n}：' + ' → '.join(map(str, ases[n].best['198.51.100.0/22'][1])))
+    print('因为路径里已经有自己而拒收的通告：', rej, '次')
+    ases = as_net()
+    bgp_run(ases, [(100, '198.51.100.0/22'), (666, '198.51.100.0/24')])
+    hit = [n for n in (200, 300, 400, 500, 600) if route_for(ases[n], '198.51.100.9')[-1] == 666]
+    print('AS666 冒充宣告更具体的 198.51.100.0/24：去 198.51.100.9 的流量被它劫走的 AS：', hit)
+    for checkers in ((300,), (300, 500)):
+        ases = as_net()
+        for n in checkers:
+            ases[n].rpki = True
+        bgp_run(ases, [(100, '198.51.100.0/22'), (666, '198.51.100.0/24')], roa={'198.51.100.0/24': 100})
+        hit = [n for n in (200, 300, 400, 500, 600) if route_for(ases[n], '198.51.100.9')[-1] == 666]
+        print('只有 ' + '、'.join(f'AS{n}' for n in checkers) + ' 开了 RPKI（只认 AS100 是起源），还被劫走的：', hit)
+
+
 #>> 0
 if __name__ == '__main__':
     demo()

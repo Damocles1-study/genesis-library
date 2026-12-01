@@ -1,0 +1,224 @@
+<section class="chap" id="c11" data-vol="卷三 · 地址">
+  <div class="chead">
+    <div class="big">借</div>
+    <div>
+      <div class="no">卷三 · 第十一章</div>
+      <h2>NAT 和 IPv6</h2>
+      <dl><dt>讲什么</dt><dd>四十多亿个地址不够用；私有地址；一个公网地址给一家人用：网络地址转换；为什么外面的人很难主动连进你家；IPv6：多到用不完的地址；新的首部；从 IPv4 到 IPv6 怎样过渡</dd><dt>装置</dt><dd>家里的路由器换门牌；把 IPv6 地址写短</dd></dl>
+      <div class="crs" data-c="网络"></div>
+      <div class="lvs"><a data-l="1" href="#c11-1">第一层 · 30 分钟</a><a data-l="2" href="#c11-2">第二层 · 50 分钟</a><a data-l="3" href="#c11-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我家的平板和电脑都是 192.168.1 开头。豆子家好像也是。那不就重了吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>重了没关系，那是“家里的号”。出门的时候，路由器把它们都换成同一个“门口的号”。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出为什么 IPv4 地址不够用；说出家里的路由器怎样让几台设备共用一个公网地址。</li>
+      <li><span class="lg lg1">一</span>说出 IPv6 地址长什么样，为什么说它“用不完”。</li>
+      <li><span class="lg lg2">二</span>按 NAT 表改写分组的地址和端口；说出 NAT 的好处和坏处。</li>
+      <li><span class="lg lg2">二</span>写出 IPv6 首部的字段和与 IPv4 的不同；会压缩和展开 IPv6 地址；说出双栈和隧道两种过渡办法。</li>
+      <li><span class="lg lg3">三</span>说出运营商级 NAT、NAT 穿透和 IPv6 的普及情况。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c11-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第九、十章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>地址不够了</h3>
+      <p>IPv4 地址是 32 位，一共大约四十三亿个。听起来很多，可地球上有八十多亿人，每人有手机、电脑、平板、手表，还有各种电视、摄像头、汽车。1990 年代人们就发现要不够了；2011 年，管全世界地址的机构把最后几大块分了出去。</p>
+
+      <h3>家里的号和门口的号</h3>
+      <p>办法之一：有几块地址规定<b>只在家里用</b>，叫<b>私有地址</b>，比如 <code>192.168.</code>、<code>10.</code> 开头的。每家都可以用同一批，互相不冲突，因为它们永远不出家门。</p>
+      <p>那家里的平板怎样上网呢？家里的路由器有一个运营商给的<b>公网地址</b>，是全世界唯一的“门口的号”。平板发出去的分组经过路由器时，路由器做一件事：</p>
+      <ol class="plain">
+        <li>把分组上的“寄件人：192.168.1.100，5000 号窗口”改成“寄件人：门口的号，40000 号窗口”，并在一张表上记下这一对。（“窗口”是端口号，第三部细讲，这里把它当成同一台电脑上不同程序的分机号。）</li>
+        <li>回信寄到“门口的号，40000 号窗口”，路由器一查表，改回“192.168.1.100，5000 号窗口”，送进家里。</li>
+      </ol>
+      <p>这叫<b>网络地址转换</b>（NAT）。家里十台设备，在外面看来都是同一个地址，只是窗口号不同。</p>
+      <div class="fig" id="natFig">
+        <div class="fig-label">装置 · 第十一章 · 一</div>
+        <h4>家里的路由器换门牌</h4>
+        <p class="how">平板和电脑都在家里，都想去服务器那儿。点按钮发一个分组，看路由器怎样改寄件人、怎样记表；再让外面的人主动发一个进来试试。</p>
+        <div class="row"><button class="btn" data-s="0">平板发出去</button><button class="btn" data-s="1">电脑发出去</button><button class="btn" data-s="2">平板再开一个程序发</button><button class="btn" data-x="reply">服务器回信</button><button class="btn" data-x="knock">陌生人主动敲门</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 170" role="img" aria-label="家里的设备、路由器和外面的服务器"></svg></div>
+        <table class="mtab"></table>
+        <div class="say"></div>
+      </div>
+      <p>NAT 还有个副作用：外面的人<b>没法主动连进你家</b>，因为表上没有记录，路由器不知道该交给谁，只好扔掉。这挡掉了很多不怀好意的敲门，可也让“两个人的电脑直接连起来”（比如联机游戏自己当主机）变得麻烦。我的世界开局域网游戏时，外面的朋友连不进来，就是这个原因。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>在 Mac 的网络设置里看到的是 <code>192.168.x.x</code>；可是用浏览器搜“我的 IP 是多少”，网站告诉你的却是另一个数。前一个是家里的号，后一个是门口的号。</p>
+      </div>
+
+      <h3>IPv6：多到用不完</h3>
+      <p>NAT 是“省着用”。根本的办法是换一种更长的地址：<b>IPv6</b>，128 位。地址的个数是 2 的 128 次方，大约 3.4 × 10³⁸，给地球上每一粒沙子都分几十亿亿个还用不完。</p>
+      <p>它写成 8 组、每组 4 个十六进制数，用冒号隔开，比如 <code>2001:0db8:0000:0000:0000:0000:0000:0001</code>。太长了，有两条缩写规矩：每组前面的 0 可以不写；连着好几组全是 0，可以用两个冒号 <code>::</code> 代替（只能用一次）。上面那个就能写成 <code>2001:db8::1</code>。</p>
+      <div class="fig" id="v6Fig">
+        <div class="fig-label">装置 · 第十一章 · 二</div>
+        <h4>把 IPv6 地址写短</h4>
+        <p class="how">输入一个 IPv6 地址（长的短的都行），看它的完整写法和最短写法。</p>
+        <div class="inrow"><input type="text" id="v6In" value="2001:0db8:0000:0000:0000:ff00:0042:8329" aria-label="IPv6 地址" autocomplete="off"></div>
+        <div class="row"><button class="btn" data-v="2001:db8::1">2001:db8::1</button><button class="btn" data-v="fe80:0:0:0:1:0:0:1">fe80:0:0:0:1:0:0:1</button><button class="btn" data-v="::1">::1</button><button class="btn" data-v="2001:db8:0:0:1::1">一个错的</button></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>主线：第 11 步</h3>
+      <p>第 11 步写一个“家里的路由器”：里面的口上跑一个小小的 DHCP 服务器，出去的分组做 NAT。平板和电脑开机各要一个地址，再一起给外面的服务器发信：</p>
+<pre class="out">     0.00 微秒  平板：我还没有地址，广播：谁能给我一个？（DISCOVER）
+    26.80 微秒  平板：收到 192.168.1.1 的报价 192.168.1.100，广播：我就要它（REQUEST）
+    60.64 微秒  平板：拿到地址 192.168.1.100/24，网关 192.168.1.1，DNS 192.168.1.1，租期 86400 秒
+   155.00 微秒  家里的路由器：NAT  192.168.1.100:5000 → 203.0.113.5:40000
+   155.00 微秒  家里的路由器：NAT  192.168.1.101:5000 → 203.0.113.5:40002
+服务器看见的来信地址： [('203.0.113.5', 40000), ('203.0.113.5', 40002)]
+回信到了谁手里： [('平板', '203.0.113.80', 'echo 平板来了'), ('电脑', '203.0.113.80', 'echo 电脑来了')]
+   222.44 微秒  家里的路由器：外面来的 203.0.113.80 不在 NAT 表里，扔掉</pre>
+      <p>服务器以为两封信都是同一个地址寄来的，只是窗口号不同；回信都准确地回到了各自手里；陌生的来信被扔掉了。</p>
+      <div class="task" data-id="net-t11a">
+        <div class="th"><b>家里的号和门口的号</b></div>
+        <div class="tb"><p>在 Mac 的“系统设置 → 网络 → Wi-Fi → 详细信息”里看 IP 地址；再请大人在终端里输入 <code>curl -s https://api.ipify.org; echo</code>（问一个公开的网站“你看见我是哪个地址”）。两个数一样吗？再看看网络设置里有没有一行写着 IPv6 地址的。</p></div>
+      </div>
+      <div class="pass" data-id="net-q11a">
+        <div class="qq" data-a="1"><p>为什么 IPv4 地址不够用？</p><ol><li>地址太长</li><li>只有大约四十三亿个，设备比这多</li><li>地址会坏掉</li></ol><p class="ex">32 位，约 4.3 × 10⁹ 个。</p></div>
+        <div class="qq" data-a="0"><p><code>192.168.1.100</code> 是什么地址？</p><ol><li>私有地址，只在家里用</li><li>全世界唯一的公网地址</li><li>广播地址</li></ol><p class="ex">每家都可以用这一批。</p></div>
+        <div class="qq" data-a="2"><p>NAT 把出去的分组怎样改？</p><ol><li>改目的地址</li><li>改数据</li><li>把寄件人改成路由器的公网地址和一个新的窗口号，并记在表上</li></ol><p class="ex">回信时再按表改回来。</p></div>
+        <div class="qq" data-a="1"><p>外面的人为什么很难主动连进你家？</p><ol><li>网线太短</li><li>NAT 表上没有记录，路由器不知道交给谁，就扔了</li><li>家里没有电</li></ol><p class="ex">这也是联机游戏自己当主机麻烦的原因。</p></div>
+        <div class="qq" data-in="128"><p>IPv6 地址有多少位？</p><p class="ex">128 位。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c11-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第四章 · NAT、IPv6</span><span class="tm">约 50 分钟</span><span class="sum">私有地址三块；NAPT 的转换表和改写；NAT 的问题；IPv6 首部和扩展首部；地址的表示和类型；双栈和隧道；综合题。</span></div>
+    <div class="lyb">
+      <h3>私有地址和 NAT</h3>
+      <p>RFC 1918 留出的私有地址：10.0.0.0/8、172.16.0.0/12、192.168.0.0/16（《地基》<a href="../base/four.html#c31-2">第三十一章</a>讲过）。路由器不转发目的地址是私有地址的分组到公网上。</p>
+      <p>只换 IP 地址的“基本 NAT”需要一个公网地址对一台内网主机；实际用的几乎都是<b>网络地址和端口转换</b>（NAPT）：转换表的一项是“内网 IP:端口 ↔ 公网 IP:端口”。出去时改源 IP 和源端口，回来时改目的 IP 和目的端口；IP 首部校验和、TCP/UDP 校验和（它们的伪首部包含 IP 地址，第十五章）都要重算。ICMP 回送用“标识符”字段代替端口。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>家里的 NAT 路由器公网地址 203.0.113.5，内网 192.168.1.0/24。转换表里有一项“192.168.1.100:5000 ↔ 203.0.113.5:40000”。（1）主机 192.168.1.100 用源端口 5000 发给 198.51.100.7:80 的 TCP 段，经过路由器后，IP 首部的源地址、目的地址和 TCP 的源端口、目的端口各是多少？（2）服务器回来的段到达路由器时这四个值是多少？路由器转发进内网后呢？（3）路由器的转换表一共最多能同时容纳多少个 TCP 映射（只看端口号）？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）源 203.0.113.5:40000，目的 198.51.100.7:80。</p>
+          <p>（2）到达时：源 198.51.100.7:80，目的 203.0.113.5:40000；转发进内网后：源 198.51.100.7:80，目的 192.168.1.100:5000。服务器那一侧的地址和端口始终不变。</p>
+          <p>（3）端口号 16 位，扣掉保留的，理论上约六万多个；但 NAT 只要“公网端口 + 对方地址端口”不冲突，同一个公网端口还可以复用给去不同目的地的连接，所以实际的上限取决于实现。考试按“约 2¹⁶ 个”答即可。</p>
+        </div></details>
+      </div>
+      <p><b>NAT 的问题</b>：违反了“端到端”的设计（中间设备改写了端口）；外面不能主动发起连接，给 P2P 和在家里开服务器带来麻烦；一些在数据里写着 IP 地址的协议（比如老的 FTP，第二十五章）要专门的应用层网关帮忙改；路由器要维护状态，坏了就全断。</p>
+
+      <h3>IPv6 首部</h3>
+      <p>固定 40 字节，比 IPv4 简单：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>字段</th><th>位数</th><th>说明</th></tr>
+          <tr><td>版本</td><td>4</td><td>6</td></tr>
+          <tr><td>通信量类</td><td>8</td><td>相当于 IPv4 的区分服务</td></tr>
+          <tr><td>流标号</td><td>20</td><td>同一个“流”的分组标同一个号</td></tr>
+          <tr><td>有效载荷长度</td><td>16</td><td>首部之后的长度（不含 40 字节基本首部）</td></tr>
+          <tr><td>下一个首部</td><td>8</td><td>后面跟的是哪个扩展首部，或上层协议（6 TCP、17 UDP、58 ICMPv6）</td></tr>
+          <tr><td>跳数限制</td><td>8</td><td>相当于 TTL</td></tr>
+          <tr><td>源地址、目的地址</td><td>128 + 128</td><td></td></tr>
+        </table>
+      </div>
+      <p>和 IPv4 比：<b>去掉了</b>首部长度（固定了）、标识/标志/片偏移（路由器不分片，只由源主机用分片扩展首部）、首部校验和、选项（改成扩展首部链）。路由器处理起来更快。</p>
+      <h3>地址</h3>
+      <ul class="plain">
+        <li>写法：8 组 16 位十六进制，冒号隔开；每组前导 0 可省；连续的全 0 组用 <code>::</code> 代替，一个地址只能用一次。前缀写法同 CIDR：<code>2001:db8::/32</code>。</li>
+        <li>类型：<b>单播</b>、<b>组播</b>（ff00::/8）、<b>任播</b>（发给一组里“最近”的一个）；<b>没有广播</b>（用组播代替）。</li>
+        <li>常见的：::1 环回；:: 未指定；fe80::/10 链路本地；fc00::/7 唯一本地（类似私有地址）；2000::/3 全球单播。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）把 <code>2001:0db8:0000:0000:0008:0800:200c:417a</code> 写成最短形式。（2）<code>fe80::1:0:0:1</code> 展开是什么？（3）<code>2001:db8::1::2</code> 合法吗？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）去前导 0：2001:db8:0:0:8:800:200c:417a；把连续两组 0 换成 ::：<b>2001:db8::8:800:200c:417a</b>。</p>
+          <p>（2）一共 8 组，已有 fe80、1、0、0、1 五组，:: 代表 3 组 0：fe80:0000:0000:0000:0001:0000:0000:0001。（规范写法里应该把最长的那串 0 压缩，这个地址更规范的写法是 fe80::1:0:0:1，正好就是题目的样子。）</p>
+          <p>（3）不合法：:: 出现两次，无法确定每处代表几组 0。</p>
+        </div></details>
+      </div>
+      <h3>过渡</h3>
+      <ul class="plain">
+        <li><b>双栈</b>：主机和路由器同时运行 IPv4 和 IPv6，跟谁说话就用谁的。今天最常见。</li>
+        <li><b>隧道</b>：IPv6 分组要穿过一段只懂 IPv4 的网络时，把整个 IPv6 分组当作数据装进一个 IPv4 分组（IPv4 首部的协议字段为 41），出了隧道再拆出来。</li>
+        <li><b>翻译</b>：NAT64 等，在两种首部之间改写。</li>
+      </ul>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：看看你有没有 IPv6</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% ifconfig en0 | grep inet6
+% ping6 -c 2 ::1
+% ping6 -c 2 www.apple.com</pre>
+          <p>第一条一定能看到一个 <code>fe80::</code> 开头的链路本地地址（每块网卡都有）；如果还有 2 或 3 开头的，说明运营商给了你全球单播地址。第三条能通，说明你的网络支持 IPv6。</p>
+        </div>
+      </div>
+      <div class="os"><b>Windows / Linux</b>Windows：<code>ipconfig</code> 里看 IPv6 地址，<code>ping -6</code>；Linux：<code>ip -6 addr</code>，<code>ping -6</code>。</div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>既然 IPv6 地址多到用不完，为什么到今天 NAT 还到处都是？</p>
+        <details><summary>看要点</summary><div><p>过渡要所有环节都升级（主机、路由器、防火墙、应用、运维），只要通信的另一头还只有 IPv4，就得保留 IPv4，NAT 也就省不掉；运营商用“运营商级 NAT”继续延长 IPv4 的寿命，短期成本更低；还有人把 NAT 当作“安全”（其实是有状态防火墙在起作用，IPv6 下同样可以配防火墙）。所以现实是长期的双栈，IPv6 的比例在缓慢上升。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q11b">
+        <div class="qq" data-a="2"><p>下列哪个<b>不是</b>私有地址？</p><ol><li>10.1.2.3</li><li>172.20.0.1</li><li>172.32.0.1</li></ol><p class="ex">172.16.0.0/12 是 172.16～172.31。</p></div>
+        <div class="qq" data-in="40"><p>IPv6 基本首部多少字节？</p><p class="ex">固定 40 字节。</p></div>
+        <div class="qq" data-a="0"><p>IPv6 首部去掉了下面哪一个？</p><ol><li>首部校验和</li><li>跳数限制</li><li>源地址</li></ol><p class="ex">还去掉了分片字段和首部长度。</p></div>
+        <div class="qq" data-in="2001:db8::8:800:200c:417a"><p>2001:0db8:0000:0000:0008:0800:200c:417a 的最短写法？（小写）</p><p class="ex">去前导 0，连续 0 组用 ::。</p></div>
+        <div class="qq" data-a="1"><p>IPv6 分组装进 IPv4 分组穿过 IPv4 网络，叫？</p><ol><li>双栈</li><li>隧道</li><li>NAT</li></ol><p class="ex">协议字段 41。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c11-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">NAT 之上再套 NAT</span><span class="tm">约 15 分钟</span><span class="sum">地址怎样分光的；运营商级 NAT；NAT 的几种行为和打洞；IPv6 的普及。</span></div>
+    <div class="lyb">
+      <h3>地址是怎样分光的</h3>
+      <p>互联网号码分配机构（IANA）把地址按 /8 的大块分给五个地区的注册机构。2011 年 2 月，IANA 分出了最后五块 /8；之后亚太、欧洲、拉美、北美的地区机构先后用完了常规的地址池。今天要 IPv4 地址，只能从别人手里买，一个地址要几十美元。</p>
+      <h3>运营商级 NAT</h3>
+      <p>很多手机网络和宽带运营商也没有足够的公网地址给每家一个，于是在自己的网络里再做一层 NAT（CGNAT），专门留了 100.64.0.0/10 这一块给它用。结果是你家路由器的“门口的号”也不是真正的公网地址，你的分组要被换两次门牌。</p>
+      <h3>打洞</h3>
+      <p>两台都在 NAT 后面的电脑想直接连起来（视频通话、联机游戏），常用的办法是：两边先各自连一台公网上的服务器，服务器告诉它们对方的“门口的号和窗口”；然后两边同时往对方的门口发包。各自的 NAT 看到“我发出去过”，就为对方的回包开了门，于是打通了。这叫 NAT 穿透（STUN、ICE 这些协议）。有的 NAT 对每个目的地换一个窗口号（对称型），打不通，就只能让服务器中转（TURN）。</p>
+      <h3>IPv6 有多少人在用</h3>
+      <p>按谷歌公开的统计，访问它的用户里用 IPv6 的比例在 2010 年代从百分之一涨到了四成以上，各国差别很大；手机网络往往比宽带走得快。中国在 2017 年后有专门的推进计划，主要运营商的移动网络已经大面积支持 IPv6（具体比例以官方发布为准）。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>RFC 1918（私有地址）；RFC 3022（NAT）；RFC 6598（100.64.0.0/10）；RFC 8200（IPv6）；RFC 5952（IPv6 地址的规范写法）；RFC 8445（ICE）。</li>
+          <li>Google IPv6 统计（公开页面）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q11c">
+        <div class="qq" data-a="0"><p>运营商级 NAT 用的专门地址块是？</p><ol><li>100.64.0.0/10</li><li>10.0.0.0/8</li><li>169.254.0.0/16</li></ol><p class="ex">RFC 6598。</p></div>
+        <div class="qq" data-a="2"><p>NAT 打洞的关键是？</p><ol><li>把 NAT 关掉</li><li>只用 IPv6</li><li>两边同时往对方发，让各自的 NAT 都为对方开门</li></ol><p class="ex">先靠公网服务器交换地址。</p></div>
+        <div class="qq" data-a="1"><p>对称型 NAT 为什么难打洞？</p><ol><li>它不转发任何包</li><li>对不同的目的地换不同的窗口号，服务器看到的号对方用不上</li><li>它太快</li></ol><p class="ex">只能中转。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="11">
+    <div class="mh"><b>主线 · 第 11 步</b><span>DHCP 和 NAT</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>最小的 UDP、受限广播、DHCP 四步、做 NAPT 的家用路由器</i></p>
+      <p>UDP 首部只有 8 个字节（第 15 步细讲）。新设备从 0.0.0.0 广播 DISCOVER，家里的路由器回 OFFER，设备广播 REQUEST，路由器 ACK 并给出掩码、网关、DNS 和租期。两台设备给外面的服务器发信，路由器把寄件人改成自己的公网地址和不同的端口；回信按表改回来；表上没有的陌生来信被扔掉。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b><code>ipconfig getpacket en0</code> 看真实的 DHCP 回答；给 NAT 表加超时（UDP 映射空闲 2 分钟就删），再让服务器两分钟后才回信，看会怎样（这就是为什么很多程序要定时发“心跳”）。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>私有地址 <span class="en" data-say="private address">private address</span></b>只在家里用、每家都能重复用的地址。</div>
+    <div data-l="1"><b>网络地址转换 <span class="en" data-say="network address translation">NAT</span></b>出门时换成门口的号。</div>
+    <div data-l="1"><b>公网地址 <span class="en" data-say="public address">public address</span></b>全世界唯一的地址。</div>
+    <div data-l="2"><b>端口 <span class="en" data-say="port">port</span></b>同一台电脑上不同程序的分机号。</div>
+    <div data-l="2"><b>双栈 <span class="en" data-say="dual stack">dual stack</span></b>IPv4 和 IPv6 一起跑。</div>
+    <div data-l="2"><b>隧道 <span class="en" data-say="tunneling">tunneling</span></b>把一种分组整个装进另一种分组。</div>
+    <div data-l="3"><b>打洞 <span class="en" data-say="hole punching">hole punching</span></b>让两边的 NAT 都为对方开门。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>IPv4 只有四十多亿个地址。家里用私有地址，出门时路由器换成门口的号并记表，回信再换回来；外面的人敲不进来。IPv6 有 128 位，用不完。</div>
+    <div><i>第二层带走</i>NAPT 改源 IP 和端口，回程改目的；校验和要重算。IPv6 首部 40 字节，没有校验和、分片字段和广播；:: 只能用一次；过渡靠双栈、隧道、翻译。</div>
+    <div><i>第三层带走</i>地址 2011 年分光；运营商再套一层 NAT；P2P 靠打洞，打不通就中转；IPv6 在缓慢普及。</div>
+  </div>
+</section>

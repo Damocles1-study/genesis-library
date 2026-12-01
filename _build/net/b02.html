@@ -1,0 +1,237 @@
+<section class="chap" id="c9" data-vol="卷三 · 地址">
+  <div class="chead">
+    <div class="big">分</div>
+    <div>
+      <div class="no">卷三 · 第九章</div>
+      <h2>子网和转发</h2>
+      <dl><dt>讲什么</dt><dd>前缀和掩码；一个网再切成几个小网；几个小网并成一个大网；转发表和最长前缀匹配；主机怎样决定“直接交付还是交给网关”；路由器怎样转发一个分组</dd><dt>装置</dt><dd>最长前缀匹配；给四个部门分地址</dd></dl>
+      <div class="crs" data-c="网络 数学"></div>
+      <div class="lvs"><a data-l="1" href="#c9-1">第一层 · 30 分钟</a><a data-l="2" href="#c9-2">第二层 · 60 分钟</a><a data-l="3" href="#c9-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>路由器要是认识全世界的每一个网，那张表得有多长啊？</span></div>
+    <div class="l"><i class="j">舅</i><span>邮局分信，外地的信只看省份；到了本省，才看城市。路由器也一样：远处的一大片，表里只写一行。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出 <code>/24</code> 这样的写法是什么意思；判断两个地址在不在同一个网里。</li>
+      <li><span class="lg lg1">一</span>用“最长的那条能对上的规则”说出路由器怎样挑路。</li>
+      <li><span class="lg lg2">二</span>做子网划分（包括按需分配不同大小的子网）和路由聚合；用最长前缀匹配给分组挑出接口。</li>
+      <li><span class="lg lg2">二</span>写出主机和路由器转发一个分组的完整步骤。</li>
+      <li><span class="lg lg3">三</span>说出真实路由器怎样在纳秒里查表（前缀树、TCAM），和全球路由表有多大。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c9-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第八章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>前几位是“哪个网”</h3>
+      <p>一个 IP 地址是 32 位。前多少位是“哪个网”呢？不固定，要另外说明。写法是在地址后面加一个斜杠和一个数：<code>10.0.2.0/24</code> 的意思是“前 24 位是网，后 8 位是网里第几台”。前 24 位一样的地址，都在这个网里：<code>10.0.2.1</code> 到 <code>10.0.2.254</code>，一共两百多台。</p>
+      <p>斜杠后面的数越小，网越大：<code>/16</code> 的网有六万多台，<code>/8</code> 的有一千六百多万台。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>Mac 的网络设置里有一行“子网掩码 255.255.255.0”。写成二进制是 24 个 1 加 8 个 0，就是 <code>/24</code> 的另一种写法：1 的那几位是“哪个网”。</p>
+      </div>
+
+      <h3>自己送，还是交给网关</h3>
+      <p>你的电脑要发一个分组，先看对方和自己在不在同一个网里（前 24 位一样不一样）：</p>
+      <ul class="plain">
+        <li>一样：对方就在这个局域网里，<b>直接送</b>（用第十章的 ARP 问出它的 MAC）。</li>
+        <li>不一样：交给<b>网关</b>，也就是家里的路由器，让它去转。</li>
+      </ul>
+
+      <h3>最长的那条能对上的规则</h3>
+      <p>路由器有一张<b>转发表</b>，每一行写“去哪片网，往哪边送”。一个分组来了，可能有好几行都对得上。比如表里有：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>去哪片网</th><th>往哪边送</th></tr>
+          <tr><td><code>0.0.0.0/0</code>（哪儿都算）</td><td>往外，交给上一级</td></tr>
+          <tr><td><code>10.0.0.0/16</code></td><td>往东</td></tr>
+          <tr><td><code>10.0.2.0/24</code></td><td>往南</td></tr>
+        </table>
+      </div>
+      <p>去 <code>10.0.2.20</code>，三行都对得上。路由器挑<b>说得最具体的那一行</b>，也就是斜杠后面数最大的：往南。这叫<b>最长前缀匹配</b>。就像问路：“去北京”对上了，“去北京海淀区”也对上了，当然听更详细的那一句。</p>
+      <p>表里最短的那一行 <code>0.0.0.0/0</code> 叫<b>默认路由</b>：别的都对不上，就走它。家里的路由器，表里差不多只有两行：“家里的网，直接送”“别的，全交给运营商”。</p>
+      <div class="fig" id="lpmFig">
+        <div class="fig-label">装置 · 第九章 · 一</div>
+        <h4>最长前缀匹配</h4>
+        <p class="how">上面是路由器的转发表，下面输入一个目的地址。每一行都把地址和网络号一位一位比，绿色是比对上的位。能对上的行里，挑斜杠后面数最大的。</p>
+        <div class="inrow"><input type="text" id="lfIn" value="10.0.2.20" aria-label="目的地址" autocomplete="off"></div>
+        <div class="row"><button class="btn" data-ip="10.0.2.20">10.0.2.20</button><button class="btn" data-ip="10.0.9.9">10.0.9.9</button><button class="btn" data-ip="10.0.2.200">10.0.2.200</button><button class="btn" data-ip="8.8.8.8">8.8.8.8</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 220" role="img" aria-label="转发表每一行和目的地址比较的结果"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>主线：第 9 步</h3>
+      <p>第 9 步写主机和路由器：每个口有 IP 地址和前缀长度，每台机器一张转发表，按最长前缀匹配挑路；这一步还没有 ARP，先手写一张“IP → MAC”的对照表。甲给隔着两台路由器的丙发一句话，也给同一个网里的乙发一句：</p>
+<pre class="out">    11.24 微秒  R1：10.0.2.20 匹配 10.0.2.0/24，下一跳 10.0.12.2
+    11.24 微秒  乙 收到 10.0.1.10 的 “你好，乙”（TTL 还剩 64）
+    66.36 微秒  R2：10.0.2.20 匹配 10.0.2.0/24，下一跳 直接交付
+    77.60 微秒  丙 收到 10.0.1.10 的 “你好，丙”（TTL 还剩 62）</pre>
+      <p>给乙的不经过路由器，TTL 一点没少；给丙的经过两台，少了 2。</p>
+      <div class="task" data-id="net-t9a">
+        <div class="th"><b>看你的电脑的转发表</b></div>
+        <div class="tb"><p>请大人在终端里输入 <code>netstat -rn -f inet</code>。找到写着 <code>default</code> 的那一行：它就是默认路由，后面是网关的地址（多半是家里路由器的地址）。数一数还有几行，看看有没有 <code>127</code> 开头的（那是发给自己用的）。</p></div>
+      </div>
+      <div class="pass" data-id="net-q9a">
+        <div class="qq" data-in="24"><p><code>10.0.2.0/24</code> 里，前几位是“哪个网”？</p><p class="ex">斜杠后面的 24。</p></div>
+        <div class="qq" data-a="1"><p><code>/16</code> 和 <code>/24</code>，哪个网大？</p><ol><li>/24</li><li>/16</li><li>一样大</li></ol><p class="ex">网的位数少，主机的位数就多。</p></div>
+        <div class="qq" data-a="0"><p>对方和自己不在同一个网里，电脑把分组交给谁？</p><ol><li>网关（路由器）</li><li>交换机直接送</li><li>扔掉</li></ol><p class="ex">网关替它转出去。</p></div>
+        <div class="qq" data-a="2"><p>好几行都能对上时，路由器挑哪一行？</p><ol><li>第一行</li><li>最后一行</li><li>斜杠后面数最大（最具体）的那一行</li></ol><p class="ex">最长前缀匹配。</p></div>
+        <div class="qq" data-in="0.0.0.0/0|0/0"><p>“别的都对不上就走它”的默认路由，怎样写？</p><p class="ex">0.0.0.0/0：前 0 位一样就算对上，什么地址都能对上。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c9-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第四章 · 子网划分、CIDR、路由聚合、分组转发</span><span class="tm">约 60 分钟</span><span class="sum">一句话回顾子网计算；变长子网划分；路由聚合；最长前缀匹配的转发题；主机和路由器的转发算法；特殊地址；408 常见陷阱。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>子网掩码、网络地址 = IP 与掩码按位与、广播地址（主机位全 1）、可用主机数 2<sup><i>h</i></sup> − 2、CIDR 记法、判断两个地址是否同一子网，在《地基》<a href="../base/four.html#c31-2">第三十一章第二层</a>讲过（那里有子网计算器）。这里做 408 爱考的三种题：变长子网划分、路由聚合、按转发表选接口。</p>
+      <h3>变长子网划分</h3>
+      <p>给不同大小的部门分不同大小的子网，叫变长子网掩码（VLSM）。做法：<b>按需要从大到小</b>依次分配；每个子网要容纳 主机数 + 2（网络地址和广播地址），取到 2 的整数次幂；子网起点必须是它大小的整数倍（对齐）。</p>
+      <div class="fig" id="vlsmFig">
+        <div class="fig-label">装置 · 第九章 · 二</div>
+        <h4>给四个部门分地址</h4>
+        <p class="how">学校分到 172.20.16.0/22（1024 个地址）。四个部门各要多少台电脑？按从大到小的顺序，一块一块切下来。</p>
+        <label class="lab">甲部门：<b id="vfAO"></b></label><input type="range" id="vfA" min="1" max="600" step="1" value="500">
+        <label class="lab">乙部门：<b id="vfBO"></b></label><input type="range" id="vfB" min="1" max="300" step="1" value="200">
+        <label class="lab">丙部门：<b id="vfCO"></b></label><input type="range" id="vfC" min="1" max="200" step="1" value="100">
+        <label class="lab">丁部门：<b id="vfDO"></b></label><input type="range" id="vfD" min="1" max="120" step="1" value="50">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 90" role="img" aria-label="1024 个地址被切成几块"></svg></div>
+        <table class="mtab"></table>
+        <div class="say"></div>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某单位分配到 172.20.16.0/22，下设四个部门，分别需要 500、200、100、50 台主机。（1）请给出各部门的子网（网络地址/前缀）。（2）还剩下哪一块地址？（3）对外，这个单位只需要宣告几条路由？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）按大小排：500 + 2 ≤ 512，取 /23：172.20.16.0/23（16.0～17.255）；200 + 2 ≤ 256，取 /24：172.20.18.0/24；100 + 2 ≤ 128，取 /25：172.20.19.0/25；50 + 2 ≤ 64，取 /26：172.20.19.128/26。</p>
+          <p>（2）剩 172.20.19.192/26（64 个地址）。</p>
+          <p>（3）一条：172.20.16.0/22。外面的路由器不需要知道里面怎样切的。</p>
+        </div></details>
+      </div>
+      <h3>路由聚合</h3>
+      <p>几个前缀连续、能凑成一块对齐的大前缀时，转发表里可以只写一行（超网）。求法：把这几个网络地址写成二进制，取<b>共同的最长前缀</b>；还要检查聚合后有没有把不属于自己的地址也包进来。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>路由器 R 的 1 号接口后面有四个网络：192.168.32.0/24、192.168.33.0/24、192.168.34.0/24、192.168.35.0/24；2 号接口后面有 192.168.36.0/24。（1）1 号接口的四条能否聚合成一条？（2）如果 1 号接口后面只有前三个，聚合成 192.168.32.0/22 会出什么问题？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）第三个字节 32～35 是 001000<b>00</b>～001000<b>11</b>，前 22 位相同，正好是一块对齐的 /22：192.168.32.0/22。</p>
+          <p>（2）/22 把 192.168.35.0/24 也包进来了，可它不在 1 号接口后面：去 35 网的分组会被错送到 1 号接口。要么只聚合成 192.168.32.0/23 再加一条 192.168.34.0/24，要么聚合成 /22 后另加一条更具体的 35 网路由指向正确的地方（最长前缀匹配会优先它）。主线第 9 步的 <code>aggregate</code> 演示了三个 /24 只能并成一个 /23 加一个 /24。</p>
+        </div></details>
+      </div>
+      <h3>按转发表转发</h3>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>路由器的转发表：</p>
+        <div class="tbl"><table class="t">
+          <tr><th>目的网络</th><th>下一跳</th><th>接口</th></tr>
+          <tr><td>130.10.0.0/16</td><td>R2</td><td>1</td></tr>
+          <tr><td>130.10.64.0/18</td><td>R3</td><td>2</td></tr>
+          <tr><td>130.10.96.0/19</td><td>直接</td><td>3</td></tr>
+          <tr><td>0.0.0.0/0</td><td>R4</td><td>0</td></tr>
+        </table></div>
+        <p>目的地址分别为 130.10.100.1、130.10.70.5、130.10.200.9、130.11.0.1 的分组，各从哪个接口转发？</p>
+        <details><summary>看解答</summary><div>
+          <p>看第三个字节的二进制。100 = 0110 0100：/18 要求前两位 01（64～127）对上，/19 要求前三位 011（96～127）也对上；最长是 /19，接口 3。70 = 0100 0110：对上 /18（01），不对 /19（011），接口 2。200 = 1100 1000：只对上 /16，接口 1。130.11.0.1 前 16 位不同，走默认路由，接口 0。</p>
+        </div></details>
+      </div>
+      <h3>转发的完整步骤</h3>
+      <ol class="plain">
+        <li><b>主机</b>：目的地址和自己的掩码相与，等于自己的网络地址，就直接交付；否则交给默认网关。下一跳的 IP 地址用 ARP 换成 MAC，封装成帧发出去。</li>
+        <li><b>路由器</b>：收到帧，检查 CRC，取出分组；检查首部校验和、TTL 减 1（为 0 则丢弃并发 ICMP 超时）、重算校验和；用目的地址查转发表，最长前缀匹配；匹配的是直连网络就直接交付，否则交给表里的下一跳；查不到就丢弃并发 ICMP“不可达”；必要时分片；用 ARP 得到下一跳的 MAC，从相应接口发出。</li>
+      </ol>
+      <div class="pit"><h5>转发表里的“下一跳”是 IP 地址，帧里写的是 MAC 地址</h5><p>转发表只告诉你下一跳路由器的 IP 地址；这个 IP 地址从来不写进分组（分组的目的地址一直是最终的主机），它只用来问 ARP，换出写在帧首部的 MAC 地址。</p></div>
+      <h3>特殊地址</h3>
+      <ul class="plain">
+        <li>0.0.0.0：本主机（还没有地址时作源地址，比如 DHCP）；作目的是“任意”（默认路由）。</li>
+        <li>255.255.255.255：受限广播，只在本网内，路由器不转发。</li>
+        <li>主机号全 1：定向广播（发给某个网的所有主机，今天的路由器一般不转发）；主机号全 0：网络本身。</li>
+        <li>127.0.0.0/8：环回，发给自己；169.254.0.0/16：链路本地（拿不到 DHCP 地址时自己编一个）。</li>
+      </ul>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：问一问系统会走哪条路</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% route -n get 1.1.1.1
+% route -n get 192.168.1.1</pre>
+          <p>第一条一般显示 <code>gateway</code>（网关的地址）和 <code>interface: en0</code>：要交给路由器转。第二条要是你家路由器就是 192.168.1.1，就没有 gateway 一行：同一个网，直接送。</p>
+<pre class="sh">% ipconfig getifaddr en0
+% ipconfig getoption en0 subnet_mask</pre>
+          <p>拿到自己的地址和掩码，按位与一下，就是你所在的网络地址。</p>
+        </div>
+      </div>
+      <div class="os"><b>Windows / Linux</b>Windows：<code>route print</code>、<code>ipconfig</code>；Linux：<code>ip route</code>、<code>ip route get 1.1.1.1</code>、<code>ip addr</code>。</div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么要有子网和 CIDR？如果全世界的地址都不聚合会怎样？</p>
+        <details><summary>看要点</summary><div><p>分类编址太僵：一个 B 类六万多个地址，给一个三百人的单位浪费，给它几个 C 类又让路由表变长。CIDR 让前缀长度任意，地址按需分配；更重要的是聚合：一个运营商只向外宣告一个大前缀，全世界的路由器只需要一行。不聚合的话，全球路由表会有几亿行（每个小网一行），路由器的查表内存和速度都撑不住，每次路由变化也会传遍全网。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q9b">
+        <div class="qq" data-in="510"><p>一个 /23 的子网最多有多少台可用主机？</p><p class="ex">2⁹ − 2 = 510。</p></div>
+        <div class="qq" data-in="192.168.32.0/22"><p>192.168.32.0/24～192.168.35.0/24 四个网聚合成？</p><p class="ex">共同前缀 22 位。</p></div>
+        <div class="qq" data-a="1"><p>目的地址 130.10.100.1，表里有 /16、/18（64～127）、/19（96～127）三条能对上，选？</p><ol><li>/16</li><li>/19</li><li>/18</li></ol><p class="ex">最长前缀。</p></div>
+        <div class="qq" data-a="0"><p>转发表里的“下一跳 IP 地址”用来做什么？</p><ol><li>问 ARP，换成下一跳的 MAC</li><li>写进分组的目的地址</li><li>算校验和</li></ol><p class="ex">分组的目的地址一直是最终主机。</p></div>
+        <div class="qq" data-a="2"><p>拿不到 DHCP 地址时，Mac 自己编的地址以什么开头？</p><ol><li>10.</li><li>192.168.</li><li>169.254.</li></ol><p class="ex">链路本地地址。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c9-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">路由器怎样在纳秒里查表</span><span class="tm">约 15 分钟</span><span class="sum">前缀树和多比特前缀树；三态内容寻址存储器；全球路由表有多大；数据平面和控制平面。</span></div>
+    <div class="lyb">
+      <h3>一个分组只有几纳秒</h3>
+      <p>一个 400 Gbps 的端口，每秒可能来几亿个小分组：每个分组只有两三纳秒去查表。表里有一百万行，一行一行比是不可能的。</p>
+      <ul class="plain">
+        <li><b>前缀树</b>（trie）：按地址的位从高到低往下走，左 0 右 1，路上遇到的最后一个“有路由”的结点就是最长前缀（《链与树》<a href="../tree/two.html#c8">第八章</a>的字典树是同一个东西）。一次走 1 位太慢，就一次走 4 位、8 位（多比特前缀树），再把稀疏的结点压缩起来。Linux 内核里用的是 LC-trie。</li>
+        <li><b>三态内容寻址存储器</b>（TCAM）：每一行存一个前缀，每一位可以是 0、1 或“不管”；把目的地址一次送进去，所有行同时比较，按优先级（前缀长度）输出第一个对上的。一拍就出结果，但又贵又耗电。</li>
+      </ul>
+      <h3>全球路由表有多大</h3>
+      <p>互联网骨干上的路由器，转发表里大约有一百万条 IPv4 前缀（还在缓慢增长），IPv6 有二十多万条。“2014 年 8 月 12 日”常被提起：那天全球表超过了 512 K 条，一些老设备的 TCAM 默认只给 IPv4 留了 512 K 的位置，装不下，导致一些网络短时故障。</p>
+      <h3>两个平面</h3>
+      <p>路由器里有两部分：<b>控制平面</b>（一颗普通的 CPU 跑路由协议，算出路由表，几秒钟算一次）和<b>数据平面</b>（专用芯片按转发表转分组，每个分组纳秒级）。软件定义网络（SDN）把控制平面从每台路由器里拿出来，放到一台集中的控制器上，路由器只管照表转发（第十四章再说）。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>RFC 4632（CIDR）；RFC 1812（IPv4 路由器的要求）。</li>
+          <li>S. Nilsson, G. Karlsson, “IP-Address Lookup Using LC-Tries”, 1999。</li>
+          <li>G. Varghese,《网络算法学》（Network Algorithmics）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q9c">
+        <div class="qq" data-a="1"><p>TCAM 为什么快？</p><ol><li>它存得少</li><li>所有行同时比较，一拍出结果</li><li>它用前缀树</li></ol><p class="ex">代价是贵、耗电。</p></div>
+        <div class="qq" data-a="0"><p>前缀树里，最长前缀匹配是？</p><ol><li>从根往下走，路上最后一个有路由的结点</li><li>根结点</li><li>最深的叶子</li></ol><p class="ex">走到走不下去为止，取最后一个有路由的。</p></div>
+        <div class="qq" data-a="2"><p>算路由表的是？</p><ol><li>数据平面</li><li>交换芯片</li><li>控制平面</li></ol><p class="ex">数据平面只照表转发。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="9">
+    <div class="mh"><b>主线 · 第 9 步</b><span>子网和转发</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>接口、主机和路由器、转发表和最长前缀匹配、路由聚合</i></p>
+      <p>每个接口有 IP 地址和前缀长度；<code>Node.route</code> 在转发表里挑能对上的最长前缀；路由器 TTL 减 1、重算校验和再往下一跳送。这一步先手写一张“IP → MAC”的表。甲给隔着两台路由器的丙发信，TTL 少 2；给同网的乙发，不经过路由器。<code>aggregate</code> 把相邻的前缀并起来。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 net.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>把转发表换成一棵二进制前缀树（每个结点两个孩子），比较一万次随机查找和线性扫描的时间；在 Mac 上用 <code>route -n get</code> 查几个地址，和 <code>netstat -rn</code> 的表对照，自己判断它为什么选那一行。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>前缀 <span class="en" data-say="prefix">prefix</span></b>地址前面说“哪个网”的那几位。</div>
+    <div data-l="1"><b>子网掩码 <span class="en" data-say="subnet mask">subnet mask</span></b>“哪个网”那几位是 1 的 32 位数。</div>
+    <div data-l="1"><b>网关 <span class="en" data-say="gateway">gateway</span></b>替你把分组转出去的路由器。</div>
+    <div data-l="1"><b>转发表 <span class="en" data-say="forwarding table">forwarding table</span></b>去哪片网、往哪边送。</div>
+    <div data-l="2"><b>最长前缀匹配 <span class="en" data-say="longest prefix match">longest prefix match</span></b>能对上的里面挑最具体的。</div>
+    <div data-l="2"><b>路由聚合 <span class="en" data-say="route aggregation">aggregation</span></b>几个相邻的网并成一行。</div>
+    <div data-l="3"><b>三态内容寻址存储器 <span class="en" data-say="TCAM">TCAM</span></b>同时比较所有行的查表硬件。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>/24 是前 24 位说“哪个网”。同一个网直接送，不同就交给网关。好几条都能对上，听最具体的那条；都对不上走默认路由。</div>
+    <div><i>第二层带走</i>VLSM 从大到小、对齐分配；聚合取共同前缀，小心多包了别人的；转发：按位与、最长前缀、TTL 减 1 重算校验和、ARP 换 MAC。</div>
+    <div><i>第三层带走</i>真实路由器用多比特前缀树或 TCAM 在纳秒里查表；全球表约百万条；控制平面算表，数据平面照表转。</div>
+  </div>
+</section>

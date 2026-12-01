@@ -1,0 +1,229 @@
+<section class="chap" id="c10" data-vol="卷三 · 地址">
+  <div class="chead">
+    <div class="big">邻</div>
+    <div>
+      <div class="no">卷三 · 第十章</div>
+      <h2>ARP、DHCP 和 ICMP</h2>
+      <dl><dt>讲什么</dt><dd>知道 IP 地址，怎样问出 MAC 地址；ARP 缓存；开机怎样要到一个地址；网络层的“小纸条”ICMP；ping 和 traceroute 是怎样做的</dd><dt>装置</dt><dd>谁是 10.0.1.1；一站一站加 TTL</dd></dl>
+      <div class="crs" data-c="网络"></div>
+      <div class="lvs"><a data-l="1" href="#c10-1">第一层 · 30 分钟</a><a data-l="2" href="#c10-2">第二层 · 50 分钟</a><a data-l="3" href="#c10-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>第九步里那张“IP 换 MAC”的表是手写的。真的电脑谁给它写？</span></div>
+    <div class="l"><i class="j">舅</i><span>没人写，它自己喊一嗓子：“谁是 10.0.1.1？”那台机器听见了，就回一句“是我”。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出 ARP 怎样用一次广播和一次回答问出 MAC 地址；说出 DHCP 怎样让新来的电脑拿到地址。</li>
+      <li><span class="lg lg1">一</span>说出 ping 和 traceroute 各是怎样做出来的。</li>
+      <li><span class="lg lg2">二</span>写出 ARP 请求和回答的源、目的地址；判断跨网时 ARP 问的是谁；写出 DHCP 四个报文的地址和端口。</li>
+      <li><span class="lg lg2">二</span>说出常见的 ICMP 差错报告和询问报文，以及哪些情况不发 ICMP。</li>
+      <li><span class="lg lg3">三</span>说出 ARP 欺骗、DHCP 的租约和中继、traceroute 的几种变体。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c10-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第七、九章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>喊一嗓子：ARP</h3>
+      <p>甲要把分组交给网关 <code>10.0.1.1</code>。转发表告诉它 IP 地址，可网卡发帧要的是 MAC 地址。怎么办？</p>
+      <ol class="plain">
+        <li>甲发一个<b>广播</b>帧（目的 MAC 全是 ff），内容是：“谁是 10.0.1.1？请告诉 10.0.1.10。”局域网里每一台都收到。</li>
+        <li>不是 10.0.1.1 的，看一眼就扔了。路由器发现说的正是自己，就<b>单独</b>回甲一句：“我是 10.0.1.1，我的 MAC 是某某。”</li>
+        <li>甲把这一对记在一个小本子上（<b>ARP 缓存</b>），下次就不用再问了。过一会儿（几分钟）不用，就忘掉，免得对方换了网卡还记着旧的。</li>
+      </ol>
+      <p>这就是<b>地址解析协议</b>（ARP）。它只在一个局域网里问：要去别的网，问的是网关的 MAC，不是最终那台电脑的。</p>
+      <div class="fig" id="arpFig">
+        <div class="fig-label">装置 · 第十章 · 一</div>
+        <h4>谁是 10.0.1.1</h4>
+        <p class="how">甲要发几个分组。点按钮，看甲先查小本子，查不到就喊一嗓子。注意第二次就不用问了；发去别的网时，问的是网关。</p>
+        <div class="row"><button class="btn" data-g="10.0.1.11">甲 → 乙（10.0.1.11）</button><button class="btn" data-g="10.0.2.20">甲 → 丙（别的网）</button><button class="btn" data-g="10.0.1.1">甲 → 网关</button><button class="btn" data-x="clr">清空小本子</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 170" role="img" aria-label="ARP 请求和回答"></svg></div>
+        <table class="mtab"></table>
+        <div class="say"></div>
+      </div>
+
+      <h3>开机要一个地址：DHCP</h3>
+      <p>你带着平板到同学家，连上他家的 Wi-Fi，平板马上就有了地址。没人帮你填，是一个叫 <b>DHCP</b> 的规矩在帮忙：</p>
+      <ol class="plain">
+        <li>平板还没有地址，只能广播：“有没有人能给我一个地址？”</li>
+        <li>路由器回答：“给你 192.168.1.100 吧。”</li>
+        <li>平板广播：“好，我就要这个。”（广播是为了让其他也回答了的服务器知道：没选你。）</li>
+        <li>路由器确认：“给你了，网关是 192.168.1.1，问名字找 192.168.1.1，可以用一天。”</li>
+      </ol>
+      <p>地址是“借”的，有租期，快到期了平板会再续。</p>
+
+      <h3>网络层的小纸条：ICMP</h3>
+      <p>分组出了事，路由器会给发送方回一张小纸条，用的规矩叫 <b>ICMP</b>：“你这个分组 TTL 用完了，我扔了”“我不知道怎么去那儿”“太大了，又不许切”。还有一种纸条是问话：“你在吗？”“在。”</p>
+      <ul class="plain">
+        <li><b>ping</b>：给对方发“你在吗？”（回送请求），对方回“在”（回送回答），量一量来回用了多久。</li>
+        <li><b>traceroute</b>：故意把 TTL 设成 1 发出去，第一台路由器把它减成 0，扔掉并回一张“超时”纸条，就知道第一站是谁了；再设成 2，就知道第二站……一直到对方回答。很巧妙：用“出错”来量路。</li>
+      </ul>
+      <div class="fig" id="ttlFig">
+        <div class="fig-label">装置 · 第十章 · 二</div>
+        <h4>一站一站加 TTL</h4>
+        <p class="how">拖一拖 TTL，看分组在哪一站“死掉”，谁回了纸条。点“traceroute”，让 TTL 从 1 开始一个一个往上加。</p>
+        <label class="lab">TTL：<b id="tfTO"></b></label><input type="range" id="tfT" min="1" max="6" step="1" value="2">
+        <div class="row"><button class="btn" data-x="trace">traceroute</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 140" role="img" aria-label="分组走到第几站时 TTL 减到 0"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>主线：第 10 步</h3>
+      <p>第 10 步把手写的对照表换成真的 ARP，再加上 ICMP，写出 <code>ping</code> 和 <code>traceroute</code>。甲隔着三台路由器 ping 丙（第二、三台之间的线是 200 千米）：</p>
+<pre class="out">     0.00 微秒  甲：谁是 10.0.1.1？请告诉 10.0.1.10（ARP 广播）
+    11.24 微秒  R1：我是 10.0.1.1，我的 MAC 是 02:00:00:00:00:65（ARP 回答）
+来自 10.0.4.20 的回答：seq=0 时间=4330.9 微秒  ← 第一次要先问 ARP，慢一点
+来自 10.0.4.20 的回答：seq=1 时间=2330.9 微秒
+traceroute 10.0.4.20：
+  1  10.0.1.1      24.1 微秒  （超时）
+  2  10.0.12.2    135.1 微秒  （超时）
+  3  10.0.23.2   2146.2 微秒  （超时）
+  4  10.0.4.20   2165.4 微秒  （终点回答）</pre>
+      <p>第一次 ping 一路上每一段都要先问一次 ARP，所以慢；第三站那么慢，是因为那 200 千米的线一来一回要 2 毫秒。</p>
+      <div class="task" data-id="net-t10a">
+        <div class="th"><b>看你的 ARP 小本子</b></div>
+        <div class="tb"><p>请大人在终端里输入 <code>arp -a</code>，看小本子里记着谁（每行一个 IP 和一个 MAC）。再 ping 一下同一个网里的另一台设备（比如家里的另一台电脑或打印机的地址），然后再 <code>arp -a</code>：是不是多了一行？</p></div>
+      </div>
+      <div class="pass" data-id="net-q10a">
+        <div class="qq" data-a="1"><p>ARP 用来做什么？</p><ol><li>给电脑分地址</li><li>已知 IP 地址，问出 MAC 地址</li><li>量来回的时间</li></ol><p class="ex">地址解析协议。</p></div>
+        <div class="qq" data-a="0"><p>ARP 的问话是怎样发的？</p><ol><li>广播，大家都收到</li><li>只发给网关</li><li>发给全世界</li></ol><p class="ex">回答是单独回给问的人。</p></div>
+        <div class="qq" data-a="2"><p>甲要发给别的网里的丙，ARP 问的是谁？</p><ol><li>丙</li><li>全世界</li><li>网关（路由器）</li></ol><p class="ex">ARP 只在一个局域网里问。</p></div>
+        <div class="qq" data-a="1"><p>traceroute 怎样知道第一站是谁？</p><ol><li>问 DHCP</li><li>把 TTL 设成 1，第一站减到 0 会回一张“超时”纸条</li><li>看 MAC 地址</li></ol><p class="ex">用“出错”来量路。</p></div>
+        <div class="qq" data-in="DHCP|dhcp"><p>开机自动拿到 IP 地址，用的是哪个协议？（四个字母）</p><p class="ex">DHCP，动态主机配置协议。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c10-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第四章 · ARP、DHCP、ICMP</span><span class="tm">约 50 分钟</span><span class="sum">ARP 报文和四种使用情形；ARP 在哪一层；DHCP 四个报文的地址和端口；ICMP 的报文类型和不发差错报告的情形；ping 和 traceroute 的原理；综合题。</span></div>
+    <div class="lyb">
+      <h3>ARP</h3>
+      <p>ARP 报文直接封装在以太网帧里（类型 0x0806），不经过 IP。请求帧的目的 MAC 是广播 FF-FF-FF-FF-FF-FF，回答是单播。报文里有发送方 MAC 和 IP、目标 MAC（请求时填 0）和 IP。收到请求的主机，即使不是被问的那个，也可以顺手更新已有的缓存项。</p>
+      <p>四种情形（408 常考）：</p>
+      <ol class="plain">
+        <li>主机发给本网主机：ARP 问目的主机的 MAC。</li>
+        <li>主机发给另一个网的主机：ARP 问<b>默认网关</b>的 MAC。</li>
+        <li>路由器转发给本网（直连网络）的主机：ARP 问目的主机的 MAC。</li>
+        <li>路由器转发给另一个网：ARP 问<b>下一跳路由器</b>的 MAC。</li>
+      </ol>
+      <div class="pit"><h5>ARP 算哪一层</h5><p>教材的说法不完全一样：它为网络层服务（把 IP 地址解析成 MAC），报文却直接放在链路层帧里。408 一般把它放在网络层讲（“网络层协议”），但要知道它不经过 IP、不能跨路由器。</p></div>
+      <h3>DHCP</h3>
+      <p>DHCP 是应用层协议，用 UDP：客户端 68 号端口，服务器 67 号端口。</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>报文</th><th>方向</th><th>源 IP → 目的 IP</th><th>说明</th></tr>
+          <tr><td>DHCP Discover</td><td>客户 → 服务器</td><td>0.0.0.0 → 255.255.255.255</td><td>广播找服务器</td></tr>
+          <tr><td>DHCP Offer</td><td>服务器 → 客户</td><td>服务器 IP → 255.255.255.255（或单播）</td><td>提供一个地址</td></tr>
+          <tr><td>DHCP Request</td><td>客户 → 服务器</td><td>0.0.0.0 → 255.255.255.255</td><td>广播：选了谁（也告诉落选的服务器）</td></tr>
+          <tr><td>DHCP ACK</td><td>服务器 → 客户</td><td>服务器 IP → 255.255.255.255（或单播）</td><td>确认，附带掩码、默认网关、DNS 服务器、租期</td></tr>
+        </table>
+      </div>
+      <p>客户端在报文里带着自己的 MAC 地址和一个事务号，服务器靠它认人。拿到地址后，客户端常会发一个“免费 ARP”问自己的新地址，确认没有别人在用。服务器不在本网时，路由器上的 <b>DHCP 中继代理</b>把广播转成单播送过去。</p>
+      <h3>ICMP</h3>
+      <p>ICMP 报文封装在 IP 分组里（协议号 1）。首部 8 字节：类型、代码、校验和，后面 4 字节随类型不同。</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>种类</th><th>类型</th><th>例子</th></tr>
+          <tr><td rowspan="4">差错报告</td><td>3</td><td>终点不可达（网络不可达、主机不可达、端口不可达、需要分片但设了 DF……）</td></tr>
+          <tr><td>11</td><td>时间超过（TTL 为 0；重组超时）</td></tr>
+          <tr><td>12</td><td>参数问题</td></tr>
+          <tr><td>5</td><td>改变路由（重定向）</td></tr>
+          <tr><td rowspan="2">询问</td><td>8 / 0</td><td>回送请求 / 回答（ping）</td></tr>
+          <tr><td>13 / 14</td><td>时间戳请求 / 回答</td></tr>
+        </table>
+      </div>
+      <p>差错报告的数据部分装着出错分组的 IP 首部和数据的前 8 个字节（正好包含 TCP/UDP 的端口号），让源主机知道是哪个分组出了事。（旧教材里的“源点抑制”类型 4 已经废弃。）<b>不发</b> ICMP 差错报告的情形：对 ICMP 差错报告本身不再发；对分片的非第一片不发；对组播地址的分组不发；对特殊地址（127.0.0.0、0.0.0.0）不发。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>主机 H（192.168.1.10/24，网关 192.168.1.1）刚开机，ARP 缓存为空，它要 ping 202.120.9.8。（1）H 发出的第一个帧是什么？目的 MAC 是什么？（2）第一个 ICMP 回送请求帧的目的 MAC 是谁的？分组的目的 IP 是什么？（3）若途中某路由器把 TTL 减到 0，它发回的是什么报文？目的 IP 是什么？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）202.120.9.8 不在 192.168.1.0/24，要交给网关。H 先发 ARP 请求，问 192.168.1.1 的 MAC，目的 MAC 是广播 FF-FF-FF-FF-FF-FF。（若 H 用 DHCP 获取地址，则更早还有 DHCP 报文。）</p>
+          <p>（2）目的 MAC 是网关（192.168.1.1）的 MAC；分组的目的 IP 是 202.120.9.8。</p>
+          <p>（3）ICMP 时间超过（类型 11），目的 IP 是 H 的地址 192.168.1.10（经过 NAT 时，路上是 NAT 的公网地址，由 NAT 改回）；源 IP 是那台路由器收到该分组的接口地址。</p>
+        </div></details>
+      </div>
+      <h3>ping 和 traceroute</h3>
+      <p>ping 直接用 ICMP 回送，不经过 TCP 或 UDP（有人说“ping 用 TCP”是错的）。traceroute 的原理是 TTL 递增：macOS 和 Linux 的 traceroute 默认发的是 UDP 分组，目的端口选一个很大的、通常没人用的号（从 33434 开始），中间路由器回 ICMP 时间超过，到了终点因为端口没人用，终点回 ICMP <b>端口不可达</b>，就知道到头了；Windows 的 tracert 发的是 ICMP 回送请求，终点回回送回答。主线里用的是 ICMP 版本。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：三种 traceroute</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% traceroute -n -q 1 1.1.1.1
+% traceroute -n -q 1 -P icmp 1.1.1.1
+% sudo tcpdump -n -c 6 -i en0 'icmp or udp portrange 33434-33534'</pre>
+          <p>第一条默认用 UDP，第二条换成 ICMP。开第三条抓包（另一个终端），再跑一次 traceroute，看抓到的探测分组和回来的 ICMP 类型：中间是 <code>time exceeded</code>，最后是 <code>port unreachable</code>（UDP 版）或 <code>echo reply</code>（ICMP 版）。</p>
+<pre class="sh">% ipconfig getpacket en0</pre>
+          <p>这条命令打印你的 Mac 上一次拿到的 DHCP 回答：分到的地址（yiaddr）、子网掩码、路由器、DNS 服务器和租期（lease_time，秒）。</p>
+        </div>
+      </div>
+      <div class="os"><b>Windows / Linux</b>Windows：<code>arp -a</code>、<code>tracert</code>（ICMP）、<code>ipconfig /all</code> 看 DHCP 租约。Linux：<code>ip neigh</code> 看 ARP 缓存，<code>traceroute -I</code> 用 ICMP。</div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>同一个局域网里的两台机器，A 能 ping 通 B，B 却 ping 不通 A。可能是什么原因？</p>
+        <details><summary>看要点</summary><div><p>（1）B 上有防火墙规则挡掉了它自己发出的或进来的 ICMP（macOS 的“隐身模式”会不回 ping，但这里是 B 主动 ping A，要看 A 是否开了隐身）。（2）A 的子网掩码或地址配错：A 认为 B 在本网，B 却认为 A 不在本网，回包交给了网关。（3）ARP 缓存里有错的条目（比如 IP 冲突，另一台机器也用了 A 的地址）。排查：两边 <code>arp -a</code>、看掩码和路由表、用 tcpdump 在两边抓包看包到底到了哪儿。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q10b">
+        <div class="qq" data-in="0x0806|0806|806"><p>ARP 报文在以太网帧里的类型字段是？</p><p class="ex">0x0806。IP 是 0x0800。</p></div>
+        <div class="qq" data-a="2"><p>路由器把分组转给另一个网，ARP 问的是？</p><ol><li>源主机</li><li>目的主机</li><li>下一跳路由器</li></ol><p class="ex">四种情形的第四种。</p></div>
+        <div class="qq" data-a="0"><p>DHCP Discover 的源 IP 和目的 IP 是？</p><ol><li>0.0.0.0 → 255.255.255.255</li><li>客户 IP → 服务器 IP</li><li>0.0.0.0 → 服务器 IP</li></ol><p class="ex">还没有地址，也不知道服务器在哪儿。</p></div>
+        <div class="qq" data-in="11"><p>TTL 为 0 时路由器发回的 ICMP 类型号是？</p><p class="ex">时间超过，类型 11。</p></div>
+        <div class="qq" data-a="1"><p>下列哪种情况<b>不</b>发 ICMP 差错报告？</p><ol><li>分组的 TTL 为 0</li><li>出错的是一个 ICMP 差错报告</li><li>找不到去目的网络的路由</li></ol><p class="ex">差错报告本身出错不再报告，免得没完没了。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c10-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">谁都能回答“是我”</span><span class="tm">约 15 分钟</span><span class="sum">ARP 欺骗和中间人；免费 ARP；DHCP 冒充和防护；邻居发现；ICMP 被挡的后果。</span></div>
+    <div class="lyb">
+      <h3>ARP 欺骗</h3>
+      <p>ARP 没有任何验证：谁回答“我是 10.0.1.1”，大家就信。坏人可以不停地发假回答，说网关的 MAC 是自己的，于是整个局域网的流量都先经过它（中间人）。防护办法：交换机上的“动态 ARP 检查”（只认 DHCP 分配记录里的对应关系）、静态 ARP 表、端口隔离，以及更根本的：上层加密（第二十六章），让中间人看到了也读不懂、改不了。</p>
+      <h3>免费 ARP</h3>
+      <p>主机自己问自己的地址（发送方 IP 和目标 IP 一样），叫免费 ARP。用途：检查有没有人和自己用了同一个地址；换了网卡或者做主备切换时，主动告诉大家“这个地址现在在我这儿”，让别人更新缓存。</p>
+      <h3>DHCP 冒充</h3>
+      <p>任何一台机器都能装成 DHCP 服务器，回答比真的快，就能给别人一个假的网关或假的 DNS 服务器。企业交换机有“DHCP 监听”：只信任连着真服务器的那个口发来的 Offer 和 ACK。家里接了一台配置不对、开着 DHCP 的路由器，也会出同样的乱子：一半设备拿到错的地址，上不了网。</p>
+      <h3>IPv6 没有 ARP</h3>
+      <p>IPv6 用 ICMPv6 里的<b>邻居发现</b>（NDP）代替 ARP：问话发给一个特定的组播地址，而不是广播给所有人。主机还能自己用前缀加网卡信息“编”出地址（无状态地址自动配置），不一定要 DHCP。第十一章再说。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>RFC 826（ARP）；RFC 2131（DHCP）；RFC 792（ICMP）；RFC 4861（IPv6 邻居发现）。</li>
+          <li>V. Jacobson 1988 年写的 traceroute（随 BSD 发布），手册页 <code>man traceroute</code>。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q10c">
+        <div class="qq" data-a="1"><p>ARP 欺骗为什么能成功？</p><ol><li>ARP 加密太弱</li><li>ARP 没有验证，谁回答都信</li><li>交换机会帮坏人</li></ol><p class="ex">最根本的防护是上层加密。</p></div>
+        <div class="qq" data-a="0"><p>“免费 ARP”是？</p><ol><li>主机问自己的地址，检查冲突或通知大家</li><li>不收钱的 ARP</li><li>路由器之间的 ARP</li></ol><p class="ex">发送方 IP 和目标 IP 相同。</p></div>
+        <div class="qq" data-a="2"><p>IPv6 用什么代替 ARP？</p><ol><li>DHCPv6</li><li>DNS</li><li>邻居发现（ICMPv6）</li></ol><p class="ex">发给组播地址，不广播。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="10">
+    <div class="mh"><b>主线 · 第 10 步</b><span>ARP 和 ping</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>真的 ARP 和缓存、ICMP 回送超时和不可达、ping、traceroute</i></p>
+      <p>不知道下一跳的 MAC，就广播“谁是某某”，等回答时把要发的分组排着队；被问到的单独回答，双方都记进缓存。ICMP 回送写出 <code>ping</code>：第一次要先问 ARP，慢一些。TTL 从 1 开始一个个加写出 <code>traceroute</code>：三台路由器各回一张“超时”，最后丙回答。没有路的地方回“终点不可达”。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 net.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>用 <code>sudo tcpdump -n -e arp or icmp</code> 抓一次真的 ping 和 traceroute，看 ARP 请求的目的 MAC、回送的类型和代码；给 ARP 缓存加上过期时间（比如 20 分钟），写测试验证过期后会重新问。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>地址解析协议 <span class="en" data-say="address resolution protocol">ARP</span></b>用 IP 地址问出 MAC 地址。</div>
+    <div data-l="1"><b>缓存 <span class="en" data-say="cache">cache</span></b>问过的先记下来。</div>
+    <div data-l="1"><b>动态主机配置协议 <span class="en" data-say="DHCP">DHCP</span></b>开机自动借一个地址。</div>
+    <div data-l="1"><b>网际控制报文协议 <span class="en" data-say="ICMP">ICMP</span></b>网络层的小纸条。</div>
+    <div data-l="2"><b>回送请求 <span class="en" data-say="echo request">echo request</span></b>“你在吗？”ping 用它。</div>
+    <div data-l="2"><b>租期 <span class="en" data-say="lease">lease</span></b>借来的地址能用多久。</div>
+    <div data-l="3"><b>ARP 欺骗 <span class="en" data-say="ARP spoofing">ARP spoofing</span></b>假装自己是网关。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>不知道 MAC 就广播问“谁是某某”，被问到的单独回答，记进小本子。开机广播要地址。出了事路由器回 ICMP 纸条；ping 问“你在吗”，traceroute 一站一站加 TTL。</div>
+    <div><i>第二层带走</i>ARP 跨网问网关或下一跳；DHCP 用 UDP 68/67，Discover 和 Request 都是 0.0.0.0 → 255.255.255.255；ICMP 差错带原首部 + 8 字节，差错报告不再报差错。</div>
+    <div><i>第三层带走</i>ARP 和 DHCP 都没有验证，靠交换机检查和上层加密防冒充；IPv6 用邻居发现。</div>
+  </div>
+</section>

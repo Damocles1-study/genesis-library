@@ -1,0 +1,198 @@
+<section class="chap" id="c12" data-vol="卷四 · 路由">
+  <div class="vol-h">
+    <div class="k">卷四 · 路由</div>
+    <h2>转发表是谁写的</h2>
+    <p>前面的转发表，都是我们手写的。互联网上有几十万台路由器，线路时断时通，不可能有人一张一张去写。路由器们得自己商量：到哪儿走哪条路最好。这一卷讲三种商量的办法：只听邻居的、每人一张全图的，和讲规矩、讲生意的。</p>
+  </div>
+  <div class="chead">
+    <div class="big">距</div>
+    <div>
+      <div class="no">卷四 · 第十二章</div>
+      <h2>距离向量和 RIP</h2>
+      <dl><dt>讲什么</dt><dd>静态路由和动态路由；每台路由器只告诉邻居“我到各处有多远”；听邻居的，加一，挑最近的；坏消息传得慢：数到无穷；水平分割和毒性逆转；RIP 的规矩</dd><dt>装置</dt><dd>交换一轮距离表；数到十六</dd></dl>
+      <div class="crs" data-c="网络 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c12-1">第一层 · 30 分钟</a><a data-l="2" href="#c12-2">第二层 · 50 分钟</a><a data-l="3" href="#c12-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>路由器又看不见地图，它怎么知道去丙那儿最近？</span></div>
+    <div class="l"><i class="j">舅</i><span>问邻居呗。邻居说“我离丙两步”，那我离丙就是三步。每个人都只问身边的人，消息就一圈一圈传开了。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出“只听邻居的”是怎样一圈一圈算出每条路有多远的。</li>
+      <li><span class="lg lg1">一</span>说出为什么一条线断了以后，两台路由器会“互相骗”，距离越数越大。</li>
+      <li><span class="lg lg2">二</span>按 RIP 的规则，用邻居发来的距离向量更新路由表；说出 RIP 的特点（跳数、16、30 秒、UDP 520）。</li>
+      <li><span class="lg lg2">二</span>说出水平分割、毒性逆转、触发更新各解决什么。</li>
+      <li><span class="lg lg3">三</span>说出距离向量用的是贝尔曼-福特算法的分布式版本，以及 RIP 为什么只在小网里用。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c12-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第九章；《链与树》第一层的第十八章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>只听邻居的</h3>
+      <p>想象一群小朋友站成一张网，每人只能和身边的人说话。谁都想知道“我离每个人有几步”。规矩是：</p>
+      <ol class="plain">
+        <li>一开始，每人只知道“我离我自己 0 步”。</li>
+        <li>每隔一会儿，每人把自己的小本子（“我离谁几步”）念给所有邻居听。</li>
+        <li>听到邻居说“我离丙 2 步”，就想：“那我经过他，离丙是 2 + 1 = 3 步。”要是比自己本子上记的近（或者本子上还没有丙），就改成 3 步，并记下“去丙找这位邻居”。</li>
+      </ol>
+      <p>念上几轮，每个人就都知道了离每个人最近有几步、第一步该找谁。路由器们正是这样做的，这叫<b>距离向量</b>路由（“向量”就是那一串“离谁几步”的数）。最早用它的协议叫 <b>RIP</b>，每 30 秒念一次。</p>
+      <div class="fig" id="ripFig">
+        <div class="fig-label">装置 · 第十二章 · 一</div>
+        <h4>交换一轮距离表</h4>
+        <p class="how">五台路由器，线都一样长（一跳）。点“念一轮”，每台都把自己的表念给邻居。点一台路由器，看它的表。</p>
+        <div class="row"><button class="btn" data-x="round">念一轮</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 200" role="img" aria-label="五台路由器和它们之间的线"></svg></div>
+        <table class="mtab"></table>
+        <div class="say"></div>
+      </div>
+
+      <h3>坏消息传得慢</h3>
+      <p>好消息（多了一条近路）一轮就传开了。坏消息却很麻烦。看三台排成一排的路由器：甲—乙—丙。乙离丙 1 步，甲离丙 2 步（经过乙）。</p>
+      <p>突然，乙和丙之间的线断了。乙知道自己直接到不了丙了。可这时甲念来一句：“我离丙 2 步！”乙不知道甲其实是经过自己才到丙的，还以为甲有别的路，就改成“经过甲，3 步”。甲听乙说 3 步，改成 4 步……两个人互相“骗”，距离一轮一轮往上涨。RIP 规定数到 <b>16</b> 就算“到不了”，所以最后会停下，可要好几分钟。这叫<b>数到无穷</b>。</p>
+      <p>补救的办法之一：<b>从谁那儿学来的路，就别再告诉谁</b>（水平分割）；更进一步，干脆告诉他“这条路我到不了”（毒性逆转）。甲是从乙那儿学到丙的，就对乙说“我到丙是 16”，乙就不会上当了。</p>
+      <div class="fig" id="ctiFig">
+        <div class="fig-label">装置 · 第十二章 · 二</div>
+        <h4>数到十六</h4>
+        <p class="how">甲—乙—丙一条线。乙丙之间断了以后，点“念一轮”，看甲和乙到丙的距离。把“毒性逆转”打开再试一次。</p>
+        <div class="row"><button class="btn" data-x="cut">剪断乙—丙</button><button class="btn" data-x="round">念一轮</button><button class="btn" data-x="poison">毒性逆转：关</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 170" role="img" aria-label="甲和乙到丙的距离一轮一轮怎样变"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>主线：第 12 步</h3>
+      <p>从这一步起，路由协议只看“谁和谁相连”，不再一个字节一个字节地模拟分组了，时间单位也换成了秒。第 12 步写 RIP：每台路由器每 30 秒把自己的表发给所有邻居。</p>
+<pre class="out">五台路由器跑 200 秒以后，A 的路由表：A:0 跳经 A  B:1 跳经 B  C:2 跳经 B  D:2 跳经 E  E:1 跳经 E
+A—B—C 一条线，第 100 秒 B—C 断了。不加任何办法：A 到 C 的距离 121s:4 → 179s:6 → 209s:8 → 238s:10 → 267s:12 → 297s:14 → 326s:16
+A—B—C 一条线，第 100 秒 B—C 断了。毒性逆转：A 到 C 的距离 121s:16</pre>
+      <p>不加办法，要将近四分钟 A 才知道 C 到不了；加了毒性逆转，第一轮就知道了。</p>
+      <div class="task" data-id="net-t12a">
+        <div class="th"><b>五个人传纸条</b></div>
+        <div class="tb"><p>找四个家人，五个人站成一个“W”形，每人只能和挨着的人说话。每人一张纸，先写“我离自己 0 步”。每一轮，大家同时把自己纸上的内容告诉邻居，再按“邻居的步数 + 1，比我的近就改”更新。几轮以后，每个人都知道自己离每个人几步了吗？和真实的站位对一对。</p></div>
+      </div>
+      <div class="pass" data-id="net-q12a">
+        <div class="qq" data-a="1"><p>距离向量路由里，路由器把什么告诉邻居？</p><ol><li>整张网的地图</li><li>自己到各处的距离</li><li>自己的 MAC 地址</li></ol><p class="ex">“我离谁几步”。</p></div>
+        <div class="qq" data-in="3"><p>邻居说“我离丙 2 步”，经过它到丙是几步？</p><p class="ex">2 + 1 = 3。</p></div>
+        <div class="qq" data-a="0"><p>RIP 里距离 16 表示？</p><ol><li>到不了</li><li>很近</li><li>16 千米</li></ol><p class="ex">最多 15 跳。</p></div>
+        <div class="qq" data-a="2"><p>“数到无穷”是怎么回事？</p><ol><li>路由器算错了数学</li><li>线太长</li><li>断线后两台路由器互相以为对方有路，距离一轮一轮往上涨</li></ol><p class="ex">坏消息传得慢。</p></div>
+        <div class="qq" data-a="1"><p>毒性逆转是？</p><ol><li>把坏路由器关掉</li><li>从谁那儿学来的路，就告诉谁“我到不了”</li><li>每秒念一次</li></ol><p class="ex">免得对方上当。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c12-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第四章 · 路由算法与 RIP</span><span class="tm">约 50 分钟</span><span class="sum">静态和动态路由；层次路由、内部网关协议和外部网关协议；距离向量算法；RIP 的规定和更新题；数到无穷与对策。</span></div>
+    <div class="lyb">
+      <h3>路由算法的分类</h3>
+      <ul class="plain">
+        <li><b>静态路由</b>：管理员手工配置，简单、开销小，不能自动适应变化，适合小网和默认路由。<b>动态路由</b>：路由器之间交换信息自动计算。</li>
+        <li><b>全局式</b>（链路状态，每台都知道全网拓扑）和<b>分散式</b>（距离向量，只知道邻居告诉的）。</li>
+        <li><b>层次路由</b>：互联网分成许多自治系统（AS）；AS 内部用<b>内部网关协议</b>（IGP，如 RIP、OSPF），AS 之间用<b>外部网关协议</b>（EGP，如 BGP，第十四章）。</li>
+      </ul>
+      <h3>距离向量算法</h3>
+      <p>每台路由器维护“目的网络、距离、下一跳”。收到邻居 X 发来的距离向量后：</p>
+      <ol class="plain">
+        <li>把 X 发来的每一项的距离加 1（经过 X 再多一跳），下一跳都改成 X；</li>
+        <li>对每一个目的网络 N：若表中没有 N，加进去；若表中 N 的下一跳就是 X，<b>无条件</b>用新值替换（X 的话是最新情况，即使变大了）；若下一跳不是 X，新距离更小才替换，否则不变；</li>
+        <li>若某邻居 180 秒没有发来更新，把经过它的路由距离置为 16。</li>
+      </ol>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>路由器 R 的路由表（目的网络、距离、下一跳）：N1 3 A；N2 2 C；N3 5 B；N4 4 A；N5 2 D。现在收到邻居 A 发来的距离向量：N1 2；N2 4；N3 3；N4 16；N6 5。求 R 更新后的路由表。</p>
+        <details><summary>看解答</summary><div>
+          <p>A 发来的距离各加 1：N1 3、N2 5、N3 4、N4 17→16（最大 16）、N6 6，下一跳都是 A。</p>
+          <p>N1：原来下一跳就是 A，无条件替换：3 A（没变）。N2：原来经 C 是 2，新的 5 更大，不变：2 C。N3：原来经 B 是 5，新的 4 更小，替换：4 A。N4：原来下一跳是 A，无条件替换：16 A（到不了）。N5：A 没说，不变：2 D。N6：新加：6 A。</p>
+          <p>结果：N1 3 A；N2 2 C；N3 4 A；N4 16 A；N5 2 D；N6 6 A。</p>
+        </div></details>
+      </div>
+      <h3>RIP 的规定</h3>
+      <ul class="plain">
+        <li>距离用<b>跳数</b>：直接相连的网络距离为 1（有的教材记为 0，看题目约定），最大 15，16 表示不可达；只适合小型网络。</li>
+        <li>每 30 秒向所有邻居发送<b>整张</b>路由表；180 秒收不到某邻居的更新就认为它不可达。</li>
+        <li>RIP 是应用层协议，报文封装在 <b>UDP</b> 中，端口 520。</li>
+        <li>特点：实现简单；“好消息传得快，坏消息传得慢”。</li>
+      </ul>
+      <div class="pit"><h5>直连网络的距离是 1 还是 0</h5><p>RFC 和谢希仁教材里，路由器到直连网络的距离定义为 1；另一些书（包括本章的主线和装置，以路由器到路由器计）记为 0。做 408 题时按题目给的约定，没说就按“直连为 1”。</p></div>
+      <h3>数到无穷和对策</h3>
+      <ul class="plain">
+        <li><b>最大值 16</b>：保证最终会停下来，但慢。</li>
+        <li><b>水平分割</b>：从某邻居学来的路由，不再向它通告。</li>
+        <li><b>毒性逆转</b>：从某邻居学来的路由，向它通告距离 16。（对三台以上路由器组成的环，水平分割也不能完全避免数到无穷。）</li>
+        <li><b>触发更新</b>：路由一变就立即发送，不等 30 秒。</li>
+        <li><b>抑制计时器</b>：路由失效后一段时间内不接受关于它的“更好”消息。</li>
+      </ul>
+      <div class="try">
+        <div class="th"><b>改主线：环上的数到无穷</b><span class="tm">20 分钟</span></div>
+        <div class="tb">
+          <p>把第 12 步 <code>demo()</code> 里的拓扑换成一个三角形 A—B—C—A，再给 C 接一个只连着它的 D。打开毒性逆转，在第 100 秒剪断 C—D，看 A 和 B 到 D 的距离：毒性逆转在环上还管不管用？再加上“触发更新”（表一变就立刻发给邻居，不等下一个 30 秒），比较要多久才收敛。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>距离向量和链路状态各有什么优缺点？</p>
+        <details><summary>看要点</summary><div><p>距离向量：每台只和邻居交换“到各处的距离”，实现简单、计算量小；但收敛慢、有数到无穷，每台只知道“往哪边走”，不知道全网的样子，排错难，规模受限。链路状态（下一章）：每台都有全网拓扑，各自用迪杰斯特拉算，收敛快、无环、能算多条等价路径；但要泛洪、存储整张图、计算量大，大网需要分区。今天的大型网络内部几乎都用链路状态（OSPF、IS-IS）。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q12b">
+        <div class="qq" data-in="520"><p>RIP 使用 UDP 的哪个端口？</p><p class="ex">520。</p></div>
+        <div class="qq" data-in="30"><p>RIP 每隔多少秒发送一次路由表？</p><p class="ex">30 秒；180 秒收不到算邻居不可达。</p></div>
+        <div class="qq" data-a="2"><p>收到下一跳 X 发来的更大的距离，应当？</p><ol><li>不理它</li><li>只在更小时才更新</li><li>无条件更新</li></ol><p class="ex">X 是这条路的“当事人”，它的话代表最新情况。</p></div>
+        <div class="qq" data-a="0"><p>RIP 属于？</p><ol><li>内部网关协议，距离向量</li><li>外部网关协议，路径向量</li><li>内部网关协议，链路状态</li></ol><p class="ex">OSPF 是链路状态，BGP 是外部网关、路径向量。</p></div>
+        <div class="qq" data-a="1"><p>水平分割能完全消除数到无穷吗？</p><ol><li>能</li><li>不能，三台以上的环里仍可能发生</li><li>只在晚上能</li></ol><p class="ex">要配合触发更新、抑制计时器等。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c12-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">分布式的贝尔曼-福特</span><span class="tm">约 15 分钟</span><span class="sum">每一轮就是一次“松弛”；为什么能收敛；阿帕网最早的路由；RIP 的一生；无环的距离向量。</span></div>
+    <div class="lyb">
+      <h3>每一轮就是一次松弛</h3>
+      <p>《链与树》<a href="../tree/three.html#c18">第十八章第三层</a>讲过贝尔曼-福特算法：把每条边都“松弛”一遍（d[v] = min(d[v], d[u] + w)），做 n − 1 遍就得到最短路。距离向量就是把这个算法拆给每一台路由器：每台只负责松弛“从自己出发的那几条边”，每念一轮，相当于全图松弛了一遍。所以在没有变化的网络里，最多“网的直径”那么多轮就收敛了。可是贝尔曼-福特不擅长处理“距离变大”，这正是数到无穷的根源。</p>
+      <h3>RIP 的一生</h3>
+      <p>阿帕网 1969 年起用的就是距离向量路由（每隔不到一秒交换一次，用排队长度当距离，后来发现会振荡）。1980 年代 BSD Unix 带着一个叫 <code>routed</code> 的程序，让 RIP 流行开来，1988 年才写成 RFC 1058，1990 年代有了支持 CIDR 的 RIPv2。因为最多 15 跳、收敛慢，今天只在很小的网络里还能见到它。</p>
+      <h3>无环的距离向量</h3>
+      <p>后来的一些协议在距离向量上加了“可行性条件”，保证永远不会形成环：思科的 EIGRP 用的 DUAL 算法，只接受“邻居报的距离比我当前的最好距离还小”的备用路由；无线自组网里的 AODV、Babel 用序列号区分新旧消息。它们保留了距离向量的简单，去掉了数到无穷。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>RFC 1058（RIP）；RFC 2453（RIPv2）；RFC 8966（Babel）。</li>
+          <li>J. J. Garcia-Luna-Aceves, “Loop-Free Routing Using Diffusing Computations”, 1993（DUAL）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q12c">
+        <div class="qq" data-a="1"><p>距离向量的每一轮，相当于贝尔曼-福特的？</p><ol><li>一次排序</li><li>一遍松弛</li><li>一次泛洪</li></ol><p class="ex">每台路由器松弛从自己出发的边。</p></div>
+        <div class="qq" data-a="0"><p>RIP 最早随哪个系统流行开来？</p><ol><li>BSD Unix 的 routed</li><li>Windows 95</li><li>macOS</li></ol><p class="ex">1988 年才写成 RFC。</p></div>
+        <div class="qq" data-a="2"><p>EIGRP 的 DUAL 算法怎样避免环？</p><ol><li>每秒更新</li><li>不用跳数</li><li>只接受满足可行性条件的备用路由</li></ol><p class="ex">邻居报的距离要比自己当前最好的还小。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="12">
+    <div class="mh"><b>主线 · 第 12 步</b><span>距离向量</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>RIP：每 30 秒把距离表发给邻居、数到无穷、毒性逆转</i></p>
+      <p>从这一步起路由协议只看拓扑，时间单位是秒。每台路由器每 30 秒把表发给所有邻居，邻居的距离加 1，比自己的近或者下一跳就是它就更新。五台路由器很快收敛；A—B—C 一条线剪断 B—C，A 和 B 互相骗，将近四分钟才数到 16；加上毒性逆转，第一轮就知道了。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 net.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>加上“触发更新”（表一变立刻发给邻居），比较收敛时间；拓扑换成三角形加一条尾巴，验证毒性逆转在环上不够用；用 C 写同样的算法，读一个描述拓扑的文本文件。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>路由选择 <span class="en" data-say="routing">routing</span></b>算出去哪儿该走哪条路。</div>
+    <div data-l="1"><b>距离向量 <span class="en" data-say="distance vector">distance vector</span></b>“我离各处有多远”的一串数。</div>
+    <div data-l="1"><b>跳数 <span class="en" data-say="hop count">hop count</span></b>经过几台路由器。</div>
+    <div data-l="2"><b>数到无穷 <span class="en" data-say="count to infinity">count to infinity</span></b>坏消息传得慢，距离越数越大。</div>
+    <div data-l="2"><b>水平分割 <span class="en" data-say="split horizon">split horizon</span></b>从谁那儿学来的不告诉谁。</div>
+    <div data-l="2"><b>毒性逆转 <span class="en" data-say="poison reverse">poison reverse</span></b>告诉他“我到不了”。</div>
+    <div data-l="3"><b>松弛 <span class="en" data-say="relaxation">relaxation</span></b>d[v] = min(d[v], d[u] + w)。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>只问邻居：邻居的步数加一，比我近就改。几轮就都知道了。可线断了，两台会互相骗，数到 16 才停；从谁那儿学来的，就告诉谁“到不了”。</div>
+    <div><i>第二层带走</i>邻居发来的距离加 1；下一跳是它就无条件换，否则更小才换。RIP：跳数、15 跳、16 不可达、30 秒整表、180 秒超时、UDP 520。</div>
+    <div><i>第三层带走</i>距离向量是分布式的贝尔曼-福特，怕距离变大；DUAL、Babel 加了条件和序列号，消灭了环。</div>
+  </div>
+</section>

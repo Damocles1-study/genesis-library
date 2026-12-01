@@ -2866,7 +2866,7 @@ const grp = (s, k) => s.replace(new RegExp('(.{' + (k || 4) + '})(?=.)', 'g'), '
 const BOOK = 'net';   // 系列共用的本机记录里，id 前缀是 net-
 const PFILE = ['index', 'two', 'three', 'four'];
 const PAGE = (() => { const m = location.pathname.match(/\/(two|three|four)\.html/); return m ? PFILE.indexOf(m[1]) + 1 : 1; })();
-const READY = 1; // 已经写好的部数
+const READY = 2; // 已经写好的部数
 const PURL = {}; PFILE.forEach((f, i) => PURL[i + 1] = i ? f + '.html' : './');
 const PARTS = [
   {k: '线', s: '网络是什么、编码、带宽、帧、差错检测、可靠传输、抢着说话、以太网和交换机 · 八章'},
@@ -3177,6 +3177,34 @@ dev('#coverFig', fig => {
   $('[data-x="up"]', fig).addEventListener('click', () => { k = Math.max(0, k - 1); draw(); });
   $('[data-x="reset"]', fig).addEventListener('click', () => { k = 0; draw(); });
   svg.addEventListener('click', e => { const r = svg.getBoundingClientRect(), y = (e.clientY - r.top) / r.height * 300, i = Math.floor((y - 14) / 54); if (i >= 0 && i <= k) { say.innerHTML = '<b>' + L[i].n + '</b>：' + L[i].w + ' 在<a href="' + PURL[L[i].part] + '">第' + CN[L[i].part - 1] + '部</a>。'; } });
+  draw();
+});
+
+/* ---------- 第二部封面：信封换了，地址没换 ---------- */
+dev('#hopFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  const N = [['甲', '10.0.1.10', '…:0a'], ['R1', '10.0.1.1 / 10.0.12.1', '…:65 / …:66'], ['R2', '10.0.12.2 / 10.0.2.1', '…:c9 / …:ca'], ['丙', '10.0.2.20', '…:14']];
+  const SEG = [{s: '…:0a', d: '…:65', ttl: 64}, {s: '…:66', d: '…:c9', ttl: 63}, {s: '…:ca', d: '…:14', ttl: 62}];
+  let k = 0;
+  function draw(){
+    const X = [60, 240, 420, 590];
+    let h = '';
+    X.forEach((x, i) => {
+      h += '<rect x="' + (x - 42) + '" y="16" width="84" height="40" rx="6" fill="' + (i === k || (k === 3 && i === 3) ? 'var(--main)' : 'var(--card)') + '" stroke="var(--ink-3)"/>' + txt(x, 34, N[i][0], {s: 14, w: true, c: i === k ? 'var(--paper)' : 'var(--ink)', halo: false}) + txt(x, 50, N[i][2], {s: 10, mono: true, c: i === k ? 'var(--paper)' : 'var(--ink-3)', halo: false});
+      h += txt(x, 72, N[i][1], {s: 10, mono: true, c: 'var(--ink-3)'});
+      if (i < 3) h += '<path d="M' + (x + 42) + ' 36H' + (X[i + 1] - 42) + '" stroke="' + (i < k ? 'var(--ter)' : 'var(--rule)') + '" stroke-width="' + (i < k ? 4 : 2) + '"/>';
+    });
+    SEG.slice(0, k).forEach((g, i) => {
+      const y = 96 + i * 56, x0 = 70;
+      h += txt(x0 - 8, y + 22, '第 ' + (i + 1) + ' 段', {a: 'end', s: 11, c: 'var(--ink-3)'});
+      const box = (x, w, t, c) => '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="34" fill="' + c + '" stroke="var(--card)"/>' + txt(x + w / 2, y + 21, t, {s: 11, c: 'var(--paper)', halo: false});
+      h += box(x0, 170, '以太网：' + g.s + ' → ' + g.d, 'var(--main)') + box(x0 + 170, 250, 'IP：10.0.1.10 → 10.0.2.20，TTL ' + g.ttl, 'var(--ter)') + box(x0 + 420, 80, '“你好”', 'var(--l1)') + box(x0 + 500, 40, 'CRC', 'var(--main)');
+    });
+    svg.innerHTML = h;
+    say.innerHTML = ['甲要发给丙。它一看：丙不在自己的网里，得先交给网关 R1。', '第 1 段：以太网首部写的是甲和 R1 的 MAC 地址，IP 首部写的却是甲和丙。', 'R1 拆掉旧信封，查转发表，TTL 减一，套上新信封：这一段的 MAC 换成了 R1 和 R2 的。', '到丙了。三段线上，MAC 换了三回，IP 地址一直没变。MAC 只管“这一站到下一站”（第一部），IP 管“从头到尾”（这一部）。'][k];
+  }
+  $('[data-x="step"]', fig).addEventListener('click', () => { k = Math.min(3, k + 1); draw(); });
+  $('[data-x="reset"]', fig).addEventListener('click', () => { k = 0; draw(); });
   draw();
 });
 
@@ -3787,6 +3815,428 @@ dev('#vlanFig', fig => {
   $('[data-x="bc"]', fig).addEventListener('click', () => bc(0));
   $('[data-x="bc5"]', fig).addEventListener('click', () => bc(4));
   say.textContent = '点交换机上的小方块，可以把那个口换到另一组。';
+  draw();
+});
+
+/* ---------- 第八章 ---------- */
+/* 互联网校验和（和主线第 4 步一样） */
+function cksum16(bytes){ let s = 0; for (let i = 0; i < bytes.length; i += 2) { s += (bytes[i] << 8) | (bytes[i + 1] || 0); s = (s & 0xFFFF) + (s >>> 16); } return (~s) & 0xFFFF; }
+dev('#fragFig', fig => {
+  const svg = $('svg', fig), tab = $('.mtab', fig), say = $('.say', fig), dfb = $('[data-x="df"]', fig);
+  let L = 4000, M = 1500, DF = false;
+  function draw(){
+    const data = L - 20, room = Math.floor((M - 20) / 8) * 8, X0 = 20, W = 600, sc = W / L;
+    let h = '<rect x="' + X0 + '" y="14" width="' + (20 * sc).toFixed(1) + '" height="26" fill="var(--ter)"/><rect x="' + (X0 + 20 * sc).toFixed(1) + '" y="14" width="' + (data * sc).toFixed(1) + '" height="26" fill="var(--l1)"/>' + txt(X0, 56, '原来的分组：首部 20 + 数据 ' + data + ' 字节', {a: 'start', s: 11, c: 'var(--ink-3)'});
+    let rows = '<tr><th>第几片</th><th>总长</th><th>数据</th><th>片偏移</th><th>MF</th></tr>';
+    if (L <= M) { say.innerHTML = '分组不比 MTU 大，不用切。'; rows += '<tr><td>1</td><td>' + L + '</td><td>' + data + '</td><td>0</td><td>0</td></tr>'; }
+    else if (DF) { say.innerHTML = '<b style="color:var(--red)">设了“不许分片”，路由器只能扔掉它</b>，并回一个 ICMP“需要分片，下一段 MTU 是 ' + M + '”。源主机收到后把包改小：这就是第三层讲的路径 MTU 发现。'; }
+    else {
+      const n = Math.ceil(data / room);
+      for (let i = 0; i < n; i++) {
+        const d = Math.min(room, data - i * room), x = X0 + (i * (room + 20) + i * 6) * sc * L / (L + n * 26);
+        const w1 = 20 * sc, w2 = d * sc;
+        h += '<rect x="' + (X0 + i * (W / n)).toFixed(1) + '" y="76" width="' + Math.max(2, w1).toFixed(1) + '" height="26" fill="var(--ter)"/><rect x="' + (X0 + i * (W / n) + w1).toFixed(1) + '" y="76" width="' + Math.max(2, Math.min(W / n - w1 - 4, w2)).toFixed(1) + '" height="26" fill="var(--l1)"/>';
+        rows += '<tr><td>' + (i + 1) + '</td><td>' + (d + 20) + '</td><td>' + d + '</td><td>' + (i * room / 8) + '</td><td>' + (i < n - 1 ? 1 : 0) + '</td></tr>';
+      }
+      h += txt(X0, 122, '切成 ' + n + ' 片，每片都有自己的 20 字节首部', {a: 'start', s: 11, c: 'var(--ink-3)'});
+      const over = n * 20 - 20;
+      say.innerHTML = '每片最多装 ' + (M - 20) + ' 字节，往下取到 8 的倍数是 <b>' + room + '</b>。一共 ' + n + ' 片，多出了 ' + over + ' 字节的首部。' + ((M - 20) % 8 ? ' 注意 ' + (M - 20) + ' 不是 8 的倍数，所以每片少装了 ' + ((M - 20) % 8) + ' 字节。' : '') + ' 丢掉任何一片，整个分组都没用了。';
+    }
+    svg.innerHTML = h; tab.innerHTML = rows;
+    dfb.classList.toggle('on', DF);
+  }
+  dfb.addEventListener('click', () => { DF = !DF; draw(); });
+  slider('ffL', v => v + ' 字节', v => { L = v; draw(); });
+  slider('ffM', v => v + ' 字节', v => { M = v; draw(); });
+});
+dev('#hdrFig', fig => {
+  const box = $('#hfBytes'), kvb = $('.kv', fig), say = $('.say', fig);
+  const H = [0x45, 0x00, 0x00, 0x20, 0x00, 0x07, 0x00, 0x00, 0x40, 0xFD, 0x00, 0x00, 0x0A, 0x00, 0x01, 0x0A, 0x0A, 0x00, 0x02, 0x14];
+  const F = [[0, 1, '版本 + 首部长度', b => '版本 ' + (b[0] >> 4) + '，首部长 ' + (b[0] & 15) + ' × 4 = ' + (b[0] & 15) * 4 + ' 字节'], [1, 2, '区分服务', b => b[1]], [2, 4, '总长度', b => (b[2] << 8 | b[3]) + ' 字节'], [4, 6, '标识', b => (b[4] << 8 | b[5])], [6, 8, '标志 + 片偏移', b => 'DF ' + (b[6] >> 6 & 1) + '，MF ' + (b[6] >> 5 & 1) + '，片偏移 ' + ((b[6] & 31) << 8 | b[7])], [8, 9, 'TTL', b => b[8]], [9, 10, '协议', b => b[9] + (b[9] === 1 ? '（ICMP）' : b[9] === 6 ? '（TCP）' : b[9] === 17 ? '（UDP）' : '（实验用）')], [10, 12, '首部校验和', b => '0x' + (b[10] << 8 | b[11]).toString(16).toUpperCase().padStart(4, '0')], [12, 16, '源地址', b => b.slice(12, 16).join('.')], [16, 20, '目的地址', b => b.slice(16, 20).join('.')]];
+  const COL = ['var(--l2)', 'var(--paper-2)', 'var(--l1)', 'var(--l3)', 'var(--l3)', 'var(--red)', 'var(--gold)', 'var(--main)', 'var(--ter)', 'var(--ter)'];
+  let sel = 5;
+  function draw(){
+    H[10] = H[11] = 0; const c = cksum16(H); H[10] = c >> 8; H[11] = c & 255;
+    box.innerHTML = H.map((x, i) => { const f = F.findIndex(q => i >= q[0] && i < q[1]); return '<span data-i="' + i + '" style="cursor:pointer;' + (f === sel ? 'background:' + COL[f] + ';color:var(--paper);border-color:' + COL[f] : '') + '">' + x.toString(16).toUpperCase().padStart(2, '0') + '</span>'; }).join('');
+    const f = F[sel];
+    kv(kvb, [['字段', f[2]], ['字节', '第 ' + (f[0] + 1) + (f[1] - f[0] > 1 ? '～' + f[1] : '') + ' 个'], ['读出来', f[3](H)]]);
+    say.innerHTML = sel === 7 ? '校验和：把首部当成 10 个 16 位的数加起来（校验和那两格先当 0），进位绕回来加，最后取反。改一改 TTL，它马上跟着变。' : sel === 5 ? 'TTL 每过一台路由器减 1。改了 TTL，首部就变了，所以每一站都要重算校验和（看紫红的那两格）。' : '点别的字节看看。';
+  }
+  box.addEventListener('click', e => { const s = e.target.closest('[data-i]'); if (!s) return; const i = +s.dataset.i; sel = F.findIndex(q => i >= q[0] && i < q[1]); draw(); });
+  slider('hfT', v => v, v => { H[8] = v; sel = sel === 7 ? 7 : 5; draw(); });
+});
+
+/* ---------- 第九章 ---------- */
+const ipInt = s => { const p = String(s).trim().split('.').map(Number); if (p.length !== 4 || p.some(x => !(x >= 0 && x <= 255) || isNaN(x))) return null; return ((p[0] << 24) | (p[1] << 16) | (p[2] << 8) | p[3]) >>> 0; };
+const ipOf = n => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
+const maskOf = l => l ? (0xFFFFFFFF << (32 - l)) >>> 0 : 0;
+const inNet = (ip, net, l) => ((ip & maskOf(l)) >>> 0) === ((net & maskOf(l)) >>> 0);
+dev('#lpmFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig), inp = $('#lfIn');
+  const T = [['0.0.0.0', 0, '往外（默认路由）'], ['10.0.0.0', 16, '往东'], ['10.0.2.0', 24, '往南'], ['10.0.2.128', 25, '往西'], ['192.168.1.0', 24, '往北']];
+  function draw(){
+    const ip = ipInt(inp.value);
+    if (ip === null) { say.textContent = '请输入四个 0～255 的数，用点隔开。'; return; }
+    const CW = 15, X0 = 150;
+    let h = txt(X0 - 8, 18, inp.value.trim(), {a: 'end', s: 12, mono: true, w: true});
+    for (let b = 0; b < 32; b++) h += txt(X0 + b * CW + (b >> 3) * 6, 18, (ip >>> (31 - b)) & 1, {s: 12, mono: true, w: true});
+    let best = -1;
+    T.forEach((r, i) => { if (inNet(ip, ipInt(r[0]), r[1]) && (best < 0 || r[1] > T[best][1])) best = i; });
+    T.forEach((r, i) => {
+      const y = 46 + i * 34, net = ipInt(r[0]), ok = inNet(ip, net, r[1]);
+      if (i === best) h += '<rect x="4" y="' + (y - 16) + '" width="632" height="26" rx="4" fill="var(--l1)" opacity=".18"/>';
+      h += txt(X0 - 8, y, r[0] + '/' + r[1], {a: 'end', s: 12, mono: true, c: ok ? 'var(--ink)' : 'var(--ink-3)'});
+      for (let b = 0; b < 32; b++) {
+        const bit = (net >>> (31 - b)) & 1, x = X0 + b * CW + (b >> 3) * 6;
+        if (b < r[1]) { const same = bit === ((ip >>> (31 - b)) & 1); h += txt(x, y, bit, {s: 12, mono: true, c: same ? 'var(--l1)' : 'var(--red)', w: !same}); }
+        else h += txt(x, y, '·', {s: 12, mono: true, c: 'var(--ink-3)'});
+      }
+      h += txt(X0 + 32 * CW + 24, y, ok ? '对上' : '', {a: 'start', s: 11, c: 'var(--l1)'});
+    });
+    svg.innerHTML = h;
+    say.innerHTML = '能对上的有 ' + T.filter(r => inNet(ip, ipInt(r[0]), r[1])).map(r => '/' + r[1]).join('、') + '，最长的是 <b>' + T[best][0] + '/' + T[best][1] + '</b>：' + T[best][2] + '。点点（·）的位不用比。';
+  }
+  inp.addEventListener('input', draw);
+  $$('[data-ip]', fig).forEach(b => b.addEventListener('click', () => { inp.value = b.dataset.ip; draw(); }));
+  draw();
+});
+dev('#vlsmFig', fig => {
+  const svg = $('svg', fig), tab = $('.mtab', fig), say = $('.say', fig);
+  const NM = ['甲', '乙', '丙', '丁'], C = ['var(--l2)', 'var(--l1)', 'var(--l3)', 'var(--gold)'];
+  const need = [500, 200, 100, 50], BASE = ipInt('172.20.16.0'), SIZE = 1024;
+  function draw(){
+    const order = [0, 1, 2, 3].sort((a, b) => need[b] - need[a]);
+    let at = 0, ok = true; const got = [];
+    order.forEach(i => {
+      let size = 4; while (size < need[i] + 2) size *= 2;
+      at = Math.ceil(at / size) * size;
+      if (at + size > SIZE) { ok = false; got[i] = null; return; }
+      got[i] = {at, size}; at += size;
+    });
+    let h = '<rect x="20" y="20" width="600" height="34" fill="var(--paper-2)" stroke="var(--rule)"/>';
+    got.forEach((g, i) => { if (!g) return; const x = 20 + g.at / SIZE * 600, w = g.size / SIZE * 600; h += '<rect x="' + x.toFixed(1) + '" y="20" width="' + w.toFixed(1) + '" height="34" fill="' + C[i] + '" stroke="var(--card)"/>' + (w > 24 ? txt(x + w / 2, 42, NM[i], {s: 12, c: 'var(--paper)', halo: false}) : ''); });
+    [0, 256, 512, 768, 1024].forEach(v => { h += txt(20 + v / SIZE * 600, 72, '.' + (16 + v / 256) + '.0', {s: 10, c: 'var(--ink-3)'}); });
+    svg.innerHTML = h;
+    tab.innerHTML = '<tr><th>部门</th><th>要</th><th>给一块</th><th>子网</th><th>可用</th></tr>' + [0, 1, 2, 3].map(i => { const g = got[i]; if (!g) return '<tr><td>' + NM[i] + '</td><td>' + need[i] + '</td><td colspan="3">放不下了</td></tr>'; const pl = 32 - Math.log2(g.size); return '<tr><td>' + NM[i] + '</td><td>' + need[i] + '</td><td>' + g.size + '</td><td>' + ipOf(BASE + g.at) + '/' + pl + '</td><td>' + (g.size - 2) + '</td></tr>'; }).join('');
+    const used = got.reduce((s, g) => s + (g ? g.size : 0), 0);
+    say.innerHTML = ok ? '一共用了 ' + used + ' 个地址，还剩 ' + (SIZE - used) + ' 个。每一块都要多两个（网络地址和广播地址），再往上取到 2 的几次方；块的起点必须是块大小的整数倍。' : '<b style="color:var(--red)">放不下了</b>：每块都要取到 2 的几次方，加起来超过了 1024。';
+  }
+  ['A', 'B', 'C', 'D'].forEach((k, i) => slider('vf' + k, v => v + ' 台', v => { need[i] = v; draw(); }));
+});
+
+/* ---------- 第十章 ---------- */
+dev('#arpFig', fig => {
+  const svg = $('svg', fig), tab = $('.mtab', fig), say = $('.say', fig);
+  const H = [['甲', '10.0.1.10', '…:0a', 80], ['乙', '10.0.1.11', '…:0b', 240], ['丁', '10.0.1.12', '…:0c', 400], ['网关', '10.0.1.1', '…:65', 560]];
+  let cache = {}, last = null;
+  function draw(){
+    let h = '<path d="M60 96H600" stroke="var(--rule)" stroke-width="3"/>' + txt(330, 112, '一个局域网（交换机）', {s: 10, c: 'var(--ink-3)'});
+    H.forEach((m, i) => {
+      const lit = last && (last.ask ? i !== 0 : false) || last && last.ans === i;
+      const fill = i === 0 ? 'var(--l2)' : last && last.ans === i ? 'var(--l1)' : lit ? 'var(--paper-2)' : 'var(--card)';
+      h += '<path d="M' + m[3] + ' 70V96" stroke="var(--rule)" stroke-width="2"/><rect x="' + (m[3] - 50) + '" y="20" width="100" height="50" rx="6" fill="' + fill + '" stroke="var(--ink-3)"/>' + txt(m[3], 38, m[0], {s: 13, w: true, c: i === 0 || (last && last.ans === i) ? 'var(--paper)' : 'var(--ink)', halo: false}) + txt(m[3], 53, m[1], {s: 10, mono: true, c: i === 0 || (last && last.ans === i) ? 'var(--paper)' : 'var(--ink-3)', halo: false}) + txt(m[3], 65, m[2], {s: 10, mono: true, c: i === 0 || (last && last.ans === i) ? 'var(--paper)' : 'var(--ink-3)', halo: false});
+    });
+    if (last && last.ask) h += txt(330, 140, '① 甲广播：谁是 ' + last.ip + '？请告诉 10.0.1.10', {s: 12, c: 'var(--main)', w: true}) + txt(330, 160, '② ' + H[last.ans][0] + ' 单独回答：我是 ' + last.ip + '，MAC 是 ' + H[last.ans][2], {s: 12, c: 'var(--l1)', w: true});
+    else if (last) h += txt(330, 150, '小本子里有 ' + last.ip + '，不用问，直接发', {s: 12, c: 'var(--ter)', w: true});
+    svg.innerHTML = h;
+    const ks = Object.keys(cache);
+    tab.innerHTML = '<tr><th>甲的 ARP 小本子：IP</th><th>MAC</th></tr>' + (ks.length ? ks.map(k => '<tr' + (last && last.ask && last.ip === k ? ' class="new"' : '') + '><td>' + k + '</td><td>' + cache[k] + '</td></tr>').join('') : '<tr><td colspan="2">（空）</td></tr>');
+  }
+  $$('[data-g]', fig).forEach(b => b.addEventListener('click', () => {
+    const dst = b.dataset.g, same = dst.startsWith('10.0.1.'), hop = same ? dst : '10.0.1.1';
+    const ans = H.findIndex(m => m[1] === hop);
+    const ask = !cache[hop];
+    if (ask) cache[hop] = H[ans][2];
+    last = {ip: hop, ask, ans};
+    say.innerHTML = (same ? '乙和甲在同一个网（前 24 位一样），问的就是它自己。' : dst === '10.0.1.1' ? '直接发给网关。' : '丙（' + dst + '）不在 10.0.1.0/24 里，要交给网关，所以 ARP 问的是<b>网关</b> 10.0.1.1，不是丙。') + (ask ? '' : ' 第二次就不用再问了。');
+    draw();
+  }));
+  $('[data-x="clr"]', fig).addEventListener('click', () => { cache = {}; last = null; say.textContent = '小本子清空了（过几分钟不用，条目也会自己过期）。'; draw(); });
+  say.textContent = '甲的小本子是空的。点一个按钮。';
+  draw();
+});
+dev('#ttlFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  const N = ['甲', 'R1', 'R2', 'R3', 'R4', '丙'];
+  let T = 2, hops = null;
+  function draw(){
+    const X = N.map((_, i) => 50 + i * 108);
+    let h = '';
+    N.forEach((n, i) => { if (i) h += '<path d="M' + (X[i - 1] + 24) + ' 50H' + (X[i] - 24) + '" stroke="var(--rule)" stroke-width="2"/>'; h += '<circle cx="' + X[i] + '" cy="50" r="22" fill="' + (i === 0 ? 'var(--l2)' : i === 5 ? 'var(--l1)' : 'var(--card)') + '" stroke="var(--ink-3)"/>' + txt(X[i], 55, n, {s: 13, w: true, c: i === 0 || i === 5 ? 'var(--paper)' : 'var(--ink)', halo: false}); });
+    const die = Math.min(T, 5);
+    for (let i = 0; i < die; i++) h += '<path d="M' + (X[i] + 24) + ' 40H' + (X[i + 1] - 24) + '" stroke="var(--main)" stroke-width="3" marker-end="none"/>' + txt((X[i] + X[i + 1]) / 2, 32, 'TTL ' + (T - i), {s: 10, c: 'var(--main)'});
+    if (T < 5) h += txt(X[die], 92, '✕ 减到 0', {s: 12, c: 'var(--red)', w: true}) + '<path d="M' + (X[die] - 24) + ' 64H' + (X[0] + 24) + '" stroke="var(--red)" stroke-width="1.5" stroke-dasharray="4 3"/>' + txt((X[0] + X[die]) / 2, 80, '“超时”纸条，署名 ' + N[die], {s: 11, c: 'var(--red)'});
+    else h += txt(X[5], 92, '到了，回“在”', {s: 12, c: 'var(--l1)', w: true});
+    if (hops) h += txt(20, 124, 'traceroute：' + hops.join('  →  '), {a: 'start', s: 12, w: true});
+    svg.innerHTML = h;
+    say.innerHTML = T < 5 ? 'TTL 设成 ' + T + '，过 ' + T + ' 台路由器就用完了，第 ' + T + ' 台（' + N[die] + '）把它扔掉，回一张“超时”纸条。甲看纸条上的署名，就知道第 ' + T + ' 站是谁。' : 'TTL 够大，分组到了丙，丙回答“在”。';
+  }
+  slider('tfT', v => v, v => { T = v; hops = null; draw(); });
+  $('[data-x="trace"]', fig).addEventListener('click', () => {
+    hops = []; let t = 1;
+    const go = () => { T = t; $('#tfT').value = t; $('#tfTO').textContent = t; hops.push(N[Math.min(t, 5)]); draw(); if (t < 5) { t++; setTimeout(go, 600); } };
+    go();
+  });
+});
+
+/* ---------- 第十一章 ---------- */
+dev('#natFig', fig => {
+  const svg = $('svg', fig), tab = $('.mtab', fig), say = $('.say', fig);
+  const SRC = [['平板', '192.168.1.100', 5000], ['电脑', '192.168.1.101', 5000], ['平板', '192.168.1.100', 5001]];
+  let table = [], next = 40000, last = null;
+  function draw(){
+    let h = '<rect x="10" y="10" width="250" height="150" rx="10" fill="none" stroke="var(--rule)" stroke-dasharray="5 4"/>' + txt(135, 28, '家里（私有地址）', {s: 11, c: 'var(--ink-3)'});
+    h += '<rect x="40" y="44" width="180" height="34" rx="6" fill="var(--card)" stroke="var(--ink-3)"/>' + txt(130, 66, '平板 192.168.1.100', {s: 12});
+    h += '<rect x="40" y="100" width="180" height="34" rx="6" fill="var(--card)" stroke="var(--ink-3)"/>' + txt(130, 122, '电脑 192.168.1.101', {s: 12});
+    h += '<rect x="270" y="58" width="110" height="60" rx="8" fill="var(--main)"/>' + txt(325, 82, '家里的路由器', {s: 12, c: 'var(--paper)', halo: false}) + txt(325, 100, '203.0.113.5', {s: 11, mono: true, c: 'var(--paper)', halo: false});
+    h += '<rect x="450" y="58" width="170" height="60" rx="8" fill="var(--card)" stroke="var(--ink-3)"/>' + txt(535, 82, '服务器', {s: 12, w: true}) + txt(535, 100, '203.0.113.80:7', {s: 11, mono: true});
+    if (last) {
+      h += '<path d="' + last.path + '" stroke="' + (last.drop ? 'var(--red)' : 'var(--ter)') + '" stroke-width="3" fill="none"/>';
+      h += txt(last.tx, last.ty, last.label, {s: 11, c: last.drop ? 'var(--red)' : 'var(--ter)', w: true});
+    }
+    svg.innerHTML = h;
+    tab.innerHTML = '<tr><th>家里的</th><th>门口的</th></tr>' + (table.length ? table.map((r, i) => '<tr' + (last && last.row === i ? ' class="new"' : '') + '><td>' + r[0] + ':' + r[1] + '</td><td>203.0.113.5:' + r[2] + '</td></tr>').join('') : '<tr><td colspan="2">（NAT 表是空的）</td></tr>');
+  }
+  $$('[data-s]', fig).forEach(b => b.addEventListener('click', () => {
+    const s = SRC[+b.dataset.s];
+    let i = table.findIndex(r => r[0] === s[1] && r[1] === s[2]);
+    if (i < 0) { table.push([s[1], s[2], next++]); i = table.length - 1; }
+    const y = s[1].endsWith('100') ? 61 : 117;
+    last = {path: 'M220 ' + y + 'L270 88M380 88H450', tx: 415, ty: 140, label: '寄件人改成 203.0.113.5:' + table[i][2], row: i};
+    say.innerHTML = s[0] + '从 ' + s[1] + ':' + s[2] + ' 发出。路由器把寄件人改成 <b>203.0.113.5:' + table[i][2] + '</b>，记在表上。服务器只看得见门口的号。';
+    draw();
+  }));
+  $('[data-x="reply"]', fig).addEventListener('click', () => {
+    if (!table.length) { say.textContent = '还没人发过信，服务器没有可回的。'; return; }
+    const r = table[table.length - 1], y = r[0].endsWith('100') ? 61 : 117;
+    last = {path: 'M450 88H380M270 88L220 ' + y, tx: 415, ty: 140, label: '收件人 ' + r[2] + ' → 改回 ' + r[0] + ':' + r[1], row: table.length - 1};
+    say.innerHTML = '服务器回信寄到 203.0.113.5:' + r[2] + '。路由器查表，改回 <b>' + r[0] + ':' + r[1] + '</b>，送进家里。';
+    draw();
+  });
+  $('[data-x="knock"]', fig).addEventListener('click', () => {
+    last = {path: 'M450 88H380', tx: 415, ty: 140, label: '表上没有 41234：扔掉', drop: true, row: -1};
+    say.innerHTML = '外面有人往 203.0.113.5:41234 发了一个包。表上没有这一项，路由器不知道该交给谁，<b>扔掉</b>。';
+    draw();
+  });
+  say.textContent = '点按钮发一个分组。';
+  draw();
+});
+/* IPv6 地址：展开和按 RFC 5952 压缩 */
+function v6expand(s){
+  s = s.trim().toLowerCase();
+  if (!/^[0-9a-f:]+$/.test(s) || (s.match(/::/g) || []).length > 1) return null;
+  let parts;
+  if (s.includes('::')) { const [a, b] = s.split('::'); const A = a ? a.split(':') : [], B = b ? b.split(':') : []; if (A.length + B.length > 7) return null; parts = A.concat(Array(8 - A.length - B.length).fill('0'), B); }
+  else parts = s.split(':');
+  if (parts.length !== 8 || parts.some(p => !p.length || p.length > 4)) return null;
+  return parts.map(p => p.padStart(4, '0'));
+}
+function v6compress(full){
+  const g = full.map(p => p.replace(/^0+(?=.)/, ''));
+  let best = -1, bl = 1;
+  for (let i = 0; i < 8; i++) { if (g[i] !== '0') continue; let j = i; while (j < 8 && g[j] === '0') j++; if (j - i > bl) { best = i; bl = j - i; } i = j; }
+  if (best < 0) return g.join(':');
+  return (g.slice(0, best).join(':') + '::' + g.slice(best + bl).join(':'));
+}
+dev('#v6Fig', fig => {
+  const inp = $('#v6In'), kvb = $('.kv', fig), say = $('.say', fig);
+  function draw(){
+    const f = v6expand(inp.value);
+    if (!f) { kv(kvb, [['结果', '不合法']]); say.innerHTML = '这个写法不合法：可能 <code>::</code> 用了两次，或者组数不对，或者某组超过 4 个字。'; return; }
+    const c = v6compress(f), first = parseInt(f[0], 16);
+    const kind = f.join('') === '0'.repeat(31) + '1' ? '环回（发给自己）' : f.every(x => x === '0000') ? '未指定' : (first & 0xffc0) === 0xfe80 ? '链路本地（只在这一段线上用）' : (first & 0xff00) === 0xff00 ? '组播' : (first & 0xfe00) === 0xfc00 ? '唯一本地（类似私有地址）' : (first & 0xe000) === 0x2000 ? '全球单播' : '其他';
+    kv(kvb, [['完整写法', f.join(':')], ['最短写法', c], ['种类', kind]]);
+    say.innerHTML = '一共 8 组，每组 16 位，共 128 位。最短写法：先去掉每组前面的 0，再把<b>最长</b>的一串全 0 组换成 <code>::</code>（一样长取第一串；只有一组 0 不压缩）。';
+  }
+  inp.addEventListener('input', draw);
+  $$('[data-v]', fig).forEach(b => b.addEventListener('click', () => { inp.value = b.dataset.v; draw(); }));
+  draw();
+});
+
+/* ---------- 第十二章 ---------- */
+/* 画一张路由器的图：P = {名字: [x, y]}，E = [[甲, 乙, 线上的字]]；opt = {sel, cut:Set('甲-乙'), hi:Set('甲-乙'), r, click(名字), eclick(甲, 乙)} */
+function netDraw(svg, P, E, opt){
+  opt = opt || {};
+  const key = (a, b) => a < b ? a + '-' + b : b + '-' + a, r = opt.r || 22;
+  let h = '';
+  E.forEach(([a, b, lab]) => {
+    const k = key(a, b), cut = opt.cut && opt.cut.has(k), hi = opt.hi && opt.hi.has(k);
+    const [x1, y1] = P[a], [x2, y2] = P[b];
+    h += '<g data-e="' + a + '|' + b + '" style="cursor:' + (opt.eclick ? 'pointer' : 'default') + '"><path d="M' + x1 + ' ' + y1 + 'L' + x2 + ' ' + y2 + '" stroke="transparent" stroke-width="16"/><path d="M' + x1 + ' ' + y1 + 'L' + x2 + ' ' + y2 + '" stroke="' + (cut ? 'var(--red)' : hi ? 'var(--main)' : 'var(--rule)') + '" stroke-width="' + (hi ? 5 : 2.5) + '"' + (cut ? ' stroke-dasharray="5 5"' : '') + '/>';
+    if (lab !== undefined && lab !== '') h += txt((x1 + x2) / 2, (y1 + y2) / 2 - 5, lab, {s: 12, w: true, c: cut ? 'var(--red)' : 'var(--ink-2)'});
+    if (cut) h += txt((x1 + x2) / 2, (y1 + y2) / 2 + 14, '✕', {s: 14, c: 'var(--red)', w: true});
+    h += '</g>';
+  });
+  Object.keys(P).forEach(n => {
+    const [x, y] = P[n], s = opt.sel === n;
+    h += '<g data-n="' + n + '" style="cursor:' + (opt.click ? 'pointer' : 'default') + '"><circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + (s ? 'var(--main)' : 'var(--card)') + '" stroke="var(--ink-2)" stroke-width="1.5"/>' + txt(x, y + 5, n, {s: 14, w: true, c: s ? 'var(--paper)' : 'var(--ink)', halo: false}) + '</g>';
+  });
+  svg.innerHTML = h;
+  if (!svg._nd) { svg._nd = 1; svg.addEventListener('click', e => { const g = e.target.closest('[data-n]'), q = e.target.closest('[data-e]'); if (g && svg._o.click) svg._o.click(g.dataset.n); else if (q && svg._o.eclick) { const [a, b] = q.dataset.e.split('|'); svg._o.eclick(a, b); } }); }
+  svg._o = opt;
+}
+dev('#ripFig', fig => {
+  const svg = $('svg', fig), tab = $('.mtab', fig), say = $('.say', fig);
+  const P = {A: [90, 60], B: [260, 40], C: [430, 60], D: [520, 160], E: [230, 160]};
+  const E = [['A', 'B'], ['B', 'C'], ['C', 'D'], ['A', 'E'], ['E', 'D'], ['B', 'E']];
+  const nb = n => E.filter(e => e.includes(n)).map(e => e[0] === n ? e[1] : e[0]);
+  let T, rounds, sel = 'A', fresh = {};
+  const reset = () => { T = {}; Object.keys(P).forEach(n => T[n] = {[n]: [0, n]}); rounds = 0; fresh = {}; };
+  function draw(){
+    netDraw(svg, P, E, {sel, click: n => { sel = n; draw(); }});
+    const t = T[sel];
+    tab.innerHTML = '<tr><th>' + sel + ' 的表：目的</th><th>距离</th><th>下一跳</th></tr>' + Object.keys(P).map(d => t[d] ? '<tr' + (fresh[sel] && fresh[sel].has(d) ? ' class="new"' : '') + '><td>' + d + '</td><td>' + t[d][0] + '</td><td>' + t[d][1] + '</td></tr>' : '<tr><td>' + d + '</td><td colspan="2">还不知道</td></tr>').join('');
+    const known = Object.keys(P).every(n => Object.keys(T[n]).length === 5);
+    say.innerHTML = '已经念了 ' + rounds + ' 轮。' + (known ? '每台都知道了到所有人的最短距离：网里最远的两台隔 2 跳，所以 2 轮就够了，再念也不会变。' : '黄底的是这一轮刚学到或改了的。');
+  }
+  $('[data-x="round"]', fig).addEventListener('click', () => {
+    const snap = JSON.parse(JSON.stringify(T)); fresh = {};
+    Object.keys(P).forEach(n => { fresh[n] = new Set(); nb(n).forEach(m => { Object.entries(snap[m]).forEach(([d, [c]]) => { const cur = T[n][d], v = c + 1; if (!cur || v < cur[0]) { T[n][d] = [v, m]; fresh[n].add(d); } }); }); });
+    rounds++; draw();
+  });
+  $('[data-x="reset"]', fig).addEventListener('click', () => { reset(); draw(); });
+  reset(); draw();
+});
+dev('#ctiFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig), pb = $('[data-x="poison"]', fig);
+  let T, cut, poison = false, hist;
+  const reset = () => { T = {A: {C: [2, 'B']}, B: {C: [1, 'C']}}; cut = false; hist = [[2, 1]]; };
+  function draw(){
+    const X0 = 70, W = 540, sx = i => X0 + i * W / 16, sy = v => 140 - v * 7.5;
+    let h = '<path d="M' + X0 + ' 20V140H' + (X0 + W) + '" stroke="var(--ink-3)" fill="none"/>' + txt(X0 - 6, sy(16) + 4, '16', {a: 'end', s: 10, c: 'var(--red)'}) + txt(X0 - 6, sy(0) + 4, '0', {a: 'end', s: 10, c: 'var(--ink-3)'}) + '<path d="M' + X0 + ' ' + sy(16) + 'H' + (X0 + W) + '" stroke="var(--red)" stroke-dasharray="3 3"/>';
+    [[0, 'var(--l2)', '甲到丙'], [1, 'var(--main)', '乙到丙']].forEach(([k, c, n]) => { let p = ''; hist.forEach((v, i) => { p += (i ? 'L' : 'M') + sx(i).toFixed(1) + ' ' + sy(v[k]).toFixed(1); h += '<circle cx="' + sx(i).toFixed(1) + '" cy="' + sy(v[k]).toFixed(1) + '" r="3" fill="' + c + '"/>'; }); h += '<path d="' + p + '" stroke="' + c + '" fill="none" stroke-width="2"/>' + txt(sx(hist.length - 1) + 8, sy(hist[hist.length - 1][k]) + (k ? 14 : -4), n + ' ' + hist[hist.length - 1][k], {a: 'start', s: 11, c, w: true}); });
+    h += txt(X0 + W, 160, '第几轮', {a: 'end', s: 10, c: 'var(--ink-3)'});
+    svg.innerHTML = h;
+    pb.textContent = '毒性逆转：' + (poison ? '开' : '关'); pb.classList.toggle('on', poison);
+    const [a, b] = hist[hist.length - 1];
+    say.innerHTML = !cut ? '现在乙离丙 1 步，甲经过乙离丙 2 步。先点“剪断乙—丙”。' : (a >= 16 && b >= 16) ? '两个都到 16 了：终于知道丙到不了。' + (poison ? '毒性逆转下，甲从一开始就告诉乙“我到丙是 16”，乙没上当。' : '一共念了 ' + (hist.length - 1) + ' 轮；RIP 每 30 秒一轮，就是好几分钟。') : '乙以为甲还有路（其实甲是经过乙的），甲又以为乙有路：互相骗，每一轮都要多数几步。';
+  }
+  $('[data-x="cut"]', fig).addEventListener('click', () => { if (cut) return; cut = true; T.B.C = [16, 'C']; hist.push([T.A.C[0], 16]); draw(); });
+  $('[data-x="round"]', fig).addEventListener('click', () => {
+    if (!cut || hist.length > 16) { draw(); return; }
+    const vA = (poison && T.A.C[1] === 'B') ? 16 : T.A.C[0];          // 先是甲念给乙听
+    const nb = Math.min(16, vA + 1);
+    if (T.B.C[1] === 'A' || nb < T.B.C[0]) T.B.C = [nb, 'A'];
+    const vB = (poison && T.B.C[1] === 'A') ? 16 : T.B.C[0];          // 再是乙念给甲听
+    const na = Math.min(16, vB + 1);
+    if (T.A.C[1] === 'B' || na < T.A.C[0]) T.A.C = [na, 'B'];
+    hist.push([T.A.C[0], T.B.C[0]]); draw();
+  });
+  pb.addEventListener('click', () => { poison = !poison; reset(); draw(); });
+  $('[data-x="reset"]', fig).addEventListener('click', () => { reset(); draw(); });
+  reset(); draw();
+});
+
+/* ---------- 第十三章 ---------- */
+/* 迪杰斯特拉：E = [[甲, 乙, 长度]]，cut 是剪断的线；返回 {dist, prev, first} */
+function spfJS(nodes, E, cut, src){
+  const key = (a, b) => a < b ? a + '-' + b : b + '-' + a;
+  const adj = {}; nodes.forEach(n => adj[n] = []);
+  E.forEach(([a, b, c]) => { if (!cut.has(key(a, b))) { adj[a].push([b, c]); adj[b].push([a, c]); } });
+  const dist = {[src]: 0}, prev = {}, first = {}, done = new Set();
+  for (;;) {
+    let u = null; nodes.forEach(n => { if (!done.has(n) && dist[n] !== undefined && (u === null || dist[n] < dist[u] || (dist[n] === dist[u] && n < u))) u = n; });
+    if (u === null) break;
+    done.add(u);
+    adj[u].forEach(([v, c]) => { if (dist[v] === undefined || dist[u] + c < dist[v]) { dist[v] = dist[u] + c; prev[v] = u; first[v] = u === src ? v : first[u]; } });
+  }
+  return {dist, prev, first};
+}
+dev('#ospfFig', fig => {
+  const svg = $('svg', fig), tab = $('.mtab', fig), say = $('.say', fig);
+  const P = {A: [70, 110], B: [220, 40], C: [400, 40], D: [560, 110], E: [300, 150], F: [470, 200]};
+  const E = [['A', 'B', 2], ['B', 'C', 3], ['C', 'D', 1], ['A', 'E', 6], ['E', 'D', 2], ['B', 'E', 1], ['E', 'F', 4], ['D', 'F', 5]];
+  const key = (a, b) => a < b ? a + '-' + b : b + '-' + a;
+  let cut = new Set(), sel = 'A', lastCut = null;
+  function draw(){
+    const r = spfJS(Object.keys(P), E, cut, sel), hi = new Set();
+    Object.keys(r.prev).forEach(v => hi.add(key(v, r.prev[v])));
+    netDraw(svg, P, E.map(e => [e[0], e[1], e[2]]), {sel, cut, hi, click: n => { sel = n; draw(); }, eclick: (a, b) => { const k = key(a, b); if (cut.has(k)) cut.delete(k); else { cut.add(k); lastCut = k; } draw(); }});
+    tab.innerHTML = '<tr><th>' + sel + ' 的转发表：去</th><th>最短距离</th><th>第一步走</th><th>整条路</th></tr>' + Object.keys(P).filter(n => n !== sel).map(n => { if (r.dist[n] === undefined) return '<tr><td>' + n + '</td><td colspan="3">到不了</td></tr>'; const path = [n]; let x = n; while (r.prev[x]) { x = r.prev[x]; path.unshift(x); } return '<tr><td>' + n + '</td><td>' + r.dist[n] + '</td><td>' + r.first[n] + '</td><td>' + path.join('→') + '</td></tr>'; }).join('');
+    const links = E.filter(e => !cut.has(key(e[0], e[1]))).length;
+    say.innerHTML = (cut.size ? '剪断了 ' + [...cut].join('、') + '。两头的路由器各发一张新通告，全网每台都要转一次，大约 ' + (2 * links) + ' 份消息、几十毫秒就传遍了；每台都用新图重算。' : '这是从 ' + sel + ' 出发的最短路树：每台路由器只保留一条“从哪儿来”的线。') + ' 树上的线不一定是最短的那几根，而是让每台都走得最近的那几根。';
+  }
+  $('[data-x="reset"]', fig).addEventListener('click', () => { cut = new Set(); draw(); });
+  draw();
+});
+
+/* ---------- 第十四章 ---------- */
+/* 自治系统之间的路由：和主线第 14 步同一套规矩 */
+const AS_REL = (() => {
+  const rel = {}; [100, 200, 300, 400, 500, 600, 666].forEach(n => rel[n] = {});
+  const prov = (p, c) => { rel[p][c] = 3; rel[c][p] = 1; }, peer = (x, y) => { rel[x][y] = 2; rel[y][x] = 2; };
+  peer(200, 300); prov(200, 400); prov(300, 500); prov(400, 100); prov(500, 600); prov(500, 666); prov(400, 600);
+  return rel;
+})();
+function bgpJS(ann, rpki, roa){
+  const best = {}, heard = {};
+  Object.keys(AS_REL).forEach(n => { best[n] = {}; heard[n] = {}; });
+  const q = [];
+  ann.forEach(([n, p]) => { best[n][p] = [n, [n]]; q.push([n, p]); });
+  const pick = (b, cands) => cands.reduce((x, y) => { const k = r => [AS_REL[b][r[0]] || 9, -r[1].length, -r[0]]; const a = k(x), c = k(y); for (let i = 0; i < 3; i++) { if (a[i] !== c[i]) return a[i] > c[i] ? x : y; } return x; });
+  let guard = 0;
+  while (q.length && guard++ < 1000) {
+    const [n, p] = q.shift(), [frm, path] = best[n][p], learned = frm === n ? 3 : AS_REL[n][frm];
+    Object.entries(AS_REL[n]).forEach(([m, r]) => {
+      m = +m;
+      if (learned !== 3 && r !== 3) return;
+      if (path.includes(m)) return;
+      if (rpki.has(m) && roa[p] && path[path.length - 1] !== roa[p]) return;
+      (heard[m][p] = heard[m][p] || {})[n] = [n, [m].concat(path)];
+      const cands = Object.values(heard[m][p]).concat(best[m][p] && best[m][p][0] === m ? [best[m][p]] : []);
+      const nw = pick(m, cands);
+      if (JSON.stringify(best[m][p]) !== JSON.stringify(nw)) { best[m][p] = nw; q.push([m, p]); }
+    });
+  }
+  return best;
+}
+dev('#bgpFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  const P = {200: [180, 50], 300: [460, 50], 400: [110, 140], 500: [480, 140], 100: [60, 220], 600: [300, 220], 666: [560, 220]};
+  let hijack = false, rpki = new Set(), sel = 600;
+  const route = (best, n) => { let b = null; Object.entries(best[n]).forEach(([p, r]) => { const l = +p.split('/')[1]; if (b === null || l > b[0]) b = [l, r]; }); return b && b[1][1]; };
+  function draw(){
+    const ann = [[100, '198.51.100.0/22']].concat(hijack ? [[666, '198.51.100.0/24']] : []);
+    const best = bgpJS(ann, rpki, {'198.51.100.0/24': 100}), path = route(best, sel) || [];
+    let h = '<defs><marker id="bgpA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink-3)"/></marker></defs>';
+    const onPath = (a, b) => { for (let i = 0; i + 1 < path.length; i++) if ((path[i] === a && path[i + 1] === b) || (path[i] === b && path[i + 1] === a)) return true; return false; };
+    Object.entries(AS_REL).forEach(([a, rs]) => Object.entries(rs).forEach(([b, r]) => {
+      a = +a; b = +b; if (r === 1 || (r === 2 && a > b)) return;
+      const [x1, y1] = P[a], [x2, y2] = P[b], d = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / d, uy = (y2 - y1) / d;
+      h += '<path d="M' + (x1 + ux * 30) + ' ' + (y1 + uy * 24) + 'L' + (x2 - ux * 32) + ' ' + (y2 - uy * 26) + '" stroke="' + (onPath(a, b) ? 'var(--main)' : 'var(--ink-3)') + '" stroke-width="' + (onPath(a, b) ? 4 : 1.5) + '"' + (r === 2 ? ' stroke-dasharray="6 4"' : ' marker-end="url(#bgpA)"') + '/>';
+    }));
+    const victims = [200, 300, 400, 500, 600].filter(n => { const r = route(best, n); return r && r[r.length - 1] === 666; });
+    Object.entries(P).forEach(([n, [x, y]]) => {
+      n = +n; const v = victims.includes(n), s = n === sel;
+      h += '<g data-n="' + n + '" style="cursor:pointer"><rect x="' + (x - 34) + '" y="' + (y - 20) + '" width="68" height="40" rx="8" fill="' + (s ? 'var(--main)' : v ? 'var(--red)' : n === 666 ? 'var(--paper-2)' : 'var(--card)') + '" stroke="var(--ink-2)"/>' + txt(x, y - 2, 'AS' + n, {s: 12, w: true, c: s || v ? 'var(--paper)' : 'var(--ink)', halo: false}) + txt(x, y + 13, n === 100 ? '主人' : n === 666 ? '冒充者' : rpki.has(n) ? '验证中' : '', {s: 10, c: s || v ? 'var(--paper)' : 'var(--ink-3)', halo: false}) + '</g>';
+    });
+    svg.innerHTML = h;
+    $$('[data-r]', fig).forEach(b => b.classList.toggle('on', rpki.has(+b.dataset.r)));
+    $('[data-x="hijack"]', fig).classList.toggle('on', hijack);
+    say.innerHTML = 'AS' + sel + ' 去 198.51.100.9 走：<b>' + (path.length ? path.join(' → ') : '到不了') + '</b>。' + (hijack ? (victims.length ? ' 被劫走的（红色）：' + victims.map(n => 'AS' + n).join('、') + '。AS666 宣告的 /24 比 /22 更具体，路由器听最具体的那条。' : ' 冒充的宣告被验证起源的 AS 挡住了，谁也没被劫走。') : ' 点一个 AS 看它的路；虚线两头是对等，箭头从提供者指向客户。');
+  }
+  svg.addEventListener('click', e => { const g = e.target.closest('[data-n]'); if (g) { sel = +g.dataset.n; draw(); } });
+  $('[data-x="hijack"]', fig).addEventListener('click', () => { hijack = !hijack; draw(); });
+  $$('[data-r]', fig).forEach(b => b.addEventListener('click', () => { const n = +b.dataset.r; if (rpki.has(n)) rpki.delete(n); else rpki.add(n); draw(); }));
+  draw();
+});
+dev('#mcFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig), inp = $('#mcIn');
+  function draw(){
+    const ip = ipInt(inp.value);
+    if (ip === null || (ip >>> 28) !== 14) { svg.innerHTML = ''; say.innerHTML = '组播地址要在 224.0.0.0 到 239.255.255.255 之间。'; return; }
+    const low = ip & 0x7FFFFF, mac = [0x01, 0x00, 0x5E, low >> 16, (low >> 8) & 255, low & 255];
+    const CW = 15, X0 = 120;
+    let h = txt(X0 - 8, 30, 'IP', {a: 'end', s: 12, w: true});
+    for (let b = 0; b < 32; b++) { const bit = (ip >>> (31 - b)) & 1, x = X0 + b * CW + (b >> 3) * 5, kind = b < 4 ? 'f' : b < 9 ? 'x' : 'm'; h += txt(x, 30, bit, {s: 12, mono: true, w: kind === 'm', c: kind === 'f' ? 'var(--ink-3)' : kind === 'x' ? 'var(--red)' : 'var(--ter)'}); }
+    h += txt(X0 + 4 * CW + 30, 52, '这 5 位扔掉', {s: 10, c: 'var(--red)'}) + txt(X0 + 22 * CW, 52, '低 23 位照抄', {s: 10, c: 'var(--ter)'});
+    h += txt(X0 - 8, 96, 'MAC 后 24 位', {a: 'end', s: 12, w: true});
+    for (let b = 0; b < 24; b++) { const bit = b === 0 ? 0 : (low >>> (23 - b)) & 1, x = X0 + (b + 8) * CW + ((b + 8) >> 3) * 5; h += txt(x, 96, bit, {s: 12, mono: true, w: b > 0, c: b === 0 ? 'var(--ink-3)' : 'var(--ter)'}); }
+    svg.innerHTML = h + txt(X0, 124, '前面固定是 01-00-5E（再加一个 0 位）', {a: 'start', s: 11, c: 'var(--ink-3)'});
+    say.innerHTML = '对应的以太网组播 MAC 地址：<b>' + mac.map(x => x.toString(16).toUpperCase().padStart(2, '0')).join('-') + '</b>。红色的 5 位没映射进去，所以有 32 个 IP 组播地址共用这一个 MAC 地址，网卡收下以后，IP 层还要再看一次是不是自己加入的组。' + (inp.value.trim() === '224.0.0.251' ? '（224.0.0.251 是多播 DNS，苹果设备互相发现就用它。）' : '');
+  }
+  inp.addEventListener('input', draw);
+  $$('[data-m]', fig).forEach(b => b.addEventListener('click', () => { inp.value = b.dataset.m; draw(); }));
   draw();
 });
 

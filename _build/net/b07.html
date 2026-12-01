@@ -1,0 +1,209 @@
+<section class="chap" id="c14" data-vol="卷四 · 路由">
+  <div class="chead">
+    <div class="big">域</div>
+    <div>
+      <div class="no">卷四 · 第十四章</div>
+      <h2>自治系统和 BGP</h2>
+      <dl><dt>讲什么</dt><dd>互联网是几万张网连成的网；自治系统；网和网之间不光看远近，还看生意：客户、提供者、对等；路径向量和防环；冒充别人的地址会怎样；路由器里面长什么样；一份发给很多人：组播</dd><dt>装置</dt><dd>谁的流量走谁家；组播地址和 MAC 地址</dd></dl>
+      <div class="crs" data-c="网络"></div>
+      <div class="lvs"><a data-l="1" href="#c14-1">第一层 · 30 分钟</a><a data-l="2" href="#c14-2">第二层 · 55 分钟</a><a data-l="3" href="#c14-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>那全世界的路由器一起跑一个 OSPF，不就都知道了？</span></div>
+    <div class="l"><i class="j">舅</i><span>全世界的地图太大了。而且各家公司都有自己的算盘：我的线，凭什么免费给别人家走？</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出互联网是由许多“自治系统”连起来的，它们之间按生意关系决定走哪条路。</li>
+      <li><span class="lg lg1">一</span>说出有人冒充宣告别人的地址会怎样，以及怎样防。</li>
+      <li><span class="lg lg2">二</span>说出 BGP 的特点：路径向量、TCP 179、eBGP 和 iBGP、四种报文、怎样防环；比较三种路由协议。</li>
+      <li><span class="lg lg2">二</span>说出路由器的结构：输入端口、交换结构、输出端口、排队和队头阻塞；把 IP 组播地址换算成以太网组播 MAC 地址；说出 IGMP 的作用。</li>
+      <li><span class="lg lg3">三</span>说出几次真实的 BGP 事故，RPKI 怎样验证起源，以及软件定义网络。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c14-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十二、十三章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>网的网</h3>
+      <p>互联网不是一张网，而是几万张网连在一起：中国电信、中国移动、学校的校园网、苹果公司的网、你家宽带的那家运营商……每一张由一家机构自己管、内部用自己的路由协议（RIP 或 OSPF），叫一个<b>自治系统</b>（AS），每个有一个编号。自治系统之间，用另一个协议互相告诉“我能到哪些地址”：<b>BGP</b>。</p>
+      <h3>看远近，更看生意</h3>
+      <p>自治系统之间有三种关系：</p>
+      <ul class="plain">
+        <li><b>客户和提供者</b>：小网付钱给大网，让大网帮它连到全世界。你家的运营商是你的提供者。</li>
+        <li><b>对等</b>：两家差不多大的网说好，互相免费让对方的用户访问自己的用户，但不帮对方转发去第三家的流量。</li>
+      </ul>
+      <p>于是挑路的规矩是：<b>先挑客户给的路</b>（走它能收钱），<b>再挑对等的</b>（免费），<b>最后才走提供者</b>（要付钱）；同一类里再挑经过的网最少的。从对等或提供者那里学来的路，只告诉自己的客户，不帮别人免费中转。</p>
+      <p>每条路由都带着它经过的所有自治系统的编号，像“AS200 → AS400 → AS100”。一台路由器看到这串编号里已经有自己，就知道绕成圈了，不要它。这叫<b>路径向量</b>。</p>
+      <div class="fig" id="bgpFig">
+        <div class="fig-label">装置 · 第十四章 · 一</div>
+        <h4>谁的流量走谁家</h4>
+        <p class="how">七个自治系统：实线箭头从提供者指向客户，虚线是对等。AS100 宣告了一块地址。点一个 AS，看它去 AS100 走哪条路。再让 AS666 冒充宣告一块更具体的地址，看谁的流量被劫走；然后让一些 AS 打开“起源验证”。</p>
+        <div class="row"><button class="btn" data-x="hijack">AS666 冒充宣告</button><button class="btn" data-r="300">AS300 验证起源</button><button class="btn" data-r="500">AS500 验证起源</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 250" role="img" aria-label="七个自治系统和它们之间的关系"></svg></div>
+        <div class="say"></div>
+      </div>
+      <h3>冒充别人的地址</h3>
+      <p>BGP 里，谁说“这块地址在我这儿”，邻居就倾向于相信。要是有人（出于错误或者恶意）宣告了别人的地址，而且写得更具体（第九章说过，路由器听最具体的那条），全世界很多地方的流量就会被引到它那里。这样的事真的发生过很多次（第三层讲）。现在的办法是让地址的主人事先登记“只有我能宣告这块地址”，路由器收到宣告时核对一下，对不上就不要。</p>
+
+      <h3>一份发给很多人</h3>
+      <p>直播课有一千个学生在看。要是老师的电脑给每个学生单独发一份，同一份数据要发一千遍。<b>组播</b>的办法是：大家加入同一个“组”，老师只发一份给这个组，路由器在需要分岔的地方再复制。这样每根线上只走一份。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>Mac 和 iPhone 能在同一个 Wi-Fi 里互相“看见”（隔空投送、找到打印机），用的就是本地网络里的组播：一台设备往一个大家都在听的组里喊一声“我在这儿”。</p>
+      </div>
+
+      <h3>主线：第 14 步</h3>
+      <p>第 14 步写自治系统之间的路由：先比关系，再比路径长短；从对等和提供者学来的只告诉客户；路径里有自己就扔掉。</p>
+<pre class="out">AS100 宣告 198.51.100.0/22，各家选的路（AS 路径，从自己到起源）：
+  AS300：300 → 200 → 400 → 100
+  AS600：600 → 400 → 100
+因为路径里已经有自己而拒收的通告： 2 次
+AS666 冒充宣告更具体的 198.51.100.0/24：去 198.51.100.9 的流量被它劫走的 AS： [200, 300, 400, 500, 600]
+只有 AS300 开了 RPKI（只认 AS100 是起源），还被劫走的： [500, 600]
+只有 AS300、AS500 开了 RPKI（只认 AS100 是起源），还被劫走的： []</pre>
+      <p>冒充者的提供者 AS500 一旦开始验证，假消息从源头就传不出去了：验证最该在离坏人最近的地方做。</p>
+      <div class="task" data-id="net-t14a">
+        <div class="th"><b>你家在哪个自治系统里</b></div>
+        <div class="tb"><p>请大人在终端里输入 <code>whois -h whois.cymru.com " -v $(curl -s https://api.ipify.org)"</code>（向一个公开的查询服务问你的公网地址属于哪个 AS）。输出里的 AS 号和名字，就是你家宽带运营商的自治系统。不想查也没关系，这一步只是看看。</p></div>
+      </div>
+      <div class="pass" data-id="net-q14a">
+        <div class="qq" data-a="1"><p>自治系统是？</p><ol><li>一台路由器</li><li>一家机构自己管的一整张网</li><li>一根光纤</li></ol><p class="ex">每个有一个编号，内部自己选路由协议。</p></div>
+        <div class="qq" data-a="0"><p>自治系统之间用哪个协议？</p><ol><li>BGP</li><li>RIP</li><li>ARP</li></ol><p class="ex">边界网关协议。</p></div>
+        <div class="qq" data-a="2"><p>BGP 挑路，最先看的是？</p><ol><li>线有多长</li><li>路由器的颜色</li><li>生意关系：客户给的优先</li></ol><p class="ex">先客户、再对等、最后提供者，然后才比长短。</p></div>
+        <div class="qq" data-a="1"><p>BGP 怎样发现绕成了圈？</p><ol><li>数到 16</li><li>路由里带着经过的所有 AS 编号，看到自己就不要</li><li>泛洪</li></ol><p class="ex">路径向量。</p></div>
+        <div class="qq" data-a="0"><p>组播的好处是？</p><ol><li>同一份数据每根线上只走一份，在分岔处才复制</li><li>更安全</li><li>不需要路由器</li></ol><p class="ex">直播、隔空投送发现设备都用到它。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c14-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第四章 · BGP、路由器、IP 组播</span><span class="tm">约 55 分钟</span><span class="sum">BGP 的特点和四种报文；为什么 AS 之间不能用 OSPF；路由器的结构、交换结构和排队；IP 组播地址、组播 MAC 地址的换算、IGMP 和组播路由。</span></div>
+    <div class="lyb">
+      <h3>BGP</h3>
+      <ul class="plain">
+        <li>AS 之间不能简单地求“最短路”：各 AS 的度量标准不同（一个用跳数、一个用带宽）；更重要的是要考虑<b>策略</b>（政治、安全、费用：不经过某国、不给对手转发）。BGP 的目标是找一条<b>可达的、不成环的、符合策略的</b>较好路由，而不是最佳路由。</li>
+        <li>采用<b>路径向量</b>：通告“到某网络前缀，要经过 AS 序列 X、Y、Z”；收到包含自己 AS 号的路径就丢弃（防环）。</li>
+        <li>每个 AS 选一台或多台路由器作 <b>BGP 发言人</b>；两个发言人之间先建立 <b>TCP 连接（端口 179）</b>，再交换路由信息。不同 AS 之间的会话叫 eBGP，同一 AS 内部发言人之间叫 iBGP。</li>
+        <li>四种报文：<b>OPEN</b>（建立会话）、<b>UPDATE</b>（通告新路由或撤销旧路由）、<b>KEEPALIVE</b>（周期性证明邻居还活着）、<b>NOTIFICATION</b>（报告错误）。首次交换整张表，以后只发变化的部分。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>下列说法正确的是：A. RIP 和 OSPF 都按最短路径选路，BGP 也按最短路径选路；B. BGP 交换的是到达各网络的完整 AS 路径；C. OSPF 报文封装在 UDP 中；D. 路由器 R 收到一条 AS 路径为“200 300 100”的 BGP 通告，如果 R 属于 AS300，它会接受。</p>
+        <details><summary>看解答</summary><div><p>B 正确。A：BGP 按策略找较好的路由，不保证最短。C：OSPF 直接用 IP（89），UDP 的是 RIP。D：路径里已有 AS300，会被丢弃（防环）。</p></div></details>
+      </div>
+      <h3>路由器的结构</h3>
+      <p>路由器分<b>路由选择部分</b>（控制平面：路由处理器运行 RIP/OSPF/BGP，生成路由表）和<b>分组转发部分</b>（数据平面：输入端口、交换结构、输出端口）。路由表由路由协议算出，转发表由路由表得到，每个输入端口都有一份转发表的副本，可以并行查表（第九章第三层）。</p>
+      <ul class="plain">
+        <li><b>输入端口</b>：物理层收信号、链路层拆帧、网络层查表；分组太多时在输入端排队。</li>
+        <li><b>交换结构</b>：把分组从输入端口送到输出端口。三种方式：经过内存（早期，像普通计算机）、经过总线（一次只能一个分组）、经过互连网络（纵横交换，可以同时送多个）。</li>
+        <li><b>输出端口</b>：缓冲、排队、调度、封装成帧发出。队列满了就丢包（尾部丢弃，或者更早地随机丢弃，第十九章）。</li>
+        <li><b>队头阻塞</b>：输入队列先进先出时，排在最前面的分组要去的输出端口正忙，后面要去别的空闲端口的分组也只好等着。</li>
+      </ul>
+      <h3>IP 组播</h3>
+      <ul class="plain">
+        <li>组播地址是 D 类：<b>224.0.0.0/4</b>（224.0.0.0～239.255.255.255）；只能作目的地址；组播数据报用 UDP，尽最大努力交付，不产生 ICMP 差错报告。</li>
+        <li>局域网里的硬件组播：以太网组播 MAC 地址以 <b>01-00-5E</b> 开头，后面接一个 0，再接 IP 组播地址的<b>低 23 位</b>。IP 组播地址有 28 位可变，只映射了 23 位，所以 32 个 IP 组播地址对应同一个 MAC 地址，主机收到后还要在 IP 层再过滤一次。</li>
+        <li><b>IGMP</b>（网际组管理协议）：主机用它告诉本网的组播路由器“我要加入某个组”；路由器周期性询问组里还有没有人。IGMP 只管本网，不管组播分组在路由器之间怎样走。</li>
+        <li><b>组播路由</b>：在路由器之间建一棵组播转发树，常见思路有洪泛与剪除、基于核心的树等（如 PIM 协议）。</li>
+      </ul>
+      <div class="fig" id="mcFig">
+        <div class="fig-label">装置 · 第十四章 · 二</div>
+        <h4>组播地址和 MAC 地址</h4>
+        <p class="how">输入一个 IP 组播地址（224～239 开头），看它对应的以太网组播 MAC 地址：前 25 位固定，后 23 位照抄。</p>
+        <div class="inrow"><input type="text" id="mcIn" value="224.215.145.230" aria-label="IP 组播地址" autocomplete="off"></div>
+        <div class="row"><button class="btn" data-m="224.0.0.251">224.0.0.251</button><button class="btn" data-m="239.128.0.251">239.128.0.251</button><button class="btn" data-m="224.215.145.230">224.215.145.230</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 140" role="img" aria-label="IP 组播地址的低 23 位映射到 MAC 地址"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>IP 组播地址 224.215.145.230 对应的以太网组播 MAC 地址是什么？还有几个 IP 组播地址对应同一个 MAC 地址？</p>
+        <details><summary>看解答</summary><div><p>215 = 1101 0111，去掉最高位（只取低 23 位：第二个字节的低 7 位加后两个字节）得 101 0111 = 0x57；145 = 0x91，230 = 0xE6。MAC 地址：<b>01-00-5E-57-91-E6</b>。IP 组播地址里有 5 位（第一个字节的低 4 位和第二个字节的最高位）没有映射，2⁵ = 32 个地址对应同一个 MAC（包括它自己），所以还有 31 个。</p></div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：看本机加入了哪些组播组</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% netstat -g</pre>
+          <p>能看到 224.0.0.1（本网所有主机）、224.0.0.251（多播 DNS，设备互相发现用）等组，以及它们对应的 <code>01:00:5e:…</code> MAC 地址。用上面的装置核对一下换算。</p>
+<pre class="sh">% dns-sd -B _airplay._tcp</pre>
+          <p>这条命令在本地网络里用组播找支持隔空播放的设备（按 <kbd>⌃ control</kbd> <kbd>C</kbd> 停止）。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>2021 年 10 月，一家大型社交网站的所有服务中断了好几个小时，据它事后的说明，起因和 BGP 有关。BGP 出错为什么会让一家公司“从互联网上消失”？</p>
+        <details><summary>看要点</summary><div><p>按该公司公开的事后说明：一次维护操作的命令出错，断开了它的骨干网；它的 DNS 服务器发现连不上数据中心，就按设计撤销了自己的 BGP 宣告。于是全世界的路由器都不再知道去它的 DNS 服务器的路，用户查不到域名，所有服务都“消失”了；连内部的工具和门禁也依赖这些服务，修复变得更慢。要点：BGP 宣告是“我在这儿”的唯一证明，撤销了就等于从全球路由表里抹掉；控制面的依赖链要小心设计，留好带外的维修通道。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q14b">
+        <div class="qq" data-in="179"><p>BGP 发言人之间用 TCP 的哪个端口？</p><p class="ex">179。</p></div>
+        <div class="qq" data-a="2"><p>BGP 的 UPDATE 报文用来？</p><ol><li>建立会话</li><li>证明还活着</li><li>通告新路由或撤销旧路由</li></ol><p class="ex">OPEN 建立，KEEPALIVE 保活，NOTIFICATION 报错。</p></div>
+        <div class="qq" data-a="0"><p>输入队列里排在最前面的分组挡住了后面的分组，叫？</p><ol><li>队头阻塞</li><li>广播风暴</li><li>数到无穷</li></ol><p class="ex">发生在输入端排队时。</p></div>
+        <div class="qq" data-in="01-00-5E-57-91-E6|01:00:5e:57:91:e6|01-00-5e-57-91-e6"><p>224.215.145.230 对应的组播 MAC 地址？（用短横线隔开）</p><p class="ex">低 23 位：0x57、0x91、0xE6。</p></div>
+        <div class="qq" data-in="32"><p>多少个 IP 组播地址对应同一个以太网组播 MAC 地址？</p><p class="ex">有 5 位没映射，2⁵ = 32。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c14-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">BGP 是建在信任上的</span><span class="tm">约 15 分钟</span><span class="sum">几次著名的路由劫持和泄漏；RPKI 和路由起源认证；BGP 为什么还算稳定；互联网交换中心；软件定义网络。</span></div>
+    <div class="lyb">
+      <h3>几次真实的事故</h3>
+      <ul class="plain">
+        <li><b>2008 年</b>：巴基斯坦的一家运营商想在国内屏蔽一个视频网站，给它的地址宣告了一条更具体的路由，本来只想内部用，却泄漏给了上游，结果全世界大部分地方去这个视频网站的流量都被引到了巴基斯坦，中断了约两个小时。</li>
+        <li><b>“路由泄漏”</b>：一个小网把从一个提供者学来的路由，错误地宣告给了另一个提供者，于是大量流量试图从这个小网“抄近路”，把它和周围的网络都挤垮。这类事故几乎每年都有。</li>
+        <li><b>2021 年</b>：上一节面试题里那次大型社交网站的中断。</li>
+      </ul>
+      <h3>RPKI</h3>
+      <p><b>资源公钥基础设施</b>（RPKI）让地址的持有者用数字签名发布“路由起源授权”（ROA）：“前缀 198.51.100.0/22，最长到 /24，只能由 AS100 宣告”。路由器从验证服务器拿到这些记录，收到 BGP 宣告时检查起源 AS 对不对，“无效”的就丢掉。它只能防冒充起源，防不了“路径中间被篡改”；后者有 BGPsec 等方案，但部署很少。主线第 14 步显示了一个现实：验证在越多的地方、越靠近坏人的地方做，效果越好。</p>
+      <h3>为什么 BGP 还算稳定</h3>
+      <p>BGP 允许每个 AS 用任意策略，理论上可能永远不收敛。高（L. Gao）和雷克斯福德（J. Rexford）2001 年证明：只要大家都遵守“先选客户路由、只把客户路由告诉对等和提供者”这类符合商业常识的规矩，并且客户—提供者关系里没有环，BGP 就一定会收敛。主线第 14 步的规矩正是这一条。</p>
+      <h3>交换中心和软件定义网络</h3>
+      <p>很多自治系统在<b>互联网交换中心</b>（IXP，一个装满交换机的机房）里接到同一台大交换机上，互相建立对等关系，省掉绕路和费用。数据中心和一些广域网则用<b>软件定义网络</b>：控制平面集中到控制器上，交换机只按控制器下发的“流表”转发（OpenFlow 是早期的代表），第十三章第三层提过。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>RFC 4271（BGP-4）；RFC 6480、6811（RPKI 与起源验证）；RFC 1112、3376（IP 组播与 IGMP）。</li>
+          <li>L. Gao, J. Rexford, “Stable Internet Routing Without Global Coordination”, 2001。</li>
+          <li>N. McKeown 等, “OpenFlow: Enabling Innovation in Campus Networks”, 2008。</li>
+          <li>2008 年视频网站劫持事件和 2021 年社交网站中断，以 RIPE NCC 等机构和该公司公开的事后说明为准。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q14c">
+        <div class="qq" data-a="1"><p>RPKI 能防住什么？</p><ol><li>所有 BGP 攻击</li><li>冒充起源 AS 的宣告</li><li>DNS 污染</li></ol><p class="ex">路径中间被篡改要 BGPsec。</p></div>
+        <div class="qq" data-a="0"><p>“路由泄漏”是？</p><ol><li>把从一个提供者学来的路由错宣告给另一个提供者</li><li>路由器掉电</li><li>路由表被偷</li></ol><p class="ex">流量会试图从小网抄近路。</p></div>
+        <div class="qq" data-a="2"><p>高和雷克斯福德证明了什么？</p><ol><li>BGP 总是最短路</li><li>BGP 永远不会收敛</li><li>大家遵守符合商业常识的规矩时 BGP 会收敛</li></ol><p class="ex">先选客户路由、客户路由才往外传。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="14">
+    <div class="mh"><b>主线 · 第 14 步</b><span>自治系统</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>客户、提供者、对等；路径向量；劫持和起源验证</i></p>
+      <p>七个自治系统按生意关系相连。挑路先比关系（客户 > 对等 > 提供者），再比路径长短；从对等和提供者学来的只告诉客户；路径里有自己就扔掉。AS666 冒充宣告更具体的 /24，五个 AS 的流量被劫走；只有 AS300 验证起源，还有两个被劫；冒充者的提供者 AS500 也验证以后，一个也没有。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>让 AS400 犯一个“路由泄漏”的错：把从 AS200 学来的路也告诉 AS600 的另一个提供者，看哪些路径变了；读 RIPE NCC 或 Cloudflare 公开的一份 BGP 事故分析，用这一步的模型复现它的大意。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>自治系统 <span class="en" data-say="autonomous system">AS</span></b>一家机构自己管的一整张网。</div>
+    <div data-l="1"><b>边界网关协议 <span class="en" data-say="border gateway protocol">BGP</span></b>自治系统之间互相通告地址。</div>
+    <div data-l="1"><b>对等 <span class="en" data-say="peering">peering</span></b>两家网互相免费让对方的用户访问。</div>
+    <div data-l="1"><b>组播 <span class="en" data-say="multicast">multicast</span></b>发一份给一组人。</div>
+    <div data-l="2"><b>路径向量 <span class="en" data-say="path vector">path vector</span></b>路由里带着经过的所有 AS。</div>
+    <div data-l="2"><b>队头阻塞 <span class="en" data-say="head-of-line blocking">head-of-line blocking</span></b>前面的堵住了后面的。</div>
+    <div data-l="2"><b>网际组管理协议 <span class="en" data-say="IGMP">IGMP</span></b>告诉路由器“我要加入这个组”。</div>
+    <div data-l="3"><b>资源公钥基础设施 <span class="en" data-say="RPKI">RPKI</span></b>登记谁能宣告哪块地址。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>互联网是几万个自治系统连成的。它们之间用 BGP：先看生意（客户 &gt; 对等 &gt; 提供者），再看远近；路径里有自己就不要。冒充别人的地址会劫走流量，要登记、要核对。</div>
+    <div><i>第二层带走</i>BGP：路径向量、策略优先、TCP 179、OPEN/UPDATE/KEEPALIVE/NOTIFICATION。路由器：输入端口、交换结构、输出端口，输入排队有队头阻塞。组播 224.0.0.0/4，MAC 01-00-5E + 低 23 位，32 对 1；IGMP 管本网。</div>
+    <div><i>第三层带走</i>BGP 建在信任上，劫持和泄漏常有；RPKI 防冒充起源；遵守商业规矩就会收敛；SDN 把控制平面集中。</div>
+  </div>
+</section>

@@ -1,0 +1,232 @@
+<section class="chap" id="c8" data-vol="卷三 · 地址">
+  <div class="vol-h">
+    <div class="k">卷三 · 地址</div>
+    <h2>从一个网到另一个网</h2>
+    <p>局域网里，交换机靠 MAC 地址就够了。可要跨过城市、跨过大洋，就得有一种能看出“在哪儿”的地址，和一种会看地址找路的机器。这一卷讲 IP 地址、路由器怎样转发、你的电脑怎样问出邻居的 MAC、开机怎样要到地址，以及地址不够用了怎么办。</p>
+  </div>
+  <div class="chead">
+    <div class="big">址</div>
+    <div>
+      <div class="no">卷三 · 第八章</div>
+      <h2>IP 分组</h2>
+      <dl><dt>讲什么</dt><dd>为什么还要一层；IP 地址是“哪个网 + 第几台”；IP 首部的每一格；TTL：最多再转几站；首部校验和；太大了就切成几片：分片和重组</dd><dt>装置</dt><dd>拆一个 IP 首部；切几片</dd></dl>
+      <div class="crs" data-c="网络"></div>
+      <div class="lvs"><a data-l="1" href="#c8-1">第一层 · 30 分钟</a><a data-l="2" href="#c8-2">第二层 · 55 分钟</a><a data-l="3" href="#c8-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>交换机那么聪明，把全世界的电脑都接到交换机上不就行了？</span></div>
+    <div class="l"><i class="j">舅</i><span>那它要记几十亿个门牌号，还得一个一个去学。邮局可不是这样分信的：它先看省，再看市，再看街道。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出 IP 地址和 MAC 地址的区别；说出 IP 地址为什么要分成“哪个网”和“第几台”两半。</li>
+      <li><span class="lg lg1">一</span>说出 TTL 是做什么的；说出一个大包为什么要切成几片。</li>
+      <li><span class="lg lg2">二</span>读懂 IPv4 首部的每个字段；从十六进制首部读出总长、TTL、协议和地址。</li>
+      <li><span class="lg lg2">二</span>算分片：每片多长、片偏移是多少、MF 和 DF 怎样置。</li>
+      <li><span class="lg lg3">三</span>说出为什么 IPv6 不许路由器分片，以及路径 MTU 发现是怎样工作的。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c8-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第七章；《地基》第一层的第三十一章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>MAC 地址看不出你在哪儿</h3>
+      <p>MAC 地址是网卡出厂时的编号，就像一个人的身份证号：它告诉你“是谁”，却不告诉你“在哪儿”。你的平板今天在家、明天在学校，MAC 地址一样。邮局要是只认身份证号，就没法分信了。</p>
+      <p>所以网络层另给每台电脑一个 <b>IP 地址</b>，像信封上的地址。它写成四个 0～255 的数，中间用点隔开，比如 <code>10.0.2.20</code>。它分成两半：</p>
+      <ul class="plain">
+        <li><b>前一半说“哪个网”</b>，像“某某市某某街”。</li>
+        <li><b>后一半说“网里第几台”</b>，像“几号”。</li>
+      </ul>
+      <p>路边的<b>路由器</b>只看前一半：这个网该往哪边送。它不用认识全世界的每一台电脑，只要认识全世界的“网”，而且相邻的网还能并成一大片（下一章讲）。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《地基》<a href="../base/four.html#c31">第三十一章</a>里，你在 Mac 的“系统设置 → 网络”里看到过自己的 IP 地址，多半是 <code>192.168.</code> 开头的。我的世界开局域网时，屏幕上也会写一个这样的地址。</p>
+      </div>
+
+      <h3>IP 的信封上写了什么</h3>
+      <p>一个 IP 分组，前面是 20 个字节的<b>首部</b>，后面是数据。首部最要紧的几格：</p>
+      <ul class="plain">
+        <li><b>源地址、目的地址</b>：从哪台电脑来，到哪台电脑去。一路上都不变。</li>
+        <li><b>TTL</b>（生存时间）：最多还能转几站。每过一台路由器减 1，减到 0 就扔掉。要是哪里的路绕成了一个圈，分组也不会永远转下去。</li>
+        <li><b>协议</b>：里面装的是什么，交给谁（1 是第十章的 ICMP，6 是 TCP，17 是 UDP）。</li>
+        <li><b>总长度</b>：这个分组一共多少字节。</li>
+        <li><b>校验和</b>：只检查首部有没有出错（第四章的互联网校验和）。</li>
+      </ul>
+      <p>到了路由器，外面的以太网“信封”会被拆掉换新的（每一段线的 MAC 地址都不一样，这一部封面的装置演示过），可 IP 首部里的两个地址一直不变。</p>
+
+      <h3>太大就切开</h3>
+      <p>每种线能装的帧有大有小。以太网一帧最多装 1500 字节（第三章的 MTU）。要是一个分组比下一段线能装的还大，路由器就把它<b>切成几片</b>，每一片都带一个自己的 IP 首部，标明“我是哪个分组的、从第几个字节开始、后面还有没有”。到了对方电脑，再按顺序拼回去。</p>
+      <div class="fig" id="fragFig">
+        <div class="fig-label">装置 · 第八章 · 一</div>
+        <h4>切几片</h4>
+        <p class="how">一个分组要过一段线。拖一拖分组有多大、这段线的 MTU 有多大。每片的数据（最后一片除外）必须是 8 的倍数，因为“从第几个字节开始”是按 8 字节为单位记的。</p>
+        <label class="lab">分组总长：<b id="ffLO"></b></label><input type="range" id="ffL" min="100" max="9000" step="20" value="4000">
+        <label class="lab">这段线的 MTU：<b id="ffMO"></b></label><input type="range" id="ffM" min="68" max="1500" step="4" value="1500">
+        <div class="row"><button class="btn" data-x="df">不许分片（DF = 1）</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 150" role="img" aria-label="一个分组切成几片"></svg></div>
+        <table class="mtab"></table>
+        <div class="say"></div>
+      </div>
+
+      <h3>主线：第 8 步</h3>
+      <p>第 8 步写 <code>ip_packet</code>（按格子拼出 20 字节的首部，算上校验和）、<code>ip_parse</code>（拆开读）、<code>fragment</code>（切片）和 <code>reassemble</code>（拼回）。一个 4000 字节的分组过 MTU 1500 的线：</p>
+<pre class="out">一个总长 4000 字节的分组，要过 MTU 1500 的线，切成 3 片：
+  总长 1500  数据 1480  片偏移   0（= 0 字节）  MF 1
+  总长 1500  数据 1480  片偏移 185（= 1480 字节）  MF 1
+  总长 1040  数据 1020  片偏移 370（= 2960 字节）  MF 0
+  拼回去和原来一样吗？ True   少一片还能拼吗？ False</pre>
+      <div class="task" data-id="net-t8a">
+        <div class="th"><b>看看一路上有几站</b></div>
+        <div class="tb"><p>请大人在终端里输入 <code>ping -c 1 www.apple.com</code>，看回答那一行里的 <code>ttl=</code> 后面的数。很多电脑发出去时 TTL 是 64，有的是 128 或 255。用它减去你看到的数，大约就是回来的路上经过了几台路由器。</p></div>
+      </div>
+      <div class="pass" data-id="net-q8a">
+        <div class="qq" data-a="1"><p>为什么有了 MAC 地址还要 IP 地址？</p><ol><li>MAC 地址太短</li><li>MAC 地址看不出机器在哪儿，路由器没法按它找路</li><li>IP 地址更好看</li></ol><p class="ex">IP 地址分成“哪个网 + 第几台”，路由器只看前一半。</p></div>
+        <div class="qq" data-a="0"><p>TTL 每过一台路由器怎样？</p><ol><li>减 1，减到 0 就扔掉</li><li>加 1</li><li>不变</li></ol><p class="ex">防止分组在绕成圈的路上永远转下去。</p></div>
+        <div class="qq" data-a="2"><p>经过路由器以后，IP 首部里的目的地址会变吗？</p><ol><li>每站都变</li><li>只在第一站变</li><li>不变（只有 TTL 和校验和会变）</li></ol><p class="ex">变的是外面的以太网首部。</p></div>
+        <div class="qq" data-a="1"><p>分组比下一段线的 MTU 大，怎么办？</p><ol><li>扔掉</li><li>切成几片，到了终点再拼起来</li><li>换一根线</li></ol><p class="ex">分片（IPv4 里路由器可以分片）。</p></div>
+        <div class="qq" data-in="20"><p>IPv4 首部（不带选项）一共几个字节？</p><p class="ex">20 字节。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c8-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第四章 · 网络层：IPv4 分组</span><span class="tm">约 55 分钟</span><span class="sum">网络层的功能和异构网络互连；IPv4 首部各字段；从十六进制读首部；首部校验和怎样算；分片的计算；分类编址一句话回顾。</span></div>
+    <div class="lyb">
+      <h3>网络层管什么</h3>
+      <p>网络层把各种各样的链路（以太网、Wi-Fi、蜂窝、点对点光纤……）连成一个“看起来一样”的网：上层只看见 IP 地址和 IP 分组。它提供的是<b>无连接、尽最大努力交付</b>的数据报服务：不建连接，每个分组独立选路；可能丢、可能重、可能乱序，可靠性留给端系统的 TCP。网络层分成两件事：<b>转发</b>（数据平面：每个分组来了查表往哪个口送，纳秒级）和<b>路由选择</b>（控制平面：算出这张表，秒级，卷四讲）。</p>
+      <h3>IPv4 首部</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>字段</th><th>位数</th><th>说明</th></tr>
+          <tr><td>版本</td><td>4</td><td>4 是 IPv4</td></tr>
+          <tr><td>首部长度</td><td>4</td><td>单位 4 字节；最小 5（20 字节），最大 15（60 字节）</td></tr>
+          <tr><td>区分服务</td><td>8</td><td>优先级等；一般为 0</td></tr>
+          <tr><td>总长度</td><td>16</td><td>首部 + 数据，单位字节，最大 65535</td></tr>
+          <tr><td>标识</td><td>16</td><td>同一个数据报分出的片标识相同</td></tr>
+          <tr><td>标志</td><td>3</td><td>最低位 MF（后面还有片），中间位 DF（不许分片），最高位保留</td></tr>
+          <tr><td>片偏移</td><td>13</td><td>这一片数据在原数据中的位置，<b>单位 8 字节</b></td></tr>
+          <tr><td>生存时间 TTL</td><td>8</td><td>每经过一台路由器减 1，为 0 丢弃</td></tr>
+          <tr><td>协议</td><td>8</td><td>1 ICMP、2 IGMP、6 TCP、17 UDP、89 OSPF</td></tr>
+          <tr><td>首部校验和</td><td>16</td><td>只校验首部；每一跳 TTL 变了都要重算</td></tr>
+          <tr><td>源地址、目的地址</td><td>32 + 32</td><td></td></tr>
+          <tr><td>选项、填充</td><td>可变</td><td>很少用；填充到 4 字节的整数倍</td></tr>
+        </table>
+      </div>
+      <div class="fig" id="hdrFig">
+        <div class="fig-label">装置 · 第八章 · 二</div>
+        <h4>拆一个 IP 首部</h4>
+        <p class="how">这是主线第 8 步打印出来的真实首部。点任意一个字节，看它属于哪个字段。改一改 TTL，看校验和怎样跟着变。</p>
+        <div class="bytes" id="hfBytes"></div>
+        <label class="lab">TTL：<b id="hfTO"></b></label><input type="range" id="hfT" min="0" max="255" step="1" value="64">
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某 IPv4 分组的首部（十六进制）是 <code>45 00 00 20 00 07 00 00 40 FD 62 BD 0A 00 01 0A 0A 00 02 14</code>。（1）首部长度、总长度、数据部分长度各是多少？（2）TTL 和协议字段的值？（3）源地址和目的地址？（4）这个分组被分片过吗？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）第一个字节 45：版本 4，首部长度 5 × 4 = 20 字节；总长度 0x0020 = 32 字节；数据 12 字节（主线里正好是“你好，丙”四个汉字 12 字节）。</p>
+          <p>（2）TTL = 0x40 = 64；协议 0xFD = 253（实验用的协议号）。</p>
+          <p>（3）0A 00 01 0A = 10.0.1.10；0A 00 02 14 = 10.0.2.20。</p>
+          <p>（4）第 7、8 字节 00 00：MF = 0、片偏移 = 0，说明它是一个完整的数据报，没有被分片。（只有 MF = 0 且片偏移 = 0 才是“没分过”；MF = 0 而片偏移不为 0 是最后一片。）</p>
+        </div></details>
+      </div>
+      <h3>分片的计算</h3>
+      <ol class="plain">
+        <li>每片能装的数据 = (MTU − 首部长度)，再<b>向下取到 8 的倍数</b>。</li>
+        <li>原数据长 = 原总长 − 原首部长。依次切，最后一片装剩下的。</li>
+        <li>片偏移 = 这一片数据在原数据中的起点 ÷ 8；如果原数据报本身就是一片（偏移不为 0），要加上它原来的偏移。</li>
+        <li>MF：除最后一片外都是 1；最后一片的 MF 等于原数据报的 MF。DF = 1 时不能分片，路由器丢弃它并发回 ICMP“需要分片”。</li>
+        <li>分片在路上做，<b>重组只在目的主机做</b>（中途路由器不重组，片可能走不同的路）。</li>
+      </ol>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>一个总长 2400 字节（首部 20 字节）的 IP 数据报，要经过 MTU 为 820 字节的链路。应分几片？各片的总长度、片偏移和 MF 是多少？</p>
+        <details><summary>看解答</summary><div>
+          <p>每片最多装 820 − 20 = 800 字节（正好是 8 的倍数）。原数据 2380 字节，切成 800、800、780 三片。</p>
+          <p>第 1 片：总长 820，片偏移 0，MF 1；第 2 片：总长 820，片偏移 800 / 8 = 100，MF 1；第 3 片：总长 800，片偏移 1600 / 8 = 200，MF 0。三片的标识都相同，DF 都是 0。</p>
+        </div></details>
+      </div>
+      <div class="pit"><h5>片偏移的单位是 8 字节</h5><p>写答案时片偏移要除以 8；每片数据长度（除最后一片）必须是 8 的倍数，所以 MTU − 20 不是 8 的倍数时要往下取。总长度字段算的是这一片自己的首部 + 数据，不是原数据报的。</p></div>
+      <h3>分类编址一句话回顾</h3>
+      <p>早年的 IPv4 按第一个字节分 A（0 开头，前 8 位是网络号）、B（10 开头，前 16 位）、C（110 开头，前 24 位）、D（组播）、E（保留）五类；每个网络里主机号全 0 表示网络本身、全 1 表示广播，可用主机数是 2<sup><i>n</i></sup> − 2。这些和私有地址，在《地基》<a href="../base/four.html#c31-2">第三十一章第二层</a>讲过；分类太僵硬，今天用的是下一章的 CIDR。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：抓一个真的 IP 首部</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+          <p>开两个终端。一个抓包（要管理员密码；<code>-x</code> 打印十六进制）：</p>
+<pre class="sh">% sudo tcpdump -n -x -c 2 -i en0 icmp</pre>
+          <p>另一个 <code>ping -c 1 1.1.1.1</code>。tcpdump 打印的第一行十六进制就是 IP 首部：找出 <code>45</code>、总长、TTL（发出去的一般是 <code>40</code>）、协议 <code>01</code>（ICMP）和两个地址。回来的那个分组 TTL 小了多少？</p>
+          <p>再试分片：<code>ping -c 1 -s 3000 1.1.1.1</code>（数据 3000 字节，超过 1500），抓到的会是两三个片，看它们的标识和片偏移。加 <code>-D</code>（设置 DF）再试：<code>ping -c 1 -D -s 3000 1.1.1.1</code>，会直接报错。</p>
+        </div>
+      </div>
+      <div class="os"><b>Windows / Linux</b>Windows 没有自带 tcpdump，可装 Wireshark；设 DF 是 <code>ping -f -l 3000</code>。Linux 的 ping 设 DF 是 <code>ping -M do -s 3000</code>。</div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么 IP 首部校验和每一跳都要重新算？为什么它只校验首部？</p>
+        <details><summary>看要点</summary><div><p>每一跳 TTL 都减 1（有时还会改选项、做 NAT 改地址），首部变了，校验和必须重算。只校验首部：一是数据部分由上层（TCP/UDP 自己的校验和）负责，端到端更合理；二是路由器每秒要转发上亿个分组，只算 20 字节快得多。IPv6 干脆去掉了首部校验和，因为链路层的 CRC 和上层校验和已经够了，还能省掉每一跳的计算。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q8b">
+        <div class="qq" data-in="8"><p>片偏移字段的单位是几个字节？</p><p class="ex">8 字节。</p></div>
+        <div class="qq" data-in="60"><p>IPv4 首部最长多少字节？</p><p class="ex">首部长度字段 4 位，最大 15 × 4 = 60。</p></div>
+        <div class="qq" data-a="2"><p>协议字段为 17，数据部分是？</p><ol><li>TCP</li><li>ICMP</li><li>UDP</li></ol><p class="ex">6 是 TCP，1 是 ICMP。</p></div>
+        <div class="qq" data-a="0"><p>分片后的重组在哪里做？</p><ol><li>目的主机</li><li>下一个路由器</li><li>每个路由器</li></ol><p class="ex">各片可能走不同的路。</p></div>
+        <div class="qq" data-in="185"><p>MTU 1500，原数据报首部 20 字节，第二片的片偏移是？</p><p class="ex">每片 1480 字节，1480 / 8 = 185。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c8-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">分片的麻烦和路径 MTU 发现</span><span class="tm">约 15 分钟</span><span class="sum">分片为什么被认为是坏主意；路径 MTU 发现和“黑洞”；IPv6 只让源主机分片；标识字段的故事。</span></div>
+    <div class="lyb">
+      <h3>分片是个坏主意</h3>
+      <p>1987 年，肯特（C. Kent）和莫格尔（J. Mogul）写了一篇很有名的论文，题目就叫“分片被认为是有害的”。理由是：丢一片，整个数据报都没用了，上层只能把所有片重发一遍；路由器分片要花力气；防火墙和负载均衡器只看第一片才知道端口号，后面的片很难处理；而且重组要在目的主机里先占着缓冲区，坏人可以故意发一堆“永远凑不齐”的片来耗尽它。</p>
+      <h3>路径 MTU 发现</h3>
+      <p>更好的办法是：源主机一开始就别发太大的包。它把每个分组都设上 DF，一路上哪台路由器发现装不下，就扔掉并回一个 ICMP“需要分片，下一段 MTU 是多少”；源主机收到就把包改小（RFC 1191）。毛病是：有些防火墙把所有 ICMP 都挡掉了，源主机永远收不到通知，大包就一直被悄悄扔掉，表现是“能打开小网页，大的就卡住”，叫 <b>PMTU 黑洞</b>。所以后来又有了不依赖 ICMP、自己试探的办法（RFC 4821），TCP 还会在握手时互相告诉对方“我最多收多大的段”（MSS，第十六章）。</p>
+      <h3>IPv6：路由器不再分片</h3>
+      <p>IPv6 规定路由器不许分片，所有链路的 MTU 至少 1280 字节；真要分片，只能由源主机用一个“分片扩展首部”来做。IPv6 还去掉了首部校验和（第十一章）。</p>
+      <div class="story"><h5>标识字段只有 16 位</h5><p>标识只有 65536 种，速度很快的链路上，几秒钟就会转一圈。要是一个数据报的片还没凑齐，另一个数据报用了同一个标识，就可能把两个数据报的片错拼在一起，而且首部校验和发现不了。RFC 4963 专门讨论了这个问题，并建议高速链路上尽量别依赖分片。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>RFC 791（IPv4）；RFC 1191（路径 MTU 发现）；RFC 4821（分组化的路径 MTU 发现）；RFC 4963（重组错误）。</li>
+          <li>C. Kent, J. Mogul, “Fragmentation Considered Harmful”, <i>SIGCOMM</i>, 1987。</li>
+          <li>谢希仁《计算机网络》第 4 章；Kurose & Ross 第 4 章。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q8c">
+        <div class="qq" data-a="1"><p>路径 MTU 发现依赖路由器回的是什么？</p><ol><li>TCP 确认</li><li>ICMP“需要分片”</li><li>ARP 回答</li></ol><p class="ex">防火墙挡掉它就成了黑洞。</p></div>
+        <div class="qq" data-a="2"><p>IPv6 里谁可以分片？</p><ol><li>每个路由器</li><li>目的主机</li><li>只有源主机</li></ol><p class="ex">路由器不许分片，最小 MTU 1280。</p></div>
+        <div class="qq" data-a="0"><p>为什么说分片“有害”？</p><ol><li>丢一片整个数据报都要重发，路由器和防火墙都难处理</li><li>分片会加密数据</li><li>分片让包变小，更慢</li></ol><p class="ex">肯特和莫格尔 1987 年的论文。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="8">
+    <div class="mh"><b>主线 · 第 8 步</b><span>IP 分组</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>IPv4 首部、首部校验和、分片和重组</i></p>
+      <p><code>ip_packet</code> 按格子拼出 20 字节的首部，用第 4 步的互联网校验和算出校验和；<code>ip_parse</code> 拆开读。一个 4000 字节的分组过 MTU 1500 的线，切成 1480、1480、1020 三片，片偏移 0、185、370；三片能拼回原样，少一片就拼不回去。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 net.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>用 <code>sudo tcpdump -x</code> 抓一个真的 ICMP 分组，把十六进制首部喂给 <code>ip_parse</code>，核对每个字段和 <code>checksum16</code> 是不是 0；给 <code>fragment</code> 和 <code>reassemble</code> 写测试：随机长度、随机 MTU、随机打乱片的顺序。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>IP 地址 <span class="en" data-say="IP address">IP address</span></b>分成“哪个网”和“第几台”的地址。</div>
+    <div data-l="1"><b>首部 <span class="en" data-say="header">header</span></b>分组前面写地址和控制信息的那一段。</div>
+    <div data-l="1"><b>生存时间 <span class="en" data-say="time to live">TTL</span></b>最多还能转几站。</div>
+    <div data-l="1"><b>分片 <span class="en" data-say="fragmentation">fragmentation</span></b>太大就切成几片。</div>
+    <div data-l="2"><b>数据报 <span class="en" data-say="datagram">datagram</span></b>不建连接、独立选路的分组。</div>
+    <div data-l="2"><b>片偏移 <span class="en" data-say="fragment offset">fragment offset</span></b>这一片从原数据第几个 8 字节开始。</div>
+    <div data-l="3"><b>路径 MTU 发现 <span class="en" data-say="path MTU discovery">PMTUD</span></b>设上 DF，让路由器告诉你最大能发多大。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>MAC 地址说“是谁”，IP 地址说“在哪儿”：前一半是哪个网，路由器只看它。TTL 每站减 1；太大的包切成几片，到了再拼。</div>
+    <div><i>第二层带走</i>首部 20～60 字节；总长含首部；片偏移单位 8 字节，每片数据取 8 的倍数；MF 最后一片照抄原值；只在目的主机重组。</div>
+    <div><i>第三层带走</i>分片被认为有害；路径 MTU 发现靠 ICMP，被挡就成黑洞；IPv6 路由器不分片、没有首部校验和。</div>
+  </div>
+</section>

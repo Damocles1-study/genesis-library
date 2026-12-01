@@ -1,0 +1,186 @@
+<section class="chap" id="c13" data-vol="卷四 · 路由">
+  <div class="chead">
+    <div class="big">图</div>
+    <div>
+      <div class="no">卷四 · 第十三章</div>
+      <h2>链路状态和 OSPF</h2>
+      <dl><dt>讲什么</dt><dd>每人一张全图；“我和谁相连、线有多长”的通告；泛洪：一传十、十传百；每台用迪杰斯特拉自己算；线断了怎样很快改好；区域；OSPF 的规矩</dd><dt>装置</dt><dd>剪一根线，看最短路树怎样变</dd></dl>
+      <div class="crs" data-c="网络 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c13-1">第一层 · 30 分钟</a><a data-l="2" href="#c13-2">第二层 · 50 分钟</a><a data-l="3" href="#c13-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>互相传话那么慢，还会骗人。就不能每人发一张地图吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>能。每台路由器只说一件小事：“我和谁连着，线有多长。”大家把这些小事拼起来，就是一张全图。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出链路状态路由的三步：说出自己的邻居、泛洪给所有人、每人自己算最短路。</li>
+      <li><span class="lg lg1">一</span>说出它为什么比“只听邻居的”改得快、不会互相骗。</li>
+      <li><span class="lg lg2">二</span>用迪杰斯特拉算法手算某台路由器的最短路和转发表（写出每一步的表）。</li>
+      <li><span class="lg lg2">二</span>说出 OSPF 的特点：直接用 IP（协议 89）、五种分组、区域和主干区域；比较 RIP 和 OSPF。</li>
+      <li><span class="lg lg3">三</span>说出 IS-IS、链路权重怎样设、快速重路由和 SDN 的集中算路。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c13-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十二章；《链与树》第一层的第十八章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>拼一张全图</h3>
+      <p>上一章，每台路由器只知道“往哪边走、有多远”，看不见全貌，所以会被骗。这一章换一种办法，分三步：</p>
+      <ol class="plain">
+        <li><b>认识邻居</b>：每台路由器向身边的线上喊一声“你好”，知道自己和谁连着，再量一量每根线的“长度”（可以是距离、速度、费用，越短越好）。</li>
+        <li><b>告诉所有人</b>：把“我是 A，我和 B 连着长 2，和 E 连着长 6”写成一张小纸条（<b>链路状态通告</b>），发给所有邻居；邻居收到一张没见过的纸条，就再转给自己的其他邻居。一传十、十传百，很快全网每台路由器都收齐了所有人的纸条。这叫<b>泛洪</b>。</li>
+        <li><b>自己算</b>：每台路由器把纸条拼成一张全图，用《链与树》<a href="../tree/three.html#c18">第十八章</a>的<b>迪杰斯特拉算法</b>，算出从自己出发到每台路由器的最短路，第一步走哪根线就写进转发表。</li>
+      </ol>
+      <p>因为每个人手里都是同一张图，算出来的路不会互相打架，也不会绕成圈。线断了，两头的路由器各发一张新纸条，几十毫秒就传遍全网，大家重算一下就好了。用这种办法的协议叫 <b>OSPF</b>（开放最短路径优先）。</p>
+      <div class="fig" id="ospfFig">
+        <div class="fig-label">装置 · 第十三章 · 一</div>
+        <h4>剪一根线，看最短路树怎样变</h4>
+        <p class="how">线上的数是长度。紫红的粗线是从选中的路由器出发的最短路树（每台路由器是怎样被走到的）。点一根线把它剪断（再点一次接上），点一台路由器换起点。</p>
+        <div class="row"><button class="btn" data-x="reset">全部接上</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 230" role="img" aria-label="六台路由器、带长度的线和最短路树"></svg></div>
+        <table class="mtab"></table>
+        <div class="say"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>用地图软件导航，它手里有整张城市的地图，自己算最短的路；路上哪儿堵了，它收到消息马上重算。链路状态路由就是给每台路由器一个这样的导航。</p>
+      </div>
+
+      <h3>主线：第 13 步</h3>
+      <p>第 13 步写链路状态：每台路由器把自己的通告泛洪出去，收到更新的通告就转发、过 50 毫秒重算一次最短路。第 10 秒剪断 B—E：</p>
+<pre class="out">开始时 A 的表：B:2 经 B  C:5 经 B  D:5 经 B  E:3 经 B  F:7 经 B
+一共发了 66 份通告
+第 10 秒 B—E 断了以后 A 的表：B:2 经 B  C:5 经 B  D:6 经 B  E:6 经 E  F:10 经 E
+所有路由器在 0.055 秒之内都改好了（RIP 要好几个 30 秒）</pre>
+      <div class="task" data-id="net-t13a">
+        <div class="th"><b>家附近的最短路</b></div>
+        <div class="tb"><p>画一张你家、学校、超市、公园、图书馆之间的小地图，在每条路上写走路要几分钟。从你家出发，用“每次挑一个还没定下来、离家最近的地方，定下它，再看从它出发能不能让别的地方更近”的办法，算出到每个地方最快几分钟、第一步往哪边走。用地图软件的步行导航核对一下。</p></div>
+      </div>
+      <div class="pass" data-id="net-q13a">
+        <div class="qq" data-a="1"><p>链路状态通告里写的是？</p><ol><li>我到各处的距离</li><li>我和谁连着、每根线多长</li><li>整张转发表</li></ol><p class="ex">每人只说身边的小事。</p></div>
+        <div class="qq" data-a="0"><p>“收到没见过的纸条就转给其他邻居”叫？</p><ol><li>泛洪</li><li>广播风暴</li><li>水平分割</li></ol><p class="ex">很快传遍全网。</p></div>
+        <div class="qq" data-a="2"><p>每台路由器用什么算法算最短路？</p><ol><li>二分查找</li><li>快速排序</li><li>迪杰斯特拉</li></ol><p class="ex">《链与树》第十八章。</p></div>
+        <div class="qq" data-a="1"><p>链路状态为什么不会像距离向量那样互相骗？</p><ol><li>它更贵</li><li>每台手里是同一张全图，各自算出的路不会打架</li><li>它不允许断线</li></ol><p class="ex">而且线断了几十毫秒就传遍。</p></div>
+        <div class="qq" data-in="OSPF|ospf"><p>最常用的链路状态内部网关协议叫什么？（四个字母）</p><p class="ex">开放最短路径优先。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c13-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第四章 · 链路状态路由算法与 OSPF</span><span class="tm">约 50 分钟</span><span class="sum">链路状态算法的步骤；迪杰斯特拉手算表；OSPF 的特点、五种分组、区域；RIP、OSPF、BGP 对照表。</span></div>
+    <div class="lyb">
+      <h3>迪杰斯特拉手算</h3>
+      <p>以源点 <i>u</i> 为例：维护已确定集合 N′、每个点的当前距离 D(v) 和前驱 p(v)。初始只有 <i>u</i>，邻居的 D 为链路长度，其余为 ∞。每一步从 N′ 外选 D 最小的点 <i>w</i> 加入 N′，再用 D(w) + c(w, v) 更新 <i>w</i> 的邻居。转发表里，到 <i>v</i> 的下一跳是最短路径上的第一个点。（算法的正确性和复杂度见《链与树》<a href="../tree/three.html#c18-2">第十八章第二层</a>。）</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>六台路由器，链路长度：A–B 2、B–C 3、C–D 1、A–E 6、E–D 2、B–E 1、E–F 4、D–F 5。用迪杰斯特拉算法求 A 到各点的最短距离，写出每一步的表，并给出 A 的转发表。</p>
+        <details><summary>看解答</summary><div>
+          <div class="tbl"><table class="t">
+            <tr><th>步</th><th>N′</th><th>B</th><th>C</th><th>D</th><th>E</th><th>F</th></tr>
+            <tr><td>0</td><td>A</td><td>2, A</td><td>∞</td><td>∞</td><td>6, A</td><td>∞</td></tr>
+            <tr><td>1</td><td>A B</td><td></td><td>5, B</td><td>∞</td><td>3, B</td><td>∞</td></tr>
+            <tr><td>2</td><td>A B E</td><td></td><td>5, B</td><td>5, E</td><td></td><td>7, E</td></tr>
+            <tr><td>3</td><td>A B E C</td><td></td><td></td><td>5, E</td><td></td><td>7, E</td></tr>
+            <tr><td>4</td><td>A B E C D</td><td></td><td></td><td></td><td></td><td>7, E</td></tr>
+            <tr><td>5</td><td>A B E C D F</td><td></td><td></td><td></td><td></td><td></td></tr>
+          </table></div>
+          <p>第 3 步 C、D 都是 5，取哪个都可以（这里先取 C）；从 C 到 D 是 5 + 1 = 6，不比 5 小，不更新。最短距离：B 2、C 5、D 5、E 3、F 7。A 的转发表：所有目的的下一跳都是 B（到 D：A→B→E→D；到 F：A→B→E→F）。主线第 13 步打印的就是这张表。</p>
+        </div></details>
+      </div>
+      <h3>OSPF 的要点</h3>
+      <ul class="plain">
+        <li>链路状态协议，每台路由器维护一个<b>链路状态数据库</b>（全网拓扑），用迪杰斯特拉算出最短路径树。</li>
+        <li>OSPF 报文<b>直接封装在 IP 数据报中</b>（协议号 89），不用 TCP 或 UDP。</li>
+        <li>只在链路状态<b>变化时</b>才泛洪（另外每 30 分钟刷新一次），不像 RIP 定期发整张表；收敛快。</li>
+        <li>链路的“代价”可由管理员按带宽、时延、费用设定；支持多条<b>等价路径</b>分担负载；报文可以鉴别。</li>
+        <li>五种分组：<b>问候</b>（Hello，发现和维持邻居，默认 10 秒一次，40 秒收不到认为邻居失效）、<b>数据库描述</b>、<b>链路状态请求</b>、<b>链路状态更新</b>（真正携带链路状态，用来泛洪）、<b>链路状态确认</b>。</li>
+        <li><b>区域</b>：大网划分成若干区域，区域内泛洪；主干区域（区域 0）把各区域连起来；连接区域的叫区域边界路由器。区域限制了泛洪的范围，每台路由器只需要知道本区域的详细拓扑。</li>
+      </ul>
+      <div class="tbl">
+        <table class="t">
+          <tr><th></th><th>RIP</th><th>OSPF</th><th>BGP（第十四章）</th></tr>
+          <tr><td>类型</td><td>内部网关，距离向量</td><td>内部网关，链路状态</td><td>外部网关，路径向量</td></tr>
+          <tr><td>和谁交换</td><td>相邻路由器</td><td>区域内所有路由器（泛洪）</td><td>建立了会话的 BGP 对等方</td></tr>
+          <tr><td>交换什么</td><td>整张路由表</td><td>与本路由器相连的链路状态</td><td>到各网络的完整 AS 路径（首次整表，之后只发变化）</td></tr>
+          <tr><td>什么时候</td><td>每 30 秒</td><td>变化时（另每 30 分钟刷新）</td><td>变化时</td></tr>
+          <tr><td>封装</td><td>UDP 520</td><td>IP，协议 89</td><td>TCP 179</td></tr>
+          <tr><td>度量</td><td>跳数，最多 15</td><td>可设定的代价</td><td>策略优先，其次路径长度</td></tr>
+        </table>
+      </div>
+      <div class="pit"><h5>谁用 UDP、谁用 IP、谁用 TCP</h5><p>RIP 是应用层协议，用 UDP；OSPF 直接用 IP，所以常说它是“网络层协议”；BGP 是应用层协议，用 TCP。408 选择题很爱考这一点。</p></div>
+      <div class="try">
+        <div class="th"><b>改主线：等价路径</b><span class="tm">20 分钟</span></div>
+        <div class="tb"><p>在第 13 步的 <code>spf</code> 里，到某个点有两条一样短的路时，现在只记了第一条。改成记下所有一样短的“第一跳”（一个集合），打印 A 到每台路由器各有几个“第一跳”。把 A–E 的长度从 6 改成 3 试试：A 到 E 是不是有了两条一样短的路？再想一想：路由器拿到两条等价路径，同一个 TCP 连接的分组应该怎样分（提示：按“源地址、目的地址、端口”算一个散列值，同一连接总走同一条，免得乱序）。</p></div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>OSPF 为什么要划分区域？</p>
+        <details><summary>看要点</summary><div><p>不分区时，每台路由器要存全网拓扑、每次任何地方变化都要泛洪到所有人、每台都要重算整张图：路由器多了，存储、带宽和计算都撑不住，而且一处不稳定会影响全网。分区后，详细拓扑只在区域内泛洪，区域之间只交换汇总的路由；一个区域里的抖动不会让其他区域重算。代价是区域间的路由不一定最优，配置也更复杂。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q13b">
+        <div class="qq" data-in="89"><p>OSPF 报文封装在 IP 中，协议字段是？</p><p class="ex">89。</p></div>
+        <div class="qq" data-a="2"><p>OSPF 真正携带链路状态、用来泛洪的分组是？</p><ol><li>问候分组</li><li>数据库描述分组</li><li>链路状态更新分组</li></ol><p class="ex">问候只用来发现和维持邻居。</p></div>
+        <div class="qq" data-a="0"><p>OSPF 的主干区域是？</p><ol><li>区域 0</li><li>区域 1</li><li>编号最大的区域</li></ol><p class="ex">其他区域通过主干相连。</p></div>
+        <div class="qq" data-in="7"><p>典型题里 A 到 F 的最短距离是？</p><p class="ex">A→B→E→F：2 + 1 + 4 = 7。</p></div>
+        <div class="qq" data-a="1"><p>下列哪个用 TCP？</p><ol><li>RIP</li><li>BGP</li><li>OSPF</li></ol><p class="ex">BGP 用 TCP 179。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c13-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">大网里的链路状态</span><span class="tm">约 15 分钟</span><span class="sum">IS-IS；链路权重怎样设；快速重路由；集中算路；1980 年阿帕网的那次事故。</span></div>
+    <div class="lyb">
+      <h3>IS-IS</h3>
+      <p>和 OSPF 几乎同时，OSI 那边也设计了一个链路状态协议 IS-IS。它直接跑在链路层上，不依赖 IP，格式可扩展性好。很多大运营商的骨干网用的是 IS-IS 而不是 OSPF；两者的核心算法一样。</p>
+      <h3>权重是一门手艺</h3>
+      <p>链路的“长度”是管理员设的。设得好，流量能均匀地分到各条线上；设得不好，所有流量挤在一条最短的线上，其他线闲着。运营商会根据测得的流量矩阵，用优化算法去调权重（流量工程），也会用另一种技术直接给某些流量指定路径。</p>
+      <h3>快速重路由</h3>
+      <p>即使泛洪和重算只要几十毫秒，对视频通话、金融交易来说还是太长。<b>快速重路由</b>让路由器事先为每条线算好“这条线断了，我先往哪边绕”，线一断，硬件立即切换到备用路径，几十毫秒内都不丢包，然后再慢慢等全网收敛。</p>
+      <h3>集中算路</h3>
+      <p>大型数据中心和一些广域网（比如谷歌公开介绍过的 B4）用软件定义网络：由中心控制器收集全网拓扑和流量需求，统一算好每台交换机的转发表再下发。它的“全图”和链路状态的想法一脉相承，只是从每台各算一遍变成了一个地方算。</p>
+      <div class="story"><h5>1980 年 10 月 27 日</h5><p>阿帕网那时已经用上了链路状态路由。一台路由器（IMP）的内存出了硬件错误，发出了几条序列号错乱的通告；序列号的比较是“绕圈”的，三条通告互相都以为对方更新，于是在全网不停地泛洪、取代、再泛洪，整个网络瘫痪了好几个小时。最后只好把所有路由器重启。罗森（E. Rosen）写进了 RFC 789。从那以后，链路状态协议都给通告加上了“年龄”，并且用更安全的方式比较序列号。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>RFC 2328（OSPFv2）；RFC 5340（OSPFv3）；ISO/IEC 10589 与 RFC 1195（IS-IS）；RFC 5286（无环备选路径）；RFC 789（1980 年阿帕网事故）。</li>
+          <li>S. Jain 等, “B4: Experience with a Globally-Deployed Software Defined WAN”, <i>SIGCOMM</i>, 2013。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q13c">
+        <div class="qq" data-a="0"><p>IS-IS 和 OSPF 最大的不同之一是？</p><ol><li>IS-IS 直接跑在链路层上，不依赖 IP</li><li>IS-IS 是距离向量</li><li>IS-IS 用 TCP</li></ol><p class="ex">核心算法相同。</p></div>
+        <div class="qq" data-a="2"><p>快速重路由靠什么做到几十毫秒内不丢包？</p><ol><li>更快的迪杰斯特拉</li><li>每秒泛洪</li><li>事先算好备用路径，线一断硬件立即切换</li></ol><p class="ex">先保住，再收敛。</p></div>
+        <div class="qq" data-a="1"><p>1980 年阿帕网瘫痪是因为？</p><ol><li>线被挖断</li><li>错乱的序列号让通告互相取代、没完没了地泛洪</li><li>病毒</li></ol><p class="ex">RFC 789。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="13">
+    <div class="mh"><b>主线 · 第 13 步</b><span>链路状态</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>通告、泛洪、序列号、迪杰斯特拉、断线以后重算</i></p>
+      <p>每台路由器把“我和谁相连、多长”编上序列号泛洪出去，收到更新的就转给其他邻居；表一变，过 50 毫秒用迪杰斯特拉重算。开始时 A 到所有点都经过 B；第 10 秒剪断 B—E，两头发出新通告，0.055 秒之内所有路由器都改好了。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>把 <code>spf</code> 改成记下所有等价的第一跳；数一数一次断线一共泛洪了多少份通告，和“链路数 × 2”比一比；用 Wireshark 看一份真实的 OSPF 抓包文件（网上有公开的样例）里的五种分组。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>链路状态 <span class="en" data-say="link state">link state</span></b>“我和谁连着、线多长”。</div>
+    <div data-l="1"><b>泛洪 <span class="en" data-say="flooding">flooding</span></b>收到新的就转给其他邻居。</div>
+    <div data-l="1"><b>最短路径 <span class="en" data-say="shortest path">shortest path</span></b>代价加起来最小的路。</div>
+    <div data-l="2"><b>开放最短路径优先 <span class="en" data-say="OSPF">OSPF</span></b>最常用的链路状态协议。</div>
+    <div data-l="2"><b>区域 <span class="en" data-say="area">area</span></b>泛洪的范围，主干是区域 0。</div>
+    <div data-l="2"><b>等价多路径 <span class="en" data-say="equal cost multipath">ECMP</span></b>几条一样短的路一起用。</div>
+    <div data-l="3"><b>快速重路由 <span class="en" data-say="fast reroute">fast reroute</span></b>事先算好的备用路径。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>每台只说“我和谁连着、多长”，泛洪给所有人，拼成同一张全图，各自用迪杰斯特拉算。线断了两头一喊，几十毫秒就改好。</div>
+    <div><i>第二层带走</i>迪杰斯特拉表：每步挑 N′ 外最小的加入再更新。OSPF：IP 协议 89、变化才泛洪、五种分组、区域 0 是主干、等价路径。RIP 用 UDP，BGP 用 TCP。</div>
+    <div><i>第三层带走</i>骨干网常用 IS-IS；权重要调；快速重路由先切再收敛；SDN 把算路集中到一处。</div>
+  </div>
+</section>

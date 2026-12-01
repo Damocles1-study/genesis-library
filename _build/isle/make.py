@@ -8,15 +8,23 @@
 
     python3 _build/isle/make.py          # 切代码、测试、生成 isle/index.html
     python3 _build/isle/make.py --test   # 只切代码和测试
+
+测试用一个假的 turtle 模块跑每一天的程序，再按一串键。第 9 天起，还会把
+solve.py 找到的“金牌走法”放进真的程序里按一遍：必须赢，回合数必须等于
+总稿里写的金牌回合数（求解器找到的最少回合）。
 """
-import difflib, html, os, re, sys, types
+import difflib, html, json, os, re, sys, types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+import solve  # noqa: E402
+
 DAYS = 13
-TITLE = {1: '一格', 2: '一片', 3: '地图', 4: '你', 5: '走', 6: '挖', 7: '放', 8: '设计你的岛',
-         9: '团团', 10: '抓住了', 11: '撤销', 12: '倒水', 13: '围住它'}
+TITLE = {1: '一格', 2: '一片', 3: '地图', 4: '你和团团', 5: '走', 6: '挖', 7: '放', 8: '回合',
+         9: '输和赢', 10: '撤销和重来', 11: '星星', 12: '关卡', 13: '水桶'}
 TAG = re.compile(r'\s*#@(\d+)(?:-(\d+))?\s*$')
+KEYNAME = {'U': 'Up', 'D': 'Down', 'L': 'Left', 'R': 'Right', 'S': 'space', 'B': 'b', 'P': 'w'}
 
 
 def day_source(n):
@@ -35,27 +43,17 @@ def day_source(n):
     return head + text + '\n'
 
 
-# ---------- 测试：用一个假的 turtle 模块跑每一天的程序，再按一串键 ----------
+# ---------- 假的 turtle：什么都不画，只记下按键和定时器 ----------
 class Fake:
-    def __init__(self, *a, **k): self.keys = {}; self.timers = []
-    def __getattr__(self, name): return lambda *a, **k: None
+    def __init__(self, *a, **k):
+        self.keys = {}; self.timers = []
+    def __getattr__(self, name):
+        return lambda *a, **k: Fake()
     def onkey(self, fn, key): self.keys[key] = fn
     def ontimer(self, fn, ms=0): self.timers.append(fn)
 
 
-KEYS = {
-    5: 'Right Right Down Down Left Up',
-    6: 'Left Left Left space Up space Right space',
-    7: 'Left Left Left space b Down b Right Right b',
-    9: 'Right Right Right Down Down Down Right Right',
-    10: 'Right Right Right Right Down Down Down Right Right Down',
-    11: 'Right Right Right Right Down Down Down Right z z z z z z z z z z z z',
-    12: 'Up w Down Down w z w',
-    13: '',
-}
-
-
-def run_day(n):
+def load(n):
     src = day_source(n)
     scr = Fake()
     fake = types.ModuleType('turtle')
@@ -65,38 +63,108 @@ def run_day(n):
     sys.modules['turtle'] = fake
     g = {'__name__': '__main__'}
     exec(compile(src, f'day{n:02d}.py', 'exec'), g)
-    keys = KEYS.get(n) or KEYS.get(max([k for k in KEYS if k <= n] or [0]), '')
-    for k in keys.split():
+    return src, g, scr
+
+
+def press(scr, keys):
+    """按一串键：可以是 'Up Up Left' 这样的键名，也可以是求解器的 'UUL' 这样的走法"""
+    names = keys.split() if ' ' in keys else [KEYNAME[c] for c in keys]
+    for k in names:
         scr.keys[k]()
-        while scr.timers:
+        while scr.timers:          # 水在流：一格一格流完
             scr.timers.pop(0)()
-    if n >= 13:   # 第 13 天：把团团用木块围起来，看能不能赢
-        g['wood'] = 4
-        g['mx'], g['my'] = 6, 2
-        g['px'], g['py'] = 6, 4
-        g['grid'][3][6] = '.'
-        for (x, y) in [(5, 2), (7, 2), (6, 1)]:
-            g['grid'][y][x] = 'W'
-        g['fx'], g['fy'] = 0, -1
-        scr.keys['b']()
-        assert g['won'], '围住团团以后应该赢'
-    if n >= 10:   # 走到团团身上会被抓住
-        g['won'] = False; g['caught'] = False; g['history'].clear() if 'history' in g else None
-        g['grid'][1][6] = '.'; g['grid'][2][5] = '.'
-        g['px'], g['py'], g['mx'], g['my'] = 5, 1, 6, 1
-        scr.keys['Right']()
-        assert g['caught'], '走到团团那一格应该被抓住'
-    return src
+
+
+KEYS = {
+    5: 'Up Up Left Left Down Right',
+    6: 'Left Left Left Left Up Left space',
+    7: 'Left Left Left Left Up Left space b',
+    8: 'Up Up Left Left Left Left Left',
+}
+
+
+def check_day(n, src, g, scr, levels):
+    keys = KEYS.get(n) or KEYS.get(max([k for k in KEYS if k <= n] or [0]), '')
+    if n <= 8 and keys:
+        press(scr, keys)
+    if n == 6:
+        assert g['wood'] == 1, '第 6 天：应该挖到一块木头'
+    if n == 7:
+        assert g['wood'] == 0 and g['grid'][6][4] == 'W', '第 7 天：木块应该放回去了'
+    if n < 9:
+        return
+    # 第 9 天起：金牌走法必须能赢，回合数必须对
+    lv0 = levels[0]
+    keys0 = lv0['solution']
+    if n >= 10:
+        scr.keys['r']()
+    press(scr, keys0)
+    assert g['won'], f'第 {n} 天：第 1 关的金牌走法应该能赢'
+    assert g['turns'] == lv0['gold'], (n, g['turns'], lv0['gold'])
+    if n >= 11:
+        assert g['stars']() == 3
+    if n >= 10:   # 撤销一步，就不算赢了；再撤销到底，回到开局
+        scr.keys['z']()
+        assert not g['won'] and g['turns'] == lv0['gold'] - 1
+        for i in range(40):
+            scr.keys['z']()
+        assert g['turns'] == 0 and len(g['history']) == 0
+    # 走到团团旁边的草地上，团团走过来就被抓住
+    if n >= 10:
+        scr.keys['r']()
+    g['grid'][5][8] = '.'
+    g['px'], g['py'] = 8, 6
+    g['turns'] = 1
+    g['end_turn']()
+    assert (g['mx'], g['my']) == (8, 5) and not g['caught']
+    g['px'], g['py'] = 8, 6
+    g['turns'] = 1
+    g['end_turn']()
+    assert g['caught'], f'第 {n} 天：团团走到你身上，应该被抓住'
+    if n >= 12:   # 每一关都试一遍
+        for i, lv in enumerate(levels):
+            scr.keys['r']()
+            while g['level'] != i:
+                scr.keys['n']()
+            press(scr, lv['solution'])
+            assert g['won'] and g['turns'] == lv['gold'], (n, lv['name'], g['turns'], lv['gold'])
+        scr.keys['n']()
+        assert g['level'] == 0
+
+
+def levels_with_solutions(n):
+    """从第 n 天的程序里拿出关卡，用求解器算一遍金牌走法"""
+    _, g, _ = load(n)
+    if 'LEVELS' in g:
+        raw = g['LEVELS']
+    else:   # 第 12 天以前只有一张地图，就是第 1 关
+        raw = [{'name': '第 1 关', 'kind': 'chase', 'gold': g.get('GOLD', 12), 'map': g['MAP']}]
+    out = []
+    for lv in raw:
+        best, keys = solve.solve(lv)
+        assert best is not None, f'{lv["name"]}：求解器没找到赢法'
+        assert best == lv['gold'], f'{lv["name"]}：最少 {best} 回合，可总稿里写的金牌是 {lv["gold"]}'
+        d = dict(lv); d['solution'] = keys; d.setdefault('buckets', 0)
+        out.append(d)
+    return out
 
 
 def test():
     os.makedirs(os.path.join(ROOT, 'isle', 'code'), exist_ok=True)
     srcs = {}
+    lv_all = levels_with_solutions(DAYS)
     for n in range(1, DAYS + 1):
-        srcs[n] = run_day(n)
-        open(os.path.join(ROOT, 'isle', 'code', f'day{n:02d}.py'), 'w', encoding='utf-8').write(srcs[n])
-        print(f'第 {n:2} 天  {len(srcs[n].splitlines()):3} 行  ok')
-    return srcs
+        src, g, scr = load(n)
+        levels = lv_all if n >= 12 else lv_all[:1]
+        if n == 12:
+            levels = lv_all[:2]
+        check_day(n, src, g, scr, levels)
+        srcs[n] = src
+        open(os.path.join(ROOT, 'isle', 'code', f'day{n:02d}.py'), 'w', encoding='utf-8').write(src)
+        print(f'第 {n:2} 天  {len(src.splitlines()):3} 行  ok')
+    for lv in lv_all:
+        print(f'  {lv["name"]}：金牌 {lv["gold"]} 回合  {lv["solution"]}')
+    return srcs, lv_all
 
 
 # ---------- 网页 ----------
@@ -117,18 +185,18 @@ def code_block(n, srcs):
     return added, '<pre class="code">' + ''.join(rows) + '</pre>'
 
 
-def page(srcs):
+def page(srcs, levels):
     tpl = open(os.path.join(HERE, 'page.html'), encoding='utf-8').read()
     def rep(m):
         n = int(m.group(1))
         added, block = code_block(n, srcs)
-        if n == 8:
-            return block
         lines = len(srcs[n].splitlines())
         return (f'<div class="codehead"><span>第 {n} 天的程序 · {lines} 行 · 黄底的 {added} 行是今天新加或改过的</span>'
                 f'<span><button class="tbtn" type="button" data-only-new>只看今天新加的行</button> <a class="dl" href="code/day{n:02d}.py" download="isle.py">下载这一天的完整程序</a></span></div>' + block)
     out = re.sub(r'<!--CODE (\d+)-->', rep, tpl)
     js = open(os.path.join(HERE, 'app.js'), encoding='utf-8').read()
+    data = [{k: lv[k] for k in ('name', 'kind', 'gold', 'silver', 'buckets', 'tip', 'map', 'solution')} for lv in levels]
+    js = js.replace('/*@LEVELS*/[]', json.dumps(data, ensure_ascii=False))
     out = out.replace('<!--APP-->', '<script>\n' + js + '\n</script>')
     ids = re.findall(r'\sid="([^"]+)"', out)
     dup = sorted({i for i in ids if ids.count(i) > 1})
@@ -140,6 +208,6 @@ def page(srcs):
 
 
 if __name__ == '__main__':
-    s = test()
+    s, lv = test()
     if '--test' not in sys.argv:
-        page(s)
+        page(s, lv)

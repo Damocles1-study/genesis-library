@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="小岛工坊：两周，每天三四十分钟，用 Python 自带的小海龟做一个能玩的方格小游戏。写给四年级左右、学过一点图形化编程的读者，大人也能陪着做。">
+<meta name="description" content="小岛工坊：两周，每天三四十分钟，用 Python 自带的小海龟做一个有四关、有星星、能撤销的方格策略小游戏。写给四年级左右、学过一点图形化编程的读者，大人也能陪着做。">
 <title>小岛工坊</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%234a90c8'/%3E%3Crect x='6' y='8' width='20' height='16' fill='%237cc35a'/%3E%3Ccircle cx='13' cy='16' r='3' fill='%23fff'/%3E%3Ccircle cx='21' cy='18' r='3' fill='%23e53935'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -65,7 +65,7 @@ ol.steps li{margin:.35em 0}
 .window .tb{display:flex;align-items:center;gap:6px;background:#e6e6e6;color:#333;font-size:12px;padding:4px 10px}
 .window .tb i{width:10px;height:10px;border-radius:50%;background:#ff5f57;display:inline-block}
 .window .tb i+i{background:#febc2e}.window .tb i+i+i{background:#28c840}
-.window canvas{border:0;border-radius:0;margin:0 auto}
+.window canvas{display:block;border:0;border-radius:0;margin:0 auto}
 .daymap{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:8px;margin:1em 0}
 .daymap a{display:block;background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:8px 10px;text-decoration:none;color:var(--ink)}
 .daymap a b{font-family:var(--f-display);font-weight:400;font-size:19px;color:var(--main)}
@@ -97,6 +97,30 @@ th{color:var(--ink-3);font-weight:400;font-size:13px}
 .scroll-x{overflow-x:auto}
 .foot{margin-top:4em;border-top:1px solid var(--rule);padding-top:1em;font-size:14px;color:var(--ink-3)}
 @media (max-width:480px){h2{font-size:26px}.dhead .no{font-size:36px}pre.code{font-size:12.5px}}
+
+.story{background:var(--card);border:2px dashed var(--main);border-radius:12px;padding:10px 16px;margin:1em 0}
+.story>b{font-family:var(--f-display);font-weight:400;font-size:19px;color:var(--main)}
+.story p{margin:.25em 0}
+.story .goal{font-size:15px;color:var(--ink-2)}
+.story .goal::before{content:"🎯 ";}
+.lvls{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:4px 0 8px}
+.lvls button{font:inherit;font-size:14px;line-height:1.25;border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:10px;padding:4px 12px;cursor:pointer;display:flex;flex-direction:column;align-items:center}
+.lvls button small{color:#c98a00;font-size:13px;letter-spacing:1px}
+.lvls button.on{border-color:var(--main);box-shadow:inset 0 -3px 0 var(--main)}
+.ctrl{display:flex;gap:18px;justify-content:center;align-items:center;flex-wrap:wrap;margin:6px 0}
+.acts{display:grid;grid-template-columns:repeat(2,auto);gap:6px}
+.acts button{font:inherit;font-size:15px;border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:8px;padding:3px 12px;cursor:pointer;min-width:84px;line-height:1.3}
+.acts button small{display:block;font-size:11px;color:var(--ink-3)}
+.pad button{font-size:18px;border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:8px;cursor:pointer}
+.tipline{font-size:14px;color:var(--ter);text-align:center;margin:.2em 0}
+details.rules{margin-top:.6em;font-size:15px}
+details.rules summary{cursor:pointer;font-weight:700;color:var(--main)}
+details.rules ol{padding-left:1.4em;margin:.4em 0}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin:.4em 0 1em}
+.badges span{font-size:13px;border:1px solid var(--rule);border-radius:999px;padding:1px 10px;color:var(--ink-3)}
+.badges span.ok{background:var(--main);color:var(--paper);border-color:var(--main)}
+.queue{font-size:13px;color:var(--ink-3);min-height:1.6em;margin:.2em 0}
+.queue span{font-family:var(--f-mono);font-size:12px;border:1px solid var(--rule);border-radius:4px;padding:0 4px;margin:2px;display:inline-block;background:var(--paper)}
 </style>
 </head>
 <body>
@@ -113,40 +137,56 @@ th{color:var(--ink-3);font-weight:400;font-size:13px}
 <section class="hero" id="top">
   <div class="eyebrow">创世书房 · 动手小书 · 两周做完</div>
   <h1>小岛工坊<small>两周，用 Python 做一个方格小游戏</small></h1>
-  <p class="lead">每天三四十分钟，用电脑里就能装上的 Python 和它自带的“小海龟”，一天加一样东西：先画一个格子，再画一座岛，然后让你在岛上走、挖树、放木块，再请来一个会追你的小怪“团团”。第十三天，你会有一个真的能玩的游戏。</p>
+  <p class="lead">每天三四十分钟，用电脑里就能装上的 Python 和它自带的“小海龟”，一天加一样东西：先画一个格子，再画一座岛，然后让你在岛上走、挖树、放木块，再请来一只小怪“团团”。它会追你，也会躲你。第九天，你的游戏就能赢；第十三天，它有四关、有星星、能撤销、能倒水。</p>
   <p>写给四年级左右、学过一点图形化编程的读者，大人也能陪着做。读过书房里《一块一块》第十部“程”的前几章（变量、如果、重复、函数）会更顺；没读过也行，每一行都会讲。</p>
 </section>
 
 <section class="fig" id="playFig" aria-label="先玩一下">
   <div class="lab">装置 · 先玩一下</div>
   <h4>十三天以后，你会做出这个</h4>
-  <div class="window"><div class="tb"><i></i><i></i><i></i><span>小岛工坊</span></div><canvas aria-label="小岛"></canvas></div>
-  <div class="btns">
+  <div class="lvls" role="group" aria-label="选关"></div>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>小岛工坊</span></div><canvas aria-label="小岛：方向键或在上面滑动来走"></canvas></div>
+  <p class="tipline"></p>
+  <div class="ctrl">
     <div class="pad"><span></span><button data-k="Up" aria-label="上">↑</button><span></span><button data-k="Left" aria-label="左">←</button><button data-k="Down" aria-label="下">↓</button><button data-k="Right" aria-label="右">→</button></div>
+    <div class="acts"><button data-k="dig">挖<small>空格</small></button><button data-k="build">放木块<small>B</small></button><button data-k="pour">倒水<small>W</small></button><button data-k="undo">撤销<small>Z</small></button></div>
   </div>
-  <div class="btns"><button data-k="dig">挖（空格）</button><button data-k="build">放木块（B）</button><button data-k="pour">倒水（W）</button><button data-k="undo">撤销（Z）</button><button data-k="reset">重来</button></div>
-  <p class="say"></p>
-  <p style="font-size:14px;color:var(--ink-3);margin:0">白点是你，黑色的小点是眼睛（你面朝哪边）。红点是团团：你每走两步，它朝你走一步。挖树得木头，用木块、石头、水把团团四面围住，就赢了。这个网页版只是让你先看看；真正的游戏，要你自己一行一行做出来。</p>
+  <div class="btns"><button data-k="reset">重来</button><button data-k="next">下一关</button><button data-k="hint">提示一步</button><button data-k="replay">看金牌走法</button></div>
+  <p class="say" aria-live="polite"></p>
+  <details class="rules"><summary>规则（一共七条）</summary>
+    <ol>
+      <li><b>目标</b>：把团团四面都堵住，让它一步也走不了。</li>
+      <li><b>回合</b>：你走一步、挖一下、放一块、倒一桶水，都算一回合。只转身不算。</li>
+      <li><b>团团每两回合走一步</b>。它身上发金光，说明你再做一件事，它就要走了。</li>
+      <li><b>团团很倔</b>：它只朝“离你远的那一边”走（左右离得远就走左右，上下离得远就走上下，一样远先走左右）。那一格走不通，它就站着生气，不会绕路。</li>
+      <li><b>红团团追你</b>，走到你身上就抓住你；<b>蓝团团躲你</b>，你站在它旁边，那一边就算堵上了。</li>
+      <li><b>团团只走草地</b>，不敢踩沙子；你草地沙滩都能走，所以沙滩是你的安全地带。</li>
+      <li><b>挖树得一块木头</b>，木块只能放在草地上。有的关给你水桶：一桶水最多弄湿 6 格草地，先近后远，沙子、石头、木块都能挡住它。</li>
+    </ol>
+    <p>用的回合越少，星星越多。每一关的“金牌”回合数，是电脑把所有走法都试一遍算出来的最少回合。</p>
+  </details>
+  <p style="font-size:14px;color:var(--ink-3);margin:.4em 0 0">白点是你，黑色小点是你的眼睛（面朝哪边）。手机上可以点按钮，也可以在小岛上滑一下。星星只记在这台电脑的浏览器里。这个网页版是让你先玩一玩；真正的游戏，要你自己一行一行做出来，规则一模一样。</p>
 </section>
 
 <h2 id="map">十四天的地图</h2>
-<p>一天一格。做完一天，在那一天最后点“我做完了”，这里就会亮起来。<span class="tally"></span></p>
+<p>一天一格。做完一天，在那一天最后点“我做完了”，这里就会亮起来。<span class="tally"></span>　游戏星星：<span class="starsum"></span></p>
 <div class="daymap">
   <a href="#d1"><b>1 · 一格</b><span>画一个正方形；格子的号码</span></a>
   <a href="#d2"><b>2 · 一片</b><span>两层重复，画满 160 格</span></a>
   <a href="#d3"><b>3 · 地图</b><span>用一串串字画出小岛</span></a>
-  <a href="#d4"><b>4 · 你</b><span>变量记住你在哪儿</span></a>
+  <a href="#d4"><b>4 · 你和团团</b><span>在地图里找到 P 和 M</span></a>
   <a href="#d5"><b>5 · 走</b><span>方向键；不能走进水里</span></a>
   <a href="#d6"><b>6 · 挖</b><span>面朝哪边；挖树得木头</span></a>
   <a href="#d7"><b>7 · 放</b><span>把木块放回地图上</span></a>
-  <a href="#d8"><b>8 · 设计你的岛</b><span>不写新代码，画自己的地图</span></a>
-  <a href="#d9"><b>9 · 团团</b><span>一个会追你的小怪</span></a>
-  <a href="#d10"><b>10 · 抓住了</b><span>真和假；游戏结束</span></a>
-  <a href="#d11"><b>11 · 撤销</b><span>一摞记录：栈</span></a>
-  <a href="#d12"><b>12 · 倒水</b><span>一圈一圈：队列</span></a>
-  <a href="#d13"><b>13 · 围住它</b><span>赢的条件；游戏完成</span></a>
-  <a href="#d14"><b>14 · 秀一秀</b><span>改成你的游戏，给家人玩</span></a>
+  <a href="#d8"><b>8 · 回合</b><span>团团醒了：每两回合走一步</span></a>
+  <a href="#d9"><b>9 · 输和赢</b><span>被抓住，或者围住它</span></a>
+  <a href="#d10"><b>10 · 撤销和重来</b><span>一摞记录：栈</span></a>
+  <a href="#d11"><b>11 · 星星</b><span>回合越少，星星越多</span></a>
+  <a href="#d12"><b>12 · 关卡</b><span>装着字典的列表；蓝团团</span></a>
+  <a href="#d13"><b>13 · 水桶</b><span>一格一格流：队列</span></a>
+  <a href="#d14"><b>14 · 你的关卡</b><span>设计一关，请家人来玩</span></a>
 </div>
+<div class="badges" aria-label="成就"></div>
 
 <section id="prep">
 <h2>开工前：准备一次就够</h2>
@@ -169,7 +209,7 @@ th{color:var(--ink-3);font-weight:400;font-size:13px}
 <div class="box">
   <h3>每天怎样做</h3>
   <ol>
-    <li>先看那一天的“窗口长这样”，说一说今天要做出什么。</li>
+    <li>先读“小岛日记”，看那一天的“窗口长这样”，说一说今天要做出什么。</li>
     <li>打开你的 <code>isle.py</code>，把程序里<b>黄底的行</b>打进去，放在和网页上一样的位置。没有黄底的行，昨天已经有了。</li>
     <li>按 <kbd>F5</kbd> 运行，和“窗口长这样”比一比。</li>
     <li>读“这几行是什么意思”，再试一个“挑战”。</li>
@@ -185,14 +225,16 @@ th{color:var(--ink-3);font-weight:400;font-size:13px}
     <li><b>做完后</b>，请孩子演示，再指着一行问：“这一行删掉会怎样？”让他试一试，再改回来。</li>
     <li><b>最后</b>，念那一天的两个小问题，请孩子回答；答案收在问题里，点开就能对。</li>
   </ol>
-  <p>每天三四十分钟就停，做不完明天接着做。第 1 天的程序最长，可以直接下载，把时间花在“改一改，看看会怎样”上；从第 2 天起，每天只需要打十几到三十几行。卡住了，先看那一天的“出错了怎么办”；还不行，再请孩子把报错的最后一行念给 AI 助手听（用大人的账号，大人在旁边），问“这是什么意思”，别让它直接把整段代码改好。</p>
+  <p>每天三四十分钟就停，做不完明天接着做。第 1 天的程序可以直接下载，把时间花在“改一改，看看会怎样”上；从第 2 天起，每天要打十几到四五十行，第 12、13 天另有可以直接复制的关卡地图。第 9 天起游戏就能输能赢了，那时候请您也来玩一局：孩子会很得意。卡住了，先看那一天的“出错了怎么办”；还不行，再请孩子把报错的最后一行念给 AI 助手听（用大人的账号，大人在旁边），问“这是什么意思”，别让它直接把整段代码改好。</p>
 </div>
 </section>
+
 
 <!-- ============ 第 1 天 ============ -->
 <section class="day" id="d1">
   <div class="dhead"><span class="no">1</span><h2>一格</h2></div>
   <p class="meta">约 30 分钟 · 今天学到：<b>import</b>（请来帮手）、<b>函数</b>（教电脑一个新词）、<b>坐标</b></p>
+  <div class="story"><b>小岛日记 · 第 1 天</b><p>海上漂来一张空白的方格纸。传说只要在上面画满格子，格子就会变成一座真的小岛。先画第一格吧。</p><p class="goal">今天做完，你能：让电脑在窗口里画出三个彩色的格子。</p></div>
   <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 1 天 · 窗口长这样</span></div><canvas data-stage="1" aria-label="窗口里左上角有三个格子：草地、水和石头"></canvas></div>
   <p>小岛是一格一格的，所以今天只学一件事：<b>画一个格子</b>。会画一格，就会画一百格。</p>
   <!--CODE 1-->
@@ -216,7 +258,7 @@ th{color:var(--ink-3);font-weight:400;font-size:13px}
   <div class="box try">
     <h3>挑战</h3>
     <ul>
-      <li>在最后加一行，在第 2 列、第 1 行画一棵树，树的颜色是 <code>'#2e7d32'</code>。</li>
+      <li>在最后加一行，在第 2 列、第 1 行画一块沙滩，沙滩的颜色是 <code>'#e8d48a'</code>。</li>
       <li>把 <code>SIZE = 36</code> 改成 60，再运行。为什么只改一处，三个格子全变大了？</li>
       <li>把 <code>for i in range(4)</code> 里的 4 改成 3，会画出什么？（记得改回来。）</li>
     </ul>
@@ -238,15 +280,16 @@ th{color:var(--ink-3);font-weight:400;font-size:13px}
 <section class="day" id="d2">
   <div class="dhead"><span class="no">2</span><h2>一片</h2></div>
   <p class="meta">约 25 分钟 · 今天学到：<b>重复里面套重复</b>（两层循环）</p>
+  <div class="story"><b>小岛日记 · 第 2 天</b><p>一格太小了，站不下一个人。要 16 列、10 行，一共 160 格。一格一格画？手会酸的。让电脑替你重复。</p><p class="goal">今天做完，你能：一眨眼画满一大片草地。</p></div>
   <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 2 天 · 窗口长这样</span></div><canvas data-stage="2" aria-label="窗口里画满了 16 列 10 行的草地"></canvas></div>
-  <p>小岛有 16 列、10 行。一格一格写 160 行 <code>square</code>？太累了。我们让电脑重复：<b>每一行里，从左到右画 16 格；一共画 10 行。</b></p>
+  <p>小岛有 16 列、10 行。我们让电脑重复：<b>每一行里，从左到右画 16 格；一共画 10 行。</b></p>
   <!--CODE 2-->
   <div class="box why">
     <h3>这几行是什么意思</h3>
     <ul>
       <li><code>for y in range(H):</code> 让 <code>y</code> 依次等于 0、1、2……9，每一次都做一遍下面缩进的事。</li>
       <li>里面又有一个 <code>for x in range(W):</code>，让 <code>x</code> 依次等于 0 到 15。外面走一步，里面走一整圈：像读书，一行读完，再换下一行。</li>
-      <li><code>screen.tracer(0)</code> 和 <code>screen.update()</code>：小海龟画得很慢。先让它“偷偷画”，画完 160 格再一起显示出来，一眨眼就好。</li>
+      <li><code>screen.tracer(0)</code> 和 <code>screen.update()</code>：小海龟画得很慢。先让它“偷偷画”，画完 160 格再一起显示出来。</li>
     </ul>
   </div>
   <div class="box try">
@@ -265,17 +308,18 @@ th{color:var(--ink-3);font-weight:400;font-size:13px}
 <section class="day" id="d3">
   <div class="dhead"><span class="no">3</span><h2>地图</h2></div>
   <p class="meta">约 35 分钟 · 今天学到：<b>列表</b>、<b>字符串</b>、<b>字典</b></p>
+  <div class="story"><b>小岛日记 · 第 3 天</b><p>草地长出来了，可四周还没有海。今天用字来画地图：写下什么字，岛上就长出什么。</p><p class="goal">今天做完，你能：画出一座有海、沙滩、树和石头的小岛，还能自己改它的样子。</p></div>
   <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 3 天 · 窗口长这样</span></div><canvas data-stage="3" aria-label="一座小岛：四周是水，有沙滩、草地、树和石头"></canvas></div>
-  <p>全是草地太单调。我们用字来画地图：一行字就是小岛的一行，一个字就是一格。<code>~</code> 是水，<code>.</code> 是草地，<code>:</code> 是沙滩，<code>#</code> 是石头，<code>T</code> 是树。把 <code>MAP</code> 那几行眯着眼看，是不是已经能看出小岛的样子？</p>
+  <p>一行字就是小岛的一行，一个字就是一格。<code>~</code> 是水，<code>.</code> 是草地，<code>:</code> 是沙滩，<code>#</code> 是石头，<code>T</code> 是树。把 <code>MAP</code> 那几行眯着眼看，是不是已经能看出小岛的样子？中间那三块石头围成一个小窝，记住它，第 4 天会有谁住进去。</p>
   <!--CODE 3-->
   <div class="box why">
     <h3>这几行是什么意思</h3>
     <ul>
       <li><code>MAP = [ … ]</code> 是一个<b>列表</b>：方括号里放了 10 样东西，每样是一行字（字符串），用逗号隔开。</li>
-      <li><code>COLORS = { … }</code> 是一个<b>字典</b>：像查字典，左边是“字”，右边是“意思”。<code>COLORS['T']</code> 查出来是树的绿色。</li>
+      <li><code>COLORS = { … }</code> 是一个<b>字典</b>：像查字典，左边是“字”，右边是“意思”。<code>COLORS['#']</code> 查出来是石头的灰色。树 <code>T</code> 查出来是草地的绿，因为树底下就是草地；<code>draw()</code> 里再给它画一个深绿的圆树冠。</li>
       <li><code>grid.append(list(row))</code>：把每一行字拆成一个一个的格子，放进 <code>grid</code>。为什么要拆？字符串不能改，拆开以后，第 6 天才能把树挖掉。</li>
       <li><code>grid[y][x]</code>：先找第 <code>y</code> 行，再找这一行里的第 <code>x</code> 格。<b>先行，后列</b>，别弄反。</li>
-      <li><code>def draw():</code> 把“画整个小岛”打包成一个词。以后小岛一变，就喊一声 <code>draw()</code>。</li>
+      <li><code>dot()</code> 在一格正中间点一个圆点；<code>dot(x - 0.12, y - 0.12, …)</code> 往左上挪一点，就成了石头上的亮光。</li>
     </ul>
   </div>
   <div class="box try">
@@ -283,6 +327,7 @@ th{color:var(--ink-3);font-weight:400;font-size:13px}
     <ul>
       <li>在 <code>MAP</code> 里把几个 <code>.</code> 改成 <code>T</code>，种几棵新树。每行要保持 16 个字！</li>
       <li>把水的颜色改成你喜欢的蓝色。颜色可以写成 <code>'#'</code> 加 6 个数字字母，也可以直接写英文，比如 <code>'skyblue'</code>。</li>
+      <li>让树冠大一点：<code>SIZE * 0.8</code> 改成 <code>SIZE * 0.95</code>。</li>
     </ul>
   </div>
   <div class="box err">
@@ -292,35 +337,38 @@ th{color:var(--ink-3);font-weight:400;font-size:13px}
       <li><code>IndexError: list index out of range</code>：有一行不是 16 个字，数一数。</li>
     </ul>
   </div>
-  <details class="q"><summary>小问题 1：<code>grid[4][3]</code> 是什么？</summary><p>第 4 行（<code>'~:.TT.........:~'</code>）的第 3 个字（从 0 数）：<code>T</code>，一棵树。</p></details>
+  <details class="q"><summary>小问题 1：<code>grid[3][4]</code> 是什么？</summary><p>第 3 行（<code>'~:..T...##...T:~'</code>）的第 4 个字（从 0 数）：<code>T</code>，一棵树。</p></details>
   <details class="q"><summary>小问题 2：<code>COLORS['#']</code> 查出来是什么？</summary><p><code>'#8a8a8a'</code>，石头的灰色。</p></details>
   <label class="done"><input type="checkbox"> 我做完了第 3 天</label>
 </section>
 
 <!-- ============ 第 4 天 ============ -->
 <section class="day" id="d4">
-  <div class="dhead"><span class="no">4</span><h2>你</h2></div>
-  <p class="meta">约 20 分钟 · 今天学到：<b>变量</b>记住会变的东西</p>
-  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 4 天 · 窗口长这样</span></div><canvas data-stage="4" aria-label="小岛中间多了一个白色圆点"></canvas></div>
-  <p>岛上该有个人了。你在哪儿？用两个变量记住：<code>px</code> 是第几列，<code>py</code> 是第几行。今天它们还不会变，明天就会。</p>
+  <div class="dhead"><span class="no">4</span><h2>你和团团</h2></div>
+  <p class="meta">约 30 分钟 · 今天学到：<b>变量</b>记住会变的东西、<b>在重复里找东西</b></p>
+  <div class="story"><b>小岛日记 · 第 4 天</b><p>你在沙滩上醒来。石头窝里有个圆滚滚的红东西在打呼噜，它叫团团。它现在还在睡，第 8 天就会醒。</p><p class="goal">今天做完，你能：在地图上写一个 <code>P</code> 和一个 <code>M</code>，你和团团就出现在那儿。</p></div>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 4 天 · 窗口长这样</span></div><canvas data-stage="4" aria-label="小岛上多了白色的你和红色的团团"></canvas></div>
+  <p>你在哪儿？用两个变量记住：<code>px</code> 是第几列，<code>py</code> 是第几行。团团也一样：<code>mx</code>、<code>my</code>。可是我们不想自己数格子，所以在地图上写一个 <code>P</code>（你）和一个 <code>M</code>（团团），让电脑去找。</p>
   <!--CODE 4-->
   <div class="box why">
     <h3>这几行是什么意思</h3>
     <ul>
-      <li><code>px, py = 7, 4</code>：一次给两个变量赋值，<code>px</code> 是 7，<code>py</code> 是 4。</li>
-      <li><code>def dot(…)</code>：在一格的正中间点一个圆点。格子的左上角往右挪半格、往下挪半格，就是正中间。</li>
-      <li><code>draw()</code> 最后多了一行：画完地图，再把你画上去。<b>先画的在下面，后画的在上面</b>，所以“你”要最后画。</li>
+      <li>地图有两行变了：第 4 行的石头窝里多了 <code>M</code>，第 7 行的沙滩边多了 <code>P</code>。</li>
+      <li>拆地图的那几行变长了：一格一格地看，看到 <code>'P'</code>，就记下 <code>px, py = x, y</code>，再把这一格改回草地 <code>'.'</code>（<code>COLORS</code> 里没有 <code>P</code>，不改回来会出错）。看到 <code>'M'</code> 也一样。</li>
+      <li><code>px, py = x, y</code>：一次给两个变量赋值。</li>
+      <li><code>draw()</code> 最后多了几行：画完地图，再把你画上去（白色），再画团团（红色，加两只白眼睛）。<b>先画的在下面，后画的在上面</b>，所以你们要最后画。</li>
     </ul>
   </div>
   <div class="box try">
     <h3>挑战</h3>
     <ul>
       <li>把你换成黄色的：<code>'white'</code> 改成 <code>'gold'</code>。</li>
-      <li>把 <code>px, py</code> 改成 <code>2, 2</code>，你跑到哪儿去了？改成 <code>0, 0</code> 呢？（站在水里了！明天就不许了。）</li>
+      <li>在地图上把 <code>P</code> 挪到别处（记得原来那一格写回 <code>.</code> 或 <code>:</code>），你就跑过去了。</li>
+      <li>给团团画一张嘴：在眼睛下面再点一个小一点的黑点。坐标该写多少？</li>
     </ul>
   </div>
   <details class="q"><summary>小问题 1：要是先画你、再画地图，会怎样？</summary><p>你会被地图盖住，看不见了。</p></details>
-  <details class="q"><summary>小问题 2：<code>SIZE * 0.7</code> 是多少？</summary><p>36 × 0.7 = 25.2，圆点大约是格子的七成大。</p></details>
+  <details class="q"><summary>小问题 2：要是地图上忘了写 <code>P</code>，会怎样？</summary><p><code>px</code> 从来没有被赋值，画你的时候会出错：<code>NameError: name 'px' is not defined</code>。</p></details>
   <label class="done"><input type="checkbox"> 我做完了第 4 天</label>
 </section>
 
@@ -328,8 +376,9 @@ th{color:var(--ink-3);font-weight:400;font-size:13px}
 <section class="day" id="d5">
   <div class="dhead"><span class="no">5</span><h2>走</h2></div>
   <p class="meta">约 40 分钟 · 今天学到：<b>按键事件</b>、<b>如果</b>、<b>真和假</b></p>
+  <div class="story"><b>小岛日记 · 第 5 天</b><p>腿麻了，该站起来走走了。不过海水很凉，石头和树也撞不过去。</p><p class="goal">今天做完，你能：用方向键在岛上走来走去。</p></div>
   <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 5 天 · 窗口长这样（按方向键会走）</span></div><canvas data-stage="5" aria-label="和第 4 天一样，但按方向键白点会走"></canvas></div>
-  <p>今天是最好玩的一天：按方向键，你就走。可是不能走进水里，也不能穿过树和石头。</p>
+  <p>今天是最好玩的一天：按方向键，你就走。我们还在小岛下面写一行小字，告诉玩的人怎样操作。</p>
   <!--CODE 5-->
   <div class="box why">
     <h3>这几行是什么意思</h3>
@@ -339,13 +388,14 @@ th{color:var(--ink-3);font-weight:400;font-size:13px}
       <li><code>can_walk</code> 回答一个“是不是”的问题：草地和沙滩是 <code>True</code>（真），别的都是 <code>False</code>（假）。<code>or</code> 是“或者”。</li>
       <li><code>if can_walk(nx, ny):</code> 只有能走，才挪过去。不能走，就站着不动。</li>
       <li><code>global px, py</code>：<code>px</code> 和 <code>py</code> 是写在最外面的变量，要在函数里改它们，得先说一声。</li>
+      <li><code>say()</code> 在屏幕上写一行字；<code>HELP</code> 就是那行说明。</li>
     </ul>
   </div>
   <div class="box try">
     <h3>挑战</h3>
     <ul>
-      <li>让你也能在水上走：在 <code>can_walk</code> 里加上 <code>or grid[y][x] == '~'</code>。走到最边上会怎样？（会出错！明天你就知道为什么最外一圈要是水了。改回来。）</li>
-      <li>让 <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> 也能走：再加四行 <code>screen.onkey(up, 'w')</code>……（第 12 天 <kbd>W</kbd> 要用来倒水，到时候再删掉。）</li>
+      <li>让你也能在水上走：在 <code>can_walk</code> 里加上 <code>or grid[y][x] == '~'</code>。走到最边上会怎样？（会出错！想一想为什么最外一圈要是水。改回来。）</li>
+      <li>让 <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> 也能走：再加三行 <code>screen.onkey(left, 'a')</code>……（<kbd>W</kbd> 先别用，第 13 天它要用来倒水。）</li>
     </ul>
   </div>
   <div class="box err">
@@ -364,8 +414,9 @@ th{color:var(--ink-3);font-weight:400;font-size:13px}
 <section class="day" id="d6">
   <div class="dhead"><span class="no">6</span><h2>挖</h2></div>
   <p class="meta">约 35 分钟 · 今天学到：<b>方向</b>、<b>计数</b>、<b>把数写进字里</b></p>
-  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 6 天 · 窗口长这样</span></div><canvas data-stage="6" aria-label="你有了眼睛，上面写着木头的数量和步数，两棵树被挖掉了"></canvas></div>
-  <p>你要记住自己<b>面朝哪边</b>，才知道挖哪一棵树。我们给你画一只眼睛，再在窗口上面写上“木头几块、走了几步”。按 <kbd>空格</kbd> 挖掉面前的树。</p>
+  <div class="story"><b>小岛日记 · 第 6 天</b><p>岛上有树。树能变成木头，木头能盖东西。可是挖哪一棵？当然是你正看着的那一棵。</p><p class="goal">今天做完，你能：面朝一棵树按空格，把它变成一块木头。</p></div>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 6 天 · 窗口长这样</span></div><canvas data-stage="6" aria-label="你有了眼睛，上面写着木头的数量，一棵树被挖掉了"></canvas></div>
+  <p>你要记住自己<b>面朝哪边</b>，才知道挖哪一棵树。我们给你画一只眼睛，再在窗口上面写上“木头几块”。按 <kbd>空格</kbd> 挖掉面前的树。</p>
   <!--CODE 6-->
   <div class="box why">
     <h3>这几行是什么意思</h3>
@@ -373,17 +424,17 @@ th{color:var(--ink-3);font-weight:400;font-size:13px}
       <li><code>fx, fy</code> 记着你面朝哪边，和走路用的 <code>dx, dy</code> 一样。每次按方向键，先转身；前面是树走不过去，也会转过去看着它。</li>
       <li><code>front()</code> 算出你面前那一格：你的位置加上面朝的方向。</li>
       <li><code>wood = wood + 1</code>：木头多一块。<b>拿原来的数加 1，再放回去。</b></li>
-      <li><code>f'木头 {wood}'</code>：字前面有个 <code>f</code>，大括号里的变量会换成它现在的值。</li>
+      <li><code>f'木头 {wood}'</code>：字前面有个 <code>f</code>，大括号里的变量会换成它现在的值。<code>status()</code> 就是写在最上面的那一行。</li>
     </ul>
   </div>
   <div class="box try">
     <h3>挑战</h3>
     <ul>
-      <li>让石头也能挖，挖一块石头得一块木头（有点奇怪，但能练手）。</li>
+      <li>让石头也能挖，挖一块石头得一块木头（有点奇怪，但能练手）。练完改回来，后面的关卡要靠石头挡团团。</li>
       <li>你的眼睛离中心远一点：把 <code>0.22</code> 改成 <code>0.3</code>。</li>
     </ul>
   </div>
-  <details class="q"><summary>小问题 1：你在 (5, 4)，面朝左，<code>front()</code> 是哪一格？</summary><p>(4, 4)。面朝左是 <code>(-1, 0)</code>，5 − 1 = 4。</p></details>
+  <details class="q"><summary>小问题 1：你在 (5, 6)，面朝左，<code>front()</code> 是哪一格？</summary><p>(4, 6)。面朝左是 <code>(-1, 0)</code>，5 − 1 = 4。在第 1 关的地图上，那儿正好是一棵树。</p></details>
   <details class="q"><summary>小问题 2：为什么最外一圈必须是水？</summary><p>你走不进水里，所以永远站不到最外一圈，你面前的那一格也就永远在地图里面。要是最边上是草地，你走过去，面前那一格就跑到地图外面，<code>grid[ty][tx]</code> 会出错。</p></details>
   <label class="done"><input type="checkbox"> 我做完了第 6 天</label>
 </section>
@@ -392,220 +443,291 @@ th{color:var(--ink-3);font-weight:400;font-size:13px}
 <section class="day" id="d7">
   <div class="dhead"><span class="no">7</span><h2>放</h2></div>
   <p class="meta">约 25 分钟 · 今天学到：<b>改地图</b>、<b>并且</b></p>
+  <div class="story"><b>小岛日记 · 第 7 天</b><p>木头攒了一块。把它放回地上，就是一块挡路的木块。明天团团就要醒了，木块会派上大用场。</p><p class="goal">今天做完，你能：按 B 在面前的草地上放一块木块，也能把它挖回来。</p></div>
   <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 7 天 · 窗口长这样</span></div><canvas data-stage="7" aria-label="地图上多了一块棕色的木块"></canvas></div>
-  <p>挖来的木头要能用。按 <kbd>B</kbd>，在面前的空地上放一块木块（棕色）。木块也能挖回来。</p>
+  <p>按 <kbd>B</kbd>，在面前的<b>草地</b>上放一块木块（棕色）。沙滩上不能放：沙子太松，立不住。木块也能挖回来。</p>
   <!--CODE 7-->
   <div class="box why">
     <h3>这几行是什么意思</h3>
     <ul>
       <li><code>COLORS</code> 里多了 <code>'W'</code>：木块的棕色。地图上原来没有 <code>W</code>，是你放上去的。</li>
-      <li><code>if wood > 0 and can_walk(tx, ty):</code> 两件事<b>都</b>要成立：手里有木头，并且面前是空地。<code>and</code> 是“并且”。</li>
+      <li><code>if wood > 0 and grid[ty][tx] == '.' and (tx, ty) != (mx, my):</code> 三件事<b>都</b>要成立：手里有木头，并且面前是草地，并且团团不站在那儿。<code>and</code> 是“并且”。</li>
       <li><code>grid[ty][tx] = 'W'</code>：把地图上那一格换成木块。第 3 天把字拆成格子，就是为了这一步。</li>
     </ul>
   </div>
   <div class="box try">
     <h3>挑战</h3>
     <ul>
-      <li>挖五块木头，给自己搭一圈小屋（你站在中间，四面都是木块）。你出得来吗？</li>
+      <li>挖三块木头，再把它们放在团团的石头窝门口，看看团团是不是被关起来了。（今天它还不会动；第 9 天程序才会知道你赢了。）</li>
       <li>加一种新方块：花 <code>'F'</code>，颜色 <code>'pink'</code>，按 <kbd>F</kbd> 种花，花可以踩上去（<code>can_walk</code> 里要加什么？）。</li>
     </ul>
   </div>
   <details class="q"><summary>小问题 1：手里 0 块木头，按 B 会怎样？</summary><p>什么都不发生：<code>wood > 0</code> 不成立，<code>and</code> 后面就不用看了。</p></details>
-  <details class="q"><summary>小问题 2：能把木块放在水上吗？</summary><p>不能。<code>can_walk</code> 说水不能站，所以也不能放。</p></details>
+  <details class="q"><summary>小问题 2：能把木块放在沙滩上吗？</summary><p>不能。条件里写的是 <code>grid[ty][tx] == '.'</code>，只有草地才行。</p></details>
   <label class="done"><input type="checkbox"> 我做完了第 7 天</label>
 </section>
 
 <!-- ============ 第 8 天 ============ -->
 <section class="day" id="d8">
-  <div class="dhead"><span class="no">8</span><h2>设计你的岛</h2></div>
-  <p class="meta">约 30 分钟 · 今天不写新代码 · 今天学到：<b>备份</b></p>
-  <p>写了一周，歇一天手，动动脑。今天画一张你自己的地图。</p>
-  <ol class="steps">
-    <li><b>先备份</b>：在 IDLE 里点 File → Save As，存一份叫 <code>isle_day7.py</code>。以后改坏了，还有它。然后再 Save As 回 <code>isle.py</code>，接着在这一份上改。</li>
-    <li>在下面的装置里画地图：选一样东西，在格子上点或拖。</li>
-    <li>点“在上面的游戏里试玩”，看看好不好玩：树够不够？路通不通？</li>
-    <li>满意了，点“复制”，到 IDLE 里把原来的 <code>MAP = [</code> 到 <code>]</code> 那十二行整个换掉，按 <kbd>F5</kbd>。</li>
-  </ol>
-  <section class="fig" id="editFig">
+  <div class="dhead"><span class="no">8</span><h2>回合</h2></div>
+  <p class="meta">约 40 分钟 · 今天学到：<b>回合</b>、<b>比大小</b>、<b>余数</b>、<b>函数给出一个答案</b></p>
+  <div class="story"><b>小岛日记 · 第 8 天</b><p>团团醒了！它想跟着你，可它有两个怪脾气：走得慢，你做两件事它才走一步；还很倔，只往一个方向使劲，走不通就站着生气。它不敢踩沙子。</p><p class="goal">今天做完，你能：让团团活过来，按它的规矩走。</p></div>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 8 天 · 窗口长这样</span></div><canvas data-stage="8" aria-label="团团身上有一圈金光，上面写着回合数"></canvas></div>
+  <p>从今天起，游戏按<b>回合</b>来算：你走一步、挖一下、放一块，都是一回合（只转身不算）。每过两回合，团团走一步。快到它走的时候，它身上发一圈金光，提醒你。</p>
+  <p>团团只朝“<b>离你远的那一边</b>”走：你在它左边 3 格、下边 1 格，左右离得更远，它就往左走；那一格要是沙子、石头、树或者木块，它就站着不动。这条规矩简单得能算出来，所以你可以<b>提前想好</b>它会怎么走。下面的装置先玩一玩。</p>
+  <section class="fig" id="mobFig">
     <div class="lab">装置 · 第 8 天</div>
-    <h4>地图编辑器</h4>
-    <div class="btns"><button data-b="." class="on">草地 .</button><button data-b=":">沙滩 :</button><button data-b="T">树 T</button><button data-b="#">石头 #</button><button data-b="~">水 ~</button></div>
-    <canvas aria-label="地图编辑器：点格子换成选中的东西"></canvas>
+    <h4>团团往哪儿走</h4>
+    <div class="btns"><button data-m="you" class="on">点一格：你站这儿</button><button data-m="mob">点一格：团团站这儿</button></div>
+    <canvas aria-label="小岛：点一格把你放在那儿，看团团想往哪儿走"></canvas>
     <p class="say"></p>
-    <div class="btns"><button data-x="try">在上面的游戏里试玩</button><button data-x="copy">复制</button><button data-x="reset">换回原来的地图</button></div>
-    <textarea readonly aria-label="复制到程序里的地图"></textarea>
   </section>
-  <div class="box try">
-    <h3>好地图的三个小秘诀</h3>
+  <!--CODE 8-->
+  <div class="box why">
+    <h3>这几行是什么意思</h3>
     <ul>
-      <li>树别太少：要围住团团，至少要几块木头。</li>
-      <li>留几条窄路：一条一格宽的小路，放一块木头就能堵住。</li>
-      <li>你和团团别离得太近，不然一开局就被抓了。</li>
+      <li><code>end_turn()</code>：每做成一件事就喊它。回合加 1；<code>turns % 2 == 0</code> 是“回合数能被 2 整除”，就让团团走一步。<code>move</code>、<code>dig</code>、<code>build</code> 做成了事，都改成喊 <code>end_turn()</code>，再 <code>return</code>。</li>
+      <li><code>sign(n)</code>：一个会<b>给出答案</b>的函数（<code>return</code> 后面就是答案）。正数给 1，负数给 −1。<code>sign(px - mx)</code> 是 1，说明你在团团右边。</li>
+      <li><code>abs()</code> 是 Python 自带的“去掉负号”。<code>abs(py - my) > abs(px - mx)</code> 是“上下离得比左右远”，那就只走上下（<code>dx = 0</code>）；否则只走左右（<code>dy = 0</code>）。</li>
+      <li><code>mob_can_go</code>：团团只走草地。和你的 <code>can_walk</code> 不一样，所以要单独写一个。</li>
+      <li>画团团之前，如果 <code>turns % 2 == 1</code>（再一回合它就要走），先在它身后点一个大一点的金色圆：金光。</li>
     </ul>
   </div>
+  <div class="box try">
+    <h3>挑战</h3>
+    <ul>
+      <li>站在沙滩上，让团团追到沙滩边。它是不是站着不动了？为什么？</li>
+      <li>让团团跑得和你一样快：把 <code>turns % 2 == 0</code> 改成 <code>turns % 1 == 0</code>。玩一会儿，再改回来。</li>
+      <li>团团卡在石头后面一动不动。要让它会绕路，得让它像水一样一圈一圈地找路。这是书房里《链与树》第十七章的事，先记下来。</li>
+    </ul>
+  </div>
+  <div class="box err">
+    <h3>出错了怎么办</h3>
+    <ul>
+      <li>团团一动不动：看看 <code>end_turn()</code> 有没有在 <code>move</code> 里被喊到。缩进要和 <code>px, py = nx, ny</code> 对齐。</li>
+      <li>回合数不涨，但人在走：<code>move</code> 里还留着原来的 <code>draw()</code>，没换成 <code>end_turn()</code>。</li>
+    </ul>
+  </div>
+  <details class="q"><summary>小问题 1：你在 (9, 5)，团团在 (8, 4)，团团想往哪边走？</summary><p>你在它右边 1 格、下边 1 格，一样远，先走左右：往右。可 (9, 4) 是石头，它就站着不动。</p></details>
+  <details class="q"><summary>小问题 2：<code>7 % 2</code> 是多少？第 7 回合结束时团团会走吗？</summary><p>1（7 除以 2 余 1）。不是 0，所以不走；第 8 回合才走。</p></details>
   <label class="done"><input type="checkbox"> 我做完了第 8 天</label>
 </section>
 
 <!-- ============ 第 9 天 ============ -->
 <section class="day" id="d9">
-  <div class="dhead"><span class="no">9</span><h2>团团</h2></div>
-  <p class="meta">约 35 分钟 · 今天学到：<b>比大小</b>、<b>否则如果</b>、<b>余数</b></p>
-  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 9 天 · 窗口长这样</span></div><canvas data-stage="9" aria-label="地图上多了一个红色圆点：团团"></canvas></div>
-  <p>团团是一个红色的小怪，它只想贴着你。它不太聪明：只会朝你那边走，先试左右，走不通再试上下。</p>
+  <div class="dhead"><span class="no">9</span><h2>输和赢</h2></div>
+  <p class="meta">约 40 分钟 · 今天学到：<b>记住“是不是”的变量</b>、<b>提早离开函数</b> · 今天它变成了真正的游戏</p>
+  <div class="story"><b>小岛日记 · 第 9 天</b><p>团团追上你，就会一把抱住你，游戏结束。可你也能反过来：把它四面都堵住，让它一步也走不了，你就赢了。</p><p class="goal">今天做完，你能：玩一局真的能输、能赢的游戏。</p></div>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 9 天 · 窗口长这样</span></div><canvas data-stage="9" aria-label="团团的石头窝门口放了一块木块，团团被围住了"></canvas></div>
+  <p><b>被抓住</b>：团团走到你站的格子上。<b>赢</b>：团团的上下左右都是它不能走的东西：水、沙子、石头、树、木块。你站在团团旁边也不能踩它那一格。</p>
   <!--CODE 9-->
   <div class="box why">
     <h3>这几行是什么意思</h3>
     <ul>
-      <li><code>if px > mx: dx = 1</code>：你在团团右边，它就往右走。四个 <code>if</code> 决定它想往哪边走。</li>
-      <li><code>elif</code> 是“否则如果”：左右走得通，就不试上下了。</li>
-      <li><code>if steps % 2 == 0:</code> 步数除以 2 余 0，就是走了偶数步：<b>你走两步，它走一步</b>。</li>
-      <li>放木块时多了一个条件：不能把木块砸在团团头上。</li>
+      <li><code>caught = False</code>、<code>won = False</code>：只有“真”和“假”两种值的变量，记着“被抓住了吗”“赢了吗”。</li>
+      <li><code>trapped()</code> 一个一个看团团的上下左右。只要有一边能走，马上 <code>return False</code>：没围住。四边都看完了还没离开，才 <code>return True</code>。</li>
+      <li><code>check()</code> 在每一回合最后检查：你和团团在同一格，就被抓住了；<code>elif</code>（否则如果）团团被围住，就赢了。</li>
+      <li><code>if not playing(): return</code>：游戏已经结束，就直接离开，后面的不做了。</li>
+      <li><code>ding()</code>：输了赢了都“叮”一声。<code>screen.getcanvas().bell()</code> 是窗口自带的提示音，有的电脑静音听不见，没关系。</li>
+      <li><code>message()</code> 根据情况给出一句话，写在小岛下面。团团发金光的时候，它也会提醒你。</li>
     </ul>
   </div>
   <div class="box try">
     <h3>挑战</h3>
     <ul>
-      <li>让团团跑得和你一样快：删掉 <code>if steps % 2 == 0:</code> 这一行，把下面的 <code>mob_step()</code> 往左挪一层。太难了就改回来。</li>
-      <li>团团有时会卡在树后面一动不动。为什么？想一想：怎样才能让它绕过去？（书房里《链与树》第十七章讲了一种办法：像水一样一圈一圈地找路。）</li>
+      <li><b>第一局</b>：团团在石头窝里，门朝下。只要在门口放一块木块就赢了。难的是：你走过去的时候，它会不会先跑出来？数着回合走。你用了几回合？</li>
+      <li>被抓住以后，让团团变大：在 <code>draw()</code> 里，如果 <code>caught</code>，就用 <code>SIZE * 0.9</code> 再画一次团团。</li>
     </ul>
   </div>
-  <details class="q"><summary>小问题 1：你在 (7, 4)，团团在 (13, 7)，团团想往哪边走？</summary><p>你在它左边（7 &lt; 13），也在它上面（4 &lt; 7）。它先试往左走一格。</p></details>
-  <details class="q"><summary>小问题 2：<code>7 % 2</code> 是多少？</summary><p>1。7 除以 2 等于 3 余 1。</p></details>
+  <details class="q"><summary>小问题 1：你站在沙滩上，团团在你旁边的草地上，你会被抓住吗？</summary><p>不会。团团只走草地，不敢踩沙子，走不到你那一格。沙滩是你的安全地带。</p></details>
+  <details class="q"><summary>小问题 2：被抓住以后按空格，为什么挖不了树？</summary><p><code>dig()</code> 一开头检查 <code>playing()</code>，游戏已经结束，就 <code>return</code> 了。</p></details>
   <label class="done"><input type="checkbox"> 我做完了第 9 天</label>
 </section>
 
 <!-- ============ 第 10 天 ============ -->
 <section class="day" id="d10">
-  <div class="dhead"><span class="no">10</span><h2>抓住了</h2></div>
-  <p class="meta">约 30 分钟 · 今天学到：<b>记住“是不是”的变量</b>、<b>提早离开函数</b></p>
-  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 10 天 · 窗口长这样</span></div><canvas data-stage="10" aria-label="团团和你在同一格，上面写着被团团抓住了"></canvas></div>
-  <p>团团碰到你，游戏就结束：上面写一句话，你也不能再动。</p>
+  <div class="dhead"><span class="no">10</span><h2>撤销和重来</h2></div>
+  <p class="meta">约 40 分钟 · 今天学到：<b>栈</b>（一摞记录）、<b>复制一份</b>、<b>把一段代码装进函数</b></p>
+  <div class="story"><b>小岛日记 · 第 10 天</b><p>走错一步就全盘重来，太可惜了。小岛上有一种后悔药：吃一颗，退回一步。</p><p class="goal">今天做完，你能：按 Z 一步一步退回去，按 R 从头再来。</p></div>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 10 天 · 按 Z 能退回去</span></div><canvas data-stage="10" aria-label="走到一半的一局"></canvas></div>
+  <p>画图软件里按 <kbd>⌘</kbd> <kbd>Z</kbd>，最后画的那一笔先没了。我们也来做一个：每次要变之前，先把现在的样子抄一份，放在一摞纸的最上面；按 <kbd>Z</kbd>，就拿走最上面那一张，变回那时候的样子。</p>
+  <p>还要能<b>重来</b>：把“照着地图摆好一切”那几行装进一个函数 <code>start()</code>，开局喊一次，按 <kbd>R</kbd> 再喊一次。</p>
   <!--CODE 10-->
-  <div class="box why">
-    <h3>这几行是什么意思</h3>
-    <ul>
-      <li><code>caught = False</code>：一个只有“真”和“假”两种值的变量，记着“被抓住了吗”。</li>
-      <li><code>check()</code>：你和团团在同一格，就把 <code>caught</code> 改成 <code>True</code>。每走一步、每放一块木头都检查一次。</li>
-      <li><code>if not playing(): return</code>：游戏已经结束，就直接离开，后面的不做了。<code>return</code> 是“到此为止”。</li>
-      <li><code>message()</code> 根据情况给出一句话，写在步数后面。</li>
-    </ul>
-  </div>
-  <div class="box try">
-    <h3>挑战</h3>
-    <ul>
-      <li>被抓住时，让团团变大：在 <code>draw()</code> 里，如果 <code>caught</code>，就用 <code>SIZE * 0.9</code> 画团团。</li>
-      <li>加一个按 <kbd>R</kbd> 重新开始：想一想要把哪些变量变回一开始的样子？（提示：明天的“撤销”会给你一个更好的办法。）</li>
-    </ul>
-  </div>
-  <details class="q"><summary>小问题 1：<code>not True</code> 是什么？</summary><p><code>False</code>。<code>not</code> 把真变成假，把假变成真。</p></details>
-  <details class="q"><summary>小问题 2：被抓住以后按空格，为什么挖不了树？</summary><p><code>dig()</code> 一开头检查 <code>playing()</code>，游戏已经结束，就 <code>return</code> 了。</p></details>
-  <label class="done"><input type="checkbox"> 我做完了第 10 天</label>
-</section>
-
-<!-- ============ 第 11 天 ============ -->
-<section class="day" id="d11">
-  <div class="dhead"><span class="no">11</span><h2>撤销</h2></div>
-  <p class="meta">约 35 分钟 · 今天学到：<b>栈</b>（一摞记录）、<b>复制一份</b></p>
-  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 11 天 · 按 Z 能退回去</span></div><canvas data-stage="11" aria-label="和前一天一样，但按 Z 可以撤销"></canvas></div>
-  <p>画图软件里按 <kbd>⌘</kbd> <kbd>Z</kbd>，最后画的那一笔先没了。我们也来做一个：每次要变之前，先把现在的样子抄一份，放在一摞纸的最上面；按 <kbd>Z</kbd>，就拿走最上面那一张，变回那时候的样子。被团团抓住了？撤销几步，换条路走。</p>
-  <!--CODE 11-->
   <div class="box why">
     <h3>这几行是什么意思</h3>
     <ul>
       <li><code>history.append(…)</code> 往一摞上放一张；<code>history.pop()</code> 从最上面拿一张。<b>最后放的最先拿</b>，这种“一摞”叫<b>栈</b>。</li>
       <li><code>(px, py, fx, fy, …)</code> 是一个<b>元组</b>：把好几样东西捆成一包。拿回来的时候一次拆开：<code>px, py, … = history.pop()</code>。</li>
       <li><code>row[:]</code> 是把这一行<b>复制一份</b>。为什么非抄不可？如果只记下“地图就是那一张”，以后地图一改，记录也跟着变了，就像在同一张纸上涂改，撤销不回去。</li>
+      <li>原来写在最外面的“拆地图、找 P 和 M、木头 = 0……”整段搬进了 <code>start()</code>，前面多缩进了一层，还加了一句 <code>global</code>。程序最后先喊 <code>start()</code>，再 <code>draw()</code>。</li>
     </ul>
   </div>
   <div class="box try">
     <h3>挑战</h3>
     <ul>
-      <li>在 <code>draw()</code> 的那句话里，加上“还能撤销 几 次”：用 <code>len(history)</code>。</li>
+      <li>在小岛下面那句话里，加上“还能撤销 几 次”：用 <code>len(history)</code>。</li>
       <li>做一个“重做”：再用一摞 <code>redo</code>，撤销时把现在的样子放进去，按 <kbd>Y</kbd> 再拿回来。（书房里《链与树》第四章讲的就是用两摞做撤销和重做。）</li>
     </ul>
   </div>
   <details class="q"><summary>小问题 1：往一摞里依次放进 A、B、C，第一次拿出来的是谁？</summary><p>C，最后放进去的。</p></details>
-  <details class="q"><summary>小问题 2：为什么转身不算一步、不用存？</summary><p>程序只在“真的走过去”“挖到了”“放下了”的时候才存。只转身，地图和位置都没变，撤销起来也没意思。</p></details>
+  <details class="q"><summary>小问题 2：为什么只转身不用存？</summary><p>程序只在“真的走过去”“挖到了”“放下了”的时候才存。只转身不算一回合，撤销起来也没意思。</p></details>
+  <label class="done"><input type="checkbox"> 我做完了第 10 天</label>
+</section>
+
+<!-- ============ 第 11 天 ============ -->
+<section class="day" id="d11">
+  <div class="dhead"><span class="no">11</span><h2>星星</h2></div>
+  <p class="meta">约 30 分钟 · 今天学到：<b>如果……否则如果……</b>、<b>字乘以数</b></p>
+  <div class="story"><b>小岛日记 · 第 11 天</b><p>赢是赢了，可是用了 30 回合，还是 12 回合？岛上的老海龟说：用得越少，越厉害。它会给你发星星。</p><p class="goal">今天做完，你能：赢了以后看到一到三颗星，知道金牌要多少回合。</p></div>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 11 天 · 窗口长这样</span></div><canvas data-stage="11" aria-label="小岛中间写着三颗金色的星"></canvas></div>
+  <p>第 1 关最少 12 回合就能赢：这是电脑把所有走法都试了一遍算出来的（书房里的求解器程序做的事，和你第 13 天要学的“排队”有关）。12 回合以内是三颗星，18 回合以内两颗，赢了就有一颗。</p>
+  <!--CODE 11-->
+  <div class="box why">
+    <h3>这几行是什么意思</h3>
+    <ul>
+      <li><code>GOLD = 12</code>、<code>SILVER = 18</code>：金牌和银牌的回合数。名字全大写，是在说“这个数一般不改”。</li>
+      <li><code>stars()</code>：<code>if</code> 先看金牌，<code>elif</code> 再看银牌，都不是就 <code>return 1</code>。顺序很要紧：先问最难的。</li>
+      <li><code>'★' * 3</code> 是 <code>'★★★'</code>：一个字乘以 3，就重复 3 次。<code>'☆' * (3 - stars())</code> 补上空心的星。</li>
+      <li><code>banner()</code>：先画一块白色的长方形垫底，再在上面写大字。赢了写星星，被抓住写“哎呀！”。</li>
+    </ul>
+  </div>
+  <div class="box try">
+    <h3>挑战</h3>
+    <ul>
+      <li>拿到第 1 关的三颗星。卡住了，可以点最上面“先玩一下”的“提示一步”。</li>
+      <li>把星星换成别的字，比如 <code>'🍎'</code> 或者 <code>'金'</code>。</li>
+    </ul>
+  </div>
+  <details class="q"><summary>小问题 1：用了 15 回合赢，<code>stars()</code> 给几？</summary><p>2。15 不大于 12 吗？大于，不是金牌；15 不大于 18 吗？不大于，是银牌：2 颗星。</p></details>
+  <details class="q"><summary>小问题 2：要是把 <code>if</code> 和 <code>elif</code> 的顺序换过来（先问 18），10 回合赢会得几颗星？</summary><p>2 颗。10 ≤ 18 先成立，就 <code>return 2</code> 了，轮不到问 12。所以要先问最严的条件。</p></details>
   <label class="done"><input type="checkbox"> 我做完了第 11 天</label>
 </section>
 
 <!-- ============ 第 12 天 ============ -->
 <section class="day" id="d12">
-  <div class="dhead"><span class="no">12</span><h2>倒水</h2></div>
-  <p class="meta">约 40 分钟 · 今天学到：<b>队列</b>（排队）、<b>过一会儿再做</b></p>
-  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 12 天 · 按 W 倒水</span></div><canvas data-stage="12" aria-label="草地上出现了一小片水塘"></canvas></div>
-  <p>按 <kbd>W</kbd>，在面前的草地上倒一桶水。水不会一下子铺开，而是<b>一圈一圈</b>往外流，流三圈就停。水也能挡住团团。</p>
+  <div class="dhead"><span class="no">12</span><h2>关卡</h2></div>
+  <p class="meta">约 40 分钟 · 今天学到：<b>装着字典的列表</b>、<b>正负号反过来</b></p>
+  <div class="story"><b>小岛日记 · 第 12 天</b><p>海上又冒出一座岛。这座岛上住着一只蓝团团：它胆小，看见你就往远处躲。追一只躲你的团团，和躲一只追你的团团，是完全不同的两件事。</p><p class="goal">今天做完，你能：按 N 换关，玩两关不一样的游戏。</p></div>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 12 天 · 窗口长这样</span></div><canvas data-stage="12" aria-label="第二关：一只蓝团团"></canvas></div>
+  <p>一关有好几样东西：名字、团团是哪一种、金牌银牌、一句诀窍、一张地图。把它们装进一个<b>字典</b>；好几关的字典，再装进一个<b>列表</b> <code>LEVELS</code>。原来的 <code>MAP</code> 就变成了第 1 关的 <code>'map'</code>（可以剪切过去，不用重打）；<code>GOLD</code> 和 <code>SILVER</code> 也搬进了字典。</p>
   <!--CODE 12-->
   <div class="box why">
     <h3>这几行是什么意思</h3>
     <ul>
-      <li><code>deque</code> 是一条<b>队</b>：<code>append</code> 从队尾排进来，<code>popleft</code> 从队头出去。<b>先来的先走</b>，和食堂排队一样。</li>
-      <li>队里每一样是 <code>(x, y, 第几圈)</code>。轮到一格，它就让四周的草地变成水，并把这些新的水排到队尾，圈数加 1。</li>
-      <li>因为先来的先走，第 1 圈的水全部流完，才轮到第 2 圈。所以水是一圈一圈铺开的。</li>
-      <li><code>screen.ontimer(flow, 250)</code>：“250 毫秒以后再做一次 <code>flow</code>”。这样每一圈之间停一下，你能看见水在流。</li>
+      <li><code>LEVELS[level]['map']</code>：先从列表里拿出第 <code>level</code> 关（一个字典），再从字典里查 <code>'map'</code>。两个方括号，一层一层往里拿。</li>
+      <li><code>kind</code> 是 <code>'chase'</code>（追）或 <code>'flee'</code>（躲）。<code>MOB_COLORS[kind]</code> 查出团团的颜色。</li>
+      <li>蓝团团怎样躲：算出“朝你走”的方向以后，<code>dx, dy = -dx, -dy</code>，正负号一反，就是“背着你走”。其余规矩一模一样：只走一个方向，走不通就不动。</li>
+      <li>蓝团团不往你身上走，所以你站在它旁边，那一边就算堵住了：<code>mob_can_go</code> 里加了两行。</li>
+      <li><code>level = (level + 1) % len(LEVELS)</code>：下一关；到最后一关再按，余数又回到 0，就是第 1 关。</li>
+      <li><code>message()</code> 在每一关开局（<code>turns == 0</code>）说一句这一关的诀窍。</li>
     </ul>
   </div>
   <div class="box try">
     <h3>挑战</h3>
     <ul>
-      <li>让水流 5 圈：改 <code>if r == 3</code>。</li>
-      <li>把 <code>popleft()</code> 换成 <code>pop()</code>（从队尾拿），再倒水。水的样子变了吗？为什么？（书房里《链与树》第五章就用这个例子讲队列。）</li>
+      <li>把第 1 关改成蓝团团：<code>'kind': 'chase'</code> 改成 <code>'flee'</code>。还能赢吗？</li>
+      <li>第 2 关的三颗星（金牌 12 回合）。诀窍：把蓝团团赶到角落里，你自己当一面墙。</li>
     </ul>
   </div>
-  <details class="q"><summary>小问题 1：队里依次排进 A、B、C，<code>popleft()</code> 第一次拿出来的是谁？</summary><p>A。队列是先来的先走；栈是最后来的先走。</p></details>
-  <details class="q"><summary>小问题 2：为什么水不会流到你和团团脚下？</summary><p><code>flow()</code> 里多了两个条件：那一格不是你，也不是团团。</p></details>
+  <div class="box err">
+    <h3>出错了怎么办</h3>
+    <ul>
+      <li><code>SyntaxError</code>，红色的位置在 <code>LEVELS</code> 里：多半是字典之间少了逗号 <code>},</code>，或者括号没配对。数一数：每个 <code>{</code> 都有一个 <code>}</code>，每个 <code>[</code> 都有一个 <code>]</code>。</li>
+      <li><code>NameError: name 'MAP' is not defined</code>：有一处还在用旧的 <code>MAP</code>，换成 <code>LEVELS[level]['map']</code>。</li>
+    </ul>
+  </div>
+  <details class="q"><summary>小问题 1：<code>LEVELS[1]['kind']</code> 是什么？</summary><p><code>'flee'</code>。从 0 数，<code>LEVELS[1]</code> 是第 2 关，那一关的团团是蓝的。</p></details>
+  <details class="q"><summary>小问题 2：一共 2 关，现在 <code>level</code> 是 1，按 N 以后是几？</summary><p>(1 + 1) % 2 = 0，回到第 1 关。</p></details>
   <label class="done"><input type="checkbox"> 我做完了第 12 天</label>
 </section>
 
 <!-- ============ 第 13 天 ============ -->
 <section class="day" id="d13">
-  <div class="dhead"><span class="no">13</span><h2>围住它</h2></div>
-  <p class="meta">约 30 分钟 · 今天学到：<b>赢的条件</b> · 游戏完成</p>
-  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 13 天 · 窗口长这样</span></div><canvas data-stage="13" aria-label="团团四面都是木块和石头，上面写着你赢了"></canvas></div>
-  <p>最后一块拼图：怎样才算赢？<b>团团四面都走不了</b>：上下左右都是木块、石头、树或者水。</p>
+  <div class="dhead"><span class="no">13</span><h2>水桶</h2></div>
+  <p class="meta">约 40 分钟 · 今天学到：<b>队列</b>（排队）、<b>过一会儿再做</b> · 游戏完成</p>
+  <div class="story"><b>小岛日记 · 第 13 天</b><p>又有两座岛冒出来，有一座几乎没有树。还好，岛上有水桶。水会自己流：先流到近的，再流到远的，一桶水最多弄湿 6 格草地。团团不会游泳。</p><p class="goal">今天做完，你能：按 W 倒一桶水，看它一格一格流开；四关全部能玩。</p></div>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 13 天 · 按 W 倒水</span></div><canvas data-stage="13" aria-label="第三关：沙子围成的小院里，你面朝草地，手里有一桶水"></canvas></div>
+  <p>水该先流到哪一格？我们让格子<b>排队</b>：倒水的那一格先排进队；轮到一格，它变成水，再把它的四个邻居排到队尾。先排进来的先流，所以近的格子总比远的先湿。沙子、石头、木块不是草地，水流不过去，正好拿来做水坝。</p>
+  <section class="fig" id="waterFig">
+    <div class="lab">装置 · 第 13 天</div>
+    <h4>水往哪儿流</h4>
+    <canvas aria-label="点一格草地倒一桶水，看格子按顺序变湿"></canvas>
+    <p class="queue"></p>
+    <p class="say"></p>
+    <div class="btns"><button data-x="reset">再来</button></div>
+  </section>
   <!--CODE 13-->
   <div class="box why">
     <h3>这几行是什么意思</h3>
     <ul>
-      <li><code>trapped()</code> 一个一个看团团的上下左右。只要有一边能走，马上 <code>return False</code>：没围住。四边都看完了还没离开，才 <code>return True</code>。</li>
-      <li><code>check()</code> 里多了一句：没被抓住，并且团团被围住了，就赢了。</li>
-      <li><code>playing()</code> 现在要看两件事：没被抓住，并且还没赢。</li>
+      <li><code>from collections import deque</code>：请来一个帮手，它会排队。<code>append</code> 从队尾排进来，<code>popleft</code> 从队头出去。<b>先来的先走</b>，和食堂排队一样，这叫<b>队列</b>。第 10 天的栈是最后来的先走，正好相反。</li>
+      <li><code>flow()</code> 每次只流一格：从队头拿一格，是草地就变成水，四个邻居排到队尾。湿了 6 格，或者队排空了，就停，这一回合才算结束（<code>end_turn()</code>）。</li>
+      <li><code>screen.ontimer(flow, 120)</code>：“120 毫秒以后再做一次 <code>flow</code>”。这样你能看见水一格一格地流。水还在流的时候，<code>playing()</code> 说“先等一等”，按键不算数。</li>
+      <li>每一关多了一个 <code>'buckets'</code>：给你几桶水。前两关是 0 桶。撤销时水桶也要还回来，所以存档里多存了一样。</li>
+      <li>第 3 关“水坝”一棵树也没有，只有一桶水；第 4 关“大岛”木头和水都要用上。</li>
     </ul>
   </div>
   <div class="box try">
     <h3>挑战</h3>
     <ul>
-      <li>你最少用几步赢？把步数写下来，请家人来比。</li>
-      <li>赢了以后，让窗口标题变成“你赢了”：<code>screen.title('你赢了')</code> 该放在哪儿？</li>
+      <li>四关全部三颗星。第 3 关的金牌是 8 回合，第 4 关是 14 回合。</li>
+      <li>把 <code>popleft()</code> 换成 <code>pop()</code>（从队尾拿），再倒水。水的样子变了吗？为什么？（书房里《链与树》第五章就用这个例子讲队列。）</li>
+      <li>让一桶水能湿 10 格：改 <code>wet == 6</code>。游戏是不是变简单了？</li>
     </ul>
   </div>
-  <details class="q"><summary>小问题 1：要是你站在团团旁边，它算被围住吗？</summary><p>不算。你站的是草地或沙滩，<code>can_walk</code> 说那一格能走（团团正想走过去抓你呢）。</p></details>
-  <details class="q"><summary>小问题 2：这个游戏一共用到了哪几种“装东西的盒子”？</summary><p>变量（一个值）、列表（<code>MAP</code>、<code>grid</code>）、字典（<code>COLORS</code>）、元组（撤销的每一包）、栈（<code>history</code>）、队列（<code>water</code>）。</p></details>
+  <details class="q"><summary>小问题 1：队里依次排进 A、B、C，<code>popleft()</code> 第一次拿出来的是谁？</summary><p>A。队列是先来的先走；栈是最后来的先走。</p></details>
+  <details class="q"><summary>小问题 2：这个游戏一共用到了哪几种“装东西的盒子”？</summary><p>变量（一个值）、列表（<code>grid</code>、<code>LEVELS</code>）、字典（<code>COLORS</code>、每一关）、元组（撤销的每一包）、栈（<code>history</code>）、队列（<code>water</code>）。</p></details>
   <label class="done"><input type="checkbox"> 我做完了第 13 天</label>
 </section>
 
 <!-- ============ 第 14 天 ============ -->
 <section class="day" id="d14">
-  <div class="dhead"><span class="no">14</span><h2>秀一秀</h2></div>
-  <p class="meta">约 40 分钟 · 今天学到：<b>把作品交给别人</b></p>
-  <p>游戏做完了。今天把它变成<b>你的</b>游戏，再请别人来玩。</p>
+  <div class="dhead"><span class="no">14</span><h2>你的关卡</h2></div>
+  <p class="meta">约 40 分钟 · 今天不写新代码 · 今天学到：<b>备份</b>、<b>设计</b>、<b>把作品交给别人</b></p>
+  <div class="story"><b>小岛日记 · 第 14 天</b><p>四座岛都走遍了。最后一座，由你来画：哪儿是海，哪儿种树，团团住哪儿，给不给水桶。画好了，请家人来闯关。</p><p class="goal">今天做完，你能：设计一关，让电脑算出它的金牌，贴进你的游戏，再请别人来玩。</p></div>
   <ol class="steps">
-    <li><b>改一样东西</b>：从下面挑一个，或者自己想一个。</li>
+    <li><b>先备份</b>：在 IDLE 里点 File → Save As，存一份叫 <code>isle_day13.py</code>。以后改坏了，还有它。然后再 Save As 回 <code>isle.py</code>，接着在这一份上改。</li>
+    <li>在下面的编辑器里画地图：选一样东西，在格子上点或拖。别忘了放一个“你”和一只“团团”，选红的还是蓝的，给几桶水。</li>
+    <li>点“算一算”：电脑会把所有走法试一遍，告诉你这一关能不能赢、最少几回合（那就是金牌）。赢不了，就多种几棵树、多给一桶水，或者把团团挪到沙滩边。</li>
+    <li>点“在上面试玩”，自己玩一遍，看看好不好玩。</li>
+    <li>满意了，点“复制”。到 IDLE 里，找到 <code>LEVELS</code> 最后的那个 <code>]</code>，在它上面一行贴进去，按 <kbd>F5</kbd>，再按几次 <kbd>N</kbd>，就到你的关卡了。</li>
+  </ol>
+  <section class="fig" id="editFig">
+    <div class="lab">装置 · 第 14 天</div>
+    <h4>关卡编辑器</h4>
+    <div class="btns"><button data-b="." class="on">草地 .</button><button data-b=":">沙滩 :</button><button data-b="T">树 T</button><button data-b="#">石头 #</button><button data-b="~">水 ~</button><button data-b="P">你 P</button><button data-b="M">团团 M</button></div>
+    <div class="btns"><button data-kind="chase">红团团（追你）</button><button data-kind="flee">蓝团团（躲你）</button>　<button data-bk="0">0 桶水</button><button data-bk="1">1 桶</button><button data-bk="2">2 桶</button></div>
+    <canvas aria-label="关卡编辑器：点格子换成选中的东西"></canvas>
+    <p class="say">最外一圈是海，不能改。</p>
+    <div class="btns"><button data-x="solve">算一算</button><button data-x="try">在上面试玩</button><button data-x="copy">复制</button><button data-x="reset">换回第 1 关的地图</button></div>
+    <textarea readonly aria-label="复制到程序里的一关"></textarea>
+  </section>
+  <div class="box try">
+    <h3>好关卡的四个小秘诀</h3>
+    <ul>
+      <li><b>金牌在 8 到 20 回合之间</b>最好玩：太少一眼就看穿，太多会累。</li>
+      <li><b>给一个“诀窍”</b>：比如团团住在一个只有一个门的窝里，或者一片沙滩把草地切成两半。</li>
+      <li><b>资源刚好够</b>：树种得太多，就不用动脑了。试着拿掉一棵，再算一算还能不能赢。</li>
+      <li><b>把 <code>'tip'</code> 改成你自己的话</b>：开局时它会出现在小岛下面。</li>
+    </ul>
+  </div>
+  <h3>最后，秀一秀</h3>
+  <ol class="steps">
     <li><b>写一张说明书</b>：在纸上写游戏叫什么、怎样操作、怎样算赢。写给一个从没见过它的人。</li>
-    <li><b>请家人玩</b>：只给他说明书，你在旁边看，不许插嘴。记下他卡在哪儿、笑了几次。</li>
-    <li><b>改一处</b>：根据他卡住的地方，改一处（可能是地图，可能是说明书）。</li>
+    <li><b>请家人玩</b>：只给他说明书，你在旁边看，不许插嘴。记下他卡在哪儿、笑了几次、拿了几颗星。</li>
+    <li><b>改一处</b>：根据他卡住的地方，改一处（可能是地图，可能是说明书，可能是诀窍那句话）。</li>
   </ol>
   <div class="box try">
-    <h3>可以改的地方</h3>
-    <table>
+    <h3>还想再改，可以改这些</h3>
+    <div class="scroll-x"><table>
       <tr><th>难度</th><th>改什么</th><th>提示</th></tr>
-      <tr><td>★</td><td>换颜色、换地图、给游戏起名字</td><td><code>COLORS</code>、<code>MAP</code>、<code>screen.title</code></td></tr>
-      <tr><td>★</td><td>团团跑得快一点或慢一点</td><td><code>steps % 2</code> 改成 <code>% 3</code> 就更慢</td></tr>
-      <tr><td>★★</td><td>新方块：花能踩、仙人掌碰了扣步数</td><td><code>COLORS</code> + <code>can_walk</code> + 一个新按键</td></tr>
-      <tr><td>★★</td><td>加一只团团</td><td>再来一组 <code>mx2, my2</code>，画它、让它走、检查它</td></tr>
-      <tr><td>★★★</td><td>聪明的团团：会绕过树来找你</td><td>像倒水那样从你这儿一圈一圈往外找路（《链与树》第十七章）</td></tr>
-      <tr><td>★★★</td><td>记住最好成绩</td><td>把最少步数写进一个文件，下次打开时读出来</td></tr>
-    </table>
+      <tr><td>★</td><td>换颜色、改关卡名字、改诀窍</td><td><code>COLORS</code>、<code>LEVELS</code></td></tr>
+      <tr><td>★</td><td>团团慢一点</td><td><code>turns % 2</code> 改成 <code>% 3</code></td></tr>
+      <tr><td>★★</td><td>新方块：花能踩、仙人掌碰了多算一回合</td><td><code>COLORS</code> + <code>can_walk</code> + 一个新按键</td></tr>
+      <tr><td>★★</td><td>记住每一关拿过几颗星</td><td>一个字典 <code>best = {}</code>，赢了以后 <code>best[level] = stars()</code></td></tr>
+      <tr><td>★★★</td><td>两只团团</td><td>再来一组 <code>mx2, my2</code>，画它、让它走、两只都围住才算赢</td></tr>
+      <tr><td>★★★</td><td>聪明的团团：会绕过石头来找你</td><td>像倒水那样，从你这儿一圈一圈往外找路（《链与树》第十七章）</td></tr>
+    </table></div>
   </div>
   <label class="done"><input type="checkbox"> 我做完了第 14 天</label>
 </section>
@@ -615,14 +737,14 @@ th{color:var(--ink-3);font-weight:400;font-size:13px}
 <p>你刚刚用到的东西，在书房里都有更长的故事：</p>
 <ul>
   <li>想把 Python 和小海龟学得更稳：<a href="../block/ten.html#c72">《一块一块》第十部“程”</a>（变量、如果、重复、函数、列表、字典、找错）。</li>
-  <li>想知道“一摞”和“一队”还能做什么、团团怎样变聪明：<a href="../tree/index.html#c4">《链与树》第四章“栈”</a>、<a href="../tree/index.html#c5">第五章“队”</a>、<a href="../tree/three.html#c17">第十七章“搜”</a>。那本书的主线也是一座方格岛，只是做得更深。</li>
+  <li>想知道“一摞”和“一队”还能做什么、电脑怎样算出金牌、团团怎样变聪明：<a href="../tree/index.html#c4">《链与树》第四章“栈”</a>、<a href="../tree/index.html#c5">第五章“队”</a>、<a href="../tree/three.html#c17">第十七章“搜”</a>。那本书的主线也是一座方格岛，只是做得更深。</li>
   <li>想知道颜色、按键、格子在电脑里到底是什么：<a href="../base/">《地基》</a>每一章的第一层。</li>
 </ul>
 <p>别急。先把这个游戏玩够、改够、给够人看。会做一个完整的小东西，比读完十本书都难得。</p>
 </section>
 
 <div class="foot">
-  <p>书里的游戏和小怪“团团”是原创的；代码用 Python 自带的 turtle 模块，在 Python 3.9 以上都能运行。网页里的“先玩一下”和地图编辑器只在你的浏览器里运行，“我做完了”只记在这台电脑的浏览器里。</p>
+  <p>书里的游戏、关卡和小怪“团团”都是原创的；代码只用 Python 自带的 turtle 模块和 collections 模块，在 Python 3.9 以上都能运行。每一关的金牌回合数由书房里的求解程序算出，再放回第 13 天的程序里实际走一遍核对过。网页里的“先玩一下”和编辑器只在你的浏览器里运行，“我做完了”和星星只记在这台电脑的浏览器里。</p>
   <p>书房里的另一本书：<a href="../block/">《一块一块 · 我的世界创世记》</a>，写给同一群读者。　<a href="../">回书房</a></p>
 </div>
 </main>

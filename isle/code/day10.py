@@ -1,4 +1,4 @@
-# 小岛工坊 · 第 10 天：抓住了
+# 小岛工坊 · 第 10 天：撤销和重来
 # 保存成 isle.py，按 F5 运行。按键没反应时，先用鼠标点一下小岛的窗口。
 
 import turtle
@@ -6,14 +6,14 @@ import turtle
 SIZE = 36                      # 一格是 36 × 36 个像素
 MAP = [
     '~~~~~~~~~~~~~~~~',
-    '~~::....T...::~~',
-    '~:..T.....##..:~',
-    '~:.....T..#...:~',
-    '~:.TT.........:~',
-    '~:......~~..T.:~',
-    '~:..##..~~....:~',
-    '~:T.........T.:~',
-    '~~::..T.....::~~',
+    '~~::::~~~~::::~~',
+    '~::..:::::::.::~',
+    '~:..T...##...T:~',
+    '~:.....#M#....:~',
+    '~:............:~',
+    '~:..T......:..:~',
+    '~::......P:::::~',
+    '~~::::::::::~~~~',
     '~~~~~~~~~~~~~~~~',
 ]
 COLORS = {
@@ -21,26 +21,18 @@ COLORS = {
     '.': '#7cc35a',    # 草地
     ':': '#e8d48a',    # 沙滩
     '#': '#8a8a8a',    # 石头
-    'T': '#2e7d32',    # 树
+    'T': '#7cc35a',    # 树：底下是草地，上面再画一个树冠
     'W': '#a0522d',    # 你放的木块
 }
+HELP = '方向键 走    空格 挖    B 放木块    Z 撤销    R 重来'
 W = len(MAP[0])                # 一行有几个字，小岛就有几格宽
 H = len(MAP)                   # 有几行，就有几格高
 
-grid = []                      # 把每一行拆成一格一格，以后才能改
-for row in MAP:
-    grid.append(list(row))
-
-px, py = 7, 4                  # 你站在第 7 列、第 4 行
-fx, fy = 1, 0                  # 你面朝哪边：(1, 0) 是朝右
-wood = 0                       # 手里有几块木头
-steps = 0                      # 走了几步
-mx, my = 13, 7                 # 团团站在哪儿
-caught = False                 # 被团团抓住了吗
+history = []                   # 撤销用的一摞记录
 
 screen = turtle.Screen()
 screen.title('小岛工坊')
-screen.setup(W * SIZE + 60, H * SIZE + 120)
+screen.setup(W * SIZE + 60, H * SIZE + 160)
 screen.tracer(0)               # 先别一笔一笔地显示，画完再一起显示
 pen = turtle.Turtle()
 pen.hideturtle()
@@ -50,7 +42,7 @@ pen.penup()
 def to_screen(x, y):
     """把“第 x 列、第 y 行”换成屏幕上的坐标（这一格的左上角）"""
     left = -W * SIZE / 2
-    top = H * SIZE / 2 - 30
+    top = H * SIZE / 2 + 20
     return left + x * SIZE, top - y * SIZE
 
 
@@ -75,77 +67,188 @@ def dot(x, y, color, size):
     pen.dot(size, color)
 
 
+def say(x, y, text, size, color):
+    """在屏幕的 (x, y) 写一行字"""
+    pen.goto(x, y)
+    pen.color(color)
+    pen.write(text, font=('Arial', size, 'normal'))
+
+
 def draw():
     """把整个小岛重新画一遍"""
     pen.clear()
     for y in range(H):
         for x in range(W):
             square(x, y, COLORS[grid[y][x]])
-    dot(px, py, 'white', SIZE * 0.7)                       # 你
-    dot(px + fx * 0.22, py + fy * 0.22, 'black', 9)        # 眼睛：看着你面朝的那边
-    dot(mx, my, '#e53935', SIZE * 0.6)                     # 团团
-    pen.goto(-W * SIZE / 2, H * SIZE / 2 - 20)
-    pen.color('black')
-    pen.write(f'木头 {wood}    步数 {steps}    {message()}', font=('Arial', 16, 'normal'))
+            if grid[y][x] == 'T':
+                dot(x, y, '#1b5e20', SIZE * 0.8)            # 树冠
+            if grid[y][x] == '#':
+                dot(x - 0.12, y - 0.12, '#b8b8b8', SIZE * 0.3)   # 石头上的亮光
+    dot(px, py, 'white', SIZE * 0.7)                        # 你
+    dot(px + fx * 0.22, py + fy * 0.22, 'black', 9)         # 眼睛：看着你面朝的那边
+    if turns % 2 == 1:                                      # 再过一回合团团就要走了
+        dot(mx, my, 'gold', SIZE * 0.9)                     # 给它一圈金光
+    dot(mx, my, '#e53935', SIZE * 0.65)                     # 团团
+    dot(mx - 0.12, my - 0.06, 'white', 8)                   # 团团的两只眼睛
+    dot(mx + 0.12, my - 0.06, 'white', 8)
+    left = -W * SIZE / 2
+    top = H * SIZE / 2 + 30        # 小岛上边再往上一点
+    bottom = -H * SIZE / 2 + 20    # 小岛的下边
+    say(left, top, status(), 16, 'black')
+    say(left, bottom - 35, HELP, 13, '#555555')
+    say(left, bottom - 60, message(), 14, '#1565c0')
     screen.update()
 
 
+def status():
+    """写在最上面的那一行字"""
+    return f'回合 {turns}    木头 {wood}'
+
+
+def message():
+    """看情况，在小岛下面说一句话"""
+    if caught:
+        return '被团团抓住了！按 Z 退一步，或者按 R 重来'
+    if won:
+        return '把团团围住了，你赢了！'
+    if turns % 2 == 1:
+        return '团团在发光：你再做一件事，它就走一步'
+    return ''
+
+
 def can_walk(x, y):
-    """这一格能不能站：草地和沙滩能，水、石头、树、木块不能"""
+    """这一格你能不能站：草地和沙滩能，水、石头、树、木块不能"""
+    if (x, y) == (mx, my):         # 团团站着的那一格，你也不能踩
+        return False
     return grid[y][x] == '.' or grid[y][x] == ':'
+
+
+def mob_can_go(x, y):
+    """这一格团团能不能走：它只走草地，不敢踩沙子"""
+    return grid[y][x] == '.'
+
+
+def sign(n):
+    """正数给 1，负数给 -1，零给 0"""
+    if n > 0:
+        return 1
+    if n < 0:
+        return -1
+    return 0
+
+
+def mob_step():
+    """团团只朝“离你远的那一边”走一格；那边走不通，就站着不动"""
+    global mx, my
+    dx = sign(px - mx)             # 你在它右边是 1，左边是 -1
+    dy = sign(py - my)             # 你在它下边是 1，上边是 -1
+    if abs(py - my) > abs(px - mx):   # 上下离得更远：只走上下
+        dx = 0
+    else:                          # 否则只走左右
+        dy = 0
+    if (dx, dy) != (0, 0) and mob_can_go(mx + dx, my + dy):
+        mx = mx + dx
+        my = my + dy
+
+
+def end_turn():
+    """你做完一件事，就过了一回合；每两回合，团团走一步"""
+    global turns
+    turns = turns + 1
+    if turns % 2 == 0:
+        mob_step()
+    check()
+    draw()
 
 
 def playing():
     """游戏还在进行吗"""
-    return not caught
+    return not caught and not won
 
 
-def message():
-    """写在最上面的那句话"""
-    if caught:
-        return '被团团抓住了！按 Z 撤销'
-    return ''
+def trapped():
+    """团团四面都走不了，就是被围住了"""
+    for dx, dy in [(1, 0), (-1, 0), (0, 1), (0, -1)]:
+        if mob_can_go(mx + dx, my + dy):
+            return False
+    return True
+
+
+def ding():
+    """让电脑“叮”一声（有的电脑静音，听不见也没关系）"""
+    screen.getcanvas().bell()
 
 
 def check():
-    """看看是不是被抓住了（或者赢了）"""
-    global caught
+    """看看是被抓住了，还是赢了"""
+    global caught, won
     if (px, py) == (mx, my):
         caught = True
+        ding()
+    elif trapped():
+        won = True
+        ding()
 
 
-def mob_step():
-    """团团朝你走一格：先试左右，走不了再试上下"""
-    global mx, my
-    dx = 0
-    dy = 0
-    if px > mx:
-        dx = 1
-    if px < mx:
-        dx = -1
-    if py > my:
-        dy = 1
-    if py < my:
-        dy = -1
-    if dx != 0 and can_walk(mx + dx, my):
-        mx = mx + dx
-    elif dy != 0 and can_walk(mx, my + dy):
-        my = my + dy
+def start():
+    """照着地图摆好一切，从头开始"""
+    global grid, px, py, mx, my, fx, fy, wood, turns, caught, won
+    grid = []
+    for y in range(H):
+        row = list(MAP[y])
+        for x in range(W):
+            if row[x] == 'P':
+                px, py = x, y
+                row[x] = '.'
+            if row[x] == 'M':
+                mx, my = x, y
+                row[x] = '.'
+        grid.append(row)
+    fx, fy = 1, 0
+    wood = 0
+    turns = 0
+    caught = False
+    won = False
+    history.clear()
+
+
+def save():
+    """把现在的样子抄一份，放到那一摞的最上面"""
+    copy = []
+    for row in grid:
+        copy.append(row[:])
+    history.append((px, py, fx, fy, mx, my, wood, turns, copy))
+
+
+def undo():
+    """拿走最上面那一份，变回那时候的样子"""
+    global px, py, fx, fy, mx, my, wood, turns, grid, caught, won
+    if len(history) == 0:
+        return
+    px, py, fx, fy, mx, my, wood, turns, grid = history.pop()
+    caught = False
+    won = False
+    draw()
+
+
+def restart():
+    """按 R：这一关从头来"""
+    start()
+    draw()
 
 
 def move(dx, dy):
     """往 (dx, dy) 那边走一格"""
-    global px, py, fx, fy, steps
+    global px, py, fx, fy
     if not playing():
         return
     fx, fy = dx, dy                # 先转过身去
     nx, ny = px + dx, py + dy      # 想去的那一格
     if can_walk(nx, ny):
+        save()
         px, py = nx, ny
-        steps = steps + 1
-        if steps % 2 == 0:         # 你走两步，团团走一步
-            mob_step()
-    check()
+        end_turn()
+        return
     draw()
 
 
@@ -171,30 +274,36 @@ def front():
 
 
 def dig():
-    """挖掉面前的树，得到一块木头"""
+    """挖掉面前的树（或者木块），得到一块木头"""
     global wood
     if not playing():
         return
     tx, ty = front()
-    if grid[ty][tx] == 'T' or grid[ty][tx] == 'W':         # 树和木块都能挖
+    if grid[ty][tx] == 'T' or grid[ty][tx] == 'W':          # 树和木块都能挖
+        save()
         grid[ty][tx] = '.'
         wood = wood + 1
+        end_turn()
+        return
     draw()
 
 
 def build():
-    """在面前的空地上放一块木头"""
+    """在面前的草地上放一块木块"""
     global wood
     if not playing():
         return
     tx, ty = front()
-    if wood > 0 and can_walk(tx, ty) and (tx, ty) != (mx, my):
+    if wood > 0 and grid[ty][tx] == '.' and (tx, ty) != (mx, my):
+        save()
         grid[ty][tx] = 'W'
         wood = wood - 1
-    check()
+        end_turn()
+        return
     draw()
 
 
+start()
 draw()
 screen.onkey(up, 'Up')
 screen.onkey(down, 'Down')
@@ -202,5 +311,7 @@ screen.onkey(left, 'Left')
 screen.onkey(right, 'Right')
 screen.onkey(dig, 'space')
 screen.onkey(build, 'b')
+screen.onkey(undo, 'z')
+screen.onkey(restart, 'r')
 screen.listen()                # 开始听键盘
 turtle.done()

@@ -1,4 +1,4 @@
-# 小岛工坊 · 第 4 天：你
+# 小岛工坊 · 第 4 天：你和团团
 # 保存成 isle.py，按 F5 运行。按键没反应时，先用鼠标点一下小岛的窗口。
 
 import turtle
@@ -6,14 +6,14 @@ import turtle
 SIZE = 36                      # 一格是 36 × 36 个像素
 MAP = [
     '~~~~~~~~~~~~~~~~',
-    '~~::....T...::~~',
-    '~:..T.....##..:~',
-    '~:.....T..#...:~',
-    '~:.TT.........:~',
-    '~:......~~..T.:~',
-    '~:..##..~~....:~',
-    '~:T.........T.:~',
-    '~~::..T.....::~~',
+    '~~::::~~~~::::~~',
+    '~::..:::::::.::~',
+    '~:..T...##...T:~',
+    '~:.....#M#....:~',
+    '~:............:~',
+    '~:..T......:..:~',
+    '~::......P:::::~',
+    '~~::::::::::~~~~',
     '~~~~~~~~~~~~~~~~',
 ]
 COLORS = {
@@ -21,20 +21,26 @@ COLORS = {
     '.': '#7cc35a',    # 草地
     ':': '#e8d48a',    # 沙滩
     '#': '#8a8a8a',    # 石头
-    'T': '#2e7d32',    # 树
+    'T': '#7cc35a',    # 树：底下是草地，上面再画一个树冠
 }
 W = len(MAP[0])                # 一行有几个字，小岛就有几格宽
 H = len(MAP)                   # 有几行，就有几格高
 
 grid = []                      # 把每一行拆成一格一格，以后才能改
-for row in MAP:
-    grid.append(list(row))
-
-px, py = 7, 4                  # 你站在第 7 列、第 4 行
+for y in range(H):
+    row = list(MAP[y])
+    for x in range(W):
+        if row[x] == 'P':      # P 是你一开始站的地方
+            px, py = x, y
+            row[x] = '.'
+        if row[x] == 'M':      # M 是团团一开始站的地方
+            mx, my = x, y
+            row[x] = '.'
+    grid.append(row)
 
 screen = turtle.Screen()
 screen.title('小岛工坊')
-screen.setup(W * SIZE + 60, H * SIZE + 120)
+screen.setup(W * SIZE + 60, H * SIZE + 160)
 screen.tracer(0)               # 先别一笔一笔地显示，画完再一起显示
 pen = turtle.Turtle()
 pen.hideturtle()
@@ -44,7 +50,7 @@ pen.penup()
 def to_screen(x, y):
     """把“第 x 列、第 y 行”换成屏幕上的坐标（这一格的左上角）"""
     left = -W * SIZE / 2
-    top = H * SIZE / 2 - 30
+    top = H * SIZE / 2 + 20
     return left + x * SIZE, top - y * SIZE
 
 
@@ -75,7 +81,14 @@ def draw():
     for y in range(H):
         for x in range(W):
             square(x, y, COLORS[grid[y][x]])
-    dot(px, py, 'white', SIZE * 0.7)                       # 你
+            if grid[y][x] == 'T':
+                dot(x, y, '#1b5e20', SIZE * 0.8)            # 树冠
+            if grid[y][x] == '#':
+                dot(x - 0.12, y - 0.12, '#b8b8b8', SIZE * 0.3)   # 石头上的亮光
+    dot(px, py, 'white', SIZE * 0.7)                        # 你
+    dot(mx, my, '#e53935', SIZE * 0.65)                     # 团团
+    dot(mx - 0.12, my - 0.06, 'white', 8)                   # 团团的两只眼睛
+    dot(mx + 0.12, my - 0.06, 'white', 8)
     screen.update()
 
 

@@ -1,4 +1,4 @@
-# 小岛工坊 · 第 8 天：设计你的岛
+# 小岛工坊 · 第 8 天：回合
 # 保存成 isle.py，按 F5 运行。按键没反应时，先用鼠标点一下小岛的窗口。
 
 import turtle
@@ -6,14 +6,14 @@ import turtle
 SIZE = 36                      # 一格是 36 × 36 个像素
 MAP = [
     '~~~~~~~~~~~~~~~~',
-    '~~::....T...::~~',
-    '~:..T.....##..:~',
-    '~:.....T..#...:~',
-    '~:.TT.........:~',
-    '~:......~~..T.:~',
-    '~:..##..~~....:~',
-    '~:T.........T.:~',
-    '~~::..T.....::~~',
+    '~~::::~~~~::::~~',
+    '~::..:::::::.::~',
+    '~:..T...##...T:~',
+    '~:.....#M#....:~',
+    '~:............:~',
+    '~:..T......:..:~',
+    '~::......P:::::~',
+    '~~::::::::::~~~~',
     '~~~~~~~~~~~~~~~~',
 ]
 COLORS = {
@@ -21,24 +21,31 @@ COLORS = {
     '.': '#7cc35a',    # 草地
     ':': '#e8d48a',    # 沙滩
     '#': '#8a8a8a',    # 石头
-    'T': '#2e7d32',    # 树
+    'T': '#7cc35a',    # 树：底下是草地，上面再画一个树冠
     'W': '#a0522d',    # 你放的木块
 }
+HELP = '方向键 走    空格 挖    B 放木块'
 W = len(MAP[0])                # 一行有几个字，小岛就有几格宽
 H = len(MAP)                   # 有几行，就有几格高
 
 grid = []                      # 把每一行拆成一格一格，以后才能改
-for row in MAP:
-    grid.append(list(row))
-
-px, py = 7, 4                  # 你站在第 7 列、第 4 行
+for y in range(H):
+    row = list(MAP[y])
+    for x in range(W):
+        if row[x] == 'P':      # P 是你一开始站的地方
+            px, py = x, y
+            row[x] = '.'
+        if row[x] == 'M':      # M 是团团一开始站的地方
+            mx, my = x, y
+            row[x] = '.'
+    grid.append(row)
 fx, fy = 1, 0                  # 你面朝哪边：(1, 0) 是朝右
 wood = 0                       # 手里有几块木头
-steps = 0                      # 走了几步
+turns = 0                      # 过了几回合
 
 screen = turtle.Screen()
 screen.title('小岛工坊')
-screen.setup(W * SIZE + 60, H * SIZE + 120)
+screen.setup(W * SIZE + 60, H * SIZE + 160)
 screen.tracer(0)               # 先别一笔一笔地显示，画完再一起显示
 pen = turtle.Turtle()
 pen.hideturtle()
@@ -48,7 +55,7 @@ pen.penup()
 def to_screen(x, y):
     """把“第 x 列、第 y 行”换成屏幕上的坐标（这一格的左上角）"""
     left = -W * SIZE / 2
-    top = H * SIZE / 2 - 30
+    top = H * SIZE / 2 + 20
     return left + x * SIZE, top - y * SIZE
 
 
@@ -73,33 +80,94 @@ def dot(x, y, color, size):
     pen.dot(size, color)
 
 
+def say(x, y, text, size, color):
+    """在屏幕的 (x, y) 写一行字"""
+    pen.goto(x, y)
+    pen.color(color)
+    pen.write(text, font=('Arial', size, 'normal'))
+
+
 def draw():
     """把整个小岛重新画一遍"""
     pen.clear()
     for y in range(H):
         for x in range(W):
             square(x, y, COLORS[grid[y][x]])
-    dot(px, py, 'white', SIZE * 0.7)                       # 你
-    dot(px + fx * 0.22, py + fy * 0.22, 'black', 9)        # 眼睛：看着你面朝的那边
-    pen.goto(-W * SIZE / 2, H * SIZE / 2 - 20)
-    pen.color('black')
-    pen.write(f'木头 {wood}    步数 {steps}', font=('Arial', 16, 'normal'))
+            if grid[y][x] == 'T':
+                dot(x, y, '#1b5e20', SIZE * 0.8)            # 树冠
+            if grid[y][x] == '#':
+                dot(x - 0.12, y - 0.12, '#b8b8b8', SIZE * 0.3)   # 石头上的亮光
+    dot(px, py, 'white', SIZE * 0.7)                        # 你
+    dot(px + fx * 0.22, py + fy * 0.22, 'black', 9)         # 眼睛：看着你面朝的那边
+    if turns % 2 == 1:                                      # 再过一回合团团就要走了
+        dot(mx, my, 'gold', SIZE * 0.9)                     # 给它一圈金光
+    dot(mx, my, '#e53935', SIZE * 0.65)                     # 团团
+    dot(mx - 0.12, my - 0.06, 'white', 8)                   # 团团的两只眼睛
+    dot(mx + 0.12, my - 0.06, 'white', 8)
+    left = -W * SIZE / 2
+    top = H * SIZE / 2 + 30        # 小岛上边再往上一点
+    bottom = -H * SIZE / 2 + 20    # 小岛的下边
+    say(left, top, status(), 16, 'black')
+    say(left, bottom - 35, HELP, 13, '#555555')
     screen.update()
 
 
+def status():
+    """写在最上面的那一行字"""
+    return f'回合 {turns}    木头 {wood}'
+
+
 def can_walk(x, y):
-    """这一格能不能站：草地和沙滩能，水、石头、树、木块不能"""
+    """这一格你能不能站：草地和沙滩能，水、石头、树、木块不能"""
     return grid[y][x] == '.' or grid[y][x] == ':'
+
+
+def mob_can_go(x, y):
+    """这一格团团能不能走：它只走草地，不敢踩沙子"""
+    return grid[y][x] == '.'
+
+
+def sign(n):
+    """正数给 1，负数给 -1，零给 0"""
+    if n > 0:
+        return 1
+    if n < 0:
+        return -1
+    return 0
+
+
+def mob_step():
+    """团团只朝“离你远的那一边”走一格；那边走不通，就站着不动"""
+    global mx, my
+    dx = sign(px - mx)             # 你在它右边是 1，左边是 -1
+    dy = sign(py - my)             # 你在它下边是 1，上边是 -1
+    if abs(py - my) > abs(px - mx):   # 上下离得更远：只走上下
+        dx = 0
+    else:                          # 否则只走左右
+        dy = 0
+    if (dx, dy) != (0, 0) and mob_can_go(mx + dx, my + dy):
+        mx = mx + dx
+        my = my + dy
+
+
+def end_turn():
+    """你做完一件事，就过了一回合；每两回合，团团走一步"""
+    global turns
+    turns = turns + 1
+    if turns % 2 == 0:
+        mob_step()
+    draw()
 
 
 def move(dx, dy):
     """往 (dx, dy) 那边走一格"""
-    global px, py, fx, fy, steps
+    global px, py, fx, fy
     fx, fy = dx, dy                # 先转过身去
     nx, ny = px + dx, py + dy      # 想去的那一格
     if can_walk(nx, ny):
         px, py = nx, ny
-        steps = steps + 1
+        end_turn()
+        return
     draw()
 
 
@@ -125,22 +193,26 @@ def front():
 
 
 def dig():
-    """挖掉面前的树，得到一块木头"""
+    """挖掉面前的树（或者木块），得到一块木头"""
     global wood
     tx, ty = front()
-    if grid[ty][tx] == 'T' or grid[ty][tx] == 'W':         # 树和木块都能挖
+    if grid[ty][tx] == 'T' or grid[ty][tx] == 'W':          # 树和木块都能挖
         grid[ty][tx] = '.'
         wood = wood + 1
+        end_turn()
+        return
     draw()
 
 
 def build():
-    """在面前的空地上放一块木头"""
+    """在面前的草地上放一块木块"""
     global wood
     tx, ty = front()
-    if wood > 0 and can_walk(tx, ty):
+    if wood > 0 and grid[ty][tx] == '.' and (tx, ty) != (mx, my):
         grid[ty][tx] = 'W'
         wood = wood - 1
+        end_turn()
+        return
     draw()
 
 

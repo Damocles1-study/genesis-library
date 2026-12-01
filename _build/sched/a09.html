@@ -1,0 +1,226 @@
+<section class="chap" id="c8" data-vol="卷三 · 调度">
+  <div class="chead">
+    <div class="big">公</div>
+    <div>
+      <div class="no">卷三 · 第八章</div>
+      <h2>真实的调度器</h2>
+      <dl><dt>讲什么</dt><dd>“已经玩了多久”的本子：总让玩得最少的先玩；nice 是谦让；睡得多的醒来马上轮到；Linux 的 CFS：权重、虚拟运行时间、红黑树；2023 年换上的 EEVDF；实时调度：先进先出和轮转两种实时类、单调速率和最早截止期；优先级反转和火星探路者；macOS 的服务质量、大核和小核</dd><dt>装置</dt><dd>虚拟时间的本子；优先级反转</dd></dl>
+      <div class="crs" data-c="系统 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c8-1">第一层 · 30 分钟</a><a data-l="2" href="#c8-2">第二层 · 55 分钟</a><a data-l="3" href="#c8-3">第三层 · 25 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>上一章那么多算法，Linux 到底用的是哪一个？</span></div>
+    <div class="l"><i class="j">舅</i><span>哪一个都不完全是。它只记一个数：每个进程“已经玩了多久”，然后总让最少的那个先玩。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用“玩了多久的本子”说出公平调度怎样挑下一个；说出 nice 是什么意思。</li>
+      <li><span class="lg lg1">一</span>说出为什么常常睡觉的程序（比如打字）醒来能马上轮到。</li>
+      <li><span class="lg lg2">二</span>按权重算出几个进程各分到多少 CPU；说出 CFS 的虚拟运行时间、调度周期和红黑树；说出 EEVDF 改了什么。</li>
+      <li><span class="lg lg2">二</span>说出两种实时调度类；用单调速率的利用率上界判断一组周期任务能不能调度；说出优先级反转和优先级继承。</li>
+      <li><span class="lg lg3">三</span>说出 macOS 怎样用服务质量把任务分给大核和小核。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c8-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第六、七章 · 最好有大人一起</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>一个本子</h3>
+      <p>家里只有一台游戏机，三个孩子轮着玩。爸爸想了个办法：墙上贴一张表，记着每个人<b>今天已经玩了几分钟</b>。每次换人，就让表上分钟数<b>最少</b>的那个玩。</p>
+      <p>这个办法不用猜谁要玩多久，也不用排固定的队。谁玩得少，谁就先玩；玩着玩着他的数超过了别人，就换人。一天下来，大家玩得差不多一样多。</p>
+      <p>Linux 用的就是这个办法，叫<b>完全公平调度</b>（CFS）。表上那个数，叫<b>虚拟运行时间</b>。</p>
+
+      <h3>谦让：nice</h3>
+      <p>要是弟弟说：“我不急，你们多玩会儿。”爸爸可以给他换一种记法：弟弟玩 1 分钟，表上记 3 分钟。这样他的数涨得快，排得靠后，分到的时间就少了。</p>
+      <p>在电脑上，这个“谦让的程度”叫 <b>nice</b>（“好说话”的意思），从 −20 到 19：越大越谦让。默认是 0。</p>
+      <p>主线里，三个一直在算的进程，nice 分别是 0、0、5：</p>
+<pre class="out">  A  nice  0  权重 1024  前 6000 拍用了 43%
+  B  nice  0  权重 1024  前 6000 拍用了 43%
+  C  nice  5  权重  336  前 6000 拍用了 14%
+  按权重算应该是 43%、43%、14%</pre>
+      <p>nice 每大 1，大约少分一成多。nice 5 的 C，分到的不到别人的三分之一。</p>
+
+      <h3>睡得多，醒来先玩</h3>
+      <p>有的程序大部分时间在睡觉：打字的编辑器等你按键，音乐播放器等声卡要下一段。它们睡着时不玩，表上的数不涨。一醒来，它的数是最少的，马上就轮到它。所以你一按键，字立刻出现。</p>
+      <p>可也不能让它睡一整天，醒来就拿着一大笔“欠账”霸着不放。所以醒来时，它的数会被抬到“和大家差不多，稍微少一点”。</p>
+<pre class="out">再加一个常常睡觉的“打字”进程 E（算 20 拍、睡 120 拍，十轮）：
+  RR   E 平均每次醒来等 212.9 拍才上 CPU
+  CFS  E 平均每次醒来等  42.0 拍才上 CPU</pre>
+      <p>同样一个打字进程，在时间片轮转下醒来要排在三个算个不停的进程后面；在公平调度下几乎一醒就跑。</p>
+      <div class="fig" id="vrFig">
+        <div class="fig-label">装置 · 第八章 · 一</div>
+        <h4>虚拟时间的本子</h4>
+        <p class="how">四个进程。每根柱子是它的虚拟运行时间：在 CPU 上跑一下，就涨 1024 ÷ 权重。点“播放”，内核总挑最矮的那根让它跑。改 nice 试试；D 是常常睡觉的“打字”进程。</p>
+        <div class="vrctl"></div>
+        <div class="row"><button class="btn" data-x="play">播放</button><button class="btn" data-x="step">走一步</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 200" role="img" aria-label="四个进程的虚拟运行时间"></svg></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="try">
+        <div class="th"><b>让一个程序谦让一点</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+          <ol class="steps">
+            <li>打开活动监视器，按 CPU 排序。在终端里开一个死循环，并让它特别谦让：</li>
+          </ol>
+<pre class="sh">% nice -n 19 python3 -c "while True: pass"</pre>
+          <ol class="steps" start="2">
+            <li>只有它一个在算时，它照样能用满一个核：nice 是“和别人抢时谦让”，没人抢就不用让。按 <kbd>control</kbd> + <kbd>C</kbd> 停掉。</li>
+          </ol>
+        </div>
+      </div>
+      <div class="task" data-id="sched-t8a">
+        <div class="th"><b>算一算谁分到多少</b></div>
+        <div class="tb"><p>两个进程，权重 1024 和 512，都一直在算。它们各分到 CPU 的几分之几？在装置里把一个进程的 nice 调到 3（权重 524，约等于 512），只留两个进程（另外两个调到 19，几乎不分），看看对不对。</p></div>
+      </div>
+      <div class="pass" data-id="sched-q8a">
+        <div class="qq" data-a="1"><p>公平调度每次挑哪个进程？</p><ol><li>来得最早的</li><li>虚拟运行时间最少的</li><li>要跑最久的</li></ol><p class="ex">玩得最少的先玩。</p></div>
+        <div class="qq" data-a="2"><p>nice 越大，意思是？</p><ol><li>越霸道，分得越多</li><li>没有影响</li><li>越谦让，分得越少</li></ol><p class="ex">nice 越大，权重越小，虚拟时间涨得越快。</p></div>
+        <div class="qq" data-in="0"><p>默认的 nice 是多少？</p><p class="ex">0。范围是 −20 到 19。</p></div>
+        <div class="qq" data-a="0"><p>打字的程序为什么醒来能马上跑？</p><ol><li>它睡着时虚拟时间不涨，醒来是最少的</li><li>它的优先级是 −20</li><li>它是内核的一部分</li></ol><p class="ex">睡得多，用得少。</p></div>
+        <div class="qq" data-in="1/2|0.5|50%|一半"><p>两个 nice 0 的进程都一直在算，每个分到 CPU 的多少？</p><p class="ex">权重一样，一人一半。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c8-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">408 只要求知道常见算法；这一章对应面试和真实系统</span><span class="tm">约 55 分钟</span><span class="sum">CFS 的权重表、虚拟运行时间、调度周期和最小粒度、红黑树；EEVDF：合格和虚拟截止时间；实时调度类；单调速率和最早截止期；优先级反转、优先级继承和优先级天花板。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>《地基》<a href="../base/four.html#c26-3">第二十六章第三层</a>提过 CFS 和 EEVDF 的名字。这里把它们算清楚。</p>
+      <h3>CFS：按权重分</h3>
+      <p>每个进程有一个权重 w，由 nice 查表得到：nice 0 是 1024，nice 每加 1 大约除以 1.25（表里 nice 1 是 820，nice 5 是 335，nice −5 是 3121）。主线用 1024 ÷ 1.25<sup>nice</sup> 现算，nice 5 得 336，差一点点。</p>
+      <ul class="plain">
+        <li><b>分到的比例</b>：所有进程都一直可运行时，进程 i 分到 w<sub>i</sub> ÷ Σw。</li>
+        <li><b>虚拟运行时间</b>：进程实际跑了 Δt，它的 vruntime 加 Δt × 1024 ÷ w。权重大的涨得慢。所有人的 vruntime 涨得一样快时，正好是按权重分 CPU。</li>
+        <li><b>挑谁</b>：vruntime 最小的。Linux 把就绪的进程按 vruntime 放在一棵<b>红黑树</b>里（《链与树》<a href="../tree/two.html#c11">第十一章</a>），最左边的结点就是下一个，还额外缓存了它，所以挑选是 O(1)，插入删除 O(log n)。主线偷懒，用了一个列表找最小。</li>
+        <li><b>跑多久</b>：没有固定的时间片。设一个<b>调度周期</b>（默认约 6 毫秒，核多时乘 1 + log₂核数），每个进程在一个周期里分到 周期 × w ÷ Σw；进程太多时，每人至少一个<b>最小粒度</b>（约 0.75 毫秒）。主线的 <code>LATENCY = 200</code>、<code>MIN_GRAN = 20</code> 就是这两个数。</li>
+        <li><b>新来的和睡醒的</b>：vruntime 设成当前最小值附近（睡醒的稍微少一点，给一点奖励），否则一个睡了一小时的进程醒来会霸占 CPU 一大段。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>三个一直可运行的进程，nice 分别为 0、0、−5（权重 1024、1024、3121），调度周期 12 ms。（1）每个周期里各分到多少？（2）运行 1 秒后，三个进程的 vruntime 大约各涨了多少？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）Σw = 5169。nice 0：12 × 1024 ÷ 5169 ≈ 2.38 ms；nice −5：12 × 3121 ÷ 5169 ≈ 7.25 ms。</p>
+          <p>（2）1 秒里 nice 0 的各实际跑了约 1000 × 1024 ÷ 5169 ≈ 198 ms，vruntime 也涨 198 ms（权重 1024，乘 1）；nice −5 的实际跑了约 604 ms，vruntime 涨 604 × 1024 ÷ 3121 ≈ 198 ms。三人的 vruntime 涨得一样：这正是“公平”的意思。</p>
+        </div></details>
+      </div>
+      <h3>EEVDF：2023 年换的新算法</h3>
+      <p>CFS 分得公平，但管不了“多快轮到”：一个只要一点点 CPU、却要求马上响应的任务，没法告诉 CFS。2023 年 10 月的 Linux 6.6 把 CFS 换成了 <b>EEVDF</b>（最早合格虚拟截止时间优先），来自斯托伊卡和阿卜杜勒-瓦哈卜 1995 年的论文。它仍然用权重和虚拟时间，多了两个概念：</p>
+      <ul class="plain">
+        <li><b>合格</b>：一个任务“欠它的”（应得的减去实际得到的，叫 lag）大于等于 0，才有资格被选；</li>
+        <li><b>虚拟截止时间</b> = 合格时刻 + 它要的时间片 ÷ 权重。在合格的任务里，挑截止时间最早的。</li>
+      </ul>
+      <p>于是一个任务可以说“我每次只要很短的时间片”：它的截止时间就早，能更快轮到，但每次跑得短，总份额不变。</p>
+      <h3>实时调度</h3>
+      <p>有的任务必须在<b>截止时间</b>之前做完：音频要每 10 毫秒送一段，晚了就爆音；机器人的控制回路晚了就摔倒。Linux 有两个<b>实时调度类</b>，优先级 1—99，永远排在普通进程（CFS/EEVDF）前面：<code>SCHED_FIFO</code>（同优先级先来先服务，不让就一直跑）和 <code>SCHED_RR</code>（同优先级时间片轮转）。用 <code>chrt</code> 命令设置。</p>
+      <p>周期任务的两个经典算法：</p>
+      <ul class="plain">
+        <li><b>单调速率</b>（RMS）：周期越短，优先级越高，静态的。刘和莱兰 1973 年证明：n 个任务的总利用率 U = Σ C<sub>i</sub> ÷ T<sub>i</sub> ≤ n(2<sup>1/n</sup> − 1) 时一定能调度（n = 2 时约 0.828，n 很大时趋近 ln 2 ≈ 0.693）。这是充分条件：超过了不一定不行，要逐个检查。</li>
+        <li><b>最早截止期优先</b>（EDF）：动态的，总挑截止时间最早的。只要 U ≤ 1 就能调度，理论上最好；但超载时会连锁地错过一大串截止时间。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>两个周期任务：T1 每 50 ms 要跑 20 ms，T2 每 100 ms 要跑 35 ms。用单调速率调度能保证不错过截止时间吗？用 EDF 呢？</p>
+        <details><summary>看解答</summary><div><p>U = 20/50 + 35/100 = 0.4 + 0.35 = 0.75 ≤ 2(√2 − 1) ≈ 0.828，单调速率一定能调度（T1 周期短，优先级高）。EDF 只要 U ≤ 1，也能。若 T2 改为每 100 ms 跑 45 ms，U = 0.85 超过 0.828，单调速率的充分条件不满足，要画出 0—100 ms 的时间线检查：T1 在 0—20、50—70，T2 在 20—50、70—85，85 ms 做完，仍然赶得上；EDF 当然也行。</p></div></details>
+      </div>
+      <h3>优先级反转</h3>
+      <p>高优先级的 H 要用一把锁，锁在低优先级的 L 手里；H 只好等 L 用完。这本来没什么。可是这时来了一个中优先级的 M，它不用锁，却比 L 优先，把 L 抢了：L 用不完锁，H 也就一直等。结果 M 比 H 先跑，优先级“反”过来了。</p>
+      <p>解决办法：<b>优先级继承</b>（谁拿着高优先级任务等的锁，就暂时把它提到那个高优先级，用完再降回来），或者<b>优先级天花板</b>（拿锁的人直接提到所有可能用这把锁的任务里最高的那个优先级）。</p>
+      <div class="fig" id="invFig">
+        <div class="fig-label">装置 · 第八章 · 二</div>
+        <h4>优先级反转</h4>
+        <p class="how">L（低）在 0 时拿到锁；H（高）在 2 时到达，要这把锁；M（中）在 3 时到达，要算 6 个单位，不用锁。打开“优先级继承”，看 H 什么时候做完。</p>
+        <div class="row"><button class="btn" data-x="inh">优先级继承：关</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 130" role="img" aria-label="优先级反转的时间线"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Linux 里：nice、chrt 和 /proc/&lt;pid&gt;/sched</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+<pre class="sh">$ taskset -c 0 yes &gt; /dev/null &amp;
+$ taskset -c 0 yes &gt; /dev/null &amp;
+$ taskset -c 0 nice -n 5 yes &gt; /dev/null &amp;
+$ top -b -n 1 | grep yes
+$ grep -E 'vruntime|nr_switches' /proc/$(pgrep -n yes)/sched
+$ kill %1 %2 %3
+$ chrt -m</pre>
+          <p>三个死循环钉在同一个核上，<code>top</code> 里大约是 43%、43%、14%，和主线一样。<code>/proc/&lt;pid&gt;/sched</code> 里能看到 <code>se.vruntime</code>（单位纳秒）。<code>chrt -m</code> 列出各调度类的优先级范围；用 <code>sudo chrt -f 50 命令</code> 能以 SCHED_FIFO 运行一个程序（别拿死循环试，会把那个核占死）。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“CFS 为什么用红黑树，不用堆？”</p>
+        <details><summary>看要点</summary><div><p>要的操作是：取最小、插入、<b>删除任意结点</b>（进程睡了、被迁到别的核、被杀了，要从中间拿掉）、按顺序遍历。二叉堆取最小快，可删除任意结点要先找到它的位置（得额外维护下标），也不能有序遍历；红黑树插入删除都是 O(log n)，最小值缓存在最左结点上就是 O(1)，最坏情况也有保证（比 AVL 树旋转少，适合频繁修改）。Linux 内核里本来就有通用的红黑树实现。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q8b">
+        <div class="qq" data-in="2/3|0.67|67%|66.7%"><p>两个一直在算的进程，权重 2048 和 1024，前者分到 CPU 的几分之几？</p><p class="ex">2048 ÷ 3072 = 2/3。</p></div>
+        <div class="qq" data-a="1"><p>CFS 里，权重大的进程，vruntime 涨得？</p><ol><li>快</li><li>慢</li><li>一样</li></ol><p class="ex">乘 1024 ÷ w，w 大就涨得慢，于是能多跑。</p></div>
+        <div class="qq" data-a="0"><p>Linux 从哪个版本起用 EEVDF 换掉了 CFS？</p><ol><li>6.6（2023 年）</li><li>2.6.23（2007 年）</li><li>还没有换</li></ol><p class="ex">2.6.23 是 CFS 进来的版本。</p></div>
+        <div class="qq" data-a="2"><p>单调速率调度给谁更高的优先级？</p><ol><li>运行时间长的</li><li>截止时间晚的</li><li>周期短的</li></ol><p class="ex">周期越短，优先级越高。</p></div>
+        <div class="qq" data-a="1"><p>优先级反转里，真正“插队”的是？</p><ol><li>低优先级的 L</li><li>中优先级的 M</li><li>高优先级的 H</li></ol><p class="ex">M 不用锁，却抢了拿着锁的 L，间接挡住了 H。</p></div>
+        <div class="qq" data-a="0"><p>优先级继承怎样解决反转？</p><ol><li>拿锁的 L 暂时升到 H 的优先级</li><li>把 M 杀掉</li><li>让 H 降级</li></ol><p class="ex">L 升级以后 M 抢不了它，L 很快用完锁交给 H。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c8-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">火星和 Mac</span><span class="tm">约 25 分钟</span><span class="sum">火星探路者的优先级反转；CFS 的来历；macOS 的服务质量等级和大小核；Linux 的能耗感知调度。</span></div>
+    <div class="lyb">
+      <h3>火星上的重启</h3>
+      <div class="story"><h5>探路者号一次次重启</h5><p>1997 年 7 月，美国的火星探路者号着陆几天后开始反复重启。工程师在地面上复现出原因：一个低优先级的气象任务拿着信息总线的互斥锁，高优先级的总线管理任务在等它，中优先级的通信任务又把气象任务抢了；高优先级任务迟迟不运行，看门狗认为系统卡死，就重启。它用的实时操作系统 VxWorks 的互斥锁本来就有“优先级继承”的选项，只是没打开。工程师把一小段修改上传到火星，打开了这个选项，问题就消失了。这件事后来成了讲优先级反转时必举的例子。</p></div>
+      <h3>CFS 的来历</h3>
+      <p>2007 年以前，Linux 用的是英戈·莫尔纳的 O(1) 调度器：140 个优先级队列，加一套复杂的“猜谁是交互进程”的规则，桌面上常常卡顿。澳大利亚的麻醉科医生、业余内核开发者科利瓦斯（Con Kolivas）写了几版公平调度器（RSDL 等），证明不猜也能做得好。莫尔纳受到启发，很快写出 CFS，2007 年 10 月进入 2.6.23；科利瓦斯后来退出了内核开发。CFS 用了十六年，2023 年被同样出自公平队列研究的 EEVDF 取代。</p>
+      <h3>macOS：说清楚有多急</h3>
+      <p>macOS 不太让你调 nice，而是让程序给每一件事标上<b>服务质量</b>（QoS）：用户交互（马上要，比如动画）、用户发起（用户在等结果）、实用工具（有进度条的长任务）、后台（用户看不见，比如备份、索引）。在 Apple Silicon 的 Mac 上，系统据此决定放到<b>性能核</b>还是<b>能效核</b>：后台的工作基本只在能效核上跑，又省电又不挡路。</p>
+      <div class="try">
+        <div class="th"><b>把一个死循环赶到小核上</b><span class="tm">5 分钟 · Apple Silicon 的 Mac</span></div>
+        <div class="tb">
+<pre class="sh">% taskpolicy -b python3 -c "while True: pass"</pre>
+          <p>打开活动监视器的“窗口 → CPU 历史记录”：Apple Silicon 上能效核排在前面（M1 是前 4 个）。用 <code>taskpolicy -b</code> 以后台身份运行的死循环，只占能效核；不加 <code>-b</code> 再跑一次，它会跑到性能核上。按 <kbd>control</kbd> + <kbd>C</kbd> 停掉。</p>
+        </div>
+      </div>
+      <p>Linux 在手机这类大小核芯片上也有类似的<b>能耗感知调度</b>（EAS）：根据每个核的功耗模型，把任务放到“刚好够用、最省电”的核上。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>Linux 内核文档 <code>Documentation/scheduler/sched-design-CFS.rst</code>、<code>sched-eevdf.rst</code>；源代码 <code>kernel/sched/fair.c</code>（权重表 <code>sched_prio_to_weight</code>）。</li>
+          <li>I. Stoica, H. Abdel-Wahab, “Earliest Eligible Virtual Deadline First: A Flexible and Accurate Mechanism for Proportional Share Resource Allocation”, 1995。</li>
+          <li>J. Corbet, “An EEVDF CPU scheduler for Linux”, LWN.net, 2023。</li>
+          <li>C. L. Liu, J. W. Layland, “Scheduling Algorithms for Multiprogramming in a Hard-Real-Time Environment”, <i>JACM</i>, 1973。</li>
+          <li>L. Sha, R. Rajkumar, J. P. Lehoczky, “Priority Inheritance Protocols”, <i>IEEE Transactions on Computers</i>, 1990；G. Reeves 关于火星探路者问题的说明（1997）。</li>
+          <li>Apple, “Energy Efficiency Guide for Mac Apps”（Prioritize Work with Quality of Service Classes）。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="8">
+    <div class="mh"><b>主线 · 第 8 步</b><span>公平调度</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>虚拟运行时间和 nice</i></p>
+      <p>每个进程有一个 vruntime：跑一拍，就加 1024 ÷ 权重；总挑最小的跑。nice 5 的进程权重 336，前 6000 拍分到 14%，和算出来的一样。常常睡觉的打字进程，在公平调度下醒来只等四十多拍，比时间片轮转快好几倍。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>在 Lima 里开三个死循环，其中一个用 <code>nice -n 5</code> 启动，用 <code>top</code> 看它们各占多少 CPU；读 <code>/proc/&lt;pid&gt;/sched</code> 里的 <code>se.vruntime</code>，看它怎样涨。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>公平调度 <span class="en" data-say="fair scheduling">fair scheduling</span></b>总让用得最少的先用。</div>
+    <div data-l="1"><b>虚拟运行时间 <span class="en" data-say="virtual runtime">vruntime</span></b>按权重折算过的“玩了多久”。</div>
+    <div data-l="1"><b>谦让值 <span class="en" data-say="nice">nice</span></b>−20 到 19，越大越谦让。</div>
+    <div data-l="2"><b>权重 <span class="en" data-say="weight">weight</span></b>由 nice 查表得到，决定分多少 CPU。</div>
+    <div data-l="2"><b>截止时间 <span class="en" data-say="deadline">deadline</span></b>必须在这之前做完。</div>
+    <div data-l="2"><b>优先级反转 <span class="en" data-say="priority inversion">priority inversion</span></b>高优先级的任务被中优先级的间接挡住。</div>
+    <div data-l="3"><b>服务质量 <span class="en" data-say="quality of service">QoS</span></b>告诉系统这件事有多急。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>墙上一张表，谁玩得少谁先玩。nice 大就记得快，谦让一点。睡得多的醒来马上轮到，但不许拿着欠账霸占。</div>
+    <div><i>第二层带走</i>份额 = w ÷ Σw；vruntime += Δt × 1024 ÷ w；红黑树最左边是下一个。EEVDF 加上合格和虚拟截止时间。RMS 上界 n(2^(1/n) − 1)，EDF 是 1。反转靠继承或天花板。</div>
+    <div><i>第三层带走</i>火星上的重启是没打开的继承选项。macOS 不问 nice，问“有多急”，再决定上大核还是小核。</div>
+  </div>
+</section>

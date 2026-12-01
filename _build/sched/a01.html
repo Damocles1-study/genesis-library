@@ -1,0 +1,275 @@
+<section class="chap" id="c0" data-vol="序 · 管家">
+  <div class="vol-h">
+    <div class="k">序</div>
+    <h2>一台电脑里的管家</h2>
+    <p>你点开一个游戏，它就跑起来了；再点开音乐，两样一起响。可 CPU 每一刻只能做一件事。是谁在背后安排？这一章先认识这位管家，再把《芯》里的小芯搬过来：这本书要给它写一个。</p>
+  </div>
+  <div class="chead">
+    <div class="big">管</div>
+    <div>
+      <div class="no">序 · 第零章</div>
+      <h2>操作系统是什么</h2>
+      <dl><dt>讲什么</dt><dd>管家管四样东西：CPU 的时间、内存、文件、设备；内核和外壳；没有管家会怎样；操作系统的四个特征；从批处理、多道程序到分时和实时；在 Mac 上开一台 Linux；小芯搬过来</dd><dt>装置</dt><dd>一个一个跑，还是轮流跑；多道程序让 CPU 忙起来</dd></dl>
+      <div class="crs" data-c="系统"></div>
+      <div class="lvs"><a data-l="1" href="#c0-1">第一层 · 30 分钟</a><a data-l="2" href="#c0-2">第二层 · 50 分钟</a><a data-l="3" href="#c0-3">第三层 · 25 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>小芯搭好了，方格岛也能玩了，还缺什么？</span></div>
+    <div class="l"><i class="j">舅</i><span>缺一个管家。现在小芯一次只能跑一个程序，跑完就停。你的电脑可是同时开着几十个程序呢。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出操作系统管的四样东西：CPU 的时间、内存、文件、设备，各举一个例子。</li>
+      <li><span class="lg lg1">一</span>说出“内核”和“外壳”的区别；说出没有操作系统时，小芯跑程序是什么样子。</li>
+      <li><span class="lg lg2">二</span>说出操作系统的四个特征；分清并发和并行；按时间线算出多道程序的 CPU 利用率和总时间。</li>
+      <li><span class="lg lg2">二</span>在 Mac 上开好一台 Linux，装好 gcc 和 strace。</li>
+      <li><span class="lg lg3">三</span>说出 CTSS、Multics、Unix、Mach、Linux 之间的关系，以及 macOS 的内核从哪儿来。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c0-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：《地基》第一层的第二十五章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>一个滑梯，好多小朋友</h3>
+      <p>课间，操场上只有一个滑梯，有二十个小朋友想玩。要是谁先上去就一直不下来，别人就只能干等。</p>
+      <p>老师定了个规矩：排队，每人滑一次就回到队尾。这样，每个人过一会儿就能轮到一次。</p>
+      <p>电脑里也是这样。CPU 就是那个滑梯：每一刻只能让一个程序用。可是电脑里有几十个程序都想用它。定规矩、让大家轮流的那个程序，就是<b>操作系统</b>。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>Mac 上的 macOS、平板上的 iPadOS、很多手机上的安卓、学校电脑上的 Windows，都是操作系统。你在我的世界里开的服务器，跑在一台装着 Linux 的电脑上。</p>
+      </div>
+
+      <h3>管家管四样东西</h3>
+      <p>操作系统像一个大管家。它管着四样东西：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>管什么</th><th>要回答的问题</th><th>像什么</th></tr>
+          <tr><td><b>CPU 的时间</b></td><td>现在让谁跑？跑多久？</td><td>滑梯排队</td></tr>
+          <tr><td><b>内存</b></td><td>每个程序放在哪儿？别人能不能碰？</td><td>每人一个储物柜</td></tr>
+          <tr><td><b>文件</b></td><td>一篇作文存在磁盘哪儿？怎么找到它？</td><td>图书馆的书架和目录卡</td></tr>
+          <tr><td><b>设备</b></td><td>按下的键交给谁？打印机先打谁的？</td><td>传达室收信、发信</td></tr>
+        </table>
+      </div>
+      <p>这本书就分成四部，一部讲一样：第一部管 CPU 的时间，第二部讲大家一起用东西时怎样不打架，第三部管内存，第四部管文件和设备。</p>
+
+      <h3>内核和外壳</h3>
+      <p>操作系统里，权力最大、管着一切的那一部分，叫<b>内核</b>。“内核”就是果核，藏在最里面。</p>
+      <p>你平时看到的窗口、图标、终端，是包在外面的一层，叫<b>外壳</b>。外壳也是程序，它把你的话（点一下、敲一行命令）转告给内核。</p>
+      <div class="mc">
+        <h5>小蟒也要找内核</h5>
+        <p>你写 <code>print('你好')</code>，小蟒自己没法把字放到屏幕上。它要请内核帮忙：“请把这几个字写到屏幕上。”这样“请内核帮忙”的事，叫<b>系统调用</b>。第二章细讲。</p>
+      </div>
+
+      <h3>没有管家会怎样</h3>
+      <p>《芯》最后，方格岛直接跑在小芯上，没有操作系统。那样会怎样？</p>
+      <ul class="plain">
+        <li>一次只能跑<b>一个</b>程序。想听音乐又玩游戏？不行。</li>
+        <li>程序想碰哪儿就碰哪儿。一个写错的程序，可以把别人的东西全改乱。</li>
+        <li>程序最后执行 <code>HALT</code>，整台机器就停了，要重新开机。</li>
+      </ul>
+      <p>下面这个装置，比一比“一个跑完再跑下一个”和“轮流跑”。</p>
+      <div class="fig" id="bareFig">
+        <div class="fig-label">装置 · 第零章 · 一</div>
+        <h4>一个一个跑，还是轮流跑</h4>
+        <p class="how">三个程序：游戏要跑 600 下，作业只要 50 下，音乐要 100 下。上面一行是“没有管家”：排在前面的先跑完；下面一行是“有管家”：每人跑一小会儿就换人。改一改排队的顺序，看作业要等多久。</p>
+        <div class="row"><button class="btn on" data-o="0">游戏排第一</button><button class="btn" data-o="1">作业排第一</button><button class="btn" data-o="2">音乐排第一</button></div>
+        <label class="lab">轮流时每人一次跑几下：<b id="bfQO"></b></label>
+        <input type="range" id="bfQ" min="10" max="300" step="10" value="50">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 170" role="img" aria-label="三个程序两种跑法的时间线"></svg></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>主线：把小芯搬过来</h3>
+      <p>每章末尾有“主线”：用 Python 一步一步写一个内核。第 0 步，先把《芯》里的小芯搬过来：一个能把汇编翻成机器码的<b>汇编器</b>，和一个一条一条跑指令的<b>模拟器</b>。</p>
+      <p>这本书里，程序有两种：</p>
+      <ul class="plain">
+        <li><b>用户程序</b>：小芯的汇编写的，真的在小芯上跑。比如方格岛。</li>
+        <li><b>内核</b>：用 Python 写的。小芯遇到要管家管的事，就停下来喊内核；内核办完，小芯接着跑。</li>
+      </ul>
+      <div class="try">
+        <div class="th"><b>先确认 Python 能跑</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+          <ol class="steps">
+            <li>打开“终端”，输入下面这行，按回车：</li>
+          </ol>
+<pre class="sh">% python3 --version</pre>
+<pre class="out">Python 3.9.6</pre>
+          <p>看到 Python 3 开头的版本号就行（数字不一样没关系）。没有的话，请大人从 python.org 装一个。主线的代码只用 Python 自带的东西。</p>
+          <ol class="steps" start="2">
+            <li>在章末的主线框里点“到这一步的完整文件”，把下载的文件改名叫 <code>kern.py</code>，放进一个新文件夹，比如 <code>~/kern</code>。然后：</li>
+          </ol>
+<pre class="sh">% cd ~/kern
+% python3 kern.py</pre>
+<pre class="out">求和：屏幕上是“55”，跑了 36 条指令，最后一个事件 ('halt',)
+问好：屏幕上是“你好，小芯！”，跑了 44 条指令，最后一个事件 ('halt',)
+没有操作系统的小芯：一次只能跑一个程序，程序可以碰任何地址，跑完就停。</pre>
+        </div>
+      </div>
+      <div class="task" data-id="sched-t0a">
+        <div class="th"><b>找一找管家在忙什么</b></div>
+        <div class="tb"><p>在 Mac 上打开“活动监视器”（在“应用程序 → 实用工具”里）。数一数一共有多少个进程（最下面写着）；点“CPU”那一栏排个序，看谁用得最多。再点上面的“内存”“磁盘”，这就是管家管的另外两样。</p></div>
+      </div>
+      <div class="pass" data-id="sched-q0a">
+        <div class="qq" data-a="1"><p>CPU 每一刻能让几个程序用（只看一个核）？</p><ol><li>想几个就几个</li><li>一个</li><li>十个</li></ol><p class="ex">一个。看起来同时，是因为轮得非常快。</p></div>
+        <div class="qq" data-a="2"><p>下面哪个<b>不是</b>操作系统？</p><ol><li>macOS</li><li>Linux</li><li>我的世界</li></ol><p class="ex">我的世界是跑在操作系统上的一个程序。</p></div>
+        <div class="qq" data-a="0"><p>操作系统里权力最大、藏在最里面的部分叫什么？</p><ol><li>内核</li><li>外壳</li><li>屏幕</li></ol><p class="ex">内核。外壳把你的话转告给它。</p></div>
+        <div class="qq" data-a="1"><p>“一篇作文存在磁盘哪儿”是管家在管哪一样？</p><ol><li>CPU 的时间</li><li>文件</li><li>设备</li></ol><p class="ex">文件。第四部讲。</p></div>
+        <div class="qq" data-in="系统调用"><p>程序请内核帮忙办事（比如把字写到屏幕上），这叫什么？（四个字）</p><p class="ex">系统调用。第二章细讲。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c0-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 操作系统第一章 · 计算机系统概述</span><span class="tm">约 50 分钟</span><span class="sum">操作系统的定义、特征和功能一句话回顾；并发和并行；从手工操作、单道批处理、多道批处理到分时和实时；多道程序的时间线计算；在 Mac 上开 Linux。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>操作系统是控制和管理硬件与软件资源、合理组织计算机工作流程、并为用户提供方便接口的程序集合；它的四个基本特征（并发、共享、虚拟、异步）和五项功能（处理机、存储器、文件、设备管理，以及用户接口），在《地基》<a href="../base/four.html#c25-2">第二十五章第二层</a>讲过。这里补三件那里没细讲的事：并发和并行的区别、操作系统是怎样一代一代变成今天这样的，以及 408 爱考的“多道程序时间线”。</p>
+      <h3>并发和并行</h3>
+      <ul class="plain">
+        <li><b>并发</b>：一段时间里，好几件事都在进行（宏观上同时，微观上可能交替）。单核 CPU 上轮流跑三个程序，是并发。</li>
+        <li><b>并行</b>：同一时刻，好几件事真的同时在做。四核 CPU 上四个程序各占一个核，是并行。</li>
+      </ul>
+      <p>并发是操作系统最基本的特征，其余三个都跟着它：要并发，就得共享（大家用同一个 CPU、同一块内存）；共享得体面，就要虚拟（让每个程序以为自己独占一台机器）；而因为轮流、等待，每个程序走走停停，什么时候做完说不准，这就是异步。</p>
+      <h3>一代一代</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>阶段</th><th>大约什么时候</th><th>怎么用机器</th><th>解决了什么，留下什么问题</th></tr>
+          <tr><td>手工操作</td><td>1940 年代末到 1950 年代初</td><td>程序员预约机器，亲手装纸带、按开关</td><td>人慢机器快，大部分时间机器在等人</td></tr>
+          <tr><td>单道批处理</td><td>1950 年代中期起</td><td>一批作业放在磁带上，一个“监督程序”自动一个接一个跑</td><td>省掉了人的等待；可是作业读写磁带时 CPU 闲着</td></tr>
+          <tr><td>多道批处理</td><td>1960 年代</td><td>内存里同时放几道作业，一道去做输入输出，CPU 就换另一道</td><td>CPU 和设备同时忙；可是用户交上作业就只能等结果，不能和程序交互</td></tr>
+          <tr><td>分时</td><td>1960 年代起（CTSS 1961 年演示）</td><td>很多终端连一台主机，时间片轮转，每人觉得独占</td><td>交互、及时；要解决的是响应时间和公平</td></tr>
+          <tr><td>实时</td><td>和分时差不多同时</td><td>必须在截止时间之前做完（导弹、工业控制、刹车）</td><td>及时、可靠比吞吐量更要紧</td></tr>
+        </table>
+      </div>
+      <p>后来又有个人电脑、网络、分布式、嵌入式和手机上的操作系统，但核心的问题，在 1960 年代就已经摆在桌面上了。</p>
+      <p>408 爱考多道程序的好处，就是下面这种时间线。</p>
+      <div class="fig" id="multiFig">
+        <div class="fig-label">装置 · 第零章 · 二</div>
+        <h4>多道程序让 CPU 忙起来</h4>
+        <p class="how">每个作业是一串“用 CPU（C）”和“用输入输出设备（I）”的阶段，单位毫秒。只有一个 CPU、一台设备，谁先来谁先用，用上了就不让。上面一行是单道（一个作业全做完，才开始下一个），下面一行是多道。改阶段的长度，看总时间和 CPU 利用率。</p>
+        <div class="tbl"><table class="t" id="mfT"></table></div>
+        <div class="row"><button class="btn" data-x="three">加第三个作业</button><button class="btn" data-x="two">两个作业</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 200" role="img" aria-label="单道和多道的时间线"></svg></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>作业 A：CPU 10 ms → I/O 40 ms → CPU 10 ms；作业 B：CPU 20 ms → I/O 30 ms → CPU 20 ms。只有一个 CPU、一台 I/O 设备，A 先到，不可抢占。（1）单道运行，总时间和 CPU 利用率；（2）多道运行，总时间和 CPU 利用率。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）单道：A 做完 60 ms，B 再做 70 ms，共 130 ms；CPU 忙 10 + 10 + 20 + 20 = 60 ms，利用率 60 ÷ 130 ≈ 46%。</p>
+          <p>（2）多道：0—10 A 用 CPU；10—50 A 用设备，同时 10—30 B 用 CPU；B 30 时想用设备，设备被 A 占着，等到 50；50—80 B 用设备，同时 50—60 A 用 CPU，A 在 60 结束；80—100 B 用 CPU。总时间 100 ms，利用率 60 ÷ 100 = 60%。</p>
+          <p>画时间线时把 CPU 和设备各画一行，最容易漏的是“设备被占着要等”。上面装置的默认数据就是这道题。</p>
+        </div></details>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“操作系统是什么？”用一分钟回答。</p>
+        <details><summary>看要点</summary><div><p>从两个角度说：<b>对下</b>，它是资源管理者，把 CPU、内存、磁盘和设备分给许多程序，并且互相隔离；<b>对上</b>，它是一台“更好用的虚拟机器”，用进程、虚拟地址空间、文件、套接字这些抽象，把丑陋的硬件细节藏起来。再补一句怎样做到：硬件提供特权级、中断和地址翻译，内核在特权级里运行，用户程序通过系统调用请它办事。能再举一个具体例子（比如 <code>read</code> 背后发生了什么）就更好。</p></div></details>
+      </div>
+
+      <h3>在 Mac 上开一台 Linux</h3>
+      <p>408 和面试讲的多半是 Linux 的做法；这本书第二层的对照实验，也都在 Linux 里做。《地基》<a href="../base/four.html#c25-2">第二十五章第二层</a>介绍过几种办法，推荐用 Lima。没装过的照下面做；装过的直接 <code>lima</code> 进去。</p>
+      <div class="try">
+        <div class="th"><b>开一台 Linux，装好工具</b><span class="tm">20 分钟 · 要下载几百 MB · 需要 Homebrew</span></div>
+        <div class="tb">
+          <ol class="steps">
+            <li>在 Mac 的终端里（第一次启动会问用哪个配置，选默认的即可）：</li>
+          </ol>
+<pre class="sh">% brew install lima
+% limactl start
+% lima</pre>
+          <ol class="steps" start="2">
+            <li>提示符变了，你已经在 Linux 里。装上 C 编译器和几个以后常用的工具：</li>
+          </ol>
+<pre class="sh">$ sudo apt update &amp;&amp; sudo apt install -y gcc make strace gdb
+$ uname -a
+$ cat /proc/loadavg
+$ ps -e | wc -l</pre>
+          <p><code>uname -a</code> 告诉你内核的名字和版本；<code>/proc/loadavg</code> 前三个数是过去 1、5、15 分钟里平均有几个进程在等 CPU 或正在跑；最后一行数一数有多少个进程。退出 Linux 用 <code>exit</code>，关掉虚拟机用 <code>limactl stop</code>。</p>
+          <ol class="steps" start="3">
+            <li>回到 Mac 上，做同样的事比一比：</li>
+          </ol>
+<pre class="sh">% uname -a
+% sysctl -n vm.loadavg
+% ps -e | wc -l</pre>
+          <p>Mac 上刚开机也有几百个进程，大部分在睡觉。Lima 里的 Linux 只有几十个。</p>
+        </div>
+      </div>
+      <div class="os"><b>Windows / Linux</b>Windows 上用 WSL2（在 PowerShell 里运行 <code>wsl --install</code>，装好以后进入 Ubuntu），后面的 Linux 命令都一样。本来就用 Linux 的，直接装 gcc、strace、gdb。</div>
+      <div class="pass" data-id="sched-q0b">
+        <div class="qq" data-a="1"><p>单核 CPU 上轮流跑三个程序，这是？</p><ol><li>并行</li><li>并发</li><li>既不是并发也不是并行</li></ol><p class="ex">宏观上同时、微观上交替：并发。</p></div>
+        <div class="qq" data-a="0"><p>操作系统最基本的特征是？</p><ol><li>并发</li><li>虚拟</li><li>异步</li></ol><p class="ex">并发。共享、虚拟、异步都跟着它。</p></div>
+        <div class="qq" data-a="2"><p>多道批处理系统<b>没能</b>解决的问题是？</p><ol><li>CPU 等输入输出时闲着</li><li>人工装纸带太慢</li><li>用户不能和自己的程序交互</li></ol><p class="ex">交互要等分时系统。</p></div>
+        <div class="qq" data-in="60%|60|0.6"><p>典型题里，多道运行时 CPU 利用率是多少？</p><p class="ex">CPU 忙 60 ms，总共 100 ms：60%。</p></div>
+        <div class="qq" data-a="1"><p>导弹的控制系统最看重什么？</p><ol><li>吞吐量</li><li>在截止时间之前做完</li><li>界面好看</li></ol><p class="ex">实时系统：及时和可靠。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c0-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">Unix 一家人</span><span class="tm">约 25 分钟</span><span class="sum">GM-NAA I/O、Atlas、CTSS、Multics、Unix；Mach 和 XNU；Linux；这本书参考的教材和代码。</span></div>
+    <div class="lyb">
+      <h3>一棵家谱树</h3>
+      <div class="story"><h5>从监督程序到 Unix</h5><p>常被称作第一个操作系统的，是通用汽车和北美航空在 1956 年给 IBM 704 写的批处理监督程序 GM-NAA I/O。1962 年曼彻斯特大学的 Atlas 有了“监督程序”管中断、分页和多道程序，很多人认为它是第一个有现代样子的操作系统。1961 年，麻省理工的科尔巴托（Fernando Corbató）团队演示了分时系统 CTSS；接着麻省理工、通用电气和贝尔实验室合作做更大的 Multics。贝尔实验室 1969 年退出了 Multics，汤普森（Ken Thompson）和里奇（Dennis Ritchie）在一台闲置的 PDP-7 上写了一个小得多的系统，就是 Unix；1973 年它用 C 重写，成了第一个主要用高级语言写成的操作系统内核之一，可以搬到别的机器上。</p></div>
+      <p>后来的家谱大致是：</p>
+      <ul class="plain">
+        <li><b>BSD</b>：加州大学伯克利分校在 Unix 上改出来的一支，带来了虚拟内存、快速文件系统和 TCP/IP 套接字。FreeBSD、OpenBSD 都从这里来。</li>
+        <li><b>Mach 和 macOS</b>：卡内基梅隆大学 1985 年起做的 Mach 是一个微内核研究项目。乔布斯的 NeXT 公司把 Mach 和 BSD 拼在一起做了 NeXTSTEP；苹果 1997 年收购 NeXT，后来的 Mac OS X、今天的 macOS 和 iOS，内核都叫 XNU（“X is Not Unix”），是 Mach 加 BSD 加苹果自己的驱动框架。XNU 的源代码是公开的。</li>
+        <li><b>Linux</b>：1991 年 8 月，芬兰大学生托瓦兹（Linus Torvalds）在新闻组里说自己在写一个“只是爱好”的免费操作系统；它重写了一个和 Unix 接口相似的内核，没有用 Unix 的代码。今天的安卓、绝大多数服务器和超级计算机都跑 Linux。</li>
+        <li><b>Windows NT</b>：另一条线，1993 年发布，设计者卡特勒（Dave Cutler）以前做过 VMS。今天的 Windows 10、11 都是 NT 内核。</li>
+      </ul>
+      <div class="try">
+        <div class="th"><b>看看你的 Mac 的内核</b><span class="tm">3 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% sysctl -n kern.version
+% sysctl -n kern.ostype kern.osrelease</pre>
+          <p>第一行里能看到 <code>Darwin Kernel Version</code> 和 <code>xnu-</code> 后面的版本号。Darwin 是 macOS 开源部分的名字，XNU 是它的内核。</p>
+        </div>
+      </div>
+      <h3>这本书怎样写内核</h3>
+      <p>真正的内核用 C（和一点汇编）写，跑在硬件的特权级上；我们的内核用 Python 写，用户程序是小芯的机器码，在模拟器上跑。这样做的好处是：每一行都看得懂、改得动、能打印；代价是内核自己“不花时间”，所以主线里给每次系统调用、每次切换都人为记了几拍。想看真正的、能在 RISC-V 上开机的教学内核，可以读麻省理工的 xv6：几千行 C，配一本小书，和这本书讲的东西几乎一一对应。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>R. H. Arpaci-Dusseau, A. C. Arpaci-Dusseau,《操作系统导论》（Operating Systems: Three Easy Pieces，英文版在作者网站免费阅读）：这本书第二、三层的主要参考。</li>
+          <li>汤小丹等《计算机操作系统》：国内 408 常用的教材；A. S. Tanenbaum, H. Bos,《现代操作系统》；A. Silberschatz 等《操作系统概念》。</li>
+          <li>R. Cox, F. Kaashoek, R. Morris, <i>xv6: a simple, Unix-like teaching operating system</i>（麻省理工 6.1810 课程）。</li>
+          <li>D. M. Ritchie, K. Thompson, “The UNIX Time-Sharing System”, <i>Communications of the ACM</i>, 1974。</li>
+          <li>F. J. Corbató 等, “An Experimental Time-Sharing System”, AFIPS 1962（CTSS）。</li>
+          <li>J. Singh,《Mac OS X Internals》；J. Levin,《*OS Internals》：XNU 的两本大部头。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="0">
+    <div class="mh"><b>主线 · 第 0 步</b><span>搬来小芯</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>小芯的汇编器和指令集模拟器</i></p>
+      <p>新建 <code>kern.py</code>。第 0 步的代码很长：它是《芯》第 15、16 步的精简版（汇编器，和一条一条跑的模拟器），第一层直接下载，不用打。运行它，小芯在“裸机”上跑两个程序：一个算 1 加到 10，一个打一行字。看清两件事：程序自己往设备地址 FFF0 写字；跑完执行 HALT，整台机器就停了。这本书要在它上面盖一个内核。</p>
+      <div class="who1"><b>第一层</b>这一步的代码很长，直接下载“到这一步的完整文件”，改名叫 kern.py，运行，和“应该看到”对一对。以后每一步都往这个文件里加一段。</div>
+      <div class="who2"><b>第二层</b>在 Mac 上用 Lima 开一台 Linux（本章第二层），装好 gcc 和 strace；建一个 git 仓库，每做完一步提交一次。读懂 <code>step()</code> 里“出错时 PC 不动、寄存器不改”那一段：第 19 步请求调页能“把这条指令重做一遍”，靠的就是它。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>操作系统 <span class="en" data-say="operating system">operating system</span></b>管着 CPU、内存、文件和设备的大管家。</div>
+    <div data-l="1"><b>内核 <span class="en" data-say="kernel">kernel</span></b>操作系统里权力最大、藏在最里面的部分。</div>
+    <div data-l="1"><b>外壳 <span class="en" data-say="shell">shell</span></b>包在外面、替你和内核说话的程序。</div>
+    <div data-l="2"><b>并发 <span class="en" data-say="concurrency">concurrency</span></b>一段时间里好几件事都在进行。</div>
+    <div data-l="2"><b>并行 <span class="en" data-say="parallelism">parallelism</span></b>同一时刻好几件事真的同时在做。</div>
+    <div data-l="2"><b>分时 <span class="en" data-say="time sharing">time sharing</span></b>很多用户轮流用一台机器，每人觉得独占。</div>
+    <div data-l="3"><b>微内核 <span class="en" data-say="microkernel">microkernel</span></b>内核里只留最少的东西，其余放到用户态（第一章细讲）。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>CPU 是一个滑梯，操作系统定排队的规矩。管家管四样：CPU 时间、内存、文件、设备。内核在最里面，外壳替你传话。</div>
+    <div><i>第二层带走</i>并发是交替，并行是同时。批处理省掉人等机器，多道让 CPU 和设备一起忙，分时让人能交互；画时间线时，设备也是要排队的。</div>
+    <div><i>第三层带走</i>Unix 从 Multics 的退场里生出来；macOS 的 XNU 是 Mach 加 BSD；Linux 是重写的。核心问题在 1960 年代就摆好了。</div>
+  </div>
+</section>

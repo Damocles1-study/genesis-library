@@ -1,0 +1,1578 @@
+# 《调度》主线总稿：在小芯上写一个内核。
+# “#>> N” 下面的段落属于第 N 步；make.py 把它切成 sched/main/s00.py … s29.py。
+# 每一步的完整文件 = 第 0—N 步的段落按顺序拼起来；后面的步骤可以重新定义前面的函数（后写的算数）。
+
+#>> 0
+# ---------- 第 0 步 · 搬来小芯 ----------
+# 这是《芯》里小芯的精简版：同一套指令，同一个汇编器，只是不再用门搭，直接用 Python 算（快得多）。
+# 小芯为这本书多了两条指令：SYS n（陷入内核，第 2 步才用）和 XCHG（原子交换，第 10 步才用）。
+from collections import deque
+import heapq
+
+WIDTH = 16
+MASK = 0xFFFF
+
+
+def wrap(v):
+    return v & MASK
+
+
+def signed(v):
+    v = v & MASK
+    return v - 0x10000 if v & 0x8000 else v
+
+
+def hx(v):
+    return '%04X' % (v & MASK)
+
+
+def sext(v, n):
+    """把 n 位的数当补码读"""
+    v = v & ((1 << n) - 1)
+    return v - (1 << n) if v >> (n - 1) else v
+
+
+# ---- 汇编器（和《芯》第 15 步一样，去掉了浮点，加上 SYS 和 XCHG）----
+ALUF = ['ADD', 'SUB', 'AND', 'OR', 'XOR', 'SHL', 'SHR', 'SAR']
+MDF = ['MUL', 'MULH', 'DIV', 'REM']
+CONDS = ['B', 'BEQ', 'BNE', 'BLT', 'BGE', 'BLO', 'BHS', 'BMI']
+SYSF = ['HALT', 'EI', 'DI', 'IRET', 'MFE', 'MTE']
+TWO = ('SET', 'PUSH', 'POP')
+
+
+def reg(tok, ln):
+    tok = tok.strip().lower()
+    if tok in ('sp', 'lr'):
+        return {'sp': 6, 'lr': 7}[tok]
+    if len(tok) == 2 and tok[0] == 'r' and tok[1] in '01234567':
+        return int(tok[1])
+    raise SyntaxError(f'第 {ln} 行：“{tok}”不是寄存器')
+
+
+def num(tok, labels, ln):
+    tok = tok.strip()
+    for sign in ('+', '-'):
+        k = tok.rfind(sign)
+        if k > 0 and tok[k - 1] != "'":
+            a, b = num(tok[:k], labels, ln), num(tok[k + 1:], labels, ln)
+            return a + b if sign == '+' else a - b
+    if len(tok) == 3 and tok[0] == "'" and tok[2] == "'":
+        return ord(tok[1])
+    if tok in labels:
+        return labels[tok]
+    try:
+        return int(tok, 0)
+    except ValueError:
+        raise SyntaxError(f'第 {ln} 行：不认识“{tok}”')
+
+
+def check(v, lo, hi, what, ln):
+    if not lo <= v <= hi:
+        raise SyntaxError(f'第 {ln} 行：{what} {v} 超出了 {lo} 到 {hi}')
+    return v
+
+
+def clean_lines(text):
+    out = []
+    for ln, raw in enumerate(text.split('\n'), 1):
+        line = raw.split(';')[0].strip()
+        label = None
+        if ':' in line and not line.startswith('.'):
+            head, rest = line.split(':', 1)
+            if head.strip().replace('_', 'a').isalnum():
+                label, line = head.strip(), rest.strip()
+        out.append((ln, label, line, raw.rstrip()))
+    return out
+
+
+def size_of(line):
+    if line == '':
+        return 0
+    word = line.split()[0].upper()
+    if word == '.WORD':
+        return len(line[5:].split(','))
+    if word == '.SPACE':
+        return int(line.split()[1], 0)
+    if word == '.STR':
+        return len(line[line.index('"') + 1:line.rindex('"')]) + 1
+    return 2 if word in TWO else 1
+
+
+def encode(line, pc, labels, ln):
+    parts = line.split(None, 1)
+    m = parts[0].upper()
+    args = [x.strip() for x in parts[1].split(',')] if len(parts) > 1 else []
+
+    def mem_arg(a):
+        k = a.index('(')
+        return num(a[:k] or '0', labels, ln), reg(a[k + 1:a.index(')')], ln)
+
+    if m in ALUF:
+        return [reg(args[0], ln) << 9 | reg(args[1], ln) << 6 | reg(args[2], ln) << 3 | ALUF.index(m)]
+    if m in MDF:
+        return [(1 << 12) | reg(args[0], ln) << 9 | reg(args[1], ln) << 6 | reg(args[2], ln) << 3 | MDF.index(m)]
+    if m == 'ADDI':
+        imm = check(num(args[2], labels, ln), -32, 31, '立即数', ln)
+        return [(2 << 12) | reg(args[0], ln) << 9 | reg(args[1], ln) << 6 | (imm & 63)]
+    if m in ('LW', 'SW'):
+        imm, rs = mem_arg(args[1])
+        check(imm, -32, 31, '偏移', ln)
+        return [((3 if m == 'LW' else 4) << 12) | reg(args[0], ln) << 9 | rs << 6 | (imm & 63)]
+    if m in ('LLI', 'LHI'):
+        imm = check(num(args[1], labels, ln), 0, 255, '立即数', ln)
+        return [((5 if m == 'LLI' else 6) << 12) | reg(args[0], ln) << 9 | imm]
+    if m in CONDS:
+        off = check(num(args[0], labels, ln) - (pc + 1), -256, 255, '分支偏移', ln)
+        return [(7 << 12) | CONDS.index(m) << 9 | (off & 511)]
+    if m in ('JAL', 'CALL'):
+        off = check(num(args[0], labels, ln) - (pc + 1), -2048, 2047, '跳转偏移', ln)
+        return [(8 << 12) | (off & 4095)]
+    if m == 'JR':
+        return [(9 << 12) | reg(args[0], ln) << 6]
+    if m == 'RET':
+        return [(9 << 12) | 7 << 6]
+    if m in SYSF:
+        r = reg(args[0], ln) if args else 0
+        return [(10 << 12) | SYSF.index(m) << 9 | r << 6]
+    if m == 'SYS':
+        return [(12 << 12) | check(num(args[0], labels, ln), 0, 255, '系统调用号', ln)]
+    if m == 'XCHG':
+        return [(13 << 12) | reg(args[0], ln) << 9 | mem_arg(args[1])[1] << 6]
+    if m == 'NOP':
+        return [0]
+    if m == 'MOV':
+        return encode(f'ADD {args[0]}, {args[1]}, r0', pc, labels, ln)
+    if m == 'CMP':
+        return encode(f'SUB r0, {args[0]}, {args[1]}', pc, labels, ln)
+    if m == 'SET':
+        v = num(args[1], labels, ln) & MASK
+        return encode(f'LLI {args[0]}, {v & 255}', pc, labels, ln) + encode(f'LHI {args[0]}, {v >> 8}', pc, labels, ln)
+    if m == 'PUSH':
+        return encode('ADDI r6, r6, -1', pc, labels, ln) + encode(f'SW {args[0]}, 0(r6)', pc, labels, ln)
+    if m == 'POP':
+        return encode(f'LW {args[0]}, 0(r6)', pc, labels, ln) + encode('ADDI r6, r6, 1', pc, labels, ln)
+    raise SyntaxError(f'第 {ln} 行：不认识的指令“{m}”')
+
+
+def asm(text):
+    """两遍汇编：第一遍数地址、记标号，第二遍翻译"""
+    lines = clean_lines(text)
+    labels, pc = {}, 0
+    for ln, label, line, raw in lines:
+        if label:
+            labels[label] = pc
+        if line.upper().startswith('.ORG'):
+            pc = num(line.split()[1], labels, ln)
+        else:
+            pc = pc + size_of(line)
+    mem, pc = {}, 0
+    for ln, label, line, raw in lines:
+        words = []
+        if line == '':
+            pass
+        elif line.upper().startswith('.ORG'):
+            pc = num(line.split()[1], labels, ln)
+        elif line.upper().startswith('.WORD'):
+            words = [num(x, labels, ln) & MASK for x in line[5:].split(',')]
+        elif line.upper().startswith('.SPACE'):
+            words = [0] * int(line.split()[1], 0)
+        elif line.upper().startswith('.STR'):
+            words = [ord(ch) for ch in line[line.index('"') + 1:line.rindex('"')]] + [0]
+        else:
+            words = encode(line, pc, labels, ln)
+        for w in words:
+            mem[pc] = w
+            pc = pc + 1
+    return {'mem': mem, 'labels': labels, 'start': labels.get('start', min(mem) if mem else 0)}
+
+
+def dis(w, pc=0):
+    op, rd, rs, rt, fn = w >> 12, (w >> 9) & 7, (w >> 6) & 7, (w >> 3) & 7, w & 7
+    if w == 0:
+        return 'NOP'
+    if op == 0:
+        return f'{ALUF[fn]} r{rd}, r{rs}, r{rt}'
+    if op == 1:
+        return f'{MDF[fn & 3]} r{rd}, r{rs}, r{rt}'
+    if op == 2:
+        return f'ADDI r{rd}, r{rs}, {sext(w, 6)}'
+    if op in (3, 4):
+        return f'{"LW" if op == 3 else "SW"} r{rd}, {sext(w, 6)}(r{rs})'
+    if op in (5, 6):
+        return f'{"LLI" if op == 5 else "LHI"} r{rd}, {w & 255}'
+    if op == 7:
+        return f'{CONDS[rd]} {hx(pc + 1 + sext(w, 9))}'
+    if op == 8:
+        return f'JAL {hx(pc + 1 + sext(w, 12))}'
+    if op == 9:
+        return f'JR r{rs}'
+    if op == 10:
+        return SYSF[rd] if rd < len(SYSF) else '?'
+    if op == 12:
+        return f'SYS {w & 255}'
+    if op == 13:
+        return f'XCHG r{rd}, (r{rs})'
+    return '（不认识）'
+
+
+# ---- 小芯这台机器 ----
+MEM = [0] * 65536                                   # 物理内存：65536 个字
+CPU = {'pc': 0, 'r': [0] * 8, 'f': (0, 0, 0, 0), 'mode': 'kernel', 'ie': 0}
+CLK = {'now': 0}                                    # 时钟：走了多少拍（一条指令算一拍）
+OUT = []                                            # 控制台上打出来的字
+DEVICES = {}                                        # 设备的地址 → (读, 写)
+
+
+class Fault(Exception):
+    """访问内存出了问题：硬件“举手”，交给内核处理"""
+    def __init__(self, kind, addr):
+        Exception.__init__(self, kind)
+        self.kind, self.addr = kind, addr
+
+
+def xlate(va, kind):
+    """地址转换：程序给的地址 → 物理地址。现在还没有操作系统，原样返回。kind 是 r 读、w 写、x 取指令"""
+    return va
+
+
+def con_write(off, v):
+    OUT.append(str(signed(v)) + ' ' if off == 0 else chr(v))
+
+
+DEVICES[0xFFF0] = (None, lambda v: con_write(0, v))      # 往 FFF0 写一个数：打印这个数
+DEVICES[0xFFF1] = (None, lambda v: con_write(1, v))      # 往 FFF1 写一个字：打印这个字
+
+
+def pread(a):
+    if a >= 0xFF00:
+        d = DEVICES.get(a)
+        return d[0]() if d and d[0] else 0
+    return MEM[a]
+
+
+def pwrite(a, v):
+    if a >= 0xFF00:
+        d = DEVICES.get(a)
+        if d and d[1]:
+            d[1](v & MASK)
+        return
+    MEM[a] = v & MASK
+
+
+def alu(op, x, y):
+    x, y = wrap(x), wrap(y)
+    c = v = 0
+    if op == 0:
+        r = x + y
+        c, r = r >> 16, wrap(r)
+        v = int((x >> 15) == (y >> 15) and (r >> 15) != (x >> 15))
+    elif op == 1:
+        r, c = wrap(x - y), int(x < y)
+        v = int((x >> 15) != (y >> 15) and (r >> 15) != (x >> 15))
+    elif op == 2:
+        r = x & y
+    elif op == 3:
+        r = x | y
+    elif op == 4:
+        r = x ^ y
+    elif op == 5:
+        r = wrap(x << (y & 15))
+    elif op == 6:
+        r = x >> (y & 15)
+    else:
+        r = wrap(signed(x) >> (y & 15))
+    return r, ((r >> 15) & 1, int(r == 0), c, v)
+
+
+def muldiv(fn, x, y):
+    a, b = signed(x), signed(y)
+    if fn == 0:
+        return wrap(a * b)
+    if fn == 1:
+        return wrap((a * b) >> 16)
+    if b == 0:
+        return MASK if fn == 2 else wrap(a)
+    q = abs(a) // abs(b) * (1 if (a < 0) == (b < 0) else -1)
+    return wrap(q) if fn == 2 else wrap(a - q * b)
+
+
+def cond_ok(f, cc):
+    N, Z, C, V = f
+    return [True, Z == 1, Z == 0, N != V, N == V, C == 1, C == 0, N == 1][cc]
+
+
+def step():
+    """跑一条指令。平常返回 None；遇到要内核管的事，返回一个“事件”：
+       ('sys', n) 系统调用   ('fault', 种类, 地址) 访问出错   ('priv', 指令) 用户态用了特权指令
+       ('bad', 指令) 不认识的指令   ('halt',) 停机（只有内核态能停）
+       出错时 PC 不动、寄存器不改：内核处理完，可以让这条指令重新做一遍。"""
+    c, r = CPU, CPU['r']
+    pc = c['pc']
+    try:
+        w = pread(xlate(pc, 'x'))
+        op, rd, rs, rt, fn = w >> 12, (w >> 9) & 7, (w >> 6) & 7, (w >> 3) & 7, w & 7
+        nxt, res = wrap(pc + 1), None
+        if op == 0:
+            res, c['f'] = alu(fn, r[rs], r[rt])
+        elif op == 1:
+            res = muldiv(fn & 3, r[rs], r[rt])
+            c['f'] = ((res >> 15) & 1, int(res == 0), 0, 0)
+        elif op == 2:
+            res, c['f'] = alu(0, r[rs], wrap(sext(w, 6)))
+        elif op == 3:
+            res = pread(xlate(wrap(r[rs] + sext(w, 6)), 'r'))
+        elif op == 4:
+            pwrite(xlate(wrap(r[rs] + sext(w, 6)), 'w'), r[rd])
+        elif op == 5:
+            res = w & 255
+        elif op == 6:
+            res = (r[rd] & 255) | ((w & 255) << 8)
+        elif op == 7:
+            if cond_ok(c['f'], rd):
+                nxt = wrap(pc + 1 + sext(w, 9))
+        elif op == 8:
+            r[7] = wrap(pc + 1)
+            nxt = wrap(pc + 1 + sext(w, 12))
+        elif op == 9:
+            nxt = r[rs]
+        elif op == 10:
+            if c['mode'] == 'user':
+                return ('priv', w)
+            if rd == 0:
+                return ('halt',)
+            if rd in (1, 2):
+                c['ie'] = int(rd == 1)
+        elif op == 12:
+            c['pc'] = nxt
+            return ('sys', w & 255)
+        elif op == 13:                                # XCHG：读出旧值、写进新值，中间谁也插不进来
+            a = xlate(r[rs], 'w')
+            res = pread(a)
+            pwrite(a, r[rd])
+        else:
+            return ('bad', w)
+    except Fault as e:
+        return ('fault', e.kind, e.addr)
+    if res is not None and rd != 0:
+        r[rd] = wrap(res)
+    c['pc'] = nxt
+    return None
+
+
+def load_prog(prog, base=0):
+    for a, w in prog['mem'].items():
+        MEM[base + a] = w
+
+
+def console():
+    """取走控制台上的字"""
+    s = ''.join(OUT)
+    OUT.clear()
+    return s
+
+
+def run_bare(src, limit=100000):
+    """没有操作系统：把一个程序放进内存，从头跑到 HALT"""
+    prog = asm(src)
+    load_prog(prog)
+    CPU.update(pc=prog['start'], r=[0] * 8, f=(0, 0, 0, 0), mode='kernel')
+    for k in range(limit):
+        ev = step()
+        CLK['now'] += 1
+        if ev:
+            return ev, k + 1
+    return ('limit',), limit
+
+
+P_SUM = '''
+; 把 1 到 10 加起来，打印出来（这是裸机程序：自己往设备地址 FFF0 写）
+start:  LLI r1, 10
+        LLI r2, 0
+loop:   ADD r2, r2, r1
+        ADDI r1, r1, -1
+        BNE loop
+        SET r3, 0xFFF0
+        SW r2, 0(r3)
+        HALT
+'''
+
+P_HELLO_BARE = '''
+; 一个字一个字地往 FFF1 写，屏幕上就出现一行字
+start:  SET r1, msg
+        SET r3, 0xFFF1
+next:   LW r2, 0(r1)
+        CMP r2, r0
+        BEQ done
+        SW r2, 0(r3)
+        ADDI r1, r1, 1
+        B next
+done:   HALT
+msg:    .str "你好，小芯！"
+'''
+
+
+def demo():
+    for name, src in (('求和', P_SUM), ('问好', P_HELLO_BARE)):
+        ev, n = run_bare(src)
+        print(f'{name}：屏幕上是“{console().strip()}”，跑了 {n} 条指令，最后一个事件 {ev}')
+    print('没有操作系统的小芯：一次只能跑一个程序，程序可以碰任何地址，跑完就停。')
+
+#>> 1
+# ---------- 第 1 步 · 开机 ----------
+# 磁盘：一块一块的，每块 64 个字。ROM 里的引导程序从磁盘第 0 块读“引导块”，照着它把 init 程序搬进内存，最后交给内核。
+BLOCK = 64
+NBLK = 2048
+DISK = [[0] * BLOCK for _ in range(NBLK)]
+MAGIC_BOOT = 0x584B                                 # 'X' 'K'：小芯内核（Xin Kernel）
+DISKPORT = {'blk': 0, 'i': 0, 'reads': 0}
+
+
+def port_blk(v):                                    # 往 FF40 写一个块号：磁盘把这一块准备好
+    DISKPORT['blk'], DISKPORT['i'] = v, 0
+    DISKPORT['reads'] += 1
+
+
+def port_word():                                    # 从 FF41 读：一次读出这一块的下一个字
+    w = DISK[DISKPORT['blk']][DISKPORT['i'] % BLOCK]
+    DISKPORT['i'] += 1
+    return w
+
+
+DEVICES[0xFF40] = (None, port_blk)
+DEVICES[0xFF41] = (port_word, None)
+
+ROM = '''
+; 小芯 ROM 里的引导程序：放在地址 0，一上电就从这里开始
+start:  SET r1, 0xFF40
+        SW r0, 0(r1)          ; 1. 读磁盘第 0 块：引导块
+        LW r2, 1(r1)
+        SET r3, 0x584B
+        CMP r2, r3            ; 2. 第一个字是不是魔数 XK？
+        BNE bad
+        LW r2, 1(r1)          ;    版本号（不用）
+        LW r2, 1(r1)          ; 3. init 从第几块开始
+        LW r3, 1(r1)          ;    一共几个字
+        LW r4, 1(r1)          ;    放到内存哪儿
+        SW r2, 0(r1)          ; 4. 一块一块搬
+        LLI r5, 0
+copy:   CMP r3, r0
+        BEQ done
+        LW r7, 1(r1)
+        SW r7, 0(r4)
+        ADDI r4, r4, 1
+        ADDI r3, r3, -1
+        ADDI r5, r5, 1
+        LLI r7, 64
+        CMP r5, r7
+        BNE copy
+        ADDI r2, r2, 1        ;    这一块读完了，换下一块
+        SW r2, 0(r1)
+        LLI r5, 0
+        B copy
+done:   SYS 255               ; 5. 交给内核（在小芯上，SYS 255 就是“跳进内核”）
+bad:    SET r1, 0xFFF1
+        LLI r2, '?'
+        SW r2, 0(r1)
+        HALT
+'''
+
+KLOG = []
+
+
+def klog(msg):
+    line = f'[{CLK["now"]:6d}] {msg}'
+    KLOG.append(line)
+    print(line)
+
+
+def image(prog):
+    """汇编结果 → (起始地址, 一串字)"""
+    lo, hi = min(prog['mem']), max(prog['mem'])
+    return lo, [prog['mem'].get(a, 0) for a in range(lo, hi + 1)]
+
+
+def disk_put(blk, words):
+    """把一串字从第 blk 块开始写进磁盘，返回用了几块"""
+    n = (len(words) + BLOCK - 1) // BLOCK
+    for k in range(n):
+        part = words[k * BLOCK:(k + 1) * BLOCK]
+        DISK[blk + k] = part + [0] * (BLOCK - len(part))
+    return n
+
+
+def make_boot_disk(init_src):
+    lo, words = image(asm(init_src))
+    disk_put(1, words)
+    DISK[0][:5] = [MAGIC_BOOT, 1, 1, len(words), lo]
+
+
+MEMMAP = [(0x0000, 0x00FF, 'ROM：引导程序'), (0x0100, 0x0FFF, '内核的地盘'),
+          (0x1000, 0xEFFF, '给用户程序'), (0xF000, 0xF09F, '屏幕'), (0xFF00, 0xFFFF, '设备')]
+
+
+def kmain():
+    klog('内核：kmain() 接手了')
+    for lo, hi, what in MEMMAP:
+        klog(f'内核：内存 {hx(lo)}—{hx(hi)} {what}')
+    klog(f'内核：引导块说 init 有 {DISK[0][3]} 个字，放在 {hx(DISK[0][4])}')
+
+
+def boot(init_src, limit=100000):
+    make_boot_disk(init_src)
+    load_prog(asm(ROM))
+    CPU.update(pc=0, r=[0] * 8, f=(0, 0, 0, 0), mode='kernel')
+    klog('上电：CPU 从地址 0000 开始取指令（ROM）')
+    for k in range(limit):
+        ev = step()
+        CLK['now'] += 1
+        if ev == ('sys', 255):
+            klog(f'ROM：引导程序跑了 {k + 1} 条指令，读了 {DISKPORT["reads"]} 次磁盘')
+            kmain()
+            return True
+        if ev:
+            klog(f'ROM：出错了 {ev}，屏幕上是“{console()}”')
+            return False
+    return False
+
+
+P_INIT1 = '''
+; 第一个程序 init。现在还没有保护，它和内核一样，什么地址都能碰
+        .org 0x1000
+start:  SET r1, msg
+        SET r3, 0xFFF1
+next:   LW r2, 0(r1)
+        CMP r2, r0
+        BEQ done
+        SW r2, 0(r3)
+        ADDI r1, r1, 1
+        B next
+done:   HALT
+msg:    .str "init：我是第一个程序"
+'''
+
+
+def demo():
+    if boot(P_INIT1):
+        CPU['pc'] = DISK[0][4]
+        klog(f'内核：跳到 init（{hx(CPU["pc"])}）')
+        while True:
+            ev = step()
+            CLK['now'] += 1
+            if ev:
+                break
+        klog(f'init 说：“{console()}”；它执行了 HALT，整台机器停了')
+    DISK[0][0] = 0                              # 把魔数擦掉再开一次机
+    CLK['now'] = 0
+    KLOG.clear()
+    print('—— 引导块坏了的话 ——')
+    load_prog(asm(ROM))
+    CPU.update(pc=0, mode='kernel')
+    for k in range(1000):
+        ev = step()
+        if ev:
+            break
+    print('屏幕上：', console(), ' 事件：', ev)
+
+#>> 2
+# ---------- 第 2 步 · 系统调用 ----------
+# 用户程序在“用户态”跑：碰不到内核的地盘和设备，不能用 HALT 这类特权指令。
+# 它要办事，就执行 SYS n：硬件切到内核态，跳进内核；内核查“系统调用表”，办完再回来。
+USER_LO, USER_HI = 0x1000, 0xF000
+SYS_COST = 5                                   # 内核办一次系统调用花几拍
+K = {'cur': None, 'ktime': 0, 'calls': {}}      # 内核自己的账本
+SYSCALLS = {}                                  # 号码 → (名字, 函数)
+
+
+def xlate(va, kind):
+    if CPU['mode'] == 'user' and not (USER_LO <= va < USER_HI):
+        raise Fault('越界', va)
+    return va
+
+
+def syscall(n, name):
+    """装饰器：把一个函数登记进系统调用表"""
+    def reg_it(fn):
+        SYSCALLS[n] = (name, fn)
+        return fn
+    return reg_it
+
+
+def charge(n):
+    """内核干活花的时间"""
+    CLK['now'] += n
+    K['ktime'] += n
+
+
+def read_str(addr, limit=200):
+    """从用户的内存里读一个以 0 结尾的字串（经过地址转换：用户给的地址不能信）"""
+    s = ''
+    while len(s) < limit:
+        ch = pread(xlate(wrap(addr + len(s)), 'r'))
+        if ch == 0:
+            break
+        s += chr(ch)
+    return s
+
+
+@syscall(0, 'exit')
+def sys_exit(t):
+    t['code'] = signed(CPU['r'][1])
+    t['state'] = 'done'
+
+
+@syscall(1, 'putc')
+def sys_putc(t):
+    OUT.append(chr(CPU['r'][1]))
+
+
+@syscall(2, 'putn')
+def sys_putn(t):
+    OUT.append(str(signed(CPU['r'][1])) + ' ')
+
+
+@syscall(3, 'puts')
+def sys_puts(t):
+    OUT.append(read_str(CPU['r'][1]))
+
+
+@syscall(4, 'time')
+def sys_time(t):
+    CPU['r'][1] = wrap(CLK['now'])
+
+
+def do_syscall(t, n):
+    entry = SYSCALLS.get(n)
+    charge(SYS_COST)
+    if entry is None:
+        kill(t, f'没有 {n} 号系统调用')
+        return
+    K['calls'][entry[0]] = K['calls'].get(entry[0], 0) + 1
+    t['sys'] = t.get('sys', 0) + 1
+    CPU['mode'] = 'kernel'
+    try:
+        entry[1](t)
+    except Fault as e:                          # 用户给了一个坏地址：只怪它自己
+        CPU['mode'] = 'user'
+        kill(t, f'系统调用给了坏地址 {hx(e.addr)}')
+        return
+    CPU['mode'] = 'user'
+
+
+WHY = {'priv': '用户态不许用特权指令', 'bad': '不认识的指令', 'fault': '段错误：访问了不属于它的地址'}
+
+
+def kill(t, why):
+    t['state'] = 'done'
+    t['code'] = -1
+    t['why'] = why
+
+
+def trap(t, ev):
+    """硬件举手，内核接住：按事件的种类分头处理"""
+    if ev[0] == 'sys':
+        do_syscall(t, ev[1])
+    elif ev[0] == 'fault':
+        kill(t, f'{WHY["fault"]} {hx(ev[2])}')
+    elif ev[0] in WHY:
+        kill(t, f'{WHY[ev[0]]}（{dis(ev[1])}）')
+
+
+def run_one(src, limit=100000):
+    """第 2 步只能跑一个用户程序：装进 1000 开始的地方，切到用户态，跑到它 exit 或被杀"""
+    prog = asm(src)
+    load_prog(prog)
+    t = {'name': 'p', 'state': 'running', 'user': 0, 'sys': 0}
+    K['ktime'] = 0
+    CPU.update(pc=prog['start'], r=[0] * 8, f=(0, 0, 0, 0), mode='user')
+    for k in range(limit):
+        ev = step()
+        CLK['now'] += 1
+        t['user'] += 1
+        if ev:
+            trap(t, ev)
+        if t['state'] == 'done':
+            break
+    return t
+
+
+P_HELLO = '''
+; 用户程序：要打印，就请内核帮忙（SYS 3 = puts，r1 放字串的地址）
+        .org 0x1000
+start:  SET r1, msg
+        SYS 3
+        LLI r1, 1
+loop:   SYS 2             ; putn：打印 r1
+        ADDI r1, r1, 1
+        LLI r2, 6
+        CMP r1, r2
+        BNE loop
+        LLI r1, 0
+        SYS 0             ; exit(0)
+msg:    .str "你好！我在用户态。数一数："
+'''
+
+P_BAD_HALT = '''
+        .org 0x1000
+start:  HALT              ; 想把整台机器停掉
+'''
+
+P_BAD_DEV = '''
+        .org 0x1000
+start:  SET r1, 0xFFF1    ; 想绕过内核，直接往设备上写
+        LLI r2, '!'
+        SW r2, 0(r1)
+        SYS 0
+'''
+
+P_BAD_KERN = '''
+        .org 0x1000
+start:  SET r1, 0x0500    ; 想偷看内核的地盘
+        LW r2, 0(r1)
+        SYS 0
+'''
+
+
+def demo():
+    names = ', '.join(f'{n} {v[0]}' for n, v in sorted(SYSCALLS.items()))
+    print('系统调用表：', names)
+    for name, src in (('问好', P_HELLO), ('想停机', P_BAD_HALT), ('想碰设备', P_BAD_DEV), ('想偷看内核', P_BAD_KERN)):
+        t = run_one(src)
+        out = console()
+        how = f'被内核杀掉：{t["why"]}' if t.get('why') else f'正常退出，退出码 {t["code"]}'
+        print(f'{name}：{how}')
+        if out:
+            print('   屏幕：', out)
+        print(f'   用户态 {t["user"]} 拍，内核态 {K["ktime"]} 拍，系统调用 {t["sys"]} 次')
+
+#>> 3
+# ---------- 第 3 步 · 进程 ----------
+# 每个运行中的程序是一个“进程”。内核给它一张卡片（进程控制块 PCB），记下它的一切；
+# 再给它一块自己的内存（分区）。程序里的地址都从 0 算起，硬件用“基址 + 地址”找到物理位置，超出“界限”就报错。
+PART = 0x1000                                   # 一个分区 4096 个字
+FREE_PARTS = [USER_LO + k * PART for k in range((USER_HI - USER_LO) // PART)]
+PROCS = {}                                      # 进程表：pid → PCB
+K.update(cur=None, next_pid=1, log=[], trace=False)
+
+
+def xlate(va, kind):
+    if CPU['mode'] == 'kernel':
+        return va
+    mm = K['cur']['mm']
+    if va >= mm['limit']:
+        raise Fault('越界', va)
+    return mm['base'] + va
+
+
+def set_state(t, s):
+    if K['trace']:
+        K['log'].append(f'{CLK["now"]:6d}  {t["name"]}：{t["state"]} → {s}')
+    t['state'] = s
+
+
+def new_task(name, src):
+    """建一个新进程：分一块内存、把程序搬进去、填好 PCB"""
+    if not FREE_PARTS:
+        return None
+    base = FREE_PARTS.pop(0)
+    prog = asm(src)
+    load_prog(prog, base)
+    pid = K['next_pid']
+    K['next_pid'] += 1
+    t = {'pid': pid, 'name': name, 'state': 'new', 'ppid': 0, 'code': None, 'why': None,
+         'regs': {'pc': prog['start'], 'r': [0, 0, 0, 0, 0, 0, PART, 0], 'f': (0, 0, 0, 0)},
+         'mm': {'base': base, 'limit': PART, 'users': 1},
+         'cpu': 0, 'sys': 0, 'arrive': CLK['now'], 'start': None, 'end': None}
+    PROCS[pid] = t
+    set_state(t, 'ready')
+    return t
+
+
+def free_mm(mm):
+    mm['users'] -= 1
+    if mm['users'] == 0:
+        FREE_PARTS.append(mm['base'])
+        FREE_PARTS.sort()
+
+
+def finish(t, code, why=None):
+    """进程结束：记下退出码，收回内存"""
+    t['code'], t['why'], t['end'] = code, why, CLK['now']
+    set_state(t, 'done')
+    free_mm(t['mm'])
+    if K['cur'] is t:
+        K['cur'] = None
+
+
+def kill(t, why):
+    finish(t, -1, why)
+
+
+@syscall(0, 'exit')
+def sys_exit(t):
+    finish(t, signed(CPU['r'][1]))
+
+
+@syscall(5, 'getpid')
+def sys_getpid(t):
+    CPU['r'][1] = t['pid']
+
+
+def load(t):
+    """把 PCB 里存着的寄存器放回 CPU"""
+    CPU.update(pc=t['regs']['pc'], r=t['regs']['r'][:], f=t['regs']['f'], mode='user')
+    K['cur'] = t
+
+
+def run_to_end(t, limit=100000):
+    """批处理：一个进程从头跑到尾，才轮到下一个"""
+    load(t)
+    set_state(t, 'running')
+    t['start'] = CLK['now']
+    for k in range(limit):
+        ev = step()
+        CLK['now'] += 1
+        t['cpu'] += 1
+        if ev:
+            trap(t, ev)
+        if t['state'] == 'done':
+            return
+
+
+def ps():
+    print('  pid  名字      状态     基址  界限  退出码  说明')
+    for t in PROCS.values():
+        code = '' if t['code'] is None else t['code']
+        print(f'  {t["pid"]:>3}  {t["name"]:<8}  {t["state"]:<7}  {hx(t["mm"]["base"])}  {hx(t["mm"]["limit"])}  {code!s:>5}   {t["why"] or ""}')
+
+
+def p_count(ch, n):
+    """一个小程序：打印 n 次字 ch，再 exit(n)"""
+    return f'''
+start:  LLI r2, {n}
+loop:   LLI r1, '{ch}'
+        SYS 1
+        ADDI r2, r2, -1
+        BNE loop
+        LLI r1, {n}
+        SYS 0
+'''
+
+
+P_PEEK = '''
+; 想看看别人的内存：地址 1000 已经超出了自己的界限
+start:  SYS 5             ; getpid
+        SYS 2
+        SET r2, 0x1000
+        LW r3, 0(r2)
+        SYS 0
+'''
+
+
+def demo():
+    K['trace'] = True
+    a = new_task('A', p_count('a', 5))
+    b = new_task('B', p_count('b', 3))
+    c = new_task('偷看', P_PEEK)
+    print('三个进程都在内存里了：')
+    ps()
+    print('同一个地址 0000，在 A 里是物理地址', hx(a['mm']['base']), '，在 B 里是', hx(b['mm']['base']))
+    for t in (a, b, c):
+        run_to_end(t)
+    print('一个接一个跑完（批处理）：屏幕上是', repr(console()))
+    ps()
+    print('状态变化：')
+    for line in K['log']:
+        print(line)
+
+#>> 4
+# ---------- 第 4 步 · 上下文切换 ----------
+# 好几个进程轮着用一个 CPU。换人的时候，把旧进程的寄存器存进它的 PCB，把新进程的寄存器搬出来：这叫上下文切换。
+# 这一步还是“自觉让出”：进程执行 SYS 6（yield）才换人。
+SWITCH_COST = 10                                # 换一次人，内核要花几拍
+K.update(ready=deque(), switches=0, last=None, slice=0, tl=[])
+
+
+def save(t):
+    t['regs'] = {'pc': CPU['pc'], 'r': CPU['r'][:], 'f': CPU['f']}
+
+
+def sched_add(t):
+    """把一个进程放进就绪队列"""
+    set_state(t, 'ready')
+    t['rq_at'] = CLK['now']
+    K['ready'].append(t)
+
+
+def sched_pick():
+    """从就绪队列里挑下一个：先来先服务"""
+    return K['ready'].popleft() if K['ready'] else None
+
+
+def spawn(name, src):
+    t = new_task(name, src)
+    if t:
+        t['wait'] = 0
+        sched_add(t)
+    return t
+
+
+def seg_close():
+    """时间线：上一个进程在 CPU 上的这一段结束了"""
+    if K['tl'] and K['tl'][-1][2] is None:
+        K['tl'][-1][2] = CLK['now']
+
+
+def dispatch(t):
+    """让 t 上 CPU"""
+    if K['last'] is not t:
+        K['switches'] += 1
+        if K['last'] is not None:
+            charge(SWITCH_COST)
+    t['wait'] = t.get('wait', 0) + CLK['now'] - t.get('rq_at', CLK['now'])
+    load(t)
+    set_state(t, 'running')
+    t['runs'] = t.get('runs', 0) + 1
+    if t['start'] is None:
+        t['start'] = CLK['now']
+    K['last'], K['slice'] = t, 0
+    K['tl'].append([t['name'], CLK['now'], None])
+
+
+def deschedule(t, state):
+    """t 下 CPU：存好寄存器，换成新状态（ready 就排回队尾）"""
+    save(t)
+    seg_close()
+    K['cur'] = None
+    if state == 'ready':
+        sched_add(t)
+    else:
+        set_state(t, state)
+
+
+def finish(t, code, why=None):
+    seg_close()
+    t['code'], t['why'], t['end'] = code, why, CLK['now']
+    set_state(t, 'done')
+    free_mm(t['mm'])
+    if K['cur'] is t:
+        K['cur'] = None
+
+
+@syscall(6, 'yield')
+def sys_yield(t):
+    deschedule(t, 'ready')
+
+
+def tick(t):
+    CLK['now'] += 1
+    t['cpu'] += 1
+    K['slice'] += 1
+
+
+def before_tick():                              # 第 6 步再用
+    pass
+
+
+def after_tick():                               # 第 5 步再用
+    pass
+
+
+def idle():                                     # 第 6 步再用：没人可跑时怎么办
+    return False
+
+
+def run(limit=200000):
+    """内核的主循环：挑一个进程，跑一条指令，看看要不要处理事件"""
+    end = CLK['now'] + limit
+    while CLK['now'] < end:
+        before_tick()
+        t = K['cur']
+        if t is None:
+            t = sched_pick()
+            if t is None:
+                if idle():
+                    continue
+                break
+            dispatch(t)
+        ev = step()
+        tick(t)
+        if ev:
+            trap(t, ev)
+        after_tick()
+    seg_close()
+
+
+def reset():
+    """把内核的账本清空，重新开始（演示用）"""
+    PROCS.clear()
+    OUT.clear()
+    FREE_PARTS[:] = [USER_LO + k * PART for k in range((USER_HI - USER_LO) // PART)]
+    CLK['now'] = 0
+    K.update(cur=None, next_pid=1, log=[], ready=deque(), switches=0, last=None, slice=0, tl=[], ktime=0, calls={},
+             tnext=0, irqs=0)
+
+
+def gantt(scale=10, width=72):
+    """把时间线画成一行字：每个字代表 scale 拍，写那时在 CPU 上的进程名的第一个字；. 是没人"""
+    if not K['tl']:
+        return ''
+    end = max(s[2] or CLK['now'] for s in K['tl'])
+    line = ''
+    for x in range(0, min(end, scale * width), scale):
+        who = None
+        for name, a, b in K['tl']:
+            if a <= x < (b or end):
+                who = name[0]
+        if who is None:                         # 内核正在换人：算在下一个上 CPU 的进程头上
+            later = [s for s in K['tl'] if s[1] > x]
+            who = min(later, key=lambda s: s[1])[0][0] if later else '.'
+        line += who
+    return line
+
+
+def p_polite(ch, n):
+    """有礼貌的程序：打一个字，就让一次"""
+    return f'''
+start:  LLI r2, {n}
+loop:   LLI r1, '{ch}'
+        SYS 1
+        SYS 6             ; yield：我先歇一下，让别人跑
+        ADDI r2, r2, -1
+        BNE loop
+        LLI r1, 0
+        SYS 0
+'''
+
+
+def p_greedy(ch, n):
+    """不让人的程序：先闷头算 n 圈（每圈 2 条指令），最后才打一个字"""
+    return f'''
+start:  SET r2, {n}
+loop:   ADDI r2, r2, -1
+        BNE loop
+        LLI r1, '{ch}'
+        SYS 1
+        LLI r1, 0
+        SYS 0
+'''
+
+
+def demo():
+    reset()
+    spawn('A', p_polite('A', 5))
+    spawn('B', p_polite('B', 5))
+    run()
+    print('两个有礼貌的进程：', console(), f'  上下文切换 {K["switches"]} 次')
+    reset()
+    spawn('G', p_greedy('G', 3000))
+    a = spawn('A', p_polite('A', 3))
+    run()
+    print('一个不让人的进程排在前面：', console())
+    print(f'  A 在就绪队列里等了 {a["wait"]} 拍才第一次上 CPU；时间线（每格 100 拍）：{gantt(100)}')
+
+#>> 5
+# ---------- 第 5 步 · 时钟中断 ----------
+# 定时器每隔 TIMER 拍举一次手。内核接住以后数一数：这个进程用满一个时间片了吗？用满了，就请它下去排队。
+TIMER = 10                                      # 定时器多少拍响一次
+QUANTUM = 50                                    # 时间片：最多连续跑多少拍
+IRQ_COST = 2                                    # 内核处理一次时钟中断花几拍
+K.update(irqs=0)
+
+
+def need_resched(t):
+    """用满时间片、而且有人在等：该换人了"""
+    return K['slice'] >= QUANTUM and len(K['ready']) > 0
+
+
+def after_tick():
+    t = K['cur']
+    if CLK['now'] >= K.get('tnext', 0):         # 定时器响了：硬件打断用户程序，跳进内核
+        K['tnext'] = CLK['now'] - CLK['now'] % TIMER + TIMER
+        K['irqs'] += 1
+        charge(IRQ_COST)
+        if t is not None and t['state'] == 'running' and need_resched(t):
+            deschedule(t, 'ready')              # 抢占：不管它愿不愿意
+
+
+def demo():
+    reset()
+    spawn('G', p_greedy('G', 3000))
+    spawn('A', p_greedy('A', 400))
+    spawn('B', p_greedy('B', 400))
+    run()
+    print('有了时钟中断，不让人的 G 也得让：', console())
+    print('时间线（每格 50 拍）：', gantt(50))
+    print(f'时钟中断 {K["irqs"]} 次，上下文切换 {K["switches"]} 次')
+    print('时间片太小，切换就太多：（每次切换 10 拍）')
+    print('  时间片   切换次数   切换占的时间   A 完成的时刻')
+    global QUANTUM
+    for q in (10, 50, 200, 2000):
+        QUANTUM = q
+        reset()
+        spawn('G', p_greedy('G', 3000))
+        a = spawn('A', p_greedy('A', 400))
+        run()
+        busy = CLK['now']
+        print(f'  {q:>5}   {K["switches"]:>7}     {K["switches"] * SWITCH_COST / busy:>7.1%}       {a["end"]:>6}')
+    QUANTUM = 50
+
+#>> 6
+# ---------- 第 6 步 · 调度算法 ----------
+# 进程有到达时间，还会“睡觉”（等输入输出）。内核用一个按时间排序的事件堆，到点了就把进程放进就绪队列。
+# 挑谁上 CPU 由 POLICY 决定：先来先服务、短作业优先、最短剩余时间、高响应比、优先级、时间片轮转、多级反馈队列。
+K.update(events=[], seq=0, idle=0, policy='RR')
+ALPHA = 0.5                                     # 预测下一段 CPU 时间：τ = α × 上一段实际 + (1 − α) × 上一次的预测
+MLFQ_Q = [25, 50, 100]                          # 多级反馈队列：每一级的时间片
+
+
+def at(time, kind, t):
+    K['seq'] += 1
+    heapq.heappush(K['events'], (time, K['seq'], kind, t))
+
+
+def submit(name, src, arrive=0, est=100, prio=0):
+    """交一个作业：arrive 拍时到达；est 是它自己报的“大概要跑多久”；prio 越小越优先"""
+    t = new_task(name, src)
+    t.update(arrive=arrive, tau=est, prio=prio, level=0, burst=0, wait=0, slept=0)
+    set_state(t, 'new')
+    at(arrive, 'arrive', t)
+    return t
+
+
+def before_tick():
+    while K['events'] and K['events'][0][0] <= CLK['now']:
+        time, s, kind, t = heapq.heappop(K['events'])
+        if t['state'] == 'done':
+            continue
+        if kind == 'wake':
+            t['slept'] += CLK['now'] - t['sleep_at']
+        sched_add(t)
+        cur = K['cur']
+        if cur is not None and cur['state'] == 'running' and preempt_on_arrival(t, cur):
+            deschedule(cur, 'ready')
+
+
+def idle():
+    """没人可跑：把时钟拨到下一个事件"""
+    if not K['events']:
+        return False
+    nxt = K['events'][0][0]
+    if nxt > CLK['now']:
+        K['idle'] += nxt - CLK['now']
+        K['tl'].append(['.', CLK['now'], nxt])
+        CLK['now'] = nxt
+    return True
+
+
+def remaining(t):
+    return t['tau'] - t['burst']
+
+
+def key(t):
+    """就绪队列里谁排第一：返回值越小越先"""
+    p = K['policy']
+    if p == 'SJF':
+        return (t['tau'], t['rq_at'])
+    if p == 'SRTN':
+        return (remaining(t), t['rq_at'])
+    if p == 'HRRN':
+        return (-(CLK['now'] - t['rq_at'] + t['tau']) / t['tau'], t['rq_at'])
+    if p == 'PRIO':
+        return (t['prio'], t['rq_at'])
+    if p == 'MLFQ':
+        return (t['level'], t['rq_at'])
+    return (t['rq_at'], t['pid'])                # FCFS 和 RR：谁先进队谁先走
+
+
+def sched_pick():
+    if not K['ready']:
+        return None
+    best = min(K['ready'], key=key)
+    K['ready'].remove(best)
+    return best
+
+
+def quantum(t):
+    p = K['policy']
+    if p == 'RR':
+        return QUANTUM
+    if p == 'MLFQ':
+        return MLFQ_Q[t['level']]
+    return None                                 # 其余几种：不按时间片抢
+
+
+def preempt_on_arrival(new, cur):
+    """新来（或睡醒）一个，要不要把正在跑的赶下来？"""
+    p = K['policy']
+    if p == 'SRTN':
+        return remaining(new) < remaining(cur)
+    if p == 'PRIO':
+        return new['prio'] < cur['prio']
+    if p == 'MLFQ':
+        return new['level'] < cur['level']
+    return False
+
+
+def need_resched(t):
+    q = quantum(t)
+    if q is None or K['slice'] < q:
+        return False
+    if K['policy'] == 'MLFQ':                    # 用满了时间片：降一级
+        t['level'] = min(t['level'] + 1, len(MLFQ_Q) - 1)
+        return True
+    return len(K['ready']) > 0
+
+
+def tick(t):
+    CLK['now'] += 1
+    t['cpu'] += 1
+    t['burst'] += 1
+    K['slice'] += 1
+
+
+def end_burst(t):
+    """一段 CPU 用完（去睡觉或结束）：用它更新下一次的预测"""
+    t['tau'] = ALPHA * t['burst'] + (1 - ALPHA) * t['tau']
+    t['burst'] = 0
+
+
+def spawn(name, src, est=100, prio=0):
+    """现在就建好、马上排进就绪队列"""
+    t = new_task(name, src)
+    if t:
+        t.update(tau=est, prio=prio, level=0, burst=0, wait=0, slept=0)
+        sched_add(t)
+    return t
+
+
+@syscall(7, 'sleep')
+def sys_sleep(t):
+    """睡 r1 拍：好像在等磁盘、等键盘"""
+    end_burst(t)
+    t['sleep_at'] = CLK['now']
+    deschedule(t, 'blocked')
+    at(CLK['now'] + CPU['r'][1], 'wake', t)
+
+
+def finish(t, code, why=None):
+    seg_close()
+    t['code'], t['why'], t['end'] = code, why, CLK['now']
+    set_state(t, 'done')
+    free_mm(t['mm'])
+    if K['cur'] is t:
+        K['cur'] = None
+
+
+def reset():
+    PROCS.clear()
+    OUT.clear()
+    FREE_PARTS[:] = [USER_LO + k * PART for k in range((USER_HI - USER_LO) // PART)]
+    CLK['now'] = 0
+    K.update(cur=None, next_pid=1, log=[], ready=deque(), switches=0, last=None, slice=0, tl=[],
+             ktime=0, calls={}, irqs=0, events=[], seq=0, idle=0, tnext=0, minvr=0.0)
+
+
+def stats(ts):
+    """每个进程的周转时间、带权周转时间、等待时间、响应时间，和平均值"""
+    rows = []
+    for t in ts:
+        turn = t['end'] - t['arrive']
+        rows.append((t['name'], t['arrive'], t['cpu'], t['start'] - t['arrive'], t['wait'], turn, turn / t['cpu']))
+    n = len(rows)
+    avg = tuple(sum(r[i] for r in rows) / n for i in range(3, 7))
+    return rows, avg
+
+
+def p_burn(n):
+    """纯计算：n 圈（每圈 2 条指令），算完就结束"""
+    return f'''
+start:  SET r2, {n}
+loop:   ADDI r2, r2, -1
+        BNE loop
+        SYS 0
+'''
+
+
+def p_io(rounds, work, nap):
+    """一会儿算、一会儿等：像一个常常读磁盘的程序"""
+    return f'''
+start:  LLI r3, {rounds}
+again:  SET r2, {work}
+loop:   ADDI r2, r2, -1
+        BNE loop
+        SET r1, {nap}
+        SYS 7             ; sleep：等“磁盘”
+        ADDI r3, r3, -1
+        BNE again
+        SYS 0
+'''
+
+
+JOBS = [('A', p_burn(300), 0, 600), ('B', p_burn(150), 20, 300), ('C', p_burn(50), 40, 100),
+        ('D', p_burn(200), 60, 400), ('E', p_io(4, 20, 120), 0, 40)]
+PRIOS = {'A': 3, 'B': 1, 'C': 2, 'D': 4, 'E': 0}
+
+
+def run_jobs(policy, jobs=JOBS):
+    reset()
+    K['policy'] = policy
+    ts = [submit(n, s, a, e, PRIOS.get(n, 0)) for n, s, a, e in jobs]
+    run()
+    return ts
+
+
+def demo():
+    print('五个作业：A B C D 是纯计算（各约 600、300、100、400 拍），E 算一会儿睡一会儿（4 轮）')
+    print('算法   平均响应  平均等待  平均周转  平均带权周转  切换次数')
+    for p in ('FCFS', 'SJF', 'SRTN', 'HRRN', 'PRIO', 'RR', 'MLFQ'):
+        ts = run_jobs(p)
+        rows, avg = stats(ts)
+        print(f'{p:<5}  {avg[0]:>8.0f}  {avg[1]:>8.0f}  {avg[2]:>8.0f}  {avg[3]:>12.2f}  {K["switches"]:>8}')
+    for p in ('FCFS', 'RR'):
+        run_jobs(p)
+        print(f'{p} 的时间线（每格 25 拍）：{gantt(25)}')
+    ts = run_jobs('SJF')
+    print('短作业优先猜的下一段长度 τ：', '，'.join(f'{t["name"]} {t["tau"]:.0f}' for t in ts))
+
+#>> 7
+# ---------- 第 7 步 · 线程 ----------
+# 一个进程里可以有好几个线程：它们共用同一块内存（同一个 mm），各有各的寄存器和栈。
+# SYS 8 建线程（r1 = 从哪儿开始，r2 = 给它的参数），SYS 9 等一个线程结束（r1 = 线程号）。
+STACK = 256                                     # 每个线程的栈有多大
+
+
+@syscall(8, 'thread')
+def sys_thread(t):
+    mm = t['mm']
+    mm['stacks'] = mm.get('stacks', 1) + 1
+    top = mm['limit'] - (mm['stacks'] - 1) * STACK
+    pid = K['next_pid']
+    K['next_pid'] += 1
+    r = [0] * 8
+    r[1], r[6] = CPU['r'][2], top
+    th = {'pid': pid, 'name': t['name'] + "'" * (mm['stacks'] - 1), 'state': 'new', 'ppid': t['pid'],
+          'tgid': t.get('tgid', t['pid']), 'code': None, 'why': None,
+          'regs': {'pc': CPU['r'][1], 'r': r, 'f': (0, 0, 0, 0)}, 'mm': mm, 'cpu': 0, 'sys': 0,
+          'arrive': CLK['now'], 'start': None, 'end': None, 'tau': 50, 'prio': t.get('prio', 0),
+          'level': 0, 'burst': 0, 'wait': 0, 'slept': 0}
+    mm['users'] += 1
+    PROCS[pid] = th
+    sched_add(th)
+    CPU['r'][1] = pid
+
+
+@syscall(9, 'join')
+def sys_join(t):
+    target = PROCS.get(CPU['r'][1])
+    if target is None:
+        CPU['r'][1] = MASK
+    elif target['state'] == 'done':
+        CPU['r'][1] = wrap(target['code'])
+    else:
+        t['joining'] = target['pid']
+        end_burst(t)
+        deschedule(t, 'blocked')
+
+
+def finish(t, code, why=None):
+    seg_close()
+    t['code'], t['why'], t['end'] = code, why, CLK['now']
+    set_state(t, 'done')
+    free_mm(t['mm'])
+    if K['cur'] is t:
+        K['cur'] = None
+    for w in PROCS.values():                    # 有人在等它？叫醒，并把退出码交给它
+        if w['state'] == 'blocked' and w.get('joining') == t['pid']:
+            w['joining'] = None
+            w['regs']['r'][1] = wrap(code)
+            sched_add(w)
+
+
+P_THREADS = '''
+; 三个线程各加 40 个数，结果写进 part[0..2]；主线程等它们都结束，再把三份加起来
+start:  LLI r4, 0
+mk:     SET r1, worker
+        MOV r2, r4        ; 参数：我是第几个
+        SYS 8             ; 建线程
+        SET r5, tids
+        ADD r5, r5, r4
+        SW r1, 0(r5)      ; 记下线程号
+        ADDI r4, r4, 1
+        LLI r5, 3
+        CMP r4, r5
+        BNE mk
+        LLI r4, 0
+        LLI r3, 0
+jn:     SET r5, tids
+        ADD r5, r5, r4
+        LW r1, 0(r5)
+        SYS 9             ; join：等它结束
+        SET r5, part
+        ADD r5, r5, r4
+        LW r2, 0(r5)
+        ADD r3, r3, r2
+        ADDI r4, r4, 1
+        LLI r5, 3
+        CMP r4, r5
+        BNE jn
+        MOV r1, r3
+        SYS 2             ; 打印总和
+        LLI r1, 0
+        SYS 0
+; worker(r1 = 第几个)：把 data[40k .. 40k+39] 加起来
+worker: MOV r4, r1
+        LLI r2, 40
+        MUL r3, r1, r2
+        SET r5, data
+        ADD r5, r5, r3    ; 从这里开始
+        LLI r3, 0
+wl:     LW r1, 0(r5)
+        ADD r3, r3, r1
+        ADDI r5, r5, 1
+        ADDI r2, r2, -1
+        BNE wl
+        SET r5, part
+        ADD r5, r5, r4
+        SW r3, 0(r5)      ; 写进共用的内存
+        MOV r1, r4
+        SYS 0             ; 线程结束（退出码 = 第几个）
+tids:   .space 3
+part:   .space 3
+data:   .space 120
+'''
+
+
+def demo():
+    reset()
+    K['policy'] = 'RR'
+    t = spawn('T', P_THREADS)
+    base = t['mm']['base']
+    data = asm(P_THREADS)['labels']['data']
+    for k in range(120):
+        MEM[base + data + k] = k + 1                # 1 + 2 + … + 120
+    run()
+    print('三个线程算出的总和：', console().strip(), '（1 加到 120 应该是 7260）')
+    print('  编号  名字  基址   用了 CPU')
+    for th in PROCS.values():
+        print(f'  {th["pid"]:>3}   {th["name"]:<4}  {hx(th["mm"]["base"])}  {th["cpu"]:>5} 拍')
+    print('四个线程的基址都一样：它们住在同一块内存里。')
+    print(f'建一个进程要搬整个程序进内存；建一个线程只要准备一组寄存器和一块 {STACK} 字的栈。')
+
+#>> 8
+# ---------- 第 8 步 · 公平调度 ----------
+# 像 Linux 的 CFS 那样：每个进程有一个“虚拟运行时间” vruntime，谁的最少就让谁跑。
+# nice 值越大越“客气”，权重越小，vruntime 涨得越快，分到的 CPU 就越少。
+LATENCY = 200                                   # 调度周期：每个就绪的进程在这么长时间里至少跑一次
+MIN_GRAN = 20                                   # 时间片最短不少于这么多
+
+
+def weight(nice):
+    """Linux 用一张表：nice 每加 1，权重约除以 1.25；nice 0 是 1024"""
+    return round(1024 / 1.25 ** nice)
+
+
+def min_vruntime():
+    vs = [t['vr'] for t in K['ready']] + ([K['cur']['vr']] if K['cur'] else [])
+    return min(vs) if vs else K.get('minvr', 0)
+
+
+def sched_add(t):
+    set_state(t, 'ready')
+    t['rq_at'] = CLK['now']
+    if K['policy'] == 'CFS':
+        t.setdefault('vr', 0.0)
+        floor = K.get('minvr', 0.0) - LATENCY / 2   # 睡久了回来，也不许拿一大笔“欠账”插队
+        t['vr'] = max(t['vr'], floor)
+    K['ready'].append(t)
+
+
+def key(t):
+    p = K['policy']
+    if p == 'CFS':
+        return (t['vr'], t['rq_at'])
+    if p == 'SJF':
+        return (t['tau'], t['rq_at'])
+    if p == 'SRTN':
+        return (remaining(t), t['rq_at'])
+    if p == 'HRRN':
+        return (-(CLK['now'] - t['rq_at'] + t['tau']) / t['tau'], t['rq_at'])
+    if p == 'PRIO':
+        return (t['prio'], t['rq_at'])
+    if p == 'MLFQ':
+        return (t['level'], t['rq_at'])
+    return (t['rq_at'], t['pid'])
+
+
+def quantum(t):
+    p = K['policy']
+    if p == 'CFS':
+        total = sum(weight(x.get('nice', 0)) for x in K['ready']) + weight(t.get('nice', 0))
+        return max(MIN_GRAN, LATENCY * weight(t.get('nice', 0)) // total)
+    if p == 'RR':
+        return QUANTUM
+    if p == 'MLFQ':
+        return MLFQ_Q[t['level']]
+    return None
+
+
+def preempt_on_arrival(new, cur):
+    p = K['policy']
+    if p == 'CFS':
+        return new['vr'] + MIN_GRAN < cur['vr']
+    if p == 'SRTN':
+        return remaining(new) < remaining(cur)
+    if p == 'PRIO':
+        return new['prio'] < cur['prio']
+    if p == 'MLFQ':
+        return new['level'] < cur['level']
+    return False
+
+
+def tick(t):
+    CLK['now'] += 1
+    t['cpu'] += 1
+    t['burst'] += 1
+    K['slice'] += 1
+    if K['policy'] == 'CFS':
+        t['vr'] = t.get('vr', 0.0) + 1024 / weight(t.get('nice', 0))
+        K['minvr'] = min_vruntime()
+
+
+@syscall(10, 'nice')
+def sys_nice(t):
+    t['nice'] = max(-20, min(19, signed(CPU['r'][1])))
+
+
+def share(ts, upto):
+    """每个进程在 upto 拍以前用了多少 CPU"""
+    used = {t['name']: 0 for t in ts}
+    for name, a, b in K['tl']:
+        if name in used:
+            used[name] += max(0, min(b or upto, upto) - min(a, upto))
+    return used
+
+
+def demo():
+    print('三个一直算的进程，nice 分别是 0、0、5：')
+    reset()
+    K['policy'] = 'CFS'
+    ts = [submit(n, p_burn(9000), 0, 100) for n in 'ABC']
+    ts[2]['nice'] = 5
+    run(6000)
+    used = share(ts, 6000)
+    tot = sum(used.values())
+    for t in ts:
+        print(f'  {t["name"]}  nice {t.get("nice", 0):>2}  权重 {weight(t.get("nice", 0)):>4}  前 6000 拍用了 {used[t["name"]] / tot:.0%}')
+    print('  按权重算应该是', '、'.join(f'{w / (1024 * 2 + weight(5)):.0%}' for w in (1024, 1024, weight(5))))
+    print('再加一个常常睡觉的“打字”进程 E（算 20 拍、睡 120 拍，十轮）：')
+    for p in ('RR', 'CFS'):
+        reset()
+        K['policy'] = p
+        jobs = [submit(n, p_burn(1500), 0, 100) for n in 'ABC']
+        e = submit('E', p_io(10, 10, 120), 0, 20)
+        run()
+        print(f'  {p:<4} E 平均每次醒来等 {e["wait"] / e["runs"]:>5.1f} 拍才上 CPU，E 在 {e["end"]} 拍结束；时间线 {gantt(60)[:60]}')
+
+#>> 0
+if __name__ == '__main__':
+    demo()

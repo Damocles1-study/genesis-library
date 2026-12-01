@@ -1,0 +1,249 @@
+<section class="chap" id="c6" data-vol="卷三 · 调度">
+  <div class="vol-h">
+    <div class="k">卷三 · 调度</div>
+    <h2>下一个，让谁跑</h2>
+    <p>三章。第六章是排队的七种规矩和怎样给它们打分；第七章看一个进程里的好几条“执行流”：线程，它才是真正被调度的东西；第八章看真实的系统：Linux 的公平调度、macOS 的大小核、等不得的实时任务。</p>
+  </div>
+  <div class="chead">
+    <div class="big">排</div>
+    <div>
+      <div class="no">卷三 · 第六章</div>
+      <h2>调度算法</h2>
+      <dl><dt>讲什么</dt><dd>食堂窗口的几种排法；等了多久、一共多久；饿死和老化；408 的三级调度、六个指标、先来先服务、短作业优先、最短剩余时间、高响应比、优先级、时间片轮转、多级反馈队列；怎样猜下一段要多久；多处理机调度；彩票调度</dd><dt>装置</dt><dd>食堂窗口；七种算法的模拟器；多级反馈队列；猜下一段多长</dd></dl>
+      <div class="crs" data-c="系统 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c6-1">第一层 · 35 分钟</a><a data-l="2" href="#c6-2">第二层 · 70 分钟</a><a data-l="3" href="#c6-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>食堂阿姨从来不按“谁饭量小谁先打”，为什么电脑要这么讲究？</span></div>
+    <div class="l"><i class="j">舅</i><span>食堂里你看得见每个人端多大的盘子，电脑看不见。可是只要排法一改，大家平均要等的时间能差好几倍。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用食堂排队说出四种排法：先来先服务、短的先、轮流、优先级；说出什么是“饿死”。</li>
+      <li><span class="lg lg1">一</span>对一个小例子，算出每个人等了多久。</li>
+      <li><span class="lg lg2">二</span>对 408 风格的进程表，用七种算法画时间线、算平均周转时间和带权周转时间。</li>
+      <li><span class="lg lg2">二</span>说出多级反馈队列的规则；用指数平均猜下一段 CPU 时间。</li>
+      <li><span class="lg lg3">三</span>说出多级反馈队列和彩票调度的来历，以及为什么真实系统几乎都不用纯粹的短作业优先。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c6-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第五章 · 最好有大人一起</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <p>《地基》<a href="../base/four.html#c26">第二十六章</a>有一个调度模拟器，可以试五种排法。这一章把它们讲细，再多认识两种。</p>
+      <h3>食堂只有一个窗口</h3>
+      <p>中午，食堂只开一个窗口。五个同学来打饭：有人只要一瓶水（1 分钟），有人要打三个菜加汤（5 分钟）。怎么排？</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>排法</th><th>规矩</th><th>好在哪儿</th><th>坏在哪儿</th></tr>
+          <tr><td><b>先来先服务</b></td><td>谁先到谁先打，打完才轮下一个</td><td>公平、简单</td><td>只要一瓶水的人，排在打五个菜的人后面，干等</td></tr>
+          <tr><td><b>短的先</b></td><td>在排着的人里，挑要的时间最短的</td><td>大家<b>平均</b>等得最少</td><td>要打很多菜的人，可能一直被插队，永远轮不到</td></tr>
+          <tr><td><b>轮流</b></td><td>每人一次只打一勺，打完回到队尾</td><td>谁都不用等太久</td><td>来来回回，换人也花时间</td></tr>
+          <tr><td><b>优先级</b></td><td>赶着去比赛的同学先打</td><td>急事先办</td><td>不急的人可能一直排在后面</td></tr>
+        </table>
+      </div>
+      <p>“一直轮不到”，有一个吓人的名字：<b>饿死</b>（真的会饿呢）。解决的办法叫<b>老化</b>：排得越久，优先级就慢慢升高，总有一天会升到最前面。</p>
+
+      <h3>怎样打分</h3>
+      <p>哪种排法好？要看你在乎什么。常用三个数：</p>
+      <ul class="plain">
+        <li><b>等了多久</b>：在队里干站着的时间。</li>
+        <li><b>一共多久</b>：从走进食堂到打完饭走人。等于“等了多久”加上“打饭用的时间”。电脑里叫<b>周转时间</b>。</li>
+        <li><b>多久才第一次轮到</b>：哪怕只打到第一勺。电脑里叫<b>响应时间</b>，玩游戏、打字时最在乎它。</li>
+      </ul>
+      <div class="fig" id="canteenFig">
+        <div class="fig-label">装置 · 第六章 · 一</div>
+        <h4>食堂窗口</h4>
+        <p class="how">五个同学，什么时候到、打饭要几分钟写在表里（可以改）。选一种排法，看时间线和每个人等了多久。“比赛”那一列打勾的同学最急。</p>
+        <div class="tbl"><table class="t" id="ctT"></table></div>
+        <div class="row"></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 90" role="img" aria-label="食堂窗口的时间线"></svg></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <h3>主线：七种排法比一比</h3>
+      <p>主线第 6 步给内核装上了七种排法。五个作业：A、B、C、D 一直在算（各要大约 600、300、100、400 拍），E 算一小会儿就睡一会儿（像在等磁盘），一共四轮。同样这五个作业，换七种排法各跑一遍：</p>
+<pre class="out">算法   平均响应  平均等待  平均周转  平均带权周转  切换次数
+FCFS        827      1018      1528          7.18         6
+SJF         480       759      1269          4.35         9
+SRTN        510       569      1079          3.20        11
+HRRN        793       961      1470          6.43         7
+PRIO        658       721      1232          4.58        13
+RR          137      1238      1760          6.22        30
+MLFQ         78      1203      1723          6.40        27</pre>
+      <p>读一读这张表：SRTN（短的先，还能插队）平均等得最少；RR（轮流）和 MLFQ（多级反馈队列，第二层讲）第一次轮到得最快，可是换人次数多、平均等得久。<b>没有一种在每一样上都最好</b>。</p>
+      <div class="task" data-id="sched-t6a">
+        <div class="th"><b>在纸上排一排</b></div>
+        <div class="tb"><p>三个同学同时到：小明要 6 分钟，小红要 2 分钟，小刚要 4 分钟。在纸上分别按“先来先服务（明、红、刚的顺序）”和“短的先”画出时间线，算出每个人等了多久，再算平均。然后把数填进上面的装置，看看对不对。</p></div>
+      </div>
+      <div class="pass" data-id="sched-q6a">
+        <div class="qq" data-a="1"><p>哪种排法让大家<b>平均</b>等得最少？</p><ol><li>先来先服务</li><li>短的先</li><li>随便排</li></ol><p class="ex">短的先。可是长的人可能饿死。</p></div>
+        <div class="qq" data-in="饿死"><p>一个人一直被插队、永远轮不到，叫什么？（两个字）</p><p class="ex">饿死。</p></div>
+        <div class="qq" data-a="2"><p>怎样防止饿死？</p><ol><li>把他赶走</li><li>只用短的先</li><li>排得越久，优先级越高（老化）</li></ol><p class="ex">老化。</p></div>
+        <div class="qq" data-in="7"><p>小红 1 点到，等了 3 分钟，打饭用了 4 分钟，她的“一共多久”是几分钟？</p><p class="ex">一共 = 等了多久 + 打饭用的时间 = 3 + 4 = 7。</p></div>
+        <div class="qq" data-a="0"><p>玩游戏时，最在乎哪个数？</p><ol><li>多久才第一次轮到（响应时间）</li><li>一共多久</li><li>CPU 换了多少次人</li></ol><p class="ex">按下键马上有反应最要紧。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c6-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：调度的概念、目标、算法</span><span class="tm">约 70 分钟</span><span class="sum">三级调度；六个评价指标的公式；七种算法的规则、是否抢占、会不会饥饿；一道五进程的原创大题（含时间片轮转的排队约定）；多级反馈队列的规则；指数平均；多处理机调度。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>五种基本算法和周转、等待、响应的定义，在《地基》<a href="../base/four.html#c26-2">第二十六章第二层</a>讲过。这里把考纲要的补全：三级调度、指标的公式、优先级和多级反馈队列，再做一道完整的大题。</p>
+      <h3>三级调度</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>级别</th><th>做什么</th><th>频率</th><th>主线里</th></tr>
+          <tr><td><b>高级调度</b>（作业调度）</td><td>从外存的后备队列里挑作业，分配内存等资源，建立进程，放进就绪队列</td><td>最低（几分钟一次）</td><td><code>submit</code> 和“到达”事件</td></tr>
+          <tr><td><b>中级调度</b>（内存调度）</td><td>把暂时不能运行的进程挂起到外存，需要时再激活</td><td>中等</td><td>第二十一章的工作集</td></tr>
+          <tr><td><b>低级调度</b>（进程调度）</td><td>从就绪队列里挑一个进程，把 CPU 给它</td><td>最高（几毫秒一次）</td><td><code>sched_pick</code></td></tr>
+        </table>
+      </div>
+      <h3>六个指标</h3>
+      <ul class="plain">
+        <li><b>CPU 利用率</b> = CPU 忙的时间 ÷ 总时间。</li>
+        <li><b>系统吞吐量</b> = 完成的作业数 ÷ 总时间。</li>
+        <li><b>周转时间</b> = 完成时刻 − 到达（提交）时刻；平均周转时间是所有作业的平均。</li>
+        <li><b>带权周转时间</b> = 周转时间 ÷ 实际运行时间，总是 ≥ 1；越接近 1，说明等得越少。</li>
+        <li><b>等待时间</b> = 在就绪队列里等 CPU 的时间之和（只有 CPU 的题里 = 周转 − 运行）。调度算法其实只影响等待时间。</li>
+        <li><b>响应时间</b> = 从提交请求到<b>第一次</b>得到响应。</li>
+      </ul>
+      <h3>七种算法</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>算法</th><th>规则</th><th>抢占？</th><th>饥饿？</th><th>特点</th></tr>
+          <tr><td>先来先服务 FCFS</td><td>按进入就绪队列的先后</td><td>否</td><td>否</td><td>对长作业有利、对短作业不利；“护航效应”：一个长的带着一串短的慢慢走</td></tr>
+          <tr><td>短作业优先 SJF</td><td>挑估计运行时间最短的</td><td>否</td><td>会</td><td>所有作业同时到达时，平均等待和周转最小（可证）；要事先估计运行时间</td></tr>
+          <tr><td>最短剩余时间 SRTN</td><td>新来一个就比较剩余时间，更短就抢</td><td>是</td><td>会</td><td>SJF 的抢占版，平均等待通常更小</td></tr>
+          <tr><td>高响应比优先 HRRN</td><td>挑响应比 R = (等待时间 + 要求服务时间) ÷ 要求服务时间 最大的</td><td>否</td><td>否</td><td>等得越久 R 越大，短作业 R 涨得快：兼顾长短</td></tr>
+          <tr><td>优先级</td><td>挑优先级最高的；静态或动态</td><td>两种都有</td><td>静态的会</td><td>动态优先级（老化）可防饥饿；系统进程高于用户进程，交互和 I/O 型高于计算型</td></tr>
+          <tr><td>时间片轮转 RR</td><td>FCFS 加时间片</td><td>是</td><td>否</td><td>响应时间有保证；分时系统的基础</td></tr>
+          <tr><td>多级反馈队列 MLFQ</td><td>几个优先级不同的队列，用满时间片就降级</td><td>是</td><td>可能（低级队列）</td><td>不用事先知道运行时间，就能让短的、交互的先跑</td></tr>
+        </table>
+      </div>
+      <div class="fig" id="algFig">
+        <div class="fig-label">装置 · 第六章 · 二</div>
+        <h4>七种算法的模拟器</h4>
+        <p class="how">改进程表（到达时间、运行时间、优先级：数小的优先），选算法，看时间线和每个进程的完成、周转、带权周转、等待。时间片轮转按下面典型题里说的约定排队。默认数据就是那道题。</p>
+        <div class="tbl"><table class="t" id="alT"></table></div>
+        <div class="row"></div>
+        <label class="lab">时间片（时间片轮转、多级反馈队列第一级）：<b id="alQO"></b></label><input type="range" id="alQ" min="1" max="6" value="2">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 80" role="img" aria-label="调度时间线"></svg></div>
+        <div class="tbl"><table class="t" id="alR"></table></div>
+        <div class="kv"></div>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>五个进程，到达时刻和运行时间如下：P1（0, 4）、P2（1, 3）、P3（2, 1）、P4（3, 5）、P5（4, 2）。单 CPU，不考虑切换开销。分别用 FCFS、SJF（非抢占）、SRTN、HRRN、RR（q = 2）调度，求平均周转时间和平均带权周转时间。</p>
+        <details><summary>看解答</summary><div>
+          <p><b>FCFS</b>：P1 0—4，P2 4—7，P3 7—8，P4 8—13，P5 13—15。周转 4、6、6、10、11，平均 7.4；带权 1、2、6、2、5.5，平均 3.3。</p>
+          <p><b>SJF</b>：0 时只有 P1，跑到 4；这时 P2（3）、P3（1）、P4（5）、P5（2）都到了，依次 P3 4—5、P5 5—7、P2 7—10、P4 10—15。周转 4、9、3、12、3，平均 6.2；带权 1、3、3、2.4、1.5，平均 2.18。</p>
+          <p><b>SRTN</b>：P1 0—2；2 时 P3 剩 1 比 P1 剩 2 短，抢占，P3 2—3；P1 3—5（4 时 P5 到，剩 2，不比 P1 剩的 1 短）；P5 5—7、P2 7—10、P4 10—15。周转 5、9、1、12、3，平均 6.0；带权 1.25、3、1、2.4、1.5，平均 1.83。</p>
+          <p><b>HRRN</b>：P1 0—4。4 时响应比：P2 (3 + 3) ÷ 3 = 2，P3 (2 + 1) ÷ 1 = 3，P4 (1 + 5) ÷ 5 = 1.2，P5 (0 + 2) ÷ 2 = 1：选 P3，4—5。5 时：P2 (4 + 3) ÷ 3 ≈ 2.33，P4 1.4，P5 1.5：选 P2，5—8。8 时：P4 (5 + 5) ÷ 5 = 2，P5 (4 + 2) ÷ 2 = 3：选 P5，8—10；P4 10—15。周转 4、7、3、12、6，平均 6.4；带权 1、2.33、3、2.4、3，平均约 2.35。</p>
+          <p><b>RR（q = 2）</b>：约定：<b>同一时刻新到达的进程，排在刚用完时间片的进程前面</b>（国内教材和考试多用这个约定，题目另有说明时照题目）。0—2 P1；2 时 P3 到达，队列 [P2, P3, P1]；2—4 P2，3 时 P4、4 时 P5 到，队列 [P3, P1, P4, P5, P2]；4—5 P3 完成；5—7 P1 完成；7—9 P4，队列 [P5, P2, P4]；9—11 P5 完成；11—12 P2 完成；12—15 P4 完成。周转 7、11、3、12、7，平均 8.0；带权 1.75、3.67、3、2.4、3.5，平均约 2.86。</p>
+          <p>比较：平均周转 SRTN 6.0 &lt; SJF 6.2 &lt; HRRN 6.4 &lt; FCFS 7.4 &lt; RR 8.0。RR 周转最差，可是每个进程第一次上 CPU 的等待最短（P4 3 到达、7 开始，在别的算法里都要等到 8 或 10）。</p>
+        </div></details>
+      </div>
+      <h3>多级反馈队列</h3>
+      <p>SJF 好，可是要事先知道运行时间；RR 公平，可是不偏袒短作业。<b>多级反馈队列</b>想两样都要：它不问你要跑多久，而是<b>看你的表现</b>。规则（408 的说法）：</p>
+      <ol class="plain">
+        <li>设多个就绪队列，第 1 级优先级最高；优先级越低，时间片越大（常见是一级比一级大一倍）。</li>
+        <li>新进程进入第 1 级队尾，按 FCFS 等待。轮到它时，如果在一个时间片里做完，就结束；做不完，就降到下一级队尾。最后一级按时间片轮转。</li>
+        <li>只有第 1 级到第 i − 1 级都空了，才调度第 i 级。</li>
+        <li>正在运行第 i 级的进程时，如果更高级的队列来了新进程，立即抢占；被抢占的进程放回第 i 级队尾。</li>
+      </ol>
+      <p>效果：短作业在第 1 级就做完了；交互和 I/O 型的进程每次只用一点 CPU 就去等 I/O，一直留在高级队列，响应很快；长作业慢慢沉下去，用大时间片跑，切换少。缺点：低级队列可能饿死；一个狡猾的进程每次在时间片快用完时故意做一次 I/O，就能一直待在高级队列。所以真实的实现（OSTEP 讲的版本）还加了两条：隔一段时间把所有进程提回最高级；按一个进程在某一级<b>累计</b>用掉的时间来降级，而不是看单次。</p>
+      <div class="fig" id="mlfqFig">
+        <div class="fig-label">装置 · 第六章 · 三</div>
+        <h4>多级反馈队列</h4>
+        <p class="how">三级队列，时间片 1、2、4。A 和 B 是长的计算型进程；C 是交互型：每次只算 1，然后等 3 个单位的 I/O。点“走一步”，看每个进程在哪一级。</p>
+        <div class="row"><button class="btn" data-x="step">走一步</button><button class="btn" data-x="run">走完</button><button class="btn" data-x="reset">重来</button><button class="btn" data-x="boost">每 10 单位全体提升：关</button></div>
+        <div class="mlfqv"></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 70" role="img" aria-label="多级反馈队列的时间线"></svg></div>
+        <div class="say"></div>
+      </div>
+      <h3>猜下一段要多久</h3>
+      <p>SJF 和 SRTN 要知道“下一段 CPU 用多久”。办法是看过去：</p>
+      <p class="big1" style="text-align:center">τ<sub>n+1</sub> = α · t<sub>n</sub> + (1 − α) · τ<sub>n</sub></p>
+      <p>t<sub>n</sub> 是刚刚那一段实际用的时间，τ<sub>n</sub> 是上一次的预测，0 ≤ α ≤ 1。展开以后，越早的历史权重越小（乘了好几个 1 − α），所以叫<b>指数平均</b>。α = 1 只看最近一次；α = 0 永远不变。主线第 6 步用 α = ½：E 最初自报 40 拍，跑了几轮以后，预测变成了 46。</p>
+      <div class="fig" id="tauFig">
+        <div class="fig-label">装置 · 第六章 · 四</div>
+        <h4>猜下一段多长</h4>
+        <p class="how">一串实际的 CPU 段长（可以改），选 α 和最初的猜测 τ₀，看每一次猜的和实际的差多少。</p>
+        <label class="lab">α：<b id="taAO"></b></label><input type="range" id="taA" min="0" max="1" step="0.05" value="0.5">
+        <label class="lab">τ₀：<b id="taTO"></b></label><input type="range" id="taT" min="1" max="20" value="10">
+        <label class="lab">实际段长（用逗号隔开）<input type="text" id="taS" value="6, 4, 6, 4, 13, 13, 13, 5, 5" style="width:16em"></label>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 170" role="img" aria-label="指数平均的预测和实际"></svg></div>
+        <div class="kv"></div>
+      </div>
+      <h3>多处理机调度</h3>
+      <p>有好几个核时，又多了两个问题：<b>负载均衡</b>（别一个核忙死、一个核闲着）和<b>亲和性</b>（一个进程最好一直在同一个核上跑，它的数据还在那个核的 Cache 里）。只用一个公共就绪队列，均衡好但要加锁、亲和性差；每个核一个队列（Linux、macOS 都是），亲和性好，再定期把任务从忙的核“迁”到闲的核。</p>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“SJF 既然最优，为什么操作系统不直接用？”</p>
+        <details><summary>看要点</summary><div><p>三个原因：一，进程不会告诉你它要跑多久，只能用历史去猜（指数平均），猜错就不是最优了；二，它会饿死长进程；三，“最优”只针对平均等待和周转，交互系统更在乎响应时间和公平。所以真实系统用多级反馈队列一类的办法“近似”它：观察进程的行为，给用 CPU 少的进程更高的优先级。Linux 的 CFS 换了一个角度：给睡得多的进程更小的虚拟运行时间（第八章）。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q6b">
+        <div class="qq" data-a="2"><p>频率最高的调度是？</p><ol><li>高级调度</li><li>中级调度</li><li>低级调度（进程调度）</li></ol><p class="ex">几毫秒一次。</p></div>
+        <div class="qq" data-in="3"><p>一个进程运行 2，等了 4，响应比是多少？</p><p class="ex">(4 + 2) ÷ 2 = 3。</p></div>
+        <div class="qq" data-a="1"><p>下列算法中不会产生饥饿的是？</p><ol><li>SJF</li><li>HRRN</li><li>静态优先级</li></ol><p class="ex">HRRN 等得越久响应比越大，总会轮到。</p></div>
+        <div class="qq" data-in="2.5"><p>周转时间 10，实际运行 4，带权周转时间是？</p><p class="ex">10 ÷ 4 = 2.5。</p></div>
+        <div class="qq" data-a="0"><p>多级反馈队列里，一个进程用满了时间片还没做完，会？</p><ol><li>降到下一级队尾</li><li>回到同一级队头</li><li>直接结束</li></ol><p class="ex">降级。</p></div>
+        <div class="qq" data-in="8"><p>α = 0.5，上次预测 τ = 10，实际用了 6，下一次预测是多少？</p><p class="ex">0.5 × 6 + 0.5 × 10 = 8。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c6-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">来历和别的想法</span><span class="tm">约 20 分钟</span><span class="sum">多级反馈队列从 CTSS 来；护航效应；彩票调度和步长调度；Solaris 和 Windows 的动态优先级。</span></div>
+    <div class="lyb">
+      <h3>多级反馈队列从哪儿来</h3>
+      <div class="story"><h5>一台 IBM 7094，好几十个人</h5><p>1962 年，科尔巴托团队在 CTSS 的论文里描述了一个多级的调度器：新命令先用很短的时间片，跑不完就往下沉，时间片翻倍。它后来被 Multics 继承，再一路传到 Unix 和今天的很多系统里。科尔巴托 1990 年获得图灵奖，奖词提到的正是他在分时系统 CTSS 和 Multics 上的开创性工作。</p></div>
+      <p>后来的系统大多是它的变体：Solaris 的分时调度类用一张可以调的表，规定每个优先级的时间片多长、用满了降到几、睡醒了升到几；Windows NT 有 32 级优先级，前台窗口的线程、刚等完 I/O 的线程会临时提升优先级。</p>
+      <h3>护航效应</h3>
+      <p>“护航效应”（convoy effect）这个词常被用来形容 FCFS：一个长的 CPU 型进程后面跟着一串短的 I/O 型进程，CPU 忙的时候设备闲着，设备忙的时候 CPU 闲着。它最初出自 1979 年 IBM 研究人员讨论数据库锁的一篇论文：一群事务排在一把锁后面，像一支慢吞吞的船队。</p>
+      <h3>彩票和步长</h3>
+      <p>1994 年，沃尔德斯珀格和韦尔提出<b>彩票调度</b>：每个进程手里有若干张彩票，每次调度随机抽一张，抽中谁就让谁跑。彩票多的人中得多，长期看 CPU 按彩票数成比例分配；彩票还能在进程之间转让（客户端把彩票借给它等待的服务器）。随机会带来短期的不准，于是又有了确定性的<b>步长调度</b>：每个进程有一个“步长” = 大数 ÷ 彩票数，每跑一次，它的“路程”加上步长，总挑路程最小的跑。这个“路程”，和第八章 Linux 的虚拟运行时间几乎是同一个想法。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>F. J. Corbató, M. Merwin-Daggett, R. C. Daley, “An Experimental Time-Sharing System”, AFIPS 1962。</li>
+          <li>OSTEP 第 7—9 章：调度入门、多级反馈队列、比例份额（彩票和步长）。</li>
+          <li>C. A. Waldspurger, W. E. Weihl, “Lottery Scheduling: Flexible Proportional-Share Resource Management”, OSDI 1994。</li>
+          <li>M. Blasgen 等, “The Convoy Phenomenon”, <i>ACM SIGOPS Operating Systems Review</i>, 1979。</li>
+          <li>汤小丹等《计算机操作系统》第 3 章：本章 408 部分的术语和约定。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="6">
+    <div class="mh"><b>主线 · 第 6 步</b><span>调度算法</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>七种调度算法和四种指标</i></p>
+      <p>进程有到达时间，还会睡觉（假装等磁盘）。一个按时间排的事件堆管“到达”和“睡醒”。同一组五个作业，换七种算法各跑一遍，打印平均响应、等待、周转、带权周转和切换次数；短作业优先用 τ = ½ × 实际 + ½ × 预测，猜下一段要多久。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>把 FCFS 和 SJF 的结果按 408 的表格手算一遍；写测试：不管哪种算法，所有进程的 CPU 时间加起来都一样；周转 = 等待 + 运行 + 睡觉 + 内核替它花的时间。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>调度 <span class="en" data-say="scheduling">scheduling</span></b>决定下一个让谁用 CPU。</div>
+    <div data-l="1"><b>周转时间 <span class="en" data-say="turnaround time">turnaround time</span></b>从来到做完一共多久。</div>
+    <div data-l="1"><b>饿死 <span class="en" data-say="starvation">starvation</span></b>一直轮不到。</div>
+    <div data-l="1"><b>老化 <span class="en" data-say="aging">aging</span></b>等得越久，优先级越高。</div>
+    <div data-l="2"><b>响应比 <span class="en" data-say="response ratio">response ratio</span></b>(等待 + 服务) ÷ 服务。</div>
+    <div data-l="2"><b>多级反馈队列 <span class="en" data-say="multilevel feedback queue">MLFQ</span></b>用满时间片就降级的几层队列。</div>
+    <div data-l="3"><b>彩票调度 <span class="en" data-say="lottery scheduling">lottery scheduling</span></b>按手里的彩票数随机抽谁跑。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>先来先服务公平，短的先平均最快，轮流谁都不久等，优先级急事先办。排久了要升级，不然会饿死。没有在每一样上都最好的排法。</div>
+    <div><i>第二层带走</i>周转 = 完成 − 到达，带权 = 周转 ÷ 运行，响应比 = (等 + 服务) ÷ 服务。RR 题先问清排队约定。MLFQ 看表现，不问运行时间；τ = αt + (1 − α)τ。</div>
+    <div><i>第三层带走</i>MLFQ 从 1962 年的 CTSS 来；彩票和步长按比例分 CPU，步长的“路程”就是虚拟运行时间的前身。</div>
+  </div>
+</section>

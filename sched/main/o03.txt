@@ -1,0 +1,21 @@
+三个进程都在内存里了：
+  pid  名字      状态     基址  界限  退出码  说明
+    1  A         ready    1000  1000          
+    2  B         ready    2000  1000          
+    3  偷看        ready    3000  1000          
+同一个地址 0000，在 A 里是物理地址 1000 ，在 B 里是 2000
+一个接一个跑完（批处理）：屏幕上是 'aaaaabbb3 '
+  pid  名字      状态     基址  界限  退出码  说明
+    1  A         done     1000  1000      5   
+    2  B         done     2000  1000      3   
+    3  偷看        done     3000  1000     -1   段错误：访问了不属于它的地址 1000
+状态变化：
+     0  A：new → ready
+     0  B：new → ready
+     0  偷看：new → ready
+     0  A：ready → running
+    53  A：running → done
+    53  B：ready → running
+    88  B：running → done
+    88  偷看：ready → running
+   103  偷看：running → done

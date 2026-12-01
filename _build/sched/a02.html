@@ -1,0 +1,253 @@
+<section class="chap" id="c1" data-vol="卷一 · 内核">
+  <div class="vol-h">
+    <div class="k">卷一 · 内核</div>
+    <h2>内核从哪儿来，在哪儿住</h2>
+    <p>两章。第一章看内核怎样被请进内存：按下电源以后，一段固定在芯片里的小程序，从磁盘上找到内核，交出控制权。第二章看内核怎样守住自己：用户程序要办事，只能从一扇固定的门进来。</p>
+  </div>
+  <div class="chead">
+    <div class="big">启</div>
+    <div>
+      <div class="no">卷一 · 第一章</div>
+      <h2>开机</h2>
+      <dl><dt>讲什么</dt><dd>按下电源以后，CPU 从哪儿开始；ROM 里的引导程序、磁盘第 0 块、魔数；内核入口和开机日志；408 的引导过程、主引导记录；内核的几种结构：分层、模块化、宏内核、微内核、外核；虚拟机；Apple Silicon 和 Linux 的真实开机链</dd><dt>装置</dt><dd>开机，一步一步；内核里放什么</dd></dl>
+      <div class="crs" data-c="系统 组成"></div>
+      <div class="lvs"><a data-l="1" href="#c1-1">第一层 · 30 分钟</a><a data-l="2" href="#c1-2">第二层 · 50 分钟</a><a data-l="3" href="#c1-3">第三层 · 25 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>内核是个程序？那它自己是谁运行起来的？</span></div>
+    <div class="l"><i class="j">舅</i><span>好问题。一个更小的程序把它请进来；那个更小的程序，是造芯片时就刻在里面的。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>按顺序说出小芯开机的五步：上电、ROM、引导块和魔数、搬程序、交给内核。</li>
+      <li><span class="lg lg1">一</span>说出为什么开机的第一段程序要放在 ROM 里。</li>
+      <li><span class="lg lg2">二</span>写出 408 的引导过程；说出主引导记录的 512 字节怎样分；说出 BIOS 和 UEFI、MBR 和 GPT 的区别。</li>
+      <li><span class="lg lg2">二</span>比较分层、模块化、宏内核、微内核、外核；说出两类虚拟机监控程序的区别。</li>
+      <li><span class="lg lg3">三</span>说出 Apple Silicon 的 Mac 和一台 Linux 服务器各自的开机链，以及“安全启动”在每一环检查什么。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c1-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第零章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>按下电源的那一刻</h3>
+      <p>你按下电源，CPU 通上了电。它第一件事做什么？</p>
+      <p>CPU 很死板：一通电，它就从一个<b>固定的地址</b>开始取指令。小芯是地址 0000。</p>
+      <p>可是刚通电时，内存里什么都没有（内存一断电就全忘了）。那地址 0000 上的指令从哪儿来？</p>
+
+      <h3>刻在芯片里的小程序</h3>
+      <p>地址 0000 那一小块，不是普通内存，是 <b>ROM</b>（只读存储器）。造的时候就把一段小程序写进去了，断电也不会忘，也改不了。</p>
+      <p>这段小程序叫<b>引导程序</b>。它只会做一件事：去磁盘上找到下一个程序，把它搬进内存，然后让它接着干。</p>
+      <div class="mc">
+        <h5>像我的世界里的出生点</h5>
+        <p>你每次进入一个新世界，总是先出现在出生点。CPU 每次开机，也总是先出现在地址 0000。出生点是固定的，ROM 里的程序也是固定的。</p>
+      </div>
+
+      <h3>磁盘第 0 块和暗号</h3>
+      <p>磁盘分成一块一块的。引导程序先读<b>第 0 块</b>，叫<b>引导块</b>。</p>
+      <p>引导块开头写着一个约好的“暗号”。小芯用的暗号是两个字母 <code>XK</code>（小芯内核的意思）。这样的暗号叫<b>魔数</b>。</p>
+      <p>为什么要暗号？万一插的是一块空磁盘，或者一块装着照片的磁盘，引导程序把乱七八糟的东西当成程序来跑，就糟了。对上了暗号，才往下走；对不上，就在屏幕上打一个问号，停下来。</p>
+      <p>引导块里还写着：下一个程序在第几块、有多长、该放到内存哪儿。引导程序照着做，一块一块搬。</p>
+
+      <h3>交给内核</h3>
+      <p>搬完以后，引导程序执行最后一条指令，跳到<b>内核</b>的入口。从这一刻起，内核当家：</p>
+      <ol class="plain">
+        <li>画一张内存地图：哪一段是自己的，哪一段给用户程序，哪一段是屏幕和设备；</li>
+        <li>把设备一个一个叫醒；</li>
+        <li>建立第一个用户程序（在 Linux 上它叫 init，编号是 1），以后别的程序都是它的子孙。</li>
+      </ol>
+      <p>开机时屏幕上滚过的一行行字，就是内核在写日记：现在做到哪一步了。</p>
+      <div class="fig" id="bootFig">
+        <div class="fig-label">装置 · 第一章 · 一</div>
+        <h4>开机，一步一步</h4>
+        <p class="how">点“下一步”，看小芯开机：上面是内存地图（一共 65536 格），下面是这一步谁在跑、做了什么。再点“把暗号改坏”，从头开一次。</p>
+        <div class="row"><button class="btn" data-x="next">下一步</button><button class="btn" data-x="reset">从头开机</button><button class="btn" data-x="bad">把暗号改坏</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 120" role="img" aria-label="开机过程中的内存地图"></svg></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>主线：让小芯开机</h3>
+      <p>这一步给小芯一块磁盘：2048 块，每块 64 个字。第 0 块写上暗号和 init 的位置；ROM 里放一段二十几行的小芯汇编，就是上面说的引导程序。运行起来，你会看到这样的开机日志：</p>
+<pre class="out">[     0] 上电：CPU 从地址 0000 开始取指令（ROM）
+[   257] ROM：引导程序跑了 257 条指令，读了 2 次磁盘
+[   257] 内核：kmain() 接手了
+[   257] 内核：内存 0000—00FF ROM：引导程序
+……</pre>
+      <p>方括号里是时间：走了多少拍。引导程序跑了 257 条指令。</p>
+      <div class="try">
+        <div class="th"><b>你的 Mac 上次是什么时候开机的</b><span class="tm">3 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% uptime
+% sysctl -n kern.boottime</pre>
+          <p><code>uptime</code> 告诉你开机多久了（up 后面）；第二行是开机的那一刻。</p>
+        </div>
+      </div>
+      <div class="task" data-id="sched-t1a">
+        <div class="th"><b>看着它开机</b></div>
+        <div class="tb"><p>请大人帮忙，把一台电脑关机再开机，看屏幕上出现了什么：一个标志、一行行字、还是一个进度条？苹果的 Mac 只显示一个苹果和进度条，把日记藏起来了；很多 Linux 电脑开机时会滚过一屏字。说一说：这时候内核在做什么？</p></div>
+      </div>
+      <div class="pass" data-id="sched-q1a">
+        <div class="qq" data-a="1"><p>小芯一通电，从哪个地址开始取指令？</p><ol><li>随便哪个</li><li>0000</li><li>FFFF</li></ol><p class="ex">固定的地址。小芯是 0000，那里是 ROM。</p></div>
+        <div class="qq" data-a="0"><p>开机的第一段程序为什么放在 ROM 里？</p><ol><li>ROM 断电不忘</li><li>ROM 最大</li><li>ROM 最便宜</li></ol><p class="ex">刚通电时普通内存里什么都没有，只有 ROM 里的东西还在。</p></div>
+        <div class="qq" data-in="魔数"><p>引导块开头约好的“暗号”叫什么？（两个字）</p><p class="ex">魔数。对上了才往下走。</p></div>
+        <div class="qq" data-a="2"><p>暗号对不上时，小芯的引导程序怎么做？</p><ol><li>照样把它当程序跑</li><li>把磁盘擦干净</li><li>打一个问号，停下来</li></ol><p class="ex">宁可停下来，也不跑来历不明的东西。</p></div>
+        <div class="qq" data-a="1"><p>开机时屏幕上滚过的一行行字是什么？</p><ol><li>病毒</li><li>内核在写日记</li><li>广告</li></ol><p class="ex">开机日志：现在做到哪一步了。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c1-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：操作系统引导、体系结构、虚拟机</span><span class="tm">约 50 分钟</span><span class="sum">408 的引导过程；主引导记录和分区表；BIOS 和 UEFI；分层、模块化、宏内核、微内核、外核的对比；两类虚拟机监控程序和“陷入再模拟”。</span></div>
+    <div class="lyb">
+      <h3>408 的引导过程</h3>
+      <p>考纲里的“操作系统引导”，指的是一台 PC 从加电到操作系统跑起来的过程。按传统 BIOS 加硬盘的说法，大致是：</p>
+      <ol class="plain">
+        <li><b>激活 CPU</b>：加电后 CPU 从固定地址读 ROM 里的引导程序（BIOS 或 UEFI 固件），PC 指向它的第一条指令；</li>
+        <li><b>硬件自检</b>（POST）：检查内存、显卡、键盘等，出错就报警；</li>
+        <li><b>加载带操作系统的磁盘</b>：按设置好的启动顺序，找到可以启动的磁盘；</li>
+        <li><b>加载主引导记录</b>（MBR）：磁盘的第 0 个扇区，512 字节，读进内存执行；</li>
+        <li><b>扫描分区表</b>，找到活动分区；</li>
+        <li><b>加载分区引导记录</b>（PBR）：活动分区的第一个扇区；</li>
+        <li><b>加载启动管理器</b>（如 GRUB），由它找到并加载内核；</li>
+        <li><b>加载操作系统</b>：内核初始化，建立第一个用户进程。</li>
+      </ol>
+      <p>主线的小芯把这八步压成了三步（ROM → 引导块 → 内核），道理一样：每一环只做最少的事，然后把下一环请进来。所以开机又叫 <b>bootstrap</b>，“拽着自己的鞋带把自己提起来”。</p>
+      <h3>主引导记录的 512 字节</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>字节</th><th>内容</th></tr>
+          <tr><td>0—445（446 字节）</td><td>引导代码</td></tr>
+          <tr><td>446—509（64 字节）</td><td>分区表：4 项，每项 16 字节（是否活动、起止位置、类型）</td></tr>
+          <tr><td>510—511（2 字节）</td><td>签名 <code>55 AA</code>：这就是 MBR 的“魔数”</td></tr>
+        </table>
+      </div>
+      <p>MBR 的分区表只有 4 项，用 32 位记扇区号，512 字节一个扇区时最大管 2 TiB。新的电脑用 <b>UEFI</b> 固件和 <b>GPT</b> 分区表：GPT 默认有 128 项、用 64 位地址，还在磁盘末尾存一份备份；UEFI 不再执行 MBR 里的代码，而是到一个专门的 FAT 格式分区（EFI 系统分区）里找 <code>.efi</code> 程序来运行。为了兼容，GPT 磁盘的第 0 扇区仍放一个“保护性 MBR”，最后两个字节照样是 <code>55 AA</code>。</p>
+      <div class="try">
+        <div class="th"><b>在 Linux 里看开机的几段时间和磁盘的第 0 扇区</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">$ systemd-analyze
+$ sudo dmesg | head -20
+$ cat /proc/cmdline
+$ lsblk
+$ sudo dd if=/dev/vda bs=512 count=1 2&gt;/dev/null | xxd | tail -2</pre>
+          <p><code>systemd-analyze</code> 把开机分成固件、引导程序、内核、用户空间几段，各自用了几秒。<code>dmesg</code> 是内核的开机日志。<code>/proc/cmdline</code> 是引导程序交给内核的参数。最后一行读第 0 扇区（只读，不会改磁盘；如果 <code>lsblk</code> 里磁盘不叫 vda，换成它显示的名字），最后两个字节应该是 <code>55aa</code>。</p>
+        </div>
+      </div>
+
+      <h3>内核里放什么：五种结构</h3>
+      <p>《地基》<a href="../base/four.html#c25-2">第二十五章</a>比较过宏内核和微内核。408 的考纲列了五种：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>结构</th><th>怎样组织</th><th>好处</th><th>坏处</th><th>例子</th></tr>
+          <tr><td>分层</td><td>一层只调用下面一层</td><td>好设计、好调试、每层可以单独验证</td><td>层不好划；一件事要穿过很多层，慢</td><td>THE 系统（迪杰斯特拉，1968）</td></tr>
+          <tr><td>模块化</td><td>按功能分成模块，模块之间有接口；可以运行时加载</td><td>灵活，好扩展</td><td>接口多了也乱；模块都在内核态，一个出错全崩</td><td>Linux 的可加载内核模块</td></tr>
+          <tr><td>宏内核</td><td>主要功能（调度、内存、文件系统、驱动、网络）都在内核里</td><td>快：一次系统调用进出一次</td><td>大，难维护；驱动的错误能让整个系统崩溃</td><td>Linux、传统 Unix</td></tr>
+          <tr><td>微内核</td><td>内核只留最基本的：中断、进程间通信、低级的进程和内存管理；文件系统、驱动都是用户态的“服务器”</td><td>可靠、好扩展；一个服务崩了可以重启</td><td>来回传消息，频繁切换，慢</td><td>MINIX 3、QNX、seL4</td></tr>
+          <tr><td>外核</td><td>内核只负责分配和保护原始资源（磁盘块、页框），怎样用交给用户态的库操作系统</td><td>应用可以按自己的需要管理资源</td><td>复杂，难以通用</td><td>麻省理工 Exokernel（1995）</td></tr>
+        </table>
+      </div>
+      <div class="fig" id="kernFig">
+        <div class="fig-label">装置 · 第一章 · 二</div>
+        <h4>内核里放什么</h4>
+        <p class="how">选一种结构，看哪些部件放在内核态（下面深色的一层）、哪些放在用户态。再看一个程序读一次文件，要跨过几次用户态和内核态的边界。</p>
+        <div class="row"></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 220" role="img" aria-label="几种内核结构里各部件的位置"></svg></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <p>今天常见的系统大多是<b>混合</b>的：macOS 的 XNU 和 Windows NT 都借了微内核的设计（消息、对象），但为了速度，把文件系统和大部分驱动放回了内核态。</p>
+
+      <h3>虚拟机</h3>
+      <p>你在 Mac 上开的 Lima，就是一台<b>虚拟机</b>：在一台真机上，假装出几台“机器”，每台跑自己的操作系统。管这些假机器的程序叫<b>虚拟机监控程序</b>（hypervisor，也叫 VMM）。</p>
+      <ul class="plain">
+        <li><b>第一类</b>（裸机型）：VMM 直接跑在硬件上，自己就是最底层，权力最大。客户操作系统的内核以为自己在内核态，其实跑在比 VMM 低的特权级上。例子：VMware ESXi、Xen、Hyper-V。</li>
+        <li><b>第二类</b>（寄居型）：VMM 是宿主操作系统上的一个程序。例子：VirtualBox、VMware Workstation。</li>
+      </ul>
+      <p>客户内核执行一条特权指令（比如关中断、改页表基址）时怎么办？经典的办法是<b>陷入再模拟</b>：这条指令在低特权级上执行会引起异常，陷入 VMM，VMM 替它在“假机器”上做一遍。1974 年波佩克和戈德堡给出了一个条件：所有“敏感指令”都是特权指令时，这种办法就行得通。老的 x86 不满足（有些敏感指令在低特权级上悄悄执行、不陷入），所以 VMware 早年要用二进制翻译；2005 年前后英特尔和 AMD 加了硬件虚拟化扩展以后，才变得简单。ARM 有专门给 VMM 的特权级 EL2。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>下列说法哪些正确？（1）第一类虚拟机监控程序运行在宿主操作系统之上；（2）在第一类 VMM 上，客户操作系统的内核运行在真正的最高特权级；（3）客户操作系统执行特权指令时，可以陷入 VMM，由 VMM 模拟；（4）MBR 的最后两个字节是 55 AA；（5）微内核把文件系统放在内核态以提高速度。</p>
+        <details><summary>看解答</summary><div><p>只有（3）（4）对。（1）那是第二类；（2）客户内核以为自己在内核态，实际特权比 VMM 低，这正是它能被管住的原因；（5）微内核把文件系统放在用户态，放回内核态的是混合内核的做法。</p></div></details>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“从按下电源到看见登录界面，发生了什么？”</p>
+        <details><summary>看要点</summary><div><p>按“一环请下一环”讲：CPU 复位从固定地址执行固件（BIOS/UEFI），自检、初始化内存控制器；按启动顺序找到启动盘，UEFI 读 EFI 系统分区里的引导程序（或 BIOS 读 MBR）；引导程序加载内核和初始内存盘（initramfs），把命令行参数交给内核；内核解压、初始化页表和中断、探测设备、挂载根文件系统，启动 1 号进程（如 systemd）；1 号进程按依赖启动各种服务，最后启动登录界面。能说出“安全启动在每一环检查下一环的签名”更好。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q1b">
+        <div class="qq" data-a="2"><p>MBR 里放分区表的是哪些字节？</p><ol><li>0—445</li><li>510—511</li><li>446—509</li></ol><p class="ex">446 字节代码、64 字节分区表、2 字节签名。</p></div>
+        <div class="qq" data-in="4"><p>MBR 的分区表一共有几项？</p><p class="ex">4 项，每项 16 字节。更多的分区要靠扩展分区，或者换 GPT。</p></div>
+        <div class="qq" data-a="0"><p>哪种结构里，文件系统和驱动是用户态的服务器？</p><ol><li>微内核</li><li>宏内核</li><li>分层</li></ol><p class="ex">微内核。</p></div>
+        <div class="qq" data-a="1"><p>VirtualBox 属于？</p><ol><li>第一类 VMM</li><li>第二类 VMM</li><li>外核</li></ol><p class="ex">它是宿主操作系统上的一个程序：第二类。</p></div>
+        <div class="qq" data-a="2"><p>宏内核最大的缺点是？</p><ol><li>系统调用太慢</li><li>不能运行 C 程序</li><li>内核很大，一个驱动出错就能让整个系统崩溃</li></ol><p class="ex">快的代价是所有东西挤在同一个特权级里。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c1-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实的开机链</span><span class="tm">约 25 分钟</span><span class="sum">Apple Silicon 的 Mac：Boot ROM、LLB、iBoot、内核缓存，每一环检查下一环的签名；一台 Linux：UEFI、GRUB、内核和 initramfs、systemd；微内核之争和 seL4。</span></div>
+    <div class="lyb">
+      <h3>Apple Silicon 的 Mac</h3>
+      <p>据苹果公开的《平台安全指南》，一台 Apple Silicon 的 Mac 开机时：</p>
+      <ol class="plain">
+        <li><b>Boot ROM</b>：芯片里不可改写的代码，是整条“信任链”的根。它检查下一环（低级引导程序 LLB）的签名，对不上就不跑。</li>
+        <li><b>LLB</b> 和 <b>iBoot</b>：初始化硬件，读启动策略（“完整安全性”还是“降低安全性”），检查并加载 macOS 的<b>内核缓存</b>（kernelcache：内核和启动要用的扩展打包在一起）。</li>
+        <li><b>XNU 内核</b>：初始化，启动 1 号进程 <code>launchd</code>，由它启动其余的一切。</li>
+      </ol>
+      <p>和主线的魔数比一比：魔数只能防“插错了盘”，防不了“有人故意改了盘”。签名防的是后者：只有持有私钥的人，才能做出让上一环点头的下一环。</p>
+      <div class="try">
+        <div class="th"><b>看看 Mac 上的 1 号进程</b><span class="tm">2 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% ps -p 1 -o pid,user,comm
+% ps -ax -o ppid= | sort | uniq -c | sort -rn | head -3</pre>
+          <p>1 号进程是 <code>launchd</code>；第二行统计谁的子进程最多，通常也是它。</p>
+        </div>
+      </div>
+      <h3>一台 Linux</h3>
+      <p>Lima 里那台 arm64 的 Linux：虚拟机的 UEFI 固件 → EFI 系统分区里的 GRUB → 内核 <code>vmlinuz</code> 和初始内存盘 <code>initrd</code>（里面是挂载真正的根文件系统之前要用的驱动和脚本）→ 内核的 <code>start_kernel()</code> 初始化一切 → 运行 1 号进程 <code>systemd</code>。<code>ls /boot</code> 能看到这几个文件。</p>
+      <h3>微内核之争</h3>
+      <div class="story"><h5>“Linux 已经过时了”</h5><p>1992 年初，MINIX 的作者塔能鲍姆（Andrew Tanenbaum）在新闻组里发帖，说宏内核是“回到 1970 年代”，Linux 已经过时；托瓦兹回帖反驳，说可移植、能用、有人用更要紧。这场争论很有名。三十年后，宏内核在服务器和手机上占了绝大多数；微内核在汽车、工控这些“不许崩”的地方站稳了脚（QNX），而 seL4 在 2009 年成了第一个用机器检查过“实现符合规格”的通用操作系统内核。英特尔的管理引擎里跑的是 MINIX 3，这一点很多人是后来才知道的（存疑：只有公开的研究报告，英特尔没有正式说明细节）。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>Apple,《Apple 平台安全保护》（Apple Platform Security Guide），“搭载 Apple 芯片的 Mac 的启动过程”一节。</li>
+          <li>UEFI Forum, <i>Unified Extensible Firmware Interface Specification</i>：GPT 和 EFI 系统分区的定义。</li>
+          <li>E. W. Dijkstra, “The Structure of the ‘THE’-Multiprogramming System”, <i>CACM</i>, 1968。</li>
+          <li>D. R. Engler, M. F. Kaashoek, J. O'Toole, “Exokernel: An Operating System Architecture for Application-Level Resource Management”, SOSP 1995。</li>
+          <li>G. J. Popek, R. P. Goldberg, “Formal Requirements for Virtualizable Third Generation Architectures”, <i>CACM</i>, 1974。</li>
+          <li>G. Klein 等, “seL4: Formal Verification of an OS Kernel”, SOSP 2009。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="1">
+    <div class="mh"><b>主线 · 第 1 步</b><span>开机</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>ROM 里的引导程序、引导块、内核入口 kmain</i></p>
+      <p>磁盘第 0 块写上魔数 XK 和 init 放在哪儿；ROM 里一小段小芯汇编从磁盘读引导块、检查魔数、把 init 一块一块搬进内存，最后 <code>SYS 255</code> 跳进内核。<code>kmain()</code> 打印内存地图。再把魔数擦掉开一次机：屏幕上只剩一个问号。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 kern.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>在 Lima 里运行 <code>dmesg | head -30</code>，对照 kmain 的日志认一认：内存、CPU、设备各在哪一行。给 ROM 加一个“内存自检”：往用户区每 256 个字写一个数再读回来，读错了就打印 <code>M</code> 停机。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>引导程序 <span class="en" data-say="boot loader">boot loader</span></b>开机时把下一个程序搬进内存的小程序。</div>
+    <div data-l="1"><b>只读存储器 <span class="en" data-say="ROM">ROM</span></b>断电不忘、不能随便改的存储器。</div>
+    <div data-l="1"><b>魔数 <span class="en" data-say="magic number">magic number</span></b>文件或磁盘开头约好的暗号。</div>
+    <div data-l="2"><b>主引导记录 <span class="en" data-say="master boot record">MBR</span></b>磁盘第 0 扇区：引导代码、分区表和 55 AA。</div>
+    <div data-l="2"><b>微内核 <span class="en" data-say="microkernel">microkernel</span></b>内核只留最基本的，别的放到用户态。</div>
+    <div data-l="2"><b>虚拟机监控程序 <span class="en" data-say="hypervisor">hypervisor</span></b>在一台真机上管着几台假机器的程序。</div>
+    <div data-l="3"><b>信任链 <span class="en" data-say="chain of trust">chain of trust</span></b>每一环检查下一环的签名，根在芯片里。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>一通电，CPU 从固定地址开始；那里是 ROM 里的引导程序。读第 0 块，对暗号，搬程序，交给内核。</div>
+    <div><i>第二层带走</i>引导是“一环请下一环”；MBR = 446 + 64 + 2。五种结构是在“快”和“稳”之间取舍；虚拟机靠陷入再模拟。</div>
+    <div><i>第三层带走</i>魔数防插错，签名防篡改；信任链的根刻在芯片里。宏内核赢了市场，微内核赢了不许崩的地方。</div>
+  </div>
+</section>

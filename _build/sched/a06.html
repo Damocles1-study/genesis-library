@@ -1,0 +1,207 @@
+<section class="chap" id="c5" data-vol="卷二 · 进程">
+  <div class="chead">
+    <div class="big">钟</div>
+    <div>
+      <div class="no">卷二 · 第五章</div>
+      <h2>时钟中断和抢占</h2>
+      <dl><dt>讲什么</dt><dd>定时器像课间铃；时间片；不管愿不愿意，到点就换人；时间片取多长；408 的时钟中断的作用、时间片轮转的分析；HZ 和 jiffies；Linux 的无节拍内核、macOS 的定时器合并</dd><dt>装置</dt><dd>时间片取多长；最多等多久</dd></dl>
+      <div class="crs" data-c="系统 组成"></div>
+      <div class="lvs"><a data-l="1" href="#c5-1">第一层 · 25 分钟</a><a data-l="2" href="#c5-2">第二层 · 40 分钟</a><a data-l="3" href="#c5-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>那个不让人的进程，内核能不能直接把它拽下来？</span></div>
+    <div class="l"><i class="j">舅</i><span>内核自己也在等它让出 CPU 才能跑呀。所以要请一个外人：定时器。到点它就举手，把内核叫起来。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出定时器怎样让内核“夺回”CPU。</li>
+      <li><span class="lg lg1">一</span>说出时间片太短和太长各有什么坏处。</li>
+      <li><span class="lg lg2">二</span>说出时钟中断的四种用处；算出时间片轮转下一个进程最多等多久、切换开销占多少。</li>
+      <li><span class="lg lg2">二</span>在 Linux 里查出内核的 HZ，数出每秒有多少次时钟中断。</li>
+      <li><span class="lg lg3">三</span>说出“无节拍”内核和定时器合并为什么能省电。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c5-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第四章</span><span class="tm">约 25 分钟</span></div>
+    <div class="lyb">
+      <h3>课间铃</h3>
+      <p>学校里，一节课上多久，不由老师说了算：到点铃就响，下课。</p>
+      <p>小芯里也装了这样一个“铃”：<b>定时器</b>。它是一个会自己数数的小零件，每数到一个数（小芯是 10 拍），就举一次手。这就是<b>时钟中断</b>。</p>
+      <p>中断一来，正在跑的进程不管乐不乐意，都得停下，CPU 跳进内核。内核终于有机会看一眼：这个进程已经连续跑了多久？</p>
+
+      <h3>时间片</h3>
+      <p>内核给每个进程定一个“一次最多跑多久”，叫<b>时间片</b>。主线里是 50 拍。</p>
+      <p>定时器每响一次，内核就数一下。数到 50 拍了，而且有别人在排队，就把这个进程请下来，排到队尾，换下一个。这叫<b>抢占</b>。</p>
+      <p>有了它，那个不让人的进程 G 也只好让了：</p>
+<pre class="out">有了时钟中断，不让人的 G 也得让： ABG
+时间线（每格 50 拍）： GGAABGGABBGGABBGAABBGAAB……</pre>
+      <p>A 和 B 很快就做完了，G 最后才做完。谁也不用等太久。</p>
+      <div class="mc">
+        <h5>死循环也卡不住电脑</h5>
+        <p>《一块一块》里你写过小蟒的 <code>while True:</code>。要是在 Mac 上跑一个永远不停的循环，电脑会卡死吗？不会：定时器照样每隔一会儿把内核叫醒，内核照样让别的程序跑。下面就来试一试。</p>
+      </div>
+
+      <h3>时间片取多长</h3>
+      <p>时间片要是<b>太短</b>：刚跑一下就换人，换人本身也要花时间（主线里每次 10 拍），大半时间都花在换人上了。</p>
+      <p>时间片要是<b>太长</b>：一个进程一跑就是好久，排在后面的人等得着急。长到一定程度，就又变回“一个跑完再跑下一个”了。</p>
+      <p>主线试了四种时间片（每次换人花 10 拍）：</p>
+<pre class="out">  时间片   切换次数   切换占的时间   A 完成的时刻
+     10       117       11.7%         3474
+     50        31        3.5%         2398
+    200         9        1.0%         2130
+   2000         3        0.4%         3532</pre>
+      <p>时间片 10 时，一成多的时间在换人；2000 时几乎不换人了，可是小进程 A 要等 G 跑完一大段才轮到，反而最晚做完。中间的 200 最好。</p>
+      <div class="fig" id="rrFig">
+        <div class="fig-label">装置 · 第五章 · 一</div>
+        <h4>时间片取多长</h4>
+        <p class="how">三个一直在算的进程，加一个“打字”的进程：每次只要 1 毫秒，然后睡 29 毫秒等你下一次按键。拖动时间片，看两样东西：浪费在换人上的时间，和你按下一个键以后要等多久才看到字。</p>
+        <label class="lab">时间片：<b id="rrQO"></b></label>
+        <input type="range" id="rrQ" min="1" max="100" value="10">
+        <label class="lab">换一次人要：<b id="rrSO"></b></label>
+        <input type="range" id="rrS" min="0" max="3" step="0.1" value="0.5">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 110" role="img" aria-label="时间片轮转的时间线"></svg></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="try">
+        <div class="th"><b>跑一个死循环</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+          <ol class="steps">
+            <li>打开“活动监视器”，点“CPU”那一栏排序。</li>
+            <li>打开终端，输入下面这行（它会一直算，不会停）：</li>
+          </ol>
+<pre class="sh">% python3 -c "while True: pass"</pre>
+          <ol class="steps" start="3">
+            <li>看活动监视器：python3 跑到了 100% 左右（占满一个核）。可你还能挪鼠标、切窗口、打字。这就是抢占。</li>
+            <li>回到终端，按 <kbd>control</kbd> + <kbd>C</kbd> 停掉它。</li>
+          </ol>
+        </div>
+      </div>
+      <div class="task" data-id="sched-t5a">
+        <div class="th"><b>改时间片</b></div>
+        <div class="tb"><p>在第 5 步的代码里，把 <code>QUANTUM = 50</code> 改成 <code>QUANTUM = 20</code>，运行。时间线变成什么样？切换次数变多了还是少了？再改成 500 试试。</p></div>
+      </div>
+      <div class="pass" data-id="sched-q5a">
+        <div class="qq" data-a="1"><p>内核怎样从一个不让人的进程手里拿回 CPU？</p><ol><li>求它让出</li><li>定时器举手（时钟中断），CPU 跳进内核</li><li>重新开机</li></ol><p class="ex">定时器是“外人”，它的中断不需要进程同意。</p></div>
+        <div class="qq" data-in="时间片"><p>内核给每个进程定的“一次最多跑多久”叫什么？（三个字）</p><p class="ex">时间片。</p></div>
+        <div class="qq" data-a="0"><p>时间片太短，会怎样？</p><ol><li>换人太多，时间都花在换人上</li><li>小进程要等很久</li><li>电脑会死机</li></ol><p class="ex">换人本身要花时间。</p></div>
+        <div class="qq" data-a="2"><p>时间片太长，会变得像哪一种？</p><ol><li>随机挑</li><li>谁也不跑</li><li>一个跑完再跑下一个</li></ol><p class="ex">长到每个进程一次就能跑完，就是先来先服务了。</p></div>
+        <div class="qq" data-a="1"><p>为什么一个 <code>while True</code> 卡不住 Mac？</p><ol><li>Python 会自己停</li><li>定时器照样把内核叫醒，内核让别的程序跑</li><li>Mac 有很多键盘</li></ol><p class="ex">抢占。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c5-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：抢占式调度、时间片轮转</span><span class="tm">约 40 分钟</span><span class="sum">时钟中断的四种用处；HZ、节拍和 jiffies；时间片轮转里一个进程最多等多久；时间片的选法；在 Linux 里查 HZ、数时钟中断。</span></div>
+    <div class="lyb">
+      <h3>时钟中断的四种用处</h3>
+      <ol class="plain">
+        <li><b>计时</b>：维护系统时间。每来一次节拍，计数器加一（Linux 叫 <code>jiffies</code>），“开机多久了”“现在几点”都从这里来。</li>
+        <li><b>时间片和抢占</b>：给当前进程记账，用满了就设“该调度了”的标志，在从中断返回之前调度。</li>
+        <li><b>定时唤醒</b>：<code>sleep(1)</code>、超时等待、定时任务，到点了把等着的进程放回就绪队列。主线第 6 步的事件堆就是做这个的；《链与树》<a href="../tree/two.html#c12">第十二章</a>讲过内核常用的“时间轮”。</li>
+        <li><b>统计</b>：每次节拍看一眼“现在是谁在跑、在用户态还是内核态”，给它记一拍。<code>top</code> 里的 CPU 百分比、<code>time</code> 的 user 和 sys，很多就是这样<b>抽样</b>出来的。</li>
+      </ol>
+      <p>节拍的频率叫 <b>HZ</b>：HZ = 250，就是每秒 250 次，一拍 4 毫秒。</p>
+      <h3>时间片轮转：最多等多久</h3>
+      <p>就绪队列里有 n 个进程，时间片 q，一次切换 s。一个进程刚被换下来，排到队尾，前面有 n − 1 个，每个最多用 q 再加一次切换：它最多等 (n − 1)(q + s) 就又能跑了。这就是时间片轮转对<b>响应时间</b>的保证：和每个进程要跑多久无关，只和进程个数、时间片有关。</p>
+      <p>CPU 花在用户程序上的比例是 q ÷ (q + s)。q 越大浪费越少，可是 (n − 1)(q + s) 越大，交互越卡。常用的经验是：时间片要比一次典型的交互所需的 CPU 时间略大一点，让大多数交互在一个时间片里做完。</p>
+      <div class="fig" id="waitFig">
+        <div class="fig-label">装置 · 第五章 · 二</div>
+        <h4>最多等多久</h4>
+        <p class="how">填 n、q、s。上面一行画出最坏的情况：你刚被换下来，等前面的人都跑一遍。</p>
+        <div class="row"><label class="lab">进程数 n <input type="number" id="wfN" value="5" min="1" max="40" style="width:4em"></label><label class="lab">时间片 q（ms）<input type="number" id="wfQ" value="20" min="1" max="500" style="width:4.5em"></label><label class="lab">切换 s（ms）<input type="number" id="wfS" value="1" min="0" max="50" step="0.5" style="width:4.5em"></label></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 80" role="img" aria-label="最坏情况下的等待"></svg></div>
+        <div class="kv"></div>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某分时系统有 30 个终端用户，每个用户一次交互平均需要 CPU 8 ms，时间片 q = 10 ms，每次切换 0.5 ms。（1）CPU 用在用户程序上的比例；（2）假设 30 个进程都一直就绪，一个用户敲回车以后，最坏多久能得到响应？（3）如果把 q 改成 5 ms，会怎样？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）一次交互只要 8 ms，用不满时间片，每个进程跑 8 ms 就阻塞让出：8 ÷ (8 + 0.5) ≈ 94.1%。</p>
+          <p>（2）前面最多有 29 个进程，每个用 8 ms 加一次切换：29 × 8.5 = 246.5 ms，再加上自己的 8 ms 和一次切换，约 255 ms。</p>
+          <p>（3）8 ms 的交互要两个时间片才能做完，中间被换下去一次，要再等一圈：响应时间几乎翻倍，切换次数也翻倍。所以时间片应略大于典型交互的 CPU 时间。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Linux 里：内核的 HZ 和时钟中断</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">$ grep 'CONFIG_HZ=\|CONFIG_NO_HZ' /boot/config-$(uname -r)
+$ grep -i 'arch_timer\|timer' /proc/interrupts
+$ sleep 5; grep -i 'arch_timer' /proc/interrupts</pre>
+          <p>第一行告诉你内核编译时选的 HZ（常见 250）和是否打开了“无节拍”。<code>/proc/interrupts</code> 里每个核一列，数一数五秒钟里 arm64 的定时器（arch_timer）中断涨了多少：开着无节拍的空闲系统，会远少于 HZ × 5。</p>
+<pre class="sh">$ taskset -c 0 yes &gt; /dev/null &amp;
+$ taskset -c 0 yes &gt; /dev/null &amp;
+$ top -b -n 1 | head -12
+$ kill %1 %2</pre>
+          <p>两个死循环钉在同一个核上，<code>top</code> 里各占 50% 左右：时钟中断让它们轮流跑。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“没有时钟中断，抢占式调度还能实现吗？”</p>
+        <details><summary>看要点</summary><div><p>不能完全实现。抢占的前提是内核能在进程不配合的时候拿回 CPU，这只能靠一个不受进程控制的外部事件：定时器中断（或者其他设备中断碰巧到来）。没有它，内核只能在进程自己进内核（系统调用、出错）时才有机会调度，退化成协作式。所以“关中断”必须是特权指令，否则用户程序一关中断，内核就再也回不来了。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q5b">
+        <div class="qq" data-in="4"><p>HZ = 250，一个节拍是几毫秒？</p><p class="ex">1000 ÷ 250 = 4 ms。</p></div>
+        <div class="qq" data-in="84"><p>5 个进程时间片轮转，q = 20 ms，s = 1 ms。一个进程被换下后最多再等几毫秒才能又跑？</p><p class="ex">(5 − 1) × (20 + 1) = 84 ms。</p></div>
+        <div class="qq" data-a="1"><p>top 里每个进程的 CPU 百分比，很多系统是怎样得到的？</p><ol><li>精确记录每一条指令</li><li>每次时钟节拍抽样，看是谁在跑</li><li>问进程自己</li></ol><p class="ex">抽样统计。</p></div>
+        <div class="qq" data-a="2"><p>为什么关中断必须是特权指令？</p><ol><li>关中断很慢</li><li>关中断会丢数据</li><li>否则用户程序关了中断，内核就拿不回 CPU</li></ol><p class="ex">时钟中断是内核拿回 CPU 的唯一保证。</p></div>
+        <div class="qq" data-a="0"><p>时间片应该怎样选？</p><ol><li>略大于典型交互所需的 CPU 时间</li><li>越小越好</li><li>越大越好</li></ol><p class="ex">让大多数交互在一个时间片里做完。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c5-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">节拍和电</span><span class="tm">约 20 分钟</span><span class="sum">Linux 的 HZ 从 100 到 1000 再到 250；无节拍内核和完全无节拍；高精度定时器；macOS 的定时器合并；Windows 的 15.6 毫秒。</span></div>
+    <div class="lyb">
+      <h3>节拍该多快</h3>
+      <p>Linux 早年在 x86 上是 HZ = 100（一拍 10 毫秒）；2003 年的 2.6 内核提到 1000，桌面更跟手；2005 年前后 x86 的默认值又降到 250，在响应和开销之间取个中。服务器常用 100 或 250，追求低延迟的桌面和音频会选 1000。</p>
+      <h3>不需要的时候就别敲</h3>
+      <p>节拍有一个大毛病：哪怕 CPU 什么都不干，它也每秒醒几百次，电就这样漏掉了。笔记本和手机最怕这个。于是有了：</p>
+      <ul class="plain">
+        <li><b>无节拍空闲</b>（Linux 2.6.21，2007 年，<code>NO_HZ_IDLE</code>）：CPU 空闲时停掉周期节拍，把定时器设到“下一个真正要做的事”那一刻。</li>
+        <li><b>完全无节拍</b>（Linux 3.10，2013 年，<code>NO_HZ_FULL</code>）：某个核上只有一个进程在跑时，连节拍也停掉，给高性能计算和低延迟交易用。</li>
+        <li><b>高精度定时器</b>（hrtimer）：不再以节拍为单位，能精确到微秒甚至纳秒。</li>
+      </ul>
+      <p>主线的做法其实是两者的混合：第 5 步是周期节拍（每 10 拍响一次），第 6 步的 <code>idle()</code> 把时钟直接拨到下一个事件，就是“无节拍空闲”的意思。</p>
+      <div class="story"><h5>攒一攒再醒</h5><p>苹果在 2013 年的 OS X Mavericks 里推出了<b>定时器合并</b>：很多程序设的定时器不需要那么准，系统把时间相近的定时器挪到同一刻一起处理，让 CPU 一次多睡一会儿。苹果当时称它能显著降低空闲时的功耗（具体比例因机型而异，属于厂商数据）。Windows 的默认时钟中断间隔约 15.6 毫秒（每秒 64 次），程序可以请求更短的间隔，但这会让整台机器更费电，所以新版 Windows 对此也有了限制。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>Linux 内核文档 <code>Documentation/timers/no_hz.rst</code>、<code>hrtimers.rst</code>。</li>
+          <li>T. Gleixner, D. Niehaus, “Hrtimers and Beyond: Transforming the Linux Time Subsystems”, Ottawa Linux Symposium 2006。</li>
+          <li>Apple, “OS X Mavericks Core Technology Overview”（2013），Timer Coalescing 一节。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="5">
+    <div class="mh"><b>主线 · 第 5 步</b><span>时钟中断</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>定时器、时间片、抢占</i></p>
+      <p>定时器每 10 拍响一次；内核数着当前进程用了多少，满 50 拍就请它下去排队。不让人的进程也得让了。再试四种时间片：太小，一成多的时间花在换人上；太大，又变回先来先服务。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 kern.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>用公式“切换占比 = s ÷ (q + s)”算一算四种时间片，和输出对照（输出里还算了时钟中断的开销，所以略大）；在 Lima 里读 <code>/proc/sys/kernel/sched_rr_timeslice_ms</code>。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>定时器 <span class="en" data-say="timer">timer</span></b>会自己数数、到点就举手的零件。</div>
+    <div data-l="1"><b>时钟中断 <span class="en" data-say="timer interrupt">timer interrupt</span></b>定时器举手，把内核叫起来。</div>
+    <div data-l="1"><b>时间片 <span class="en" data-say="time slice">time slice</span></b>一个进程一次最多跑多久。</div>
+    <div data-l="2"><b>时间片轮转 <span class="en" data-say="round robin">round robin</span></b>每人跑一个时间片就排到队尾。</div>
+    <div data-l="2"><b>节拍 <span class="en" data-say="tick">tick</span></b>周期时钟中断的一次。</div>
+    <div data-l="3"><b>无节拍 <span class="en" data-say="tickless">tickless</span></b>没事做时不再周期性地醒来。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>定时器是外人，它一举手，谁也拦不住内核。时间片太短浪费在换人上，太长又变回先来先服务。</div>
+    <div><i>第二层带走</i>时钟中断管计时、时间片、定时唤醒和统计。时间片轮转最多等 (n − 1)(q + s)，有效比例 q ÷ (q + s)；q 略大于一次典型交互。</div>
+    <div><i>第三层带走</i>节拍要电；没事别敲，攒一攒再醒。</div>
+  </div>
+</section>

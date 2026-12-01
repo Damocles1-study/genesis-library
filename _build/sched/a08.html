@@ -1,0 +1,263 @@
+<section class="chap" id="c7" data-vol="卷三 · 调度">
+  <div class="chead">
+    <div class="big">线</div>
+    <div>
+      <div class="no">卷三 · 第七章</div>
+      <h2>线程</h2>
+      <dl><dt>讲什么</dt><dd>一个进程里好几个人一起干活：共用一个“厨房”，各有各的手和小本子；建线程比建进程便宜；在好几个核上真的同时跑；408 的线程概念、进程和线程的比较、线程控制块、用户级和内核级线程、多线程模型；Linux 的 clone、Go 的协程、macOS 的 GCD</dd><dt>装置</dt><dd>一个人算还是几个人算；共享还是私有；三种多线程模型</dd></dl>
+      <div class="crs" data-c="系统"></div>
+      <div class="lvs"><a data-l="1" href="#c7-1">第一层 · 30 分钟</a><a data-l="2" href="#c7-2">第二层 · 50 分钟</a><a data-l="3" href="#c7-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我的世界一边下雨、一边刷怪、一边让我走路，这是好几个进程吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>是一个进程里的好几个线程。它们要用同一个世界，分开成几个进程反而麻烦。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出线程和进程的区别：线程共用进程的内存，各有自己的寄存器和栈。</li>
+      <li><span class="lg lg1">一</span>说出为什么好几个线程在一个核上算不快、在好几个核上才快。</li>
+      <li><span class="lg lg2">二</span>从调度、资源、开销、通信四方面比较进程和线程；说出线程之间共享什么、各有什么。</li>
+      <li><span class="lg lg2">二</span>比较用户级线程和内核级线程，说出三种多线程模型的优缺点。</li>
+      <li><span class="lg lg3">三</span>说出 Linux 的线程为什么也是“任务”，以及 Go 和 Java 为什么又回到了多对多。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c7-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第三、四章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>一家人做饭</h3>
+      <p>周末，一家三口一起做饭。妈妈切菜，爸爸炒菜，你洗碗。</p>
+      <ul class="plain">
+        <li>大家用<b>同一个厨房</b>：同一个冰箱、同一口锅、同一张菜谱。</li>
+        <li>每个人有<b>自己的手</b>，还有一个<b>小本子</b>记着“我做到哪一步了”。</li>
+      </ul>
+      <p>要是不在一个厨房，而是三个人各开一间厨房，各买一份菜，再把菜端来端去，那就太麻烦了。</p>
+      <p>一个进程就像一间厨房。厨房里一起干活的每个人，叫一个<b>线程</b>：</p>
+      <ul class="plain">
+        <li>同一个进程里的线程，<b>共用</b>这个进程的内存（代码、数据、打开的文件）；</li>
+        <li>每个线程有<b>自己的</b>寄存器（包括 PC：做到哪一条了）和自己的<b>栈</b>（小本子）。</li>
+      </ul>
+      <div class="mc">
+        <h5>小蟒也有线程</h5>
+        <p>小蟒里写 <code>import threading</code>，就能开新线程。我的世界的服务器里，有的线程管下雨和时间，有的线程收发玩家的消息，有的线程把世界存进磁盘。</p>
+      </div>
+
+      <h3>为什么要线程</h3>
+      <ul class="plain">
+        <li><b>便宜</b>：建一个进程，要给它一块新内存、把整个程序搬进去；建一个线程，只要准备一组寄存器和一小块栈。</li>
+        <li><b>好商量</b>：线程们在同一块内存里，一个写下的数，别的马上能看见。进程之间要传话，得请内核帮忙（第十三章）。</li>
+        <li><b>能同时</b>：你的 Mac 有好几个核。一个进程里的几个线程，可以在几个核上<b>真的同时</b>跑。</li>
+      </ul>
+      <p>内核排队时，排的其实是线程：一个进程有三个线程，就要排三个位子。所以说<b>线程是调度的单位</b>。</p>
+
+      <h3>主线：三个人一起加</h3>
+      <p>主线这一步，给内核加了两个窗口：<code>SYS 8</code> 建一个线程，<code>SYS 9</code> 等一个线程做完。一个进程要把 1 到 120 加起来，它建了三个线程，每个加 40 个数，把结果写进大家共用的内存；自己等三个都做完，再把三份加起来：</p>
+<pre class="out">三个线程算出的总和： 7260 （1 加到 120 应该是 7260）
+  编号  名字  基址   用了 CPU
+    1   T     1000     85 拍
+    2   T'    1000    213 拍
+    3   T''   1000    213 拍
+    4   T'''  1000    213 拍
+四个线程的基址都一样：它们住在同一块内存里。</pre>
+      <p>注意：小芯只有一个核，所以三个线程是轮流跑的，并不比一个线程快。下面的装置换成好几个核看看。</p>
+      <div class="fig" id="threadFig">
+        <div class="fig-label">装置 · 第七章 · 一</div>
+        <h4>一个人算还是几个人算</h4>
+        <p class="how">要加 1200 个数。选几个线程、几个核，看谁在哪个核上跑、一共要多久。最后还要有一个线程把几份结果加起来，这一步没法分给别人。</p>
+        <div class="row" data-k="t"></div>
+        <div class="row" data-k="c"></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 170" role="img" aria-label="线程在几个核上的时间线"></svg></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="try">
+        <div class="th"><b>数一数线程</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+          <ol class="steps">
+            <li>打开“活动监视器”，点“CPU”标签，看有没有“线程”这一栏（没有的话，在菜单“显示 → 列”里勾上“线程”）。</li>
+            <li>点“线程”那一栏排序：浏览器、聊天软件常常一个进程就有几十上百个线程。</li>
+            <li>在终端里看看你的 Mac 有几个核：</li>
+          </ol>
+<pre class="sh">% sysctl -n hw.ncpu</pre>
+        </div>
+      </div>
+      <div class="task" data-id="sched-t7a">
+        <div class="th"><b>让线程打印自己是第几个</b></div>
+        <div class="tb"><p>在第 7 步的 <code>P_THREADS</code> 里，worker 一开始的 r1 就是“我是第几个”。在 <code>worker:</code> 那一行（<code>MOV r4, r1</code>）后面加一行 <code>SYS 2</code>，打印 r1。运行，看屏幕上 0、1、2 是什么顺序出现的。</p></div>
+      </div>
+      <div class="pass" data-id="sched-q7a">
+        <div class="qq" data-a="1"><p>同一个进程里的两个线程，下面哪一样是<b>共用</b>的？</p><ol><li>寄存器</li><li>内存里的数据</li><li>栈</li></ol><p class="ex">内存是共用的；寄存器和栈各有一份。</p></div>
+        <div class="qq" data-a="0"><p>为什么建线程比建进程便宜？</p><ol><li>不用新内存，也不用把程序再搬一遍</li><li>线程更小，只有一个字</li><li>线程不用 CPU</li></ol><p class="ex">只要一组寄存器和一小块栈。</p></div>
+        <div class="qq" data-a="2"><p>小芯只有一个核，三个线程一起算，比一个线程算……</p><ol><li>快三倍</li><li>快一点点</li><li>不会更快（还要多花点换人的时间）</li></ol><p class="ex">一个核上只能轮流。</p></div>
+        <div class="qq" data-in="线程"><p>内核排队时排的其实是什么？（两个字）</p><p class="ex">线程：调度的单位。</p></div>
+        <div class="qq" data-in="7260"><p>1 加到 120 是多少？</p><p class="ex">(1 + 120) × 120 ÷ 2 = 7260。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c7-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：线程的概念、实现方式、多线程模型</span><span class="tm">约 50 分钟</span><span class="sum">引入线程的目的；进程和线程的比较；线程共享和私有的东西；线程控制块；用户级线程和内核级线程；多对一、一对一、多对多；在 Linux 里用 pthread 求和，比较建线程和建进程的代价。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>《地基》<a href="../base/four.html#c26-2">第二十六章第二层</a>用一张表比较过进程和线程。这里把考纲要的补全。</p>
+      <h3>概念和比较</h3>
+      <p>引入进程，是为了让多道程序并发；引入<b>线程</b>，是为了<b>减小并发的时空开销</b>，让一个程序内部也能并发。线程是“轻量级进程”，是一个基本的 CPU 执行单元，由线程号、程序计数器、寄存器集合和栈组成。引入线程以后，进程只是资源（内存、文件……）的拥有者，线程才是 CPU 调度的基本单位。</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>方面</th><th>进程</th><th>线程</th></tr>
+          <tr><td>调度</td><td>（引入线程后）资源分配的单位</td><td>调度的基本单位；同一进程内线程切换不引起进程切换</td></tr>
+          <tr><td>拥有资源</td><td>拥有资源</td><td>基本不拥有系统资源，只有一点必不可少的（TCB、栈），共享进程的资源</td></tr>
+          <tr><td>并发性</td><td>进程之间可以并发</td><td>同一进程的多个线程之间也能并发，多 CPU 上能并行</td></tr>
+          <tr><td>开销</td><td>创建、撤销、切换都大（地址空间）</td><td>小；同一进程内的线程切换只换少量寄存器</td></tr>
+          <tr><td>地址空间</td><td>彼此独立</td><td>同一进程的线程共享地址空间</td></tr>
+          <tr><td>通信</td><td>要借助操作系统（管道、消息、共享内存）</td><td>直接读写进程的数据段，但要做好同步（第九章起）</td></tr>
+        </table>
+      </div>
+      <p>线程控制块（TCB）里有：线程标识符、一组寄存器（PC、状态寄存器、通用寄存器）、运行状态、优先级、线程专有存储区、栈指针。线程也有就绪、运行、阻塞三种基本状态。主线把它做得和 Linux 一样：每个线程就是一张普通的进程卡片，只是 <code>mm</code> 那一项指向同一个对象。</p>
+      <div class="fig" id="shareFig">
+        <div class="fig-label">装置 · 第七章 · 二</div>
+        <h4>共享还是私有</h4>
+        <p class="how">同一个进程里的几个线程，下面每样东西是大家共享一份，还是每个线程各有一份？</p>
+        <div class="trapq"></div>
+        <div class="kv"></div>
+      </div>
+      <h3>用户级线程和内核级线程</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th></th><th>用户级线程（ULT）</th><th>内核级线程（KLT）</th></tr>
+          <tr><td>谁管</td><td>用户态的线程库；内核不知道它们的存在，只看到一个进程</td><td>内核；每个线程都有内核里的 TCB</td></tr>
+          <tr><td>切换</td><td>不用进内核，很快</td><td>要进内核，慢一些</td></tr>
+          <tr><td>调度算法</td><td>程序可以按自己的需要定</td><td>由内核定</td></tr>
+          <tr><td>一个线程做阻塞的系统调用</td><td>内核把整个进程阻塞，<b>所有线程都停</b></td><td>只有它阻塞，别的线程照样跑</td></tr>
+          <tr><td>多处理机</td><td>内核每次只给这个进程一个 CPU，<b>不能并行</b></td><td>能把不同线程放到不同 CPU 上</td></tr>
+        </table>
+      </div>
+      <h3>三种多线程模型</h3>
+      <ul class="plain">
+        <li><b>多对一</b>：多个用户级线程映射到一个内核级线程。线程管理在用户态，效率高；可是一个阻塞全都阻塞，也不能并行。</li>
+        <li><b>一对一</b>：每个用户级线程映射到一个内核级线程。并发性强，能并行；可是每建一个用户线程就要建一个内核线程，开销大。Linux 和 macOS 的 pthread 都是这种。</li>
+        <li><b>多对多</b>：n 个用户级线程映射到 m 个内核级线程（m ≤ n）。两者的优点都要，实现最复杂。</li>
+      </ul>
+      <div class="fig" id="modelFig">
+        <div class="fig-label">装置 · 第七章 · 三</div>
+        <h4>三种多线程模型</h4>
+        <p class="how">上面四个是用户级线程，下面是内核级线程，最下面是两个 CPU。选一种模型，再点“让 2 号线程去读磁盘”，看谁还能跑。</p>
+        <div class="row"></div>
+        <div class="row"><button class="btn" data-x="block">让 2 号线程去读磁盘：关</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 200" role="img" aria-label="多线程模型的映射"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某进程用多对一模型实现了 4 个用户级线程，系统有 2 个 CPU。（1）这 4 个线程最多能同时在几个 CPU 上运行？（2）其中一个线程调用 <code>read</code> 读磁盘，其余 3 个线程能继续运行吗？（3）同一进程的两个线程，能否访问对方的栈？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）1 个。内核只看见一个内核级线程（一个可调度实体）。</p>
+          <p>（2）不能。内核把这个唯一的内核级线程阻塞了，用户态的线程库也就没有机会切换到别的线程。真实的用户级线程库会尽量把阻塞调用换成非阻塞的（比如先用 <code>select</code> 问一问），绕开这个问题。</p>
+          <p>（3）能。栈在共享的地址空间里，只是“约定”归某个线程用；一个线程拿到另一个线程栈上变量的地址，就能读写。正因为如此，把局部变量的地址传给别的线程、而自己的函数先返回了，是一个经典的错误。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Linux 里：pthread 求和，建线程和建进程比一比</b><span class="tm">20 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="th.c">#include &lt;stdio.h&gt;
+#include &lt;pthread.h&gt;
+#include &lt;unistd.h&gt;
+#include &lt;sys/wait.h&gt;
+#include &lt;time.h&gt;
+
+long data[120], part[3];
+void *worker(void *arg) {
+    long k = (long)arg, s = 0;
+    for (int i = 40 * k; i &lt; 40 * k + 40; i++) s += data[i];
+    part[k] = s;                         /* 写进共用的内存 */
+    return NULL;
+}
+void *nothing(void *arg) { return NULL; }
+static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &amp;t); return t.tv_sec + t.tv_nsec * 1e-9; }
+
+int main(void) {
+    pthread_t t[3];
+    for (int i = 0; i &lt; 120; i++) data[i] = i + 1;
+    for (long k = 0; k &lt; 3; k++) pthread_create(&amp;t[k], NULL, worker, (void *)k);
+    for (int k = 0; k &lt; 3; k++) pthread_join(t[k], NULL);
+    printf("总和 %ld\n", part[0] + part[1] + part[2]);
+
+    double a = now();
+    for (int i = 0; i &lt; 1000; i++) { pthread_t x; pthread_create(&amp;x, NULL, nothing, NULL); pthread_join(x, NULL); }
+    double b = now();
+    for (int i = 0; i &lt; 1000; i++) { if (fork() == 0) _exit(0); wait(NULL); }
+    double c = now();
+    printf("建 1000 个线程 %.1f 毫秒，建 1000 个进程 %.1f 毫秒\n", (b - a) * 1e3, (c - b) * 1e3);
+    return 0;
+}</pre>
+<pre class="sh">$ gcc -O2 -pthread th.c -o th &amp;&amp; ./th
+$ ps -eLf | head -5</pre>
+          <p>建进程通常要慢好几倍（尽管 <code>fork</code> 用了写时复制，第十八章）。<code>ps -eLf</code> 的 LWP 一列是线程号，NLWP 是这个进程有几个线程。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“多线程程序里，一个线程崩溃（比如访问了空指针），会怎样？多进程呢？”</p>
+        <details><summary>看要点</summary><div><p>多线程：段错误发生在共享的地址空间里，内核把信号发给整个进程，默认动作是终止<b>整个进程</b>，所有线程一起死。多进程：只有出错的那个进程被终止，别的进程不受影响。这就是 Chrome 早年用“一个标签页一个进程”的原因之一：一个网页崩了不会拖垮整个浏览器。代价是更多的内存和更贵的通信。</p></div></details>
+      </div>
+      <div class="pass" data-id="sched-q7b">
+        <div class="qq" data-a="2"><p>引入线程的主要目的是？</p><ol><li>让程序更安全</li><li>节省磁盘</li><li>减小并发的时空开销</li></ol><p class="ex">进程的创建和切换太贵。</p></div>
+        <div class="qq" data-a="1"><p>同一进程的线程之间<b>不</b>共享的是？</p><ol><li>打开的文件</li><li>栈指针</li><li>全局变量</li></ol><p class="ex">每个线程有自己的栈和寄存器。</p></div>
+        <div class="qq" data-a="0"><p>用户级线程的缺点是？</p><ol><li>一个线程阻塞会让整个进程阻塞</li><li>切换要进内核</li><li>调度算法不能定制</li></ol><p class="ex">内核只看见一个进程。</p></div>
+        <div class="qq" data-a="1"><p>Linux 的 pthread 是哪种模型？</p><ol><li>多对一</li><li>一对一</li><li>多对多</li></ol><p class="ex">一对一（NPTL）。</p></div>
+        <div class="qq" data-a="2"><p>多对多模型的特点是？</p><ol><li>最简单</li><li>不能并行</li><li>兼顾效率和并发，实现最复杂</li></ol><p class="ex">n 个用户线程对 m 个内核线程。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c7-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实的线程</span><span class="tm">约 20 分钟</span><span class="sum">Linux 的线程就是共享地址空间的任务：clone 的几个标志；NPTL；Go 的协程和 Java 的虚拟线程又回到多对多；调度器激活；macOS 的 GCD。</span></div>
+    <div class="lyb">
+      <h3>Linux：线程也是任务</h3>
+      <p>Linux 内核里没有一个叫“线程”的单独结构。<code>fork</code> 和 <code>pthread_create</code> 最后都调用 <code>clone</code>，区别只在标志：建线程时带上 <code>CLONE_VM</code>（共享地址空间）、<code>CLONE_FILES</code>（共享打开的文件）、<code>CLONE_FS</code>、<code>CLONE_SIGHAND</code>（共享信号处理）、<code>CLONE_THREAD</code>（放进同一个线程组）。新任务有自己的 <code>task_struct</code>，但 <code>mm</code> 指针指向同一个地址空间。用户看到的“进程号”其实是线程组号（<code>getpid</code>），每个线程自己的号用 <code>gettid</code> 拿。主线第 7 步的 <code>sys_thread</code> 就是这样写的：新卡片，同一个 <code>mm</code>。</p>
+      <p>早年的 LinuxThreads 实现有很多毛病（每个线程的 <code>getpid</code> 不一样、信号处理混乱）。2002—2003 年红帽的德雷珀（Ulrich Drepper）和莫尔纳（Ingo Molnár）写了 NPTL，一对一模型，配合内核的改进，建一万个线程只要零点几秒，从此成为标准。</p>
+      <h3>多对多又回来了</h3>
+      <p>一对一的内核线程，每个要一块内核栈和一个内核调度实体，几万个就吃不消了。于是在语言运行时里，多对多又活了过来：Go 的协程（goroutine）由运行时调度到少量内核线程上，一个程序开几十万个协程很平常；Java 21（2023 年）正式加入了“虚拟线程”。它们解决“一个协程阻塞就全停”的办法，是运行时把阻塞的系统调用换成非阻塞的，再配合内核的事件通知（epoll、kqueue）。</p>
+      <p>操作系统层面也试过多对多：1991 年安德森等人提出“调度器激活”，内核在线程阻塞时通知用户态的调度器；Solaris 和 FreeBSD 都实现过，后来又都改回了一对一（Solaris 9 起默认一对一），原因是复杂、难调、收益不如预期。</p>
+      <h3>macOS：别自己开线程</h3>
+      <p>macOS 和 iOS 的 pthread 也是一对一（每个是一个 Mach 线程）。苹果更推荐 2009 年推出的 GCD（Grand Central Dispatch）：程序把一块块要做的事丢进队列，由系统维护的线程池去执行，开多少线程由系统根据核数和负载决定。程序员想的是“这件事可以并发”，而不是“我要几个线程”。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>Linux 手册页 <code>man 2 clone</code>、<code>man 7 pthreads</code>。</li>
+          <li>U. Drepper, I. Molnár, “The Native POSIX Thread Library for Linux”, 2003。</li>
+          <li>T. E. Anderson 等, “Scheduler Activations: Effective Kernel Support for the User-Level Management of Parallelism”, <i>ACM TOCS</i>, 1992（SOSP 1991）。</li>
+          <li>OSTEP 第 26—27 章：并发入门和线程 API。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="7">
+    <div class="mh"><b>主线 · 第 7 步</b><span>线程</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给内核加上：<i>SYS 8 建线程、SYS 9 等线程</i></p>
+      <p>一个进程里的几个线程共用同一个 <code>mm</code>（同一块内存），各有各的寄存器和栈。三个线程各加 40 个数，写进共用的内存；主线程 join 三次再加起来，正好 7260。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 kern.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>在 Lima 里用 pthread 做同样的事，再用 fork 做一遍，比较建 1000 个线程和 1000 个进程各要多久；用 <code>ps -eLf</code> 看一个进程里的线程。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>线程 <span class="en" data-say="thread">thread</span></b>进程里一条单独的执行流，有自己的寄存器和栈。</div>
+    <div data-l="1"><b>多核 <span class="en" data-say="multicore">multicore</span></b>一块芯片里有好几个 CPU 核，能真的同时跑。</div>
+    <div data-l="2"><b>线程控制块 <span class="en" data-say="thread control block">TCB</span></b>内核记一个线程的卡片。</div>
+    <div data-l="2"><b>用户级线程 <span class="en" data-say="user-level thread">user-level thread</span></b>内核不知道、由线程库管理的线程。</div>
+    <div data-l="2"><b>内核级线程 <span class="en" data-say="kernel-level thread">kernel-level thread</span></b>内核知道、能单独调度的线程。</div>
+    <div data-l="3"><b>协程 <span class="en" data-say="coroutine">coroutine</span></b>在用户态切换的、非常轻的执行流。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>一个进程是一间厨房，线程是厨房里干活的人：共用厨房，各有手和小本子。建线程便宜，好商量，多核上能真同时。内核排的是线程。</div>
+    <div><i>第二层带走</i>进程拥有资源，线程是调度单位。共享：代码、数据、堆、文件；私有：寄存器、PC、栈。ULT 快但一阻全阻、不能并行；KLT 反之。Linux 是一对一。</div>
+    <div><i>第三层带走</i>Linux 的线程是共享 mm 的任务；内核里试过的多对多失败了，语言运行时里的多对多成功了。</div>
+  </div>
+</section>

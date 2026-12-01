@@ -1,0 +1,201 @@
+
+<section class="chap" id="c28" data-vol="尾声 · 方格岛跑在小芯上">
+  <div class="vol-h">
+    <div class="k">尾声</div>
+    <h2>回</h2>
+    <p>二十八章，二十九步。从一个会数时间的与非门开始，小芯长出了加法器、乘法器、浮点、寄存器堆、主存、Cache、快表、流水线、总线、中断、DMA 和第二个核。最后一步，把它们全部装在一起，跑一个游戏。</p>
+  </div>
+  <div class="chead">
+    <div class="big">回</div>
+    <div>
+      <div class="no">尾声 · 第二十八章</div>
+      <h2>方格岛跑在小芯上</h2>
+      <dl><dt>讲什么</dt><dd>一段四百行的小芯汇编：DMA 从磁盘搬地图、键盘中断收按键、定时器中断让团团走、屏幕显示；全书地图；408 组成原理清单；面试时怎样讲“按下一个键以后”；下一本读什么</dd><dt>装置</dt><dd>方格岛（小芯版）</dd></dl>
+      <div class="crs" data-c="组成 系统"></div>
+      <div class="lvs"><a data-l="1" href="#c28-1">第一层 · 40 分钟</a><a data-l="2" href="#c28-2">第二层 · 45 分钟</a><a data-l="3" href="#c28-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>《链与树》里的方格岛是用 Python 写的。现在它能在我们自己搭的 CPU 上跑？</span></div>
+    <div class="l"><i class="j">舅</i><span>能。这次没有 Python 帮忙：地图、你、团团，全是小芯用它那 36 条指令一条一条算出来的。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出方格岛跑起来时，小芯的哪个零件在做哪件事。</li>
+      <li><span class="lg lg1">一</span>在网页上玩小芯版的方格岛，看它用了多少条指令、多少次中断。</li>
+      <li><span class="lg lg2">二</span>按“从按键到屏幕”的顺序，讲清楚一次按键穿过的每一层，并对照 408 组成原理的七块内容找到每章。</li>
+      <li><span class="lg lg3">三</span>知道怎样把主线变成一个真正的硬件项目，往下读什么。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c28-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：前面所有章的第一层</span><span class="tm">约 40 分钟</span></div>
+    <div class="lyb">
+      <h3>开机</h3>
+      <p>主线第 28 步的程序 <code>P_ISLAND</code> 是一段小芯汇编。小芯一开机：</p>
+      <ol class="steps">
+        <li>告诉 DMA：从磁盘第 0 块搬 160 个字到内存 2000，搬完举手（第二十六章）。</li>
+        <li>告诉键盘：有字就举手；告诉定时器：每 3000 拍举一次手（第二十五章）。</li>
+        <li>开中断，等 DMA 的那一次举手：地图到了。</li>
+        <li>进入大循环：把地图抄到屏幕上（第二十三章），再画上你（@）和团团（o）。</li>
+      </ol>
+      <h3>玩</h3>
+      <ul class="plain">
+        <li>你按 w、a、s、d：键盘举手，服务程序把按键存进一个变量。主程序看到了，就算出你要去的那一格（地图地址 = 2000 + y × 16 + x，乘 16 用移位器，第四章）：是水就走不过去，是石头或树就挖掉，背包加一，是草或沙就走过去。</li>
+        <li>定时器每举一次手，团团朝你走一步：先试横着走，走不通再试竖着走。</li>
+        <li>团团走到你身上，你就被追上了；按 q 结束，打印挖到了几样。</li>
+      </ul>
+      <p>主线里用一串预先写好的按键跑了一局：</p>
+<pre class="out">按键： a a a a a s s a d d d d q
++----------------+
+|~~~~~~~~~~~~~~~~|
+|~~....TT..::~~~~|
+|~...T.....:::~~~|
+|~..........::~~~|
+|~....o......~~~~|
+|~~..~~~.....T.~~|
+|~~..~~~..T....~~|
+|~~~.......##..~~|
+|~~~~~::....~~~~~|
+|~~~~~~~~~~~~~~~~|
++----------------+
+挖到 5 样； 被团团追上了！
+26356 条 43604 拍，CPI 1.65；等数据 4128 拍，作废 568 条；冻住 12476 拍
+数据 Cache 命中率 83.9%；分支预测准确率 94.2%
+中断：定时器 14 次，键盘 11 次，DMA 1 次；DMA 搬了 160 个字，耽误 CPU 0 拍；总线传输 4640 次</pre>
+      <p>你挖掉了左边那几块石头，最后团团站在你身上（o 盖住了 @）。最后两行告诉你每个零件干了多少活：两万多条指令，九成多的分支猜对了，八成多的数据在 Cache 里找到。“冻住 12476 拍”里大部分是往屏幕写字：屏幕不能进 Cache，每写一格都要上总线。</p>
+      <div class="fig" id="islandFig">
+        <div class="fig-label">装置 · 第二十八章</div>
+        <h4>方格岛（小芯版）</h4>
+        <p class="how">这是同一段小芯汇编，跑在这一页里的小芯模拟器上（为了在浏览器里跑得动，这里一条指令算一拍，没有模拟流水线和 Cache）。点“开机”，等地图出现，再用方向键或下面的按钮走；碰到石头和树就挖。团团会追你（它的节拍比主线里慢，大约一秒一步）。</p>
+        <div class="row"><button class="btn pri" data-x="boot">开机</button><button class="btn" data-x="q">结束（q）</button></div>
+        <div class="isle" id="isMap"></div>
+        <div class="pad"><button data-k="w" aria-label="上">↑</button><button data-k="a" aria-label="左">←</button><button data-k="s" aria-label="下">↓</button><button data-k="d" aria-label="右">→</button></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <h3>全书地图</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>小芯的零件</th><th>在方格岛里做什么</th><th>哪一章</th></tr>
+          <tr><td>门、加法器、ALU、移位器</td><td>算格子的地址、比较是不是水</td><td>第一—四章</td></tr>
+          <tr><td>寄存器堆</td><td>放你的坐标、团团的坐标</td><td>第八章</td></tr>
+          <tr><td>主存</td><td>放地图（2000）、程序、变量、栈</td><td>第九章</td></tr>
+          <tr><td>Cache</td><td>地图和变量的读写大多不用上总线</td><td>第十一、十二章</td></tr>
+          <tr><td>磁盘</td><td>存着地图</td><td>第十四章</td></tr>
+          <tr><td>指令系统和汇编器</td><td>整段游戏就是四百行汇编</td><td>第十五、十六章</td></tr>
+          <tr><td>流水线、旁路、分支预测</td><td>让它跑得快：CPI 1.65</td><td>第二十—二十二章</td></tr>
+          <tr><td>总线和屏幕</td><td>把岛画出来</td><td>第二十三章</td></tr>
+          <tr><td>中断</td><td>按键、团团的节拍、地图搬完</td><td>第二十五章</td></tr>
+          <tr><td>DMA</td><td>开机时搬地图</td><td>第二十六章</td></tr>
+        </table>
+      </div>
+      <h3>如果只记六句</h3>
+      <ol class="plain">
+        <li>每个门都要一点时间，最慢的那条路决定一切；用门换时间是这本书最常做的买卖。</li>
+        <li>乘法是挪和加，除法是试着减，浮点数要对阶、规格化、舍入。</li>
+        <li>存储器一层层摆：近的小而快，远的大而慢；一次搬一整块，最近用过的留在手边。</li>
+        <li>同一套指令可以有很多种实现：单周期、多周期、微程序、流水线。</li>
+        <li>流水线的麻烦是“数没好”和“方向没定”：旁路递过去，猜错了扔掉。</li>
+        <li>设备不用一直问：让它举手（中断），大块的数据请帮手搬（DMA）。</li>
+      </ol>
+      <div class="task" data-id="chip-t28a">
+        <div class="th"><b>讲给别人听</b></div>
+        <div class="tb"><p>在装置里玩一局，然后对着上面的“全书地图”，给家里人讲：你按下一个键以后，小芯里面都发生了什么（至少说出五个零件）。讲不出来的那一步，回到那一章再读一遍第一层。</p></div>
+      </div>
+      <div class="pass" data-id="chip-q28a">
+        <div class="qq" data-a="1"><p>方格岛的地图是怎样从磁盘到内存的？</p><ol><li>CPU 一个个搬</li><li>DMA 搬，搬完举一次手</li><li>键盘送过来</li></ol><p class="ex">第二十六章。</p></div>
+        <div class="qq" data-a="0"><p>团团为什么会一步一步走？</p><ol><li>定时器每隔一会儿举一次手</li><li>你按了键</li><li>它自己会走</li></ol><p class="ex">定时器中断。</p></div>
+        <div class="qq" data-a="2"><p>算格子地址时乘 16，小芯用什么做？</p><ol><li>乘法器</li><li>除法器</li><li>左移 4 位</li></ol><p class="ex">移位器，比乘法快。</p></div>
+        <div class="qq" data-a="1"><p>为什么往屏幕写字会让流水线“冻住”很多拍？</p><ol><li>屏幕坏了</li><li>屏幕的地址不能进 Cache，每次都要上总线</li><li>屏幕太大</li></ol><p class="ex">第二十三章。</p></div>
+        <div class="qq" data-a="0"><p>这一局按的键是谁读进来的？</p><ol><li>键盘中断的服务程序</li><li>DMA</li><li>磁盘</li></ol><p class="ex">举手以后服务程序取走按键。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入）。这本书的第一层到这里就全部读完了。</div>
+
+  <section class="ly" data-l="2" id="c28-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">408 组成原理清单、面试答题骨架</span><span class="tm">约 45 分钟</span><span class="sum">408 计算机组成原理七块内容和本书章节的对照；“按下一个键到屏幕出字”的答题骨架；主线变成简历上的项目。</span></div>
+    <div class="lyb">
+      <h3>408 计算机组成原理清单</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>考纲内容</th><th>本书</th><th>《地基》</th></tr>
+          <tr><td>一、计算机系统概述：发展历程、层次结构、性能指标</td><td>第零章</td><td>第零、十三章</td></tr>
+          <tr><td>二、数据的表示和运算：进位计数制、定点数、浮点数、校验码；加减运算、标志位；乘除运算；浮点运算；ALU</td><td>第一—七章</td><td>第一—八章（表示、校验码）</td></tr>
+          <tr><td>三、存储系统：层次结构；SRAM、DRAM、ROM；主存和 CPU 的连接；双端口 RAM 和多模块；Cache 映射、替换、写策略；虚拟存储、TLB；外存</td><td>第八—十四章</td><td>第十二、十六、二十七章</td></tr>
+          <tr><td>四、指令系统：指令格式、寻址方式、CISC 和 RISC；程序的机器级表示</td><td>第十五、十六章</td><td>第十四、二十章</td></tr>
+          <tr><td>五、中央处理器：CPU 的功能和结构；指令执行过程；数据通路；硬布线和微程序控制器；异常和中断；指令流水线（冒险、超标量和动态流水线）；多处理器</td><td>第十七—二十二、二十五、二十七章</td><td>第十三、十五章</td></tr>
+          <tr><td>六、总线：概述、组成和性能指标、事务和定时</td><td>第二十三章</td><td></td></tr>
+          <tr><td>七、输入输出系统：外设、I/O 接口；程序查询、程序中断、DMA</td><td>第十四、二十四—二十六章</td><td>第二十五章</td></tr>
+        </table>
+      </div>
+      <p>大题的高频组合：主存和 CPU 的连线（第九章）、Cache 位数和命中率（第十一章）、TLB—页表—Cache 综合（第十三章）、单总线微操作（第十七章）、流水线停顿（第二十、二十一章）、中断屏蔽字和运行轨迹（第二十五章）、I/O 方式的 CPU 占用率（第二十四、二十六章）、浮点运算（第七章）、机器级表示读汇编（第十六章）。</p>
+      <h3>“按下一个键，到屏幕上出现一个字”</h3>
+      <p>面试时按层讲，每层一两句，讲到对方追问的那一层再展开：</p>
+      <ol class="steps">
+        <li><b>设备和接口</b>：键盘控制器把按键编码放进数据寄存器，置状态位（第二十四章）。</li>
+        <li><b>中断</b>：控制器发中断请求；CPU 在指令结束时检查、关中断、保存断点和状态、查向量表进入服务程序（第二十五章）；流水线先排空保证精确。</li>
+        <li><b>服务程序</b>：保护现场，从端口读按键（统一编址的读，不经过 Cache，走总线，第二十三章），放进缓冲区，恢复现场、返回。</li>
+        <li><b>应用程序</b>：从缓冲区取到字符（操作系统那一层：《地基》第二十五章、下一本《调度》）。</li>
+        <li><b>显示</b>：把字形写进显存（或在小芯里直接写屏幕地址）；大块的图像由 DMA 或显卡自己搬（第二十六章）。</li>
+        <li><b>贯穿全程</b>：每条指令在流水线里取指、译码、执行（第二十章），访存经过 TLB 和 Cache（第十一—十三章）。</li>
+      </ol>
+      <h3>把主线变成项目</h3>
+      <p>二十九步的“第二层”任务连起来，就是一个完整的硬件项目：用 Verilog 写出带流水线、Cache、中断、DMA 的小芯，Python 的汇编器生成机器码，Python 的指令集模拟器当参考模型，逐条比对寄存器（这正是工业界的验证方法）。写进简历时说清楚：指令集怎样设计、冒险怎样处理、怎样验证、测出的 CPI 和命中率。</p>
+      <div class="pass" data-id="chip-q28b">
+        <div class="qq" data-a="1"><p>408 的“主存和 CPU 的连接”大题对应本书哪一章？</p><ol><li>第十一章</li><li>第九章</li><li>第二十三章</li></ol><p class="ex">芯片扩展和 74138。</p></div>
+        <div class="qq" data-a="2"><p>读键盘端口的那一次访问，为什么不经过 Cache？</p><ol><li>Cache 满了</li><li>端口太慢</li><li>设备状态随时在变，必须每次读真实的值</li></ol><p class="ex">设备地址不可缓存。</p></div>
+        <div class="qq" data-a="0"><p>用 Python 模拟器逐条比对硬件的寄存器，这种做法叫？</p><ol><li>参考模型验证</li><li>性能测试</li><li>静态时序分析</li></ol><p class="ex">硬件验证的常用方法。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c28-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">往下走</span><span class="tm">约 20 分钟</span><span class="sum">体系结构研究用的模拟器 gem5；把 Verilog 变成很快的 C++ 模型的 Verilator；开源 RISC-V 生态；FPGA 开发板；值得读的书和课。</span></div>
+    <div class="lyb">
+      <h3>工具</h3>
+      <ul class="plain">
+        <li><b>Verilator</b>：把 Verilog 编译成 C++ 模型，比 Icarus 快很多，适合跑大程序（比如在 Verilog 小芯上跑方格岛）。在 Mac 上 <code>brew install verilator</code>。</li>
+        <li><b>gem5</b>：体系结构研究最常用的周期级模拟器，可以配置乱序核、Cache 层次、一致性协议，回答“如果把 L2 加大一倍会怎样”。</li>
+        <li><b>开源 RISC-V</b>：Rocket、BOOM（伯克利的乱序核）、香山（中国科学院计算所的高性能开源核）、各种教学用的小核，代码都公开。</li>
+        <li><b>FPGA 开发板</b>：几百元的板子就能放下一个五段流水线的 RISC-V 核，接上屏幕和键盘，主线就真的跑在硬件上了。</li>
+      </ul>
+      <h3>书和课</h3>
+      <ul class="plain">
+        <li>D. A. Patterson, J. L. Hennessy,《计算机组成与设计》（RISC-V 版）；之后读《计算机体系结构：量化研究方法》。</li>
+        <li>D. M. Harris, S. L. Harris,《数字设计和计算机体系结构》（RISC-V 版）：从门到流水线 CPU，配 Verilog。</li>
+        <li>N. Nisan, S. Schocken,《计算机系统要素》（Nand2Tetris）：从与非门到操作系统的完整课程。</li>
+        <li>伯克利 CS61C、CS152，MIT 6.004 的公开课程资料。</li>
+        <li>D. J. Sorin 等,《A Primer on Memory Consistency and Cache Coherence》。</li>
+      </ul>
+      <div class="next" style="margin-top:1em">
+        <b>下一本</b>：“一层一层”系列的第四本是《调度》（操作系统）。它会从这本书停下的地方接着讲：中断来了以后，操作系统怎样在几个程序之间切换；页表由谁来填；磁盘请求怎样排队；锁怎样用原子指令搭起来。主线会把小芯的“内核”做成真的。
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="28">
+    <div class="mh"><b>主线 · 第 28 步</b><span>方格岛</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>整台机器跑一个游戏</i></p>
+      <p><code>P_ISLAND</code> 是一段四百行的小芯汇编：DMA 从磁盘搬来地图，键盘中断收按键，定时器中断让团团走一步，屏幕显示岛。运行时输入 y 自己玩，输入 n 看一局演示：挖到 5 样，被团团追上了。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>把整台小芯用 Verilog 写完（流水线、Cache、总线、中断、DMA），在仿真里跑同一个程序，屏幕内容用 <code>$display</code> 打印出来；有 FPGA 开发板的话，接上一块真屏幕。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>开机 <span class="en" data-say="boot">boot</span></b>从按下电源到程序开始跑的那一串事。</div>
+    <div data-l="1"><b>大循环 <span class="en" data-say="main loop">main loop</span></b>游戏里一遍遍画屏幕、处理按键的循环。</div>
+    <div data-l="2"><b>参考模型 <span class="en" data-say="reference model">reference model</span></b>用来和硬件对答案的软件模拟器。</div>
+    <div data-l="3"><b>周期级模拟器 <span class="en" data-say="cycle-accurate simulator">cycle-accurate simulator</span></b>一拍一拍地模拟处理器内部的模拟器。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>从一个与非门到一个能玩的游戏，每一样零件都有用处；按下一个键，要穿过十几个零件。</div>
+    <div><i>第二层带走</i>408 组成原理七块内容都能在这本书和《地基》里找到；面试按层讲，追问到哪层就展开哪层。</div>
+    <div><i>第三层带走</i>Verilator、gem5、开源 RISC-V 和 FPGA 板，能把主线变成真的硬件；下一本是操作系统。</div>
+  </div>
+</section>

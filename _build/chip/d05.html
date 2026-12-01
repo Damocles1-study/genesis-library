@@ -1,0 +1,206 @@
+
+<section class="chap" id="c27" data-vol="卷九 · 多核 · 多核和一致性">
+  <div class="vol-h">
+    <div class="k">卷九</div>
+    <h2>多核</h2>
+    <p>一个核再怎么宽、再怎么深，也快到头了（《地基》第九章的功耗墙）。于是一块芯片上放好几个核。它们共用一块内存，却各有自己的 Cache：同一个数在两个核里各有一份副本，一个改了，另一个怎么知道？</p>
+  </div>
+  <div class="chead">
+    <div class="big">多</div>
+    <div>
+      <div class="no">卷九 · 第二十七章</div>
+      <h2>多核和一致性</h2>
+      <dl><dt>讲什么</dt><dd>一条指令管一个数，还是一条指令管一排数；一个核轮流跑几个线程；几个核共用内存；每个核有自己的 Cache，同一块数据有好几份副本；MESI：改过、独占、共享、作废；在总线上喊一声；两个计数器挤在同一块里的“伪共享”</dd><dt>装置</dt><dd>MESI 状态机</dd></dl>
+      <div class="crs" data-c="组成 系统"></div>
+      <div class="lvs"><a data-l="1" href="#c27-1">第一层 · 30 分钟</a><a data-l="2" href="#c27-2">第二层 · 55 分钟</a><a data-l="3" href="#c27-3">第三层 · 25 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我和同桌各抄了一份课程表。老师改了周三的课，只告诉了我。</span></div>
+    <div class="l"><i class="j">舅</i><span>那同桌周三就走错教室了。两个核各有一份 Cache，就是两份课程表。改的那一个，得喊一声让别人把旧的划掉。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出为什么两个核各有 Cache 会出问题，“喊一声，让别人划掉”是什么意思。</li>
+      <li><span class="lg lg1">一</span>说出 M、E、S、I 四个字母各表示什么。</li>
+      <li><span class="lg lg2">二</span>说出 SISD、SIMD、MIMD；硬件多线程的三种；共享内存多处理器、UMA 和 NUMA。</li>
+      <li><span class="lg lg2">二</span>按 MESI 写出一串读写之后各核的状态和总线上的消息；说出伪共享和怎样避免。</li>
+      <li><span class="lg lg3">三</span>说出目录协议、内存一致性模型（TSO 和弱序），以及 Apple Silicon 的大小核。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c27-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：Cache、写回（第十一、十二章）</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>两个核，两份副本</h3>
+      <p>你的 Mac 有好几个核，每个核都有自己的 L1 Cache。核 0 读了地址 3100 的数，它的 Cache 里有一份；核 1 也读了，它那里也有一份。现在核 0 把它改成 1（写回法，只改了自己的 Cache）。核 1 再读，读到的还是自己 Cache 里的旧数 0！</p>
+      <p>办法是：谁要改，先在总线上<b>喊一声</b>“这一块我要改了”，别的核听到了，就把自己那份<b>划掉</b>（作废）。下次它再读，发现作废了，就去要新的。</p>
+
+      <h3>四个字母</h3>
+      <p>每个核的每一行 Cache，都处在四种状态之一：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>状态</th><th>意思</th><th>像什么</th></tr>
+          <tr><td><b>M</b> 改过</td><td>只有我有，而且我改过了，内存里是旧的</td><td>课程表只有我有，我还在上面改了</td></tr>
+          <tr><td><b>E</b> 独占</td><td>只有我有，没改过</td><td>只有我抄了一份，和原件一样</td></tr>
+          <tr><td><b>S</b> 共享</td><td>好几个核都有，都没改</td><td>好几个人都抄了，都和原件一样</td></tr>
+          <tr><td><b>I</b> 作废</td><td>没有，或者被划掉了</td><td>我那份被划掉了</td></tr>
+        </table>
+      </div>
+      <p>这叫 <b>MESI 协议</b>。规则其实很像常识：</p>
+      <ul class="plain">
+        <li>读：我没有（I），就在总线上喊“我要读”；别人有改过的，先把新的写回去；最后大家都是 S（如果只有我，就是 E）。</li>
+        <li>写：我是 M 或 E，直接改（E 变 M，不用告诉别人）；我是 S，喊一声“你们的作废”；我是 I，喊“我要读来改”。</li>
+      </ul>
+      <p>主线第 27 步让两个核一起跑：核 0 写好 8 个数再把“好了”标志改成 1，核 1 一直盯着标志，变成 1 了才去加那 8 个数，得到 36，一个都没读错。</p>
+
+      <h3>挤在同一块里</h3>
+      <p>两个核各数各的数（两个计数器），本来互不相干。可是如果两个计数器挨着，落在 Cache 的同一块里，每次核 0 写自己的计数器，都会把核 1 那一块作废；核 1 写，又把核 0 的作废。两个核明明没有共享任何数据，却一直在互相喊。这叫<b>伪共享</b>：</p>
+<pre class="out">两个计数器挨着（同一块）：结果 30 和 30；作废 60 次，总线消息 91 条
+两个计数器隔开（不同块）：结果 30 和 30；作废 0 次，总线消息 2 条</pre>
+      <div class="fig" id="mesiFig">
+        <div class="fig-label">装置 · 第二十七章</div>
+        <h4>MESI 状态机</h4>
+        <p class="how">三个核、同一块数据。点某个核的“读”或“写”，看三个核的状态怎样变，总线上喊了什么。试试：核 0 读、核 1 读、核 0 写、核 1 读。</p>
+        <div class="mesi"></div>
+        <div class="con" id="msLog"></div>
+        <div class="row"><button class="btn" data-x="re">重来</button></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="chip-t27a">
+        <div class="th"><b>两份课程表</b></div>
+        <div class="tb"><p>和家里人各抄一份“今天的晚饭菜单”，你当核 0、他当核 1。规定：谁要改菜单，先大声说“我要改了”，对方就把自己那份划掉；划掉的人要看菜单，先说“我要读”，改过的人把新的念给他听。玩几轮，数一数一共喊了几声。</p></div>
+      </div>
+      <div class="pass" data-id="chip-q27a">
+        <div class="qq" data-a="1"><p>两个核各有 Cache，会出什么问题？</p><ol><li>Cache 太小</li><li>一个核改了数，另一个核还读着自己的旧副本</li><li>总线太慢</li></ol><p class="ex">要保持一致。</p></div>
+        <div class="qq" data-a="0"><p>M 状态是什么意思？</p><ol><li>只有我有，而且改过了</li><li>大家都有</li><li>被划掉了</li></ol><p class="ex">内存里是旧的。</p></div>
+        <div class="qq" data-a="2"><p>我是 E（独占），要写，需要在总线上喊吗？</p><ol><li>要喊“作废”</li><li>要喊“我要读”</li><li>不用，直接变成 M</li></ol><p class="ex">别人本来就没有。</p></div>
+        <div class="qq" data-a="1"><p>我是 S（共享），要写，要怎么做？</p><ol><li>直接写</li><li>喊一声，让别人的作废，再写</li><li>先等别人写</li></ol><p class="ex">变成 M，别人变 I。</p></div>
+        <div class="qq" data-a="0"><p>伪共享是什么？</p><ol><li>两个核用的不同数据挤在同一块里，互相作废</li><li>两个核真的共用一个数</li><li>一个核用两块</li></ol><p class="ex">隔开放就好了。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c27-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：多处理器的基本概念（SISD/SIMD/MIMD、硬件多线程、多核、共享内存多处理器）</span><span class="tm">约 55 分钟</span><span class="sum">弗林分类；向量处理器和 SIMD 指令；细粒度、粗粒度、同时多线程；多核；SMP、UMA 和 NUMA；Cache 一致性：侦听式 MSI/MESI 的转移规则、一道状态题；伪共享；原子指令和锁。</span></div>
+    <div class="lyb">
+      <h3>弗林分类</h3>
+      <ul class="plain">
+        <li><b>SISD</b>（单指令流单数据流）：传统的单核处理器（即使有流水线和超标量，仍归这一类）。</li>
+        <li><b>SIMD</b>（单指令流多数据流）：一条指令同时对一组数据做同样的操作：向量处理器、x86 的 SSE/AVX、ARM 的 NEON（《地基》第七章第三层）、GPU 的执行方式也接近它。适合数组运算、图像、机器学习。</li>
+        <li><b>MISD</b>：多指令流单数据流，基本没有实际的机器。</li>
+        <li><b>MIMD</b>（多指令流多数据流）：多核处理器、多处理器系统、计算机集群。</li>
+      </ul>
+      <h3>硬件多线程</h3>
+      <p>一个核里放几套寄存器和 PC（几个线程的上下文），在线程之间切换，填补等待（比如 Cache 缺失）造成的空闲：</p>
+      <ul class="plain">
+        <li><b>细粒度多线程</b>：每个时钟周期换一个线程，轮流发射。能掩盖短的停顿，单个线程变慢。</li>
+        <li><b>粗粒度多线程</b>：只在遇到长停顿（如 L2 缺失）时才换线程。单线程影响小，但换线程时要清空流水线。</li>
+        <li><b>同时多线程</b>（SMT，英特尔叫超线程）：在超标量核里，同一个周期从多个线程发射指令，充分用满功能单元。Apple 的 M 系列核没有做 SMT。</li>
+      </ul>
+      <h3>多核和共享内存</h3>
+      <p><b>多核</b>：一块芯片上多个完整的核，各有 L1（通常也有 L2），共享末级 Cache 和内存控制器。<b>共享内存多处理器</b>（SMP）：所有处理器共享一个物理地址空间，通过读写内存通信（用锁同步）。<b>UMA</b>（一致内存访问）：任何处理器访问任何内存的时间都相同；<b>NUMA</b>（非一致）：每个处理器有离自己近的本地内存，访问远处的内存更慢（多路服务器）。</p>
+      <h3>侦听式 MESI</h3>
+      <p>每个 Cache 控制器都“侦听”总线上的事务。核本身发出的读写（处理器请求）和听到的别人的事务（总线请求）共同决定状态转移：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>当前</th><th>本核读</th><th>本核写</th><th>听到别人读（BusRd）</th><th>听到别人要写（BusRdX / BusUpgr）</th></tr>
+          <tr><td>M</td><td>命中，M</td><td>命中，M</td><td>写回数据，→ S</td><td>写回数据，→ I</td></tr>
+          <tr><td>E</td><td>命中，E</td><td>命中，→ M（不发消息）</td><td>→ S</td><td>→ I</td></tr>
+          <tr><td>S</td><td>命中，S</td><td>发 BusUpgr，→ M</td><td>S</td><td>→ I</td></tr>
+          <tr><td>I</td><td>发 BusRd，→ S（别人有）或 E（没人有）</td><td>发 BusRdX，→ M</td><td>—</td><td>—</td></tr>
+        </table>
+      </div>
+      <p>MSI 协议没有 E：自己独占的块第一次写也要发消息。E 状态省掉了“只有我在用的数据”的这次广播，这是很常见的情形。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>两个核 C0、C1 用 MESI 协议，某块数据开始时不在任何 Cache 中。依次发生：① C0 读；② C1 读；③ C0 写；④ C1 读；⑤ C1 写。写出每步后两个核的状态和总线事务。</p>
+        <details><summary>看解答</summary><div>
+          <p>① C0：I → E（BusRd，没有别人有）；C1：I。② C1 发 BusRd，C0 有 E → S；C1 → S。③ C0 是 S，发 BusUpgr，C1 → I；C0 → M。④ C1 发 BusRd，C0 是 M，把数据写回（并提供给 C1），C0 → S；C1 → S。⑤ C1 是 S，发 BusUpgr，C0 → I；C1 → M。最后 C0 为 I、C1 为 M；总线事务：BusRd 3 次、BusUpgr 2 次、写回 1 次。装置里可以照着点一遍。</p>
+        </div></details>
+      </div>
+      <h3>伪共享和锁</h3>
+      <p>伪共享：不同核频繁写的不同变量在同一个 Cache 行里，行在两个核之间来回作废。解决：让它们落在不同的行（填充、对齐到缓存行大小，Apple Silicon 是 128 字节）。<b>锁</b>要靠原子指令：读—改—写不可分割（x86 的 <code>lock</code> 前缀、ARM 的 LDXR/STXR 或 LDADD、CAS，《地基》第二十九章第三层），硬件通常借助一致性协议：拿到这一行的 M 状态，在它被别人抢走之前完成读和写。</p>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>多线程各自累加自己的计数器（数组 <code>count[i]</code>，每个线程一个元素），为什么线程越多反而越慢？怎么改？</p>
+        <details><summary>看要点</summary><div><p>典型的伪共享：几个 <code>count[i]</code> 挨在同一个缓存行里，每次写都让别的核的副本作废，行在核之间来回“乒乓”，访问从 L1 命中变成了跨核传输。改法：每个计数器单独占一个缓存行（结构体里填充到 64 或 128 字节，或用 <code>alignas</code>），或者每个线程先累加到局部变量，最后再合并。主线第 27 步的第二层任务就是在 Mac 上量这件事。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q27b">
+        <div class="qq" data-a="1"><p>GPU 和 NEON 这类“一条指令处理一组数据”属于？</p><ol><li>SISD</li><li>SIMD</li><li>MIMD</li></ol><p class="ex">单指令多数据。</p></div>
+        <div class="qq" data-a="2"><p>同一个周期从多个线程发射指令的是？</p><ol><li>细粒度多线程</li><li>粗粒度多线程</li><li>同时多线程</li></ol><p class="ex">SMT，超线程。</p></div>
+        <div class="qq" data-a="0"><p>MESI 中，处于 M 状态的行听到别人读这一块，会？</p><ol><li>写回数据，变成 S</li><li>变成 I</li><li>不理</li></ol><p class="ex">把新数据交出来，大家共享。</p></div>
+        <div class="qq" data-a="1"><p>E 状态相比 MSI 协议省了什么？</p><ol><li>省了读</li><li>独占的块第一次写时不用发总线消息</li><li>省了写回</li></ol><p class="ex">E 直接变 M。</p></div>
+        <div class="qq" data-a="1"><p>访问本地内存快、远处内存慢的多处理器叫？</p><ol><li>UMA</li><li>NUMA</li><li>SIMD</li></ol><p class="ex">非一致内存访问。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c27-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">目录协议、内存一致性、大小核</span><span class="tm">约 25 分钟</span><span class="sum">核一多，广播喊不过来，改用目录记着谁有副本；一致性（同一地址）和一致性模型（不同地址的顺序）是两回事；x86 的 TSO 和 ARM 的弱序；Rosetta 2 和 Apple 的 TSO 模式；性能核和能效核。</span></div>
+    <div class="lyb">
+      <h3>喊不过来了</h3>
+      <p>侦听要求每个事务广播给所有核。核一多（几十、几百个），总线和互连承受不了。<b>目录协议</b>为每一块记一张表：哪些核有副本、谁是改过的那个。要读要写时只给相关的核发点对点的消息。服务器芯片和多路系统多用目录（或侦听加过滤器的混合方案）。还有 MOESI（多一个 O：改过但允许别人共享，不必先写回内存）等变体。</p>
+      <h3>一致性和一致性模型</h3>
+      <p>Cache 一致性只保证“同一个地址”的所有写，大家看到的顺序一样。不同地址之间呢？核 0 先写 data 再写 flag，核 1 看到 flag 变了，一定能看到新的 data 吗？这由<b>内存一致性模型</b>规定。x86 是 TSO（全存储定序）：基本按程序顺序，只允许“写后的读”提前。ARM 和 RISC-V 是弱序：几乎都可以重排，程序员要用内存屏障（<code>dmb</code>）或带获取、释放语义的指令（<code>ldar</code>、<code>stlr</code>）保证顺序。主线第 27 步的模拟器每条指令按顺序做，所以没有这个问题；在真的 ARM 上，那个“生产者—消费者”程序需要加屏障。据公开分析，Apple 的核有一个可以为 Rosetta 2 打开的 TSO 模式，翻译 x86 程序时就不用到处插屏障（《地基》第十四章第三层）。</p>
+      <h3>大小核</h3>
+      <p>M 系列有性能核和能效核两种：同一套指令，前者又宽又深、主频高，后者窄、省电。操作系统按任务的服务质量等级分配（《地基》第二十六章第三层）。两类核的 L2 各自共享，跨类的数据要经过更远的互连。这也是阿姆达尔定律（第零章）和功耗墙共同推出的设计：串行部分交给少数大核，并行部分和后台交给小核。</p>
+      <div class="try">
+        <div class="th"><b>量伪共享</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="fs.c">#include &lt;pthread.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;time.h&gt;
+#define N 100000000
+struct { volatile long v; char pad[PAD]; } c[2];
+void *work(void *p) { long i = (long)p; for (long k = 0; k &lt; N; k++) c[i].v++; return 0; }
+int main(void) {
+    pthread_t t[2]; struct timespec a, b; clock_gettime(CLOCK_MONOTONIC, &amp;a);
+    for (long i = 0; i &lt; 2; i++) pthread_create(&amp;t[i], 0, work, (void *)i);
+    for (int i = 0; i &lt; 2; i++) pthread_join(t[i], 0);
+    clock_gettime(CLOCK_MONOTONIC, &amp;b);
+    printf("PAD=%d  %.2f 秒\n", PAD, (b.tv_sec - a.tv_sec) + (b.tv_nsec - a.tv_nsec) / 1e9);
+}</pre>
+<pre class="sh">% clang -O1 -DPAD=8 fs.c -o fs8 &amp;&amp; ./fs8
+% clang -O1 -DPAD=120 fs.c -o fs120 &amp;&amp; ./fs120</pre>
+          <p>PAD=8 时两个计数器挤在同一个 128 字节的行里，PAD=120 时各占一行。前者通常慢好几倍（具体看机器和两个线程被分到哪种核上）。</p>
+        </div>
+      </div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>M. S. Papamarcos, J. H. Patel, “A Low-Overhead Coherence Solution for Multiprocessors with Private Cache Memories”, ISCA 1984：MESI（伊利诺伊协议）。</li>
+          <li>D. J. Sorin, M. D. Hill, D. A. Wood,《A Primer on Memory Consistency and Cache Coherence》（第二版，免费）。</li>
+          <li>M. J. Flynn, “Some Computer Organizations and Their Effectiveness”, <i>IEEE Transactions on Computers</i>, 1972。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="27">
+    <div class="mh"><b>主线 · 第 27 步</b><span>两个核</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>MESI 协议和伪共享</i></p>
+      <p>两个核各有一块 Cache，<code>mesi_access</code> 让每一行处在 M、E、S、I 四种状态之一，在总线上喊 BusRd、BusRdX、BusUpgr。两个计数器放在同一块里，作废了 60 次；隔开放，一次也没有。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>在 C 里用两个线程各加一个计数器，比较“挨着放”和“隔 128 字节放”的速度（Apple Silicon 的缓存行是 128 字节）；再给小芯加一条原子交换指令，写一个自旋锁。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>多核 <span class="en" data-say="multicore">multicore</span></b>一块芯片上有好几个核。</div>
+    <div data-l="1"><b>Cache 一致性 <span class="en" data-say="cache coherence">cache coherence</span></b>同一块数据在各个 Cache 里的副本要对得上。</div>
+    <div data-l="1"><b>作废 <span class="en" data-say="invalidate">invalidate</span></b>把别人手里的旧副本划掉。</div>
+    <div data-l="2"><b>侦听 <span class="en" data-say="snooping">snooping</span></b>每个 Cache 都听着总线上别人在做什么。</div>
+    <div data-l="2"><b>伪共享 <span class="en" data-say="false sharing">false sharing</span></b>不同的数据挤在同一行里，互相作废。</div>
+    <div data-l="3"><b>内存一致性模型 <span class="en" data-say="memory consistency model">memory consistency model</span></b>不同地址的读写，别的核看到的顺序有什么规定。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>两个核各有副本，改的人要喊一声让别人划掉；M 改过、E 独占、S 共享、I 作废；不同的数挤在一块里也会互相作废。</div>
+    <div><i>第二层带走</i>SISD、SIMD、MIMD；细粒度、粗粒度、同时多线程；UMA 和 NUMA；MESI 的转移规则；伪共享靠对齐到缓存行解决。</div>
+    <div><i>第三层带走</i>核多了用目录；一致性和一致性模型是两回事，ARM 要屏障；大小核是阿姆达尔和功耗墙一起推出来的。</div>
+  </div>
+</section>

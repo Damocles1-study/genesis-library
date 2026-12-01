@@ -1,0 +1,155 @@
+
+<section class="chap" id="c24" data-vol="卷八 · 进出 · 接口和程序查询">
+  <div class="chead">
+    <div class="big">口</div>
+    <div>
+      <div class="no">卷八 · 第二十四章</div>
+      <h2>接口和程序查询</h2>
+      <dl><dt>讲什么</dt><dd>设备和 CPU 之间隔着一个“接口”，里面有数据、状态、控制几个端口；统一编址和独立编址；最笨的办法：一遍一遍地问“好了没有”；问得太勤浪费时间，问得太懒会丢字</dd><dt>装置</dt><dd>问“好了没有”的代价</dd></dl>
+      <div class="crs" data-c="组成"></div>
+      <div class="lvs"><a data-l="1" href="#c24-1">第一层 · 25 分钟</a><a data-l="2" href="#c24-2">第二层 · 50 分钟</a><a data-l="3" href="#c24-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>小芯怎么知道我按了键？</span></div>
+    <div class="l"><i class="j">舅</i><span>最简单的办法：每隔一会儿去问键盘“有字了没有”。可是小芯一秒问几百万次，你一秒才按几个键。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出键盘接口里的“数据端口”和“状态端口”各是做什么的。</li>
+      <li><span class="lg lg1">一</span>说出程序查询为什么浪费时间。</li>
+      <li><span class="lg lg2">二</span>说出 I/O 接口的功能和组成；比较统一编址和独立编址；画出程序查询的流程。</li>
+      <li><span class="lg lg2">二</span>算程序查询占用 CPU 的百分比，判断会不会丢数据。</li>
+      <li><span class="lg lg3">三</span>说出今天什么地方还在用轮询，以及“忙等”在多核里的样子。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c24-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：上一章的统一编址</span><span class="tm">约 25 分钟</span></div>
+    <div class="lyb">
+      <h3>隔着一扇窗口</h3>
+      <p>键盘不直接和 CPU 说话，中间隔着一个<b>接口</b>，像银行的柜台窗口。小芯的键盘接口有两个“格子”（<b>端口</b>）：</p>
+      <ul class="plain">
+        <li><b>数据端口</b>（地址 FF00）：键盘收到的字放在这里，CPU 来读就拿走。</li>
+        <li><b>状态端口</b>（地址 FF01）：最低一位是 1 表示“有字了”，0 表示“还没有”。</li>
+      </ul>
+
+      <h3>一遍一遍地问</h3>
+      <p>最简单的办法叫<b>程序查询</b>：CPU 写一个循环，一直读状态端口，不是 1 就再读一遍；是 1 了，才去数据端口把字取走。主线第 24 步的程序就是这样，它把收到的字写到屏幕上：</p>
+<pre class="code" data-k="echo.s">poll:   LW r3, 1(r1)            ; 读状态
+        LLI r4, 1
+        AND r3, r3, r4
+        BEQ poll                ; 还没有字：再问一遍
+        LW r3, 0(r1)            ; 取走这个字</pre>
+      <p>结果：</p>
+<pre class="out">做完的 2243 条指令里，有 2168 条是在问“好了没有”（97%）</pre>
+      <p>97% 的时间，CPU 都在原地打转！就像你等一封信，每隔一秒跑到门口看一眼信箱，一整天什么别的事都干不了。</p>
+      <h3>问少了也不行</h3>
+      <p>那隔久一点再问？可是键盘的格子只放得下一个字，你问得太慢，下一个字来了，上一个还没取走，就丢了。程序查询总在“浪费”和“丢字”之间为难。下一章的办法是：别问了，让键盘有字的时候自己“举手”。</p>
+      <div class="fig" id="pollFig">
+        <div class="fig-label">装置 · 第二十四章</div>
+        <h4>问“好了没有”的代价</h4>
+        <p class="how">调设备每秒来多少个数、CPU 每秒问几次、问一次要多少拍。上面一条是 CPU 一秒钟里的时间，红色是在问；下面写着会不会丢数据。</p>
+        <label class="lab">设备每秒来几个数 <b id="plDO"></b></label><input type="range" id="plD" min="1" max="7" value="1">
+        <label class="lab">CPU 每秒问几次 <b id="plQO"></b></label><input type="range" id="plQ" min="1" max="7" value="2">
+        <label class="lab">问一次要几拍 <b id="plCO"></b></label><input type="range" id="plC" min="20" max="400" step="20" value="100">
+        <div class="tl"></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="chip-t24a">
+        <div class="th"><b>等信</b></div>
+        <div class="tb"><p>想一个生活里“一遍一遍问”的例子（等外卖、等水开、等网页加载……）。如果你一分钟看一次，会耽误多少别的事？如果一小时看一次，会错过什么？有没有“它好了会通知你”的办法？</p></div>
+      </div>
+      <div class="pass" data-id="chip-q24a">
+        <div class="qq" data-a="1"><p>键盘的状态端口最低一位是 1 表示？</p><ol><li>键盘坏了</li><li>有字了</li><li>没字</li></ol><p class="ex">CPU 看到 1 才去取。</p></div>
+        <div class="qq" data-a="0"><p>程序查询是什么？</p><ol><li>CPU 一遍一遍地问设备好了没有</li><li>设备举手</li><li>帮手自己搬</li></ol><p class="ex">最简单也最浪费。</p></div>
+        <div class="qq" data-in="97|97%"><p>主线第 24 步里，问“好了没有”的指令占了百分之几？</p><p class="ex">2168 ÷ 2243。</p></div>
+        <div class="qq" data-a="2"><p>问得太慢会怎样？</p><ol><li>CPU 更累</li><li>键盘变快</li><li>新的字来了旧的还没取走，丢字</li></ol><p class="ex">格子只放得下一个字。</p></div>
+        <div class="qq" data-a="1"><p>CPU 和设备之间隔着的那个东西叫？</p><ol><li>总线</li><li>接口</li><li>Cache</li></ol><p class="ex">像柜台窗口。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c24-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：I/O 接口、I/O 端口及其编址、程序查询方式</span><span class="tm">约 50 分钟</span><span class="sum">I/O 系统的组成和四种控制方式；接口的功能和结构；端口：数据、状态、控制；统一编址和独立编址；程序查询方式的流程和 CPU 利用率；一道算占用率的题。</span></div>
+    <div class="lyb">
+      <h3>I/O 控制方式</h3>
+      <p>从简单到复杂：<b>程序查询</b>（CPU 主动问，完全串行）→ <b>程序中断</b>（设备好了再打断 CPU，CPU 和设备并行，但每个数据仍要 CPU 搬，第二十五章）→ <b>DMA</b>（成块的数据由 DMA 控制器直接在设备和内存之间搬，CPU 只管开头和结尾，第二十六章）→ <b>通道和 I/O 处理机</b>（执行专门的通道程序，管一组设备，第二十六章）。</p>
+      <h3>接口</h3>
+      <p>接口的功能：<b>地址译码</b>和设备选择、<b>数据缓冲</b>（弥补速度差）、<b>状态和命令</b>的寄存（设备忙、就绪、出错；启动、停止）、<b>格式转换</b>（串并转换、电平转换）、<b>中断</b>的产生和管理。结构上：和系统总线一侧有数据线、地址线、控制线；和设备一侧是设备的专用线。接口中 CPU 能访问的寄存器叫<b>端口</b>：数据端口、状态端口、控制端口（状态和控制常合用一个地址，读是状态、写是控制）。</p>
+      <h3>两种编址</h3>
+      <ul class="plain">
+        <li><b>统一编址</b>（存储器映射）：端口占用主存的一部分地址，用访存指令访问。指令丰富、保护机制可以复用页表；但占了主存地址空间，要和内存区分（还要保证不进 Cache）。ARM、RISC-V、小芯都这样。</li>
+        <li><b>独立编址</b>（I/O 映射）：端口有自己的地址空间，用专门的 I/O 指令（x86 的 IN、OUT）访问，靠控制线区分访存还是访问 I/O。不占主存地址，程序里一眼看得出是 I/O 操作；但 I/O 指令少、功能弱。</li>
+      </ul>
+      <h3>程序查询</h3>
+      <p>流程：① 初始化（设置计数、地址）；② 向设备发启动命令；③ 读状态，若未就绪转 ③；④ 传送一个数据；⑤ 修改计数和地址，若未完成转 ②（或 ③）。特点：CPU 和外设串行工作，CPU 在查询时不能做别的；多个设备时按查询的先后决定优先级。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>CPU 主频 500 MHz，一次查询（读状态、判断、传送）共 100 个时钟周期。分别求下列设备用程序查询方式时，CPU 用于查询的时间占比：（1）鼠标，每秒必须查询 30 次；（2）硬盘，每次传送 32 位，数据传输率 4 MB/s，要求不丢数据；（3）若硬盘改用 4 KB 的块、每块产生一次中断，中断服务程序 1000 个周期（不计其他开销），占比多少？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）30 × 100 = 3000 周期/秒，3000 ÷ (500 × 10<sup>6</sup>) = 0.0006%。</p>
+          <p>（2）每次 4 B，每秒要查询 4 MB ÷ 4 B = 10<sup>6</sup> 次，10<sup>6</sup> × 100 = 10<sup>8</sup> 周期/秒，占 20%。而且这只是理想情况：硬盘一旦开始传送，CPU 必须一直在查询，不能离开。</p>
+          <p>（3）每秒 4 MB ÷ 4 KB ≈ 1000 块（按 1 MB = 1000 KB 计），1000 × 1000 = 10<sup>6</sup> 周期/秒，占 0.2%。这是 DMA 的思路（第二十六章）。</p>
+        </div></details>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>有了中断，为什么高速网卡的驱动程序（比如 Linux 的 NAPI）反而会改用轮询？</p>
+        <details><summary>看要点</summary><div><p>中断每次都有固定开销（保存现场、切换、恢复）。包来得极快时，中断太频繁，CPU 光处理中断就忙不过来（“中断风暴”）。所以先用中断唤醒，然后关掉中断，改为一次轮询处理一批包，没包了再打开中断。轮询在“事件极多”或“事件极少但要求延迟极低”时都可能比中断划算；DPDK、SPDK 等高性能框架干脆全程轮询。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q24b">
+        <div class="qq" data-a="1"><p>x86 的 IN、OUT 指令属于哪种编址？</p><ol><li>统一编址</li><li>独立编址</li></ol><p class="ex">I/O 有自己的地址空间。</p></div>
+        <div class="qq" data-a="2"><p>统一编址的缺点是？</p><ol><li>没有专门的指令就不能访问</li><li>I/O 指令太少</li><li>占用主存地址空间</li></ol><p class="ex">而且要保证这些地址不进 Cache。</p></div>
+        <div class="qq" data-a="0"><p>程序查询方式下，CPU 和外设的关系是？</p><ol><li>串行工作</li><li>并行工作</li><li>完全不交互</li></ol><p class="ex">查询时 CPU 不能做别的。</p></div>
+        <div class="qq" data-in="10|10%"><p>主频 1 GHz，查询一次 200 周期，每秒查 50 万次，占百分之几？</p><p class="ex">5 × 10⁵ × 200 = 10⁸，占 10%。</p></div>
+        <div class="qq" data-a="1"><p>接口中“设备忙、就绪”这类信息放在哪个端口？</p><ol><li>数据端口</li><li>状态端口</li><li>地址端口</li></ol><p class="ex">状态端口。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c24-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">轮询没有消失</span><span class="tm">约 15 分钟</span><span class="sum">USB 主机轮询设备；高性能网络和存储框架全程轮询；多核里的自旋锁也是“一遍遍地问”，Cache 一致性让它不至于压垮总线。</span></div>
+    <div class="lyb">
+      <h3>换个人来问</h3>
+      <p>USB 键盘鼠标不能主动发数据，由主机控制器每隔几毫秒问一次（第二十三章第三层）：轮询还在，只是从 CPU 挪到了专门的控制器上。NVMe 和高性能网卡在极端负载下让一个 CPU 核专门轮询完成队列，用“一个核的全部时间”换最低的延迟。</p>
+      <h3>自旋</h3>
+      <p>多核程序里的<b>自旋锁</b>：拿不到锁就一遍遍地读锁变量。第二十七章会看到，它在 Cache 里自旋，只有锁被释放（别的核写了它）时才会产生总线上的一致性消息；若每次都去总线读，几个核一起自旋就会把总线堵死。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>J. H. Salim 等, “Beyond Softnet”, USENIX 2001：NAPI 的来历。</li>
+          <li>袁春风等《计算机组成与系统结构》第八章：输入输出系统。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="24">
+    <div class="mh"><b>主线 · 第 24 步</b><span>键盘和查询</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>一遍一遍地问“好了没有”</i></p>
+      <p>键盘有数据和状态两个端口。<code>P_ECHO</code> 一直读状态，有字了才取走、写到屏幕上。做完的指令里，97% 都在问“好了没有”。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>算一算：键盘每秒最多 20 个字，主频 50 MHz，每次查询 20 条指令，查询占多少时间？再把查询频率改成“每 10 毫秒查一次”，会不会丢字？</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>接口 <span class="en" data-say="interface">I/O interface</span></b>设备和 CPU 之间的“柜台”。</div>
+    <div data-l="1"><b>端口 <span class="en" data-say="port">port</span></b>接口里 CPU 能读写的格子。</div>
+    <div data-l="1"><b>程序查询 <span class="en" data-say="polling">polling</span></b>CPU 一遍一遍地问设备好了没有。</div>
+    <div data-l="2"><b>独立编址 <span class="en" data-say="port-mapped I/O">port-mapped I/O</span></b>I/O 端口有自己的地址空间和专门的指令。</div>
+    <div data-l="2"><b>状态端口 <span class="en" data-say="status register">status register</span></b>告诉 CPU 设备忙不忙、好没好。</div>
+    <div data-l="3"><b>自旋 <span class="en" data-say="spinning">spinning</span></b>在原地反复检查一个条件。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>设备隔着接口，接口里有数据和状态两个格子；一遍遍地问，问勤了浪费，问懒了丢字。</div>
+    <div><i>第二层带走</i>四种 I/O 方式从查询到通道；统一编址占主存地址、独立编址要专门指令；查询占比 = 每秒次数 × 每次周期 ÷ 主频。</div>
+    <div><i>第三层带走</i>轮询没有消失，只是换了地方；事件极多或要求极低延迟时，轮询反而划算。</div>
+  </div>
+</section>

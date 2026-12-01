@@ -1,0 +1,187 @@
+
+<section class="chap" id="c23" data-vol="卷八 · 进出 · 总线">
+  <div class="vol-h">
+    <div class="k">卷八</div>
+    <h2>进出</h2>
+    <p>CPU 和内存、屏幕、键盘、磁盘之间，怎样传话？先修一组大家共用的线（总线），定好谁先用、怎样对时间；再看 CPU 和设备打交道的三种办法：一遍遍地问（程序查询）、等设备举手（中断）、让一个帮手自己搬（DMA）。</p>
+  </div>
+  <div class="chead">
+    <div class="big">线</div>
+    <div>
+      <div class="no">卷八 · 第二十三章</div>
+      <h2>总线</h2>
+      <dl><dt>讲什么</dt><dd>一组大家共用的线：地址线、数据线、控制线；同一时间只能一个人说话，谁先说要有人裁判（仲裁）；说话要对好时间（定时）；一秒能传多少（带宽）；设备挂在地址上；今天的 PCIe 和 USB</dd><dt>装置</dt><dd>谁先用总线</dd></dl>
+      <div class="crs" data-c="组成"></div>
+      <div class="lvs"><a data-l="1" href="#c23-1">第一层 · 30 分钟</a><a data-l="2" href="#c23-2">第二层 · 55 分钟</a><a data-l="3" href="#c23-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>CPU 要跟内存、屏幕、键盘都连线，那不是要拉好多好多根？</span></div>
+    <div class="l"><i class="j">舅</i><span>所以大家共用一组线，像一条公路。路只有一条，就得排队，还得有交警。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出总线有哪三种线，为什么同一时间只能一个设备在上面“说话”。</li>
+      <li><span class="lg lg1">一</span>说出屏幕为什么可以“住”在一个地址上。</li>
+      <li><span class="lg lg2">二</span>比较三种集中式仲裁（链式查询、计数器定时查询、独立请求）的线数和特点；区分同步、异步、半同步、分离式定时；算总线带宽。</li>
+      <li><span class="lg lg2">二</span>说出总线的分类和单总线、多总线结构。</li>
+      <li><span class="lg lg3">三</span>说出 PCIe 为什么从并行改成串行，芯片内部的互连是什么样的。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c23-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：地址、数据；第九章的片选</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>一条公路</h3>
+      <p>CPU、内存、屏幕、键盘都接在同一组线上，这组线叫<b>总线</b>。它有三种线：</p>
+      <ul class="plain">
+        <li><b>地址线</b>：说“我要找谁、找哪一格”。</li>
+        <li><b>数据线</b>：数从这里来来去去。</li>
+        <li><b>控制线</b>：说“现在是读还是写”“我要用总线”“好了”。</li>
+      </ul>
+      <p>同一时间，数据线上只能有一个数。两个设备同时往上送，就打架了。所以谁要用总线，先“举手”，由一个<b>仲裁器</b>决定给谁，像路口的交警。</p>
+
+      <h3>屏幕住在一个地址上</h3>
+      <p>第九章，小芯的地址 F000 到 FFFF 没有接内存。现在我们把屏幕接在 F000 到 F09F 这 160 个地址上：CPU 往 F000 写一个字，就像往内存写一样，可是这个字出现在屏幕的左上角。键盘接在 FF00 和 FF01。这叫<b>统一编址</b>：设备和内存用同一套地址，用同样的指令去读写。</p>
+      <p>主线第 23 步用一段小程序在屏幕的第 4 行写了一句话：</p>
+<pre class="out">+----------------+
+|                |
+|                |
+|                |
+|                |
+| HELLO, XIAOXIN |
+|                |
++----------------+</pre>
+      <h3>设备不能进 Cache</h3>
+      <p>还有一件要紧的事：内存的数可以放进 Cache，屏幕和键盘的地址不行。键盘的“好了没有”时时刻刻在变，要是 CPU 一直读 Cache 里的旧副本，就永远看不到你按了键。所以小芯规定：F000 以上的地址每次都直接走总线。</p>
+      <div class="fig" id="busFig">
+        <div class="fig-label">装置 · 第二十三章</div>
+        <h4>谁先用总线</h4>
+        <p class="how">四个设备（0 号离仲裁器最近）。点设备让它“举手”或放下，选一种仲裁办法，点“仲裁一次”，看总线给了谁。下面写着这种办法要几根控制线。</p>
+        <div class="btns" data-k></div>
+        <div class="btns" id="bsReq"></div>
+        <div class="row"><button class="btn pri" data-x="go">仲裁一次</button><button class="btn" data-x="re">重来</button></div>
+        <div class="tl"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="chip-t23a">
+        <div class="th"><b>举手游戏</b></div>
+        <div class="tb"><p>三四个人排成一排当设备，你当仲裁器。规则一：你把“同意”这张纸从第一个人开始往下传，谁举着手就截住（链式查询）。玩几轮，后面的人抢得到吗？规则二：你按顺序挨个问（计数器），每次从上次那个人的下一个开始问。哪种公平？</p></div>
+      </div>
+      <div class="pass" data-id="chip-q23a">
+        <div class="qq" data-a="2"><p>总线的三种线是？</p><ol><li>电源线、地线、网线</li><li>红线、黑线、黄线</li><li>地址线、数据线、控制线</li></ol><p class="ex">找谁、传什么、怎么传。</p></div>
+        <div class="qq" data-a="1"><p>为什么要仲裁？</p><ol><li>总线太长</li><li>同一时间只能一个设备往数据线上送</li><li>设备太多</li></ol><p class="ex">两个同时送就打架。</p></div>
+        <div class="qq" data-a="0"><p>小芯往 F000 写一个字会怎样？</p><ol><li>字出现在屏幕左上角</li><li>写进内存</li><li>出错</li></ol><p class="ex">屏幕住在 F000 开始的地址上。</p></div>
+        <div class="qq" data-a="1"><p>为什么键盘的地址不能放进 Cache？</p><ol><li>Cache 太小</li><li>键盘的状态时刻在变，读到旧副本就看不到按键</li><li>键盘没有地址</li></ol><p class="ex">设备地址每次都走总线。</p></div>
+        <div class="qq" data-a="2"><p>设备和内存用同一套地址，叫？</p><ol><li>独立编址</li><li>分页</li><li>统一编址</li></ol><p class="ex">下一章还会讲独立编址。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c23-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：总线的基本概念、组成和性能指标、事务和定时、仲裁</span><span class="tm">约 55 分钟</span><span class="sum">片内、系统、通信总线；数据、地址、控制总线；单总线、双总线、三总线；性能指标：宽度、时钟频率、带宽；集中式仲裁三种和分布式；同步、异步（三种握手）、半同步、分离式；突发传送；带宽计算。</span></div>
+    <div class="lyb">
+      <h3>分类和结构</h3>
+      <ul class="plain">
+        <li>按位置：<b>片内总线</b>（芯片内部）、<b>系统总线</b>（CPU、主存、I/O 之间，分数据、地址、控制三类）、<b>通信总线</b>（计算机之间或和外设，如 USB）。</li>
+        <li>按传送方式：并行、串行。</li>
+        <li>结构：<b>单总线</b>（CPU、主存、I/O 共用一条，简单、灵活，但主存和 I/O 抢总线，速度受最慢的设备拖累）；<b>双总线</b>（主存总线 + I/O 总线，或 CPU 和主存之间加一条专用的高速总线）；<b>三总线</b>（主存总线、I/O 总线、DMA 总线）。</li>
+      </ul>
+      <p>性能指标：<b>总线宽度</b>（数据线根数）、<b>总线时钟频率</b>、<b>总线带宽</b>（单位时间最多传送的数据量 = 宽度 × 每秒传送次数），还有总线复用（地址和数据分时用同一组线，省引脚）。</p>
+      <h3>仲裁</h3>
+      <p><b>集中式</b>（一个仲裁器）三种：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>方式</th><th>控制线</th><th>怎样决定</th><th>特点</th></tr>
+          <tr><td>链式查询</td><td>3 根：BS 忙、BR 请求、BG 允许</td><td>BG 从最近的设备逐个往下传，第一个有请求的截住</td><td>线最少；优先级固定，离得远的可能“饿死”；对电路故障敏感</td></tr>
+          <tr><td>计数器定时查询</td><td>BS、BR + ⌈log₂n⌉ 根设备地址线</td><td>计数器依次给出设备号，与谁的号码一致且有请求就给谁</td><td>计数从 0 开始则 0 号优先；从上次的下一个开始则轮流，较公平</td></tr>
+          <tr><td>独立请求</td><td>每个设备一对 BR、BG：2n 根，加 BS 共 2n + 1</td><td>仲裁器同时看到所有请求，按优先级直接给</td><td>最快，优先级可编程；线多</td></tr>
+        </table>
+      </div>
+      <p><b>分布式</b>仲裁：没有中央仲裁器，每个设备把自己的仲裁号送到共享的仲裁线上比较，号码大的赢。</p>
+      <h3>定时</h3>
+      <ul class="plain">
+        <li><b>同步</b>：大家按一个公共时钟，规定第几拍送地址、第几拍送数据。简单快；但时钟要迁就最慢的设备，线长也受限制。</li>
+        <li><b>异步</b>：没有公共时钟，用“请求—回答”握手。<b>不互锁</b>（请求和回答各自过一会儿自动撤）、<b>半互锁</b>（请求要等回答到了才撤，回答自己撤）、<b>全互锁</b>（请求等回答才撤，回答等请求撤了才撤）。快慢设备都能接，可靠，但握手要时间。</li>
+        <li><b>半同步</b>：同步为主，加一根 WAIT 线，慢设备可以让主设备多等几拍。</li>
+        <li><b>分离式</b>：一次读分成两个事务：主设备发出地址和命令后就放开总线，从设备准备好了再申请总线送回数据。总线不在等待中闲着。</li>
+      </ul>
+      <p><b>突发（猝发）传送</b>：送一次首地址，连续传多个数据（第九章 DRAM 的预取、Cache 一次搬一整块都靠它）。主线第 23 步：Cache 缺失时，送地址 1 拍 + 4 个字 + 1 拍，一共 6 拍。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某同步总线时钟 100 MHz，数据线 32 位。（1）每两个时钟周期传送一次数据，带宽是多少？（2）支持突发传送：第一个周期送地址，之后每个周期送一个 32 位数据。读一块 32 字节的数据要几个周期？此时有效带宽？（3）若改为地址和数据复用同一组 32 根线，带宽受什么影响？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）每秒传送 100M ÷ 2 = 50M 次，每次 4 B：200 MB/s。</p>
+          <p>（2）32 B 要 8 个数据周期，加 1 个地址周期，共 9 个周期 = 90 ns，有效带宽 32 B ÷ 90 ns ≈ 356 MB/s。块越大，地址周期分摊得越薄。</p>
+          <p>（3）复用省了 32 根地址线；地址和数据要分时传送，单次传送的开销增加（这正是第（2）问把地址单独占一个周期的情形），带宽略降。</p>
+        </div></details>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么并行总线后来大多被串行接口取代（比如 PATA → SATA、PCI → PCIe）？</p>
+        <details><summary>看要点</summary><div><p>频率一高，并行的几十根线很难保证信号同时到达（时钟偏斜），互相之间还有串扰，线也不能长。串行只用一两对差分线，时钟嵌在数据里，可以跑到很高的频率；要更宽就并排多“通道”（PCIe x4、x16），每个通道独立对齐。再加上点对点（不再共用一条总线），不需要仲裁，每对设备独享带宽。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q23b">
+        <div class="qq" data-in="3"><p>链式查询方式要几根控制线？</p><p class="ex">BS、BR、BG。</p></div>
+        <div class="qq" data-in="5"><p>8 个设备用计数器定时查询，要几根控制线（BS、BR 加设备地址线）？</p><p class="ex">2 + log₂8 = 5。</p></div>
+        <div class="qq" data-a="2"><p>哪种仲裁响应最快、线最多？</p><ol><li>链式查询</li><li>计数器定时查询</li><li>独立请求</li></ol><p class="ex">2n + 1 根线。</p></div>
+        <div class="qq" data-a="1"><p>全互锁方式中，回答信号什么时候撤销？</p><ol><li>过一段时间自动撤</li><li>请求信号撤销以后</li><li>一发出就撤</li></ol><p class="ex">双方互相等。</p></div>
+        <div class="qq" data-a="0"><p>分离式通信的好处是？</p><ol><li>从设备准备数据时，总线可以给别人用</li><li>不需要地址</li><li>不需要时钟</li></ol><p class="ex">总线不在等待中闲着。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c23-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">PCIe、USB、芯片里的互连</span><span class="tm">约 20 分钟</span><span class="sum">PCIe 是点对点的串行通道，分事务层、数据链路层、物理层，像一个小网络；USB 由主机轮询；芯片内部用环、网格和交叉开关连接几十个核和 Cache 切片；Apple 的统一内存靠片上的互连。</span></div>
+    <div class="lyb">
+      <h3>总线变成了网络</h3>
+      <p><b>PCIe</b> 已经不是“大家共用的一组线”：每个设备和根复合体（CPU 那边）之间是一条点对点的链路，由若干通道组成，每个通道收发各一对差分线；数据打成包，有事务层、数据链路层（序号、重传）、物理层，像一个小网络（下一本《包》）。PCIe 3.0 每个通道约 8 GT/s，用 128b/130b 编码，单方向约 1 GB/s；每代大约翻一倍。显卡用 x16，固态硬盘（第十四章的 NVMe）常用 x4。</p>
+      <p><b>USB</b> 是主机控制的：设备不能主动说话，由主机定时轮询（中断传输其实也是轮询，键盘鼠标每几毫秒被问一次），这和下一章的程序查询是同一个思路，只是由 USB 控制器替 CPU 去问。</p>
+      <h3>芯片里面</h3>
+      <p>一块多核芯片里，几十个核、几十片末级 Cache、内存控制器、PCIe 控制器之间也要互连：早期用共享总线，后来用环（英特尔的多代桌面处理器）、二维网格（服务器芯片）、交叉开关。Apple 的 M 系列让 CPU、GPU、神经网络引擎通过片上互连访问同一块统一内存，不必像独立显卡那样经过 PCIe 来回拷贝。</p>
+      <div class="try">
+        <div class="th"><b>看看 Mac 上挂了什么</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% system_profiler SPUSBDataType | head -30
+% system_profiler SPThunderboltDataType | head -20</pre>
+          <p>能看到 USB 设备的速度（比如 Up to 480 Mb/s、10 Gb/s）和雷雳端口。</p>
+        </div>
+      </div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>PCI-SIG, <i>PCI Express Base Specification</i>（各版本）；R. Budruk 等,《PCI Express System Architecture》。</li>
+          <li>USB Implementers Forum, <i>Universal Serial Bus Specification</i>。</li>
+          <li>唐朔飞《计算机组成原理》第三章：总线。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="23">
+    <div class="mh"><b>主线 · 第 23 步</b><span>总线和屏幕</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>内存、屏幕、控制台挂在同一组线上</i></p>
+      <p><code>attach</code> 把设备挂到地址上；访存先过数据 Cache，没命中或访问设备才上总线。屏幕就是 F000 开始的 160 格：往里写字，字就出现了。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>给总线加上仲裁（CPU 和下一步的 DMA 抢总线），统计总线占用率；读 PCIe 或 USB 的一份公开说明，写一页对照：它们和这条玩具总线差在哪儿。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>总线 <span class="en" data-say="bus">bus</span></b>大家共用的一组线。</div>
+    <div data-l="1"><b>仲裁 <span class="en" data-say="arbitration">arbitration</span></b>好几个设备都要用总线时，决定给谁。</div>
+    <div data-l="1"><b>统一编址 <span class="en" data-say="memory-mapped I/O">memory-mapped I/O</span></b>设备住在内存地址上，用读写内存的指令访问。</div>
+    <div data-l="2"><b>总线带宽 <span class="en" data-say="bus bandwidth">bus bandwidth</span></b>每秒最多传多少数据。</div>
+    <div data-l="2"><b>握手 <span class="en" data-say="handshake">handshake</span></b>异步定时里“请求—回答”的来回。</div>
+    <div data-l="3"><b>通道（PCIe 的） <span class="en" data-say="lane">lane</span></b>收发各一对差分线组成的一条串行链路。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>地址线找谁、数据线传数、控制线管怎么传；一次只能一个人说话，要仲裁；设备住在地址上，但不能进 Cache。</div>
+    <div><i>第二层带走</i>链式 3 根、计数器 2 + log₂n、独立 2n + 1；同步、异步（不互锁、半互锁、全互锁）、半同步、分离式；带宽 = 宽度 × 每秒传送次数。</div>
+    <div><i>第三层带走</i>并行总线换成了点对点的串行通道；PCIe 像一个小网络；芯片里的互连是环、网格和交叉开关。</div>
+  </div>
+</section>

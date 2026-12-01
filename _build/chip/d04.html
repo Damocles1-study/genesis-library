@@ -1,0 +1,192 @@
+
+<section class="chap" id="c26" data-vol="卷八 · 进出 · DMA 和通道">
+  <div class="chead">
+    <div class="big">搬</div>
+    <div>
+      <div class="no">卷八 · 第二十六章</div>
+      <h2>DMA 和通道</h2>
+      <dl><dt>讲什么</dt><dd>要搬一大块数据，中断也太累：每个字都要 CPU 搬一次；请一个帮手（DMA 控制器），CPU 只告诉它从哪、到哪、多少个，它自己借总线一个个搬，搬完举一次手；借总线的三种办法；更大的帮手：通道</dd><dt>装置</dt><dd>DMA 借总线</dd></dl>
+      <div class="crs" data-c="组成 系统"></div>
+      <div class="lvs"><a data-l="1" href="#c26-1">第一层 · 30 分钟</a><a data-l="2" href="#c26-2">第二层 · 55 分钟</a><a data-l="3" href="#c26-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>方格岛的地图有 160 格，存在磁盘上。用中断，就要举 160 次手？</span></div>
+    <div class="l"><i class="j">舅</i><span>所以要请个帮手。你告诉它“从磁盘第 0 块，搬 160 个，放到 2000”，它自己搬，搬完喊你一声。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出 DMA 是什么：CPU 只交代任务，帮手自己搬，搬完举一次手。</li>
+      <li><span class="lg lg1">一</span>说出 DMA 借总线时，CPU 为什么有时要等、有时不用等。</li>
+      <li><span class="lg lg2">二</span>说出 DMA 控制器的组成和传送的三个阶段；比较停止 CPU 访存、周期挪用、交替访存；比较 DMA 和中断。</li>
+      <li><span class="lg lg2">二</span>算三种 I/O 方式占用 CPU 的时间；说出通道的三种类型。</li>
+      <li><span class="lg lg3">三</span>说出 DMA 和 Cache 一致性的麻烦、IOMMU，以及今天的设备怎样自己做 DMA。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c26-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：上一章的中断</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>请一个帮手</h3>
+      <p>用中断读磁盘，每来一个字，CPU 就要停下手里的事，去服务程序里把这一个字搬进内存。磁盘一秒来几百万个字，CPU 就要被打断几百万次。</p>
+      <p><b>DMA</b>（直接存储器访问）控制器是一个专门搬东西的帮手。CPU 只做三件事：</p>
+      <ol class="steps">
+        <li><b>交代任务</b>：往 DMA 的几个寄存器里写：从哪（磁盘第几块）、到哪（内存地址）、搬几个、开始。</li>
+        <li><b>干自己的事</b>：DMA 自己去总线上，一个字一个字地从磁盘搬进内存。CPU 一条搬运指令都不用执行。</li>
+        <li><b>收尾</b>：搬完了，DMA 举一次手（中断），CPU 做一点收尾的事。</li>
+      </ol>
+      <p>主线第 26 步：DMA 把方格岛的地图从“磁盘”第 0 块直接搬到了屏幕上，CPU 一边搬一边在算别的：</p>
+<pre class="out">+----------------+
+|~~~~~~~~~~~~~~~~|
+|~~....TT..::~~~~|
+|~...T.....:::~~~|
+|~..##......::~~~|
+|~..###......~~~~|
+|~~..~~~.....T.~~|
+|~~..~~~..T....~~|
+|~~~.......##..~~|
+|~~~~~::....~~~~~|
+|~~~~~~~~~~~~~~~~|
++----------------+
+DMA 一共搬了 160 个字，CPU 一条搬运指令也没执行；传完以后举手（第 2 号中断）1 次</pre>
+
+      <h3>借总线</h3>
+      <p>可是总线只有一条。DMA 搬的时候要用总线，CPU 要读写内存也要用总线，怎么分？</p>
+      <ul class="plain">
+        <li><b>成组传送</b>（停止 CPU 访存）：DMA 一开始搬，就一直占着总线，直到搬完。CPU 这期间只要一碰内存就得等。</li>
+        <li><b>周期挪用</b>：DMA 每搬一个字，只借一拍总线。CPU 只有正好在那一拍也要用总线时才让一让。CPU 大部分时候在用 Cache，根本不碰总线，所以几乎不受影响。</li>
+      </ul>
+<pre class="out">方式          传完用了  主程序读了  CPU 被耽误  一共
+周期挪用        517 拍      42 个      21 拍   580 拍
+成组传送        517 拍       5 个     456 拍   591 拍</pre>
+      <p>同样搬 517 拍，周期挪用时主程序在这段时间里读了 42 个数，成组传送时只读了 5 个：它被挡住了 456 拍。</p>
+      <div class="fig" id="dmaFig">
+        <div class="fig-label">装置 · 第二十六章</div>
+        <h4>DMA 借总线</h4>
+        <p class="how">上一行是 CPU 用总线的时候，下一行是 DMA 用总线的时候。选一种借法，拖动“CPU 多常用总线”，看 CPU 被耽误了多少拍。</p>
+        <div class="btns" data-m></div>
+        <label class="lab">CPU 多常用总线：<b id="dmUO"></b></label><input type="range" id="dmU" min="0" max="80" step="10" value="20">
+        <div class="tl"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="chip-t26a">
+        <div class="th"><b>请帮手</b></div>
+        <div class="tb"><p>想一件你可以“交代给别人做、做完告诉你”的事（比如请人帮你把一摞书搬到楼上）。你要交代哪几样（从哪、到哪、多少）？在他搬的时候，楼梯被占着，你要上楼会怎样？这就是 DMA 借总线。</p></div>
+      </div>
+      <div class="pass" data-id="chip-q26a">
+        <div class="qq" data-a="2"><p>用 DMA 搬一块数据，CPU 要做什么？</p><ol><li>一个字一个字地搬</li><li>什么都不做</li><li>交代任务、搬完收尾</li></ol><p class="ex">中间的搬运由 DMA 做。</p></div>
+        <div class="qq" data-in="1"><p>DMA 搬完 160 个字，一共举几次手？</p><p class="ex">搬完才举一次。</p></div>
+        <div class="qq" data-a="0"><p>成组传送时，DMA 怎样用总线？</p><ol><li>一直占着，直到搬完</li><li>每个字借一拍</li><li>不用总线</li></ol><p class="ex">CPU 碰内存就得等。</p></div>
+        <div class="qq" data-a="1"><p>周期挪用时，CPU 为什么几乎不受影响？</p><ol><li>DMA 很慢</li><li>CPU 大多在用 Cache，不碰总线</li><li>CPU 停了</li></ol><p class="ex">只有正好撞上的那一拍要让。</p></div>
+        <div class="qq" data-a="1"><p>DMA 交代任务时，不需要告诉它什么？</p><ol><li>从哪搬</li><li>CPU 现在在做什么</li><li>搬几个</li></ol><p class="ex">从哪、到哪、多少、开始。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c26-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：DMA 方式（控制器组成、传送过程、传送方式、和中断的比较）；通道</span><span class="tm">约 55 分钟</span><span class="sum">DMA 控制器的寄存器；预处理、数据传送、后处理；停止 CPU 访存、周期挪用、交替访存；DMA 和中断的六点比较；三种方式占用 CPU 时间的算法；通道的类型和通道程序。</span></div>
+    <div class="lyb">
+      <h3>DMA 控制器</h3>
+      <p>组成：<b>主存地址计数器</b>（每传一个字加一）、<b>传送长度计数器</b>（每传一个减一，到 0 结束）、<b>数据缓冲寄存器</b>、<b>DMA 请求触发器</b>（设备准备好一个数据时置位）、<b>控制/状态逻辑</b>（向 CPU 发总线请求 HRQ、收总线响应 HLDA）、<b>中断机构</b>（传完时请求中断）。主线第 26 步的 DMA 有源、目的、个数、控制四个寄存器（FF20—FF23）。</p>
+      <h3>三个阶段</h3>
+      <ol class="steps">
+        <li><b>预处理</b>（CPU 执行程序）：设置读写方向、设备地址、主存首地址、传送长度，启动设备。</li>
+        <li><b>数据传送</b>（DMA 控制器控制，CPU 不参与）：每当设备准备好一个字，DMA 请求总线、得到响应后完成一次传送、修改计数器，直到长度为 0。</li>
+        <li><b>后处理</b>（中断服务程序）：检查是否出错、决定是否继续传下一块。</li>
+      </ol>
+      <h3>三种传送方式</h3>
+      <ul class="plain">
+        <li><b>停止 CPU 访存</b>（成组传送）：整块传送期间 CPU 让出总线。控制简单；设备两个数据之间的空隙里总线也闲着，CPU 却不能用。</li>
+        <li><b>周期挪用</b>（周期窃取）：每传一个字挪用一个存取周期。若 CPU 此时不访存，没有影响；若 CPU 也要访存，DMA 优先（设备数据不能丢）。适合设备的数据间隔大于存取周期的情形。</li>
+        <li><b>DMA 与 CPU 交替访存</b>：把一个 CPU 周期分成两半，一半给 DMA、一半给 CPU，互不干扰。要求 CPU 周期大于两倍存取周期，硬件复杂。</li>
+      </ul>
+      <h3>DMA 和中断</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th></th><th>中断</th><th>DMA</th></tr>
+          <tr><td>数据传送</td><td>由 CPU 执行程序完成</td><td>由硬件直接完成</td></tr>
+          <tr><td>响应时机</td><td>指令执行结束</td><td>存取周期（总线周期）结束</td></tr>
+          <tr><td>CPU 要不要保存现场</td><td>要</td><td>不要（只是借总线）</td></tr>
+          <tr><td>优先级</td><td>低</td><td>高</td></tr>
+          <tr><td>能否处理异常</td><td>能</td><td>不能（只管传数据）</td></tr>
+          <tr><td>适合</td><td>低速、小量、需要处理的事件</td><td>高速、成块的数据</td></tr>
+        </table>
+      </div>
+      <p>DMA 传送结束时也用中断通知 CPU，二者是配合关系。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>CPU 主频 500 MHz。某磁盘数据传输率 4 MB/s（取 1 MB = 10<sup>6</sup> B）。（1）用中断方式，每 32 位传送一次，每次中断的服务（含保存和恢复现场）需 200 个时钟周期，CPU 用于该磁盘 I/O 的时间占比？（2）用 DMA 方式，每块 4 KB（取 4000 B），每块的预处理和后处理共 2000 个时钟周期，占比？（3）若 DMA 用周期挪用，每传一个 32 位字挪用一个存取周期，且这些周期中 CPU 有 30% 的概率也要访存，因挪用造成的 CPU 停顿约为多少周期每秒（存取周期按 1 个时钟周期算）？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）每秒中断 4 × 10<sup>6</sup> ÷ 4 = 10<sup>6</sup> 次，10<sup>6</sup> × 200 = 2 × 10<sup>8</sup> 周期，占 40%。</p>
+          <p>（2）每秒 4 × 10<sup>6</sup> ÷ 4000 = 1000 块，1000 × 2000 = 2 × 10<sup>6</sup> 周期，占 0.4%。</p>
+          <p>（3）每秒挪用 10<sup>6</sup> 个周期，其中约 30% 和 CPU 冲突：3 × 10<sup>5</sup> 周期，占 0.06%。主线第 26 步的模拟里，CPU 正在扫一个数组（经常 Cache 缺失要用总线），周期挪用耽误了 21 拍，成组传送耽误了 456 拍。</p>
+        </div></details>
+      </div>
+      <h3>通道</h3>
+      <p>DMA 只能按 CPU 交代的一次任务传一块。<b>通道</b>是更“聪明”的帮手：它能执行由<b>通道指令</b>（通道命令字 CCW）组成的<b>通道程序</b>，一次管理多台设备、完成多块的传送和设备控制，CPU 只要启动通道。三种：</p>
+      <ul class="plain">
+        <li><b>字节多路通道</b>：连多台低速设备，各设备轮流、按字节交叉传送。</li>
+        <li><b>选择通道</b>：连多台高速设备，但一次只为一台服务，传完一整块再换。</li>
+        <li><b>数组多路通道</b>：连多台高速设备，按数据块交叉传送，兼有前两者的优点。</li>
+      </ul>
+      <p>再进一步是 <b>I/O 处理机</b>：有自己的存储器，几乎是一台独立的小计算机。</p>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>DMA 往内存里写了新数据，CPU 的 Cache 里还有那块地址的旧副本，会怎样？怎么办？</p>
+        <details><summary>看要点</summary><div><p>CPU 会读到旧数据（反过来，CPU 写回 Cache 还没写回内存时，DMA 读走的是旧数据）。办法：硬件一致性（DMA 的访问也参与 Cache 的侦听，像第二十七章的另一个“核”，现代 SoC 多这样做）；或者软件在启动 DMA 前后清除、作废相关的 Cache 行；或者把 DMA 缓冲区设成不可缓存。主线第 26 步用的是作废：DMA 每写一个内存字，就把数据 Cache 里对应的行作废（<code>cache_drop</code>）。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q26b">
+        <div class="qq" data-a="1"><p>DMA 传送的三个阶段中，CPU 不参与的是？</p><ol><li>预处理</li><li>数据传送</li><li>后处理</li></ol><p class="ex">由 DMA 控制器完成。</p></div>
+        <div class="qq" data-a="0"><p>周期挪用时，DMA 和 CPU 同时要访存，谁优先？</p><ol><li>DMA</li><li>CPU</li><li>随机</li></ol><p class="ex">设备的数据不能丢。</p></div>
+        <div class="qq" data-a="2"><p>DMA 请求在什么时候响应？</p><ol><li>指令结束时</li><li>程序结束时</li><li>存取周期结束时</li></ol><p class="ex">比中断响应快。</p></div>
+        <div class="qq" data-in="0.4|0.4%"><p>上面典型题（2）中 DMA 方式占 CPU 时间的百分之几？</p><p class="ex">2 × 10⁶ ÷ 5 × 10⁸。</p></div>
+        <div class="qq" data-a="1"><p>连多台低速设备、按字节轮流传送的是？</p><ol><li>选择通道</li><li>字节多路通道</li><li>数组多路通道</li></ol><p class="ex">低速设备用它。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c26-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">总线主控、IOMMU、零拷贝</span><span class="tm">约 20 分钟</span><span class="sum">今天几乎每个高速设备自己就是 DMA 的主控者，靠描述符队列工作；IOMMU 给设备也加上地址翻译和保护；“零拷贝”和雷雳接口的 DMA 攻击。</span></div>
+    <div class="lyb">
+      <h3>人人都是 DMA</h3>
+      <p>早期的 PC 有一块独立的 DMA 控制器芯片（8237），设备请它代劳。今天的网卡、固态硬盘、显卡自己就能当总线主控者：驱动程序在内存里摆好一串“描述符”（每个写着一块缓冲区的地址和长度），设备自己去读描述符、自己搬数据、搬完在完成队列里写一笔，必要时发一个中断（第十四章的 NVMe 队列就是这样）。这正是“通道程序”的现代版。</p>
+      <h3>设备也要翻译和保护</h3>
+      <p>设备直接读写内存，如果它（或它的驱动）出错，或者被恶意利用，就能读写任何地方。<b>IOMMU</b>（ARM 叫 SMMU，Apple 叫 DART）给设备也加了一层页表：设备看到的是“设备虚拟地址”，只能访问操作系统允许的那几页。早年有人用雷雳和火线接口的 DMA 直接读取锁屏电脑的内存，就是 IOMMU 普及的原因之一。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>Intel 8237A 高性能可编程 DMA 控制器数据手册。</li>
+          <li>A. T. Markettos 等, “Thunderclap: Exploring Vulnerabilities in Operating System IOMMU Protection via DMA from Untrustworthy Peripherals”, NDSS 2019。</li>
+          <li>唐朔飞《计算机组成原理》第五章：DMA 方式和通道。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="26">
+    <div class="mh"><b>主线 · 第 26 步</b><span>DMA</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>一块一块地搬，不劳 CPU 动手</i></p>
+      <p>DMA 控制器有源、目的、个数、控制四个寄存器。周期挪用时，CPU 只在撞上 DMA 的那几拍让一让；成组传送时，CPU 一要用总线就得等它传完。地图从“磁盘”直接搬到了屏幕上。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>加上“交替访存”方式（CPU 用前半拍、DMA 用后半拍），比较三种方式下主程序的速度；算一算 408 的典型题：磁盘每秒传多少字、每次 DMA 准备要多少拍，CPU 被占用了百分之几。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>DMA <span class="en" data-say="direct memory access">direct memory access</span></b>帮手自己在设备和内存之间搬数据。</div>
+    <div data-l="1"><b>周期挪用 <span class="en" data-say="cycle stealing">cycle stealing</span></b>每搬一个字借一拍总线。</div>
+    <div data-l="1"><b>成组传送 <span class="en" data-say="burst mode">burst mode</span></b>一直占着总线，直到搬完。</div>
+    <div data-l="2"><b>通道 <span class="en" data-say="channel">I/O channel</span></b>能执行通道程序、管理多台设备的帮手。</div>
+    <div data-l="2"><b>总线请求 <span class="en" data-say="bus request">bus request</span></b>DMA 向 CPU 要总线的信号。</div>
+    <div data-l="3"><b>IOMMU <span class="en" data-say="IOMMU">IOMMU</span></b>给设备的内存访问加上翻译和保护。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>交代任务、帮手自己搬、搬完举一次手；成组传送挡住 CPU，周期挪用只在撞上时让一让。</div>
+    <div><i>第二层带走</i>预处理、传送、后处理；三种借总线方式；DMA 在存取周期末响应、优先级高于中断；占用 CPU 时间按每秒次数 × 每次开销算。</div>
+    <div><i>第三层带走</i>今天的设备自己做 DMA，靠描述符队列；IOMMU 给设备加页表；DMA 和 Cache 要保持一致。</div>
+  </div>
+</section>

@@ -811,6 +811,10 @@ svg.dp .ct.on{stroke:var(--ter);stroke-width:2.2}
 .pyrw button small{color:var(--ink-3);font-family:var(--f-mono);font-size:12px}
 .pyrw button.on{border-color:var(--main);background:color-mix(in srgb,var(--main) 18%,var(--card))}
 .vmpath{min-height:3em}
+.pad button[data-k="w"]{grid-column:2}
+.pad button[data-k="a"]{grid-column:1;grid-row:2}
+.pad button[data-k="s"]{grid-column:2;grid-row:2}
+.pad button[data-k="d"]{grid-column:3;grid-row:2}
 </style>
 </head>
 <body>
@@ -2412,7 +2416,7 @@ const grp = (s, k) => s.replace(new RegExp('(.{' + (k || 4) + '})(?=.)', 'g'), '
 const BOOK = 'chip';   // 系列共用的本机记录里，id 前缀是 chip-
 const PFILE = ['index', 'two', 'three', 'four'];
 const PAGE = (() => { const m = location.pathname.match(/\/(two|three|four)\.html/); return m ? PFILE.indexOf(m[1]) + 1 : 1; })();
-const READY = 3; // 已经写好的部数
+const READY = 4; // 已经写好的部数
 const PURL = {}; PFILE.forEach((f, i) => PURL[i + 1] = i ? f + '.html' : './');
 const PARTS = [
   {k: '算', s: '运算器：门的快慢、先行进位、加减法器、移位器、乘法器、除法器、浮点 · 八章'},
@@ -3158,6 +3162,28 @@ dev('#fourFig', fig => {
     box.innerHTML = rows.map(r => '<div class="gb"><span class="gn">' + r[0] + '</span><span class="gt"><i style="width:' + (r[1] * r[2] / tmax * 100) + '%"></i></span><span class="gv">' + r[1] + ' 拍 × ' + r[2] + ' = ' + r[1] * r[2] + ' 级门 · ' + r[3] + '</span></div>').join('');
     say.textContent = XPROGS[pi][0] + '：' + iss.count + ' 条指令，输出 ' + xcOut(iss) + '。四台机器的输出都一样，' + (hasMD ? '' : '这个程序里没有乘除，可是单周期的一拍还是要按乘法定；') + '时间 = 拍数 × 每拍多长。';
   }
+  draw();
+});
+
+/* ---------- 第四部封面：按下一个键以后 ---------- */
+dev('#keyFig', fig => {
+  const ol = $('.keyp', fig), say = $('.say', fig);
+  const S = [
+    ['键盘接口', '你按下 d。键盘控制器把它的编码放进数据端口 FF00，把状态端口的“有字了”置 1。', 'c24'],
+    ['中断请求', '键盘往 CPU 的第 1 号中断线上举手。', 'c25'],
+    ['排空流水线', '取指段看到有人举手，先不取新指令，等已经取进来的几条做完。', 'c25'],
+    ['中断隐指令', '硬件存下断点和四盏灯、关中断，查向量表第 9 格，跳到键盘的服务程序。', 'c25'],
+    ['服务程序', '保护现场；LW 读 FF00（设备地址不进 Cache，走总线）；存进变量 key；恢复现场；IRET 回去。', 'c23'],
+    ['主程序算地址', '大循环看到 key 是 d：x 加 1，地址 = 2000 + y × 16 + x（移位器和加法器），读地图那一格（Cache）。', 'c11'],
+    ['判断', 'CMP 加条件分支：是水就不动，是石头就挖，是草就走过去。流水线里的分支预测先猜一下。', 'c22'],
+    ['画屏幕', '把 160 格写进 F000 开始的屏幕；每写一格都要上一次总线。你往右挪了一格。', 'c23']
+  ];
+  let k = 0;
+  const draw = () => {
+    ol.innerHTML = S.slice(0, k).map(s => '<li><b>' + s[0] + '</b>：' + s[1] + ' <a data-c="' + s[2] + '" href="' + href(s[2]) + '">第 ' + s[2].slice(1) + ' 章</a></li>').join('');
+    say.textContent = k === 0 ? '点“下一步”。' : k < S.length ? '第 ' + k + ' 步 / ' + S.length + ' 步。' : '一共八步，不到一万拍，在真的 Mac 上不到百万分之一秒。';
+  };
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; k = b.dataset.x === 'r' ? 0 : Math.min(S.length, k + 1); draw(); });
   draw();
 });
 
@@ -3962,6 +3988,214 @@ dev('#bpFig', fig => {
     say.textContent = '一位猜对 ' + ok1 + ' / 16，两位猜对 ' + ok2 + ' / 16（两位计数器从“弱不跳 1”开始）。' + (i === 1 ? '交替的样子会让两种都很惨，要靠看历史的预测器（第三层）。' : i === 3 ? '真的随便时，谁也猜不准，大约一半。' : '');
   }
   draw(0);
+});
+
+/* ---------- 第二十三章：谁先用总线 ---------- */
+dev('#busFig', fig => {
+  const reqBox = $('#bsReq'), tl = $('.tl', fig), say = $('.say', fig);
+  const K = [['链式查询', '3 根：BS、BR、BG'], ['计数器（每次从 0 号开始）', '2 + log₂4 = 4 根：BS、BR 和 2 根设备地址线'], ['计数器（从上次的下一个开始）', '同上 4 根'], ['独立请求', '2 × 4 + 1 = 9 根：每个设备一对 BR、BG，加 BS']];
+  let kind = 0, req = [true, false, true, true], last = -1, hist = [];
+  btnRow($('[data-k]', fig), K.map(x => x[0]), 0, i => { kind = i; say.textContent = K[i][0] + '：控制线 ' + K[i][1] + '。'; });
+  const drawReq = () => { reqBox.innerHTML = req.map((r, i) => '<button class="btn' + (r ? ' on' : '') + '" data-d="' + i + '">设备 ' + i + (r ? ' 举手' : '') + '</button>').join(''); };
+  const drawHist = () => {
+    const W = Math.max(8, hist.length);
+    tl.innerHTML = [0, 1, 2, 3].map(d => '<div class="row"><b>设备 ' + d + '</b><div class="track">' + hist.map((g, t) => g === d ? '<span class="seg" style="left:' + t / W * 100 + '%;width:' + 100 / W + '%">' + (t + 1) + '</span>' : '').join('') + '</div></div>').join('');
+  };
+  reqBox.addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b) return; req[+b.dataset.d] = !req[+b.dataset.d]; drawReq(); });
+  fig.addEventListener('click', e => {
+    const b = e.target.closest('[data-x]'); if (!b) return;
+    if (b.dataset.x === 're') { req = [true, false, true, true]; last = -1; hist = []; drawReq(); drawHist(); say.textContent = '重来。'; return; }
+    let g = -1;
+    if (kind === 2) { for (let k = 1; k <= 4; k++) { const d = (last + k) % 4; if (req[d]) { g = d; break; } } }
+    else g = req.findIndex(x => x);
+    if (g < 0) { say.textContent = '没有设备举手，总线空着。'; return; }
+    hist.push(g); last = g; req[g] = false;
+    say.textContent = '总线给了设备 ' + g + '。' + (kind === 0 ? '同意信号从 0 号往下传，被第一个举手的截住；离得远的设备要等前面的都不举手。' : kind === 1 ? '计数器从 0 开始数，数到第一个举手的设备。' : kind === 2 ? '计数器从上一次的下一个开始数，大家轮流，比较公平。' : '仲裁器同时看到所有请求，直接给优先级最高的（优先级可以改）。') + ' 用完以后它放下手。控制线：' + K[kind][1] + '。';
+    drawReq(); drawHist();
+  });
+  drawReq(); drawHist(); say.textContent = '点设备让它举手，再点“仲裁一次”。';
+});
+
+/* ---------- 第二十四章：问“好了没有”的代价 ---------- */
+dev('#pollFig', fig => {
+  const tl = $('.tl', fig), box = $('.kv', fig), say = $('.say', fig);
+  const F = 500e6, v = {d: 10, q: 100, c: 100};
+  const fmt = n => n >= 1e6 ? n / 1e6 + ' 百万' : n >= 1e4 ? n / 1e4 + ' 万' : String(n);
+  const calc = () => {
+    const share = v.q * v.c / F, lose = v.q < v.d;
+    const pct = Math.min(1, share);
+    tl.innerHTML = '<div class="row"><b>CPU 的一秒</b><div class="track"><span class="seg r" style="left:0;width:' + Math.max(pct * 100, .4) + '%"></span><span class="seg" style="left:' + pct * 100 + '%;width:' + (100 - pct * 100) + '%">' + (pct < 1 ? '做别的事' : '') + '</span></div></div>';
+    kv(box, [['查询占用', share >= 1 ? '超过 100%：根本忙不过来' : (share * 100).toPrecision(3) + '%'], ['每秒来的数', fmt(v.d)], ['每秒问的次数', fmt(v.q)], ['会不会丢', lose ? '会：问得比来得慢' : '不会']]);
+    say.textContent = '占比 = 每秒问的次数 × 每次的拍数 ÷ 主频（500 MHz）。要不丢数据，每秒问的次数至少要和每秒来的数一样多。' + (lose ? '现在问得太少，会丢数据。' : share > .1 ? '不丢，可是 CPU 一大半时间在问。该换中断或 DMA 了。' : '');
+  };
+  slider('plD', x => fmt(10 ** x), x => { v.d = 10 ** x; calc(); });
+  slider('plQ', x => fmt(10 ** x), x => { v.q = 10 ** x; calc(); });
+  slider('plC', x => x + ' 拍', x => { v.c = x; calc(); });
+});
+
+/* ---------- 第二十五章：多重中断和屏蔽字 ---------- */
+dev('#intFig', fig => {
+  const M = $('#itM'), R = $('#itR'), tl = $('.tl', fig), say = $('.say', fig);
+  let mask = [[1, 0, 1, 0], [1, 1, 1, 1], [0, 0, 1, 0], [1, 0, 1, 1]], at = [0, 10, 0, 5];
+  const SERV = 10;
+  function drawInputs(){
+    M.innerHTML = '<tr><th>服务程序</th><th>L0</th><th>L1</th><th>L2</th><th>L3</th></tr>' + mask.map((row, i) => '<tr><td class="n">L' + i + ' 的屏蔽字</td>' + row.map((b, j) => '<td><input type="checkbox" data-i="' + i + '" data-j="' + j + '"' + (b ? ' checked' : '') + ' aria-label="L' + i + ' 屏蔽 L' + j + '"></td>').join('') + '</tr>').join('');
+    R.innerHTML = at.map((t, i) => '<label class="lab">L' + i + ' 请求时刻 <input type="number" data-r="' + i + '" value="' + t + '" min="0" max="40" style="width:4em"></label>').join('');
+  }
+  function run(){
+    const pend = [], done = {}, stack = [], segs = [];
+    let started = new Set();
+    for (let t = 0; t < 120; t++) {
+      at.forEach((a, i) => { if (a === t && !started.has(i) && !pend.includes(i)) pend.push(i); });
+      const cur = stack.length ? mask[stack[stack.length - 1].i] : [0, 0, 0, 0];
+      const cand = pend.filter(j => !cur[j]).sort((a, b) => a - b);
+      if (cand.length) { const j = cand[0]; pend.splice(pend.indexOf(j), 1); started.add(j); stack.push({i: j, left: SERV}); }
+      if (stack.length) { const top = stack[stack.length - 1]; segs.push([top.i, t]); top.left--; if (!top.left) { stack.pop(); done[top.i] = t + 1; } }
+      else segs.push([-1, t]);
+      if (Object.keys(done).length === 4) break;
+    }
+    return {segs, done};
+  }
+  function draw(){
+    const {segs, done} = run(), W = Math.max(40, segs.length + 2);
+    const rows = [[-1, '主程序'], [0, 'L0'], [1, 'L1'], [2, 'L2'], [3, 'L3']];
+    tl.innerHTML = rows.map(r => '<div class="row"><b>' + r[1] + '</b><div class="track">' + segs.filter(s => s[0] === r[0]).map(s => '<span class="seg' + (r[0] < 0 ? ' k' : ['', ' t', ' g', ' b'][r[0]]) + '" style="left:' + s[1] / W * 100 + '%;width:' + 100 / W + '%"></span>').join('') + '</div></div>').join('') + '<div class="axis"><span></span><div><span>0</span><span>' + Math.round(W / 2) + '</span><span>' + W + '</span></div></div>';
+    const order = Object.keys(done).sort((a, b) => done[a] - done[b]);
+    say.textContent = '完成顺序：' + order.map(i => 'L' + i + '（' + done[i] + '）').join('、') + (order.length < 4 ? '；有的中断一直没被处理（被屏蔽住了）' : '') + '。每个服务程序 ' + SERV + ' 个单位时间；号越小越先被响应，屏蔽字决定谁能打断谁。';
+  }
+  M.addEventListener('change', e => { const x = e.target; if (x.dataset.i === undefined) return; mask[+x.dataset.i][+x.dataset.j] = x.checked ? 1 : 0; draw(); });
+  R.addEventListener('input', e => { const x = e.target; if (x.dataset.r === undefined) return; at[+x.dataset.r] = Math.max(0, Math.min(40, +x.value || 0)); draw(); });
+  drawInputs(); draw();
+});
+
+/* ---------- 第二十六章：DMA 借总线 ---------- */
+dev('#dmaFig', fig => {
+  const tl = $('.tl', fig), say = $('.say', fig);
+  let mode = 1, u = 20;
+  btnRow($('[data-m]', fig), ['停止 CPU 访存（成组）', '周期挪用', '交替访存'], 1, i => { mode = i; draw(); });
+  function draw(){
+    const T = 60, words = 10, first = 6, gap = 4, r = rng(26);
+    const want = Array.from({length: T}, () => r() * 100 < u);
+    const dmaAt = new Set(Array.from({length: words}, (_, k) => first + k * gap)), end = first + (words - 1) * gap;
+    let cpu = '', dma = '', blocked = 0, used = 0;
+    for (let t = 0; t < T; t++) {
+      const busy = mode === 0 ? t >= first && t <= end : dmaAt.has(t);
+      if (busy) dma += '<span class="seg t" style="left:' + t / T * 100 + '%;width:' + 100 / T + '%"></span>';
+      if (want[t]) {
+        const hit = mode === 2 ? false : busy;
+        if (hit) blocked++; else used++;
+        cpu += '<span class="seg' + (hit ? ' r' : '') + '" style="left:' + t / T * 100 + '%;width:' + 100 / T + '%"></span>';
+      }
+    }
+    tl.innerHTML = '<div class="row"><b>CPU</b><div class="track">' + cpu + '</div></div><div class="row"><b>DMA</b><div class="track">' + dma + '</div></div><div class="axis"><span></span><div><span>0</span><span>30</span><span>60 拍</span></div></div>';
+    say.textContent = '搬 ' + words + ' 个字（磁盘每 ' + gap + ' 拍送来一个）。CPU 想用总线 ' + (used + blocked) + ' 次，被挡住 ' + blocked + ' 次（红色）。' + (mode === 0 ? '成组传送：从第一个字到最后一个字，总线一直被 DMA 占着，中间的空隙也不给 CPU。' : mode === 1 ? '周期挪用：DMA 只在送字的那一拍占总线，CPU 只有正好撞上才要让。' : '交替访存：每拍前半给 CPU、后半给 DMA，谁也不挡谁（要求一拍够两次访存）。');
+  }
+  slider('dmU', x => x + '% 的拍', x => { u = x; draw(); });
+});
+
+/* ---------- 第二十七章：MESI 状态机（三个核，同一块） ---------- */
+dev('#mesiFig', fig => {
+  const box = $('.mesi', fig), logEl = $('#msLog'), say = $('.say', fig);
+  const NAME = {M: '改过', E: '独占', S: '共享', I: '作废'};
+  let st, log, mem;
+  function reset(){ st = ['I', 'I', 'I']; log = []; mem = 0; draw('三个核都没有这一块。'); }
+  function act(k, write){
+    const others = [0, 1, 2].filter(j => j !== k && st[j] !== 'I');
+    let msg;
+    if (!write) {
+      if (st[k] !== 'I') msg = '核' + k + ' 读：命中（' + st[k] + '），不用上总线。';
+      else {
+        const m = others.find(j => st[j] === 'M');
+        msg = '核' + k + ' 读：缺失，总线上喊 BusRd。' + (m !== undefined ? '核' + m + ' 是 M，先把新数据写回并交出来，变成 S。' : '') + (others.length ? '有人有，大家都变 S。' : '没人有，核' + k + ' 拿到 E。');
+        others.forEach(j => st[j] = 'S'); st[k] = others.length ? 'S' : 'E';
+      }
+    } else {
+      if (st[k] === 'M') msg = '核' + k + ' 写：已经是 M，直接写。';
+      else if (st[k] === 'E') { msg = '核' + k + ' 写：是 E，没人有副本，悄悄变成 M，不用喊。'; st[k] = 'M'; }
+      else {
+        const m = others.find(j => st[j] === 'M');
+        msg = '核' + k + ' 写：' + (st[k] === 'S' ? '是 S，喊 BusUpgr（“你们的作废”）。' : '缺失，喊 BusRdX（“我要读来改”）。') + (m !== undefined ? '核' + m + ' 是 M，先写回。' : '') + (others.length ? '核' + others.join('、核') + ' 变 I。' : '');
+        others.forEach(j => st[j] = 'I'); st[k] = 'M';
+      }
+      mem++;
+    }
+    log.push(msg); draw(msg);
+  }
+  function draw(msg){
+    box.innerHTML = st.map((s, k) => '<div data-s="' + s + '"><small>核 ' + k + '</small><b class="st">' + s + '</b><small>' + NAME[s] + '</small><br><button class="btn" data-k="' + k + '" data-w="0">读</button><button class="btn" data-k="' + k + '" data-w="1">写</button></div>').join('');
+    logEl.textContent = log.length ? log.slice(-6).map((l, i) => (log.length - Math.min(6, log.length) + i + 1) + '. ' + l).join('\n') : '（总线上还没有消息）';
+    say.textContent = msg;
+  }
+  box.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) act(+b.dataset.k, b.dataset.w === '1'); });
+  fig.addEventListener('click', e => { if (e.target.closest('[data-x="re"]')) reset(); });
+  reset();
+});
+
+/* ---------- 第二十八章：方格岛的小芯汇编（由主线 xin.py 的 P_ISLAND 原样导出，改了主线要重新导出） ---------- */
+const P_ISLAND = "\n; 方格岛 · 小芯版。磁盘第 0 块是地图；w a s d 走，碰到石头和树就挖；q 结束。团团每过一会儿朝你走一步。\n        B start\n        .org 8\n        .word t_isr, k_isr, d_isr       ; 中断向量：0 定时器 1 键盘 2 DMA\nstart:  SET r6, 0xE000\n        SET r1, 0xFF20                  ; 1. 让 DMA 把地图从磁盘搬到 MAP（2000）\n        SW r0, 0(r1)\n        SET r2, 0x2000\n        SW r2, 1(r1)\n        LLI r2, 160\n        SW r2, 2(r1)\n        LLI r2, 5                       ; 开始 + 传完举手（周期挪用）\n        SW r2, 3(r1)\n        SET r1, 0xFF01                  ; 2. 键盘有字就举手\n        LLI r2, 2\n        SW r2, 0(r1)\n        SET r1, 0xFF10                  ; 3. 定时器：团团走一步的节奏\n        SET r2, 3000\n        SW r2, 0(r1)\n        EI\nwait_d: SET r1, v_done                  ; 等地图搬完\n        LW r2, 0(r1)\n        CMP r2, r0\n        BEQ wait_d\nloop:   CALL draw\nidle:   SET r1, over\n        LW r2, 0(r1)\n        CMP r2, r0\n        BNE quit\n        SET r1, tick\n        LW r2, 0(r1)\n        CMP r2, r0\n        BEQ k_chk\n        SW r0, 0(r1)                    ; 定时器响过：团团走一步\n        CALL chase\n        B check\nk_chk:  SET r1, key\n        LW r2, 0(r1)\n        CMP r2, r0\n        BEQ idle\n        SW r0, 0(r1)                    ; 有按键\n        LLI r3, 'q'\n        CMP r2, r3\n        BEQ quit\n        CALL walk\ncheck:  SET r1, px                      ; 团团和你在同一格吗？\n        LW r2, 0(r1)\n        LW r3, 2(r1)\n        CMP r2, r3\n        BNE loop\n        LW r2, 1(r1)\n        LW r3, 3(r1)\n        CMP r2, r3\n        BNE loop\n        LLI r2, 1\n        SET r1, over\n        SW r2, 0(r1)\n        B loop\nquit:   SET r1, bag\n        LW r2, 0(r1)\n        SET r3, 0xFFF0\n        SW r2, 0(r3)                    ; 打印：挖到几样\n        LW r2, 4(r1)                    ; bag 后面第 4 格是 over\n        SW r2, 0(r3)                    ; 打印：被追上了没有\n        HALT\n\n; walk：r2 是按键。新位置 (r3, r4)；水走不过去，石头和树挖掉，草和沙走过去\nwalk:   SET r1, px\n        LW r3, 0(r1)\n        LW r4, 1(r1)\n        LLI r5, 'w'\n        CMP r2, r5\n        BNE w1\n        ADDI r4, r4, -1\nw1:     LLI r5, 's'\n        CMP r2, r5\n        BNE w2\n        ADDI r4, r4, 1\nw2:     LLI r5, 'a'\n        CMP r2, r5\n        BNE w3\n        ADDI r3, r3, -1\nw3:     LLI r5, 'd'\n        CMP r2, r5\n        BNE w4\n        ADDI r3, r3, 1\nw4:     LLI r5, 4\n        SHL r5, r4, r5                  ; y × 16\n        ADD r5, r5, r3                  ; + x\n        LHI r5, 0x20                    ; + 2000（它小于 256，高 8 位换成 20 就行）\n        LW r2, 0(r5)                    ; 那一格是什么\n        LLI r1, '~'\n        CMP r2, r1\n        BEQ w_end\n        LLI r1, '#'\n        CMP r2, r1\n        BEQ dig\n        LLI r1, 'T'\n        CMP r2, r1\n        BEQ dig\n        SET r1, px\n        SW r3, 0(r1)\n        SW r4, 1(r1)\n        B w_end\ndig:    LLI r1, '.'\n        SW r1, 0(r5)                    ; 挖掉，变成草\n        SET r1, bag\n        LW r2, 0(r1)\n        ADDI r2, r2, 1\n        SW r2, 0(r1)\nw_end:  RET\n\n; open：(r2, r5) 那一格能不能走（草或沙）→ r3 = 1 或 0\nopen:   LLI r4, 4\n        SHL r4, r5, r4\n        ADD r4, r4, r2\n        LHI r4, 0x20\n        LW r4, 0(r4)\n        LLI r3, '.'\n        CMP r4, r3\n        BEQ op_y\n        LLI r3, ':'\n        CMP r4, r3\n        BEQ op_y\n        LLI r3, 0\n        RET\nop_y:   LLI r3, 1\n        RET\n\n; chase：团团先试着横着靠近你，走不通再试竖着\nchase:  PUSH r7\n        SET r1, px\n        LW r3, 0(r1)\n        LW r2, 2(r1)\n        LW r5, 3(r1)\n        CMP r2, r3\n        BEQ c_y\n        BLT c_r\n        ADDI r2, r2, -1\n        B c_tx\nc_r:    ADDI r2, r2, 1\nc_tx:   CALL open\n        CMP r3, r0\n        BEQ c_y\n        SW r2, 2(r1)\n        B c_end\nc_y:    LW r2, 2(r1)\n        LW r4, 1(r1)\n        LW r5, 3(r1)\n        CMP r5, r4\n        BEQ c_end\n        BLT c_d\n        ADDI r5, r5, -1\n        B c_ty\nc_d:    ADDI r5, r5, 1\nc_ty:   CALL open\n        CMP r3, r0\n        BEQ c_end\n        SW r5, 3(r1)\nc_end:  POP r7\n        RET\n\n; draw：把地图抄到屏幕上，再画上你（@）和团团（o）\ndraw:   SET r1, 0x2000\n        SET r2, 0xF000\n        LLI r3, 160\nd_loop: LW r4, 0(r1)\n        SW r4, 0(r2)\n        ADDI r1, r1, 1\n        ADDI r2, r2, 1\n        ADDI r3, r3, -1\n        BNE d_loop\n        SET r1, px\n        LW r2, 0(r1)\n        LW r3, 1(r1)\n        LLI r4, 4\n        SHL r3, r3, r4\n        ADD r3, r3, r2\n        LHI r3, 0xF0\n        LLI r4, '@'\n        SW r4, 0(r3)\n        LW r2, 2(r1)\n        LW r3, 3(r1)\n        LLI r4, 4\n        SHL r3, r3, r4\n        ADD r3, r3, r2\n        LHI r3, 0xF0\n        LLI r4, 'o'\n        SW r4, 0(r3)\n        RET\n\nt_isr:  PUSH r1\n        PUSH r2\n        SET r1, tick\n        LLI r2, 1\n        SW r2, 0(r1)\n        POP r2\n        POP r1\n        IRET\nk_isr:  PUSH r1\n        PUSH r2\n        SET r1, 0xFF00\n        LW r2, 0(r1)\n        SET r1, key\n        SW r2, 0(r1)\n        POP r2\n        POP r1\n        IRET\nd_isr:  PUSH r1\n        PUSH r2\n        SET r1, v_done\n        LLI r2, 1\n        SW r2, 0(r1)\n        POP r2\n        POP r1\n        IRET\npx:     .word 7, 3, 13, 6               ; 你的 x、y，团团的 x、y\nbag:    .word 0\nkey:    .word 0\ntick:   .word 0\nv_done: .word 0\nover:   .word 0\n";
+const ISLAND_ROWS = ["~~~~~~~~~~~~~~~~", "~~....TT..::~~~~", "~...T.....:::~~~", "~..##......::~~~", "~..###......~~~~", "~~..~~~.....T.~~", "~~..~~~..T....~~", "~~~.......##..~~", "~~~~~::....~~~~~", "~~~~~~~~~~~~~~~~"];
+
+/* ---------- 第二十八章：方格岛（小芯版）：一条指令一拍的模拟器 + 屏幕、键盘、定时器、DMA、中断 ---------- */
+dev('#islandFig', fig => {
+  const map = $('#isMap'), box = $('.kv', fig), say = $('.say', fig);
+  const IMG = ISLAND_ROWS.join('').split('').map(ch => ch.charCodeAt(0));
+  const SRC = P_ISLAND, SLOW = 120;   // 浏览器里每帧跑很多条：定时器的节拍放慢 120 倍，团团大约一秒走一步
+  let c = null, S = null, raf = 0;
+  function boot(){
+    const prog = xcAsm(SRC); c = xcNew(prog); c.efl = c.f; c.bagAt = prog.labels.bag;
+    S = {keyq: [], kie: 0, period: 0, ticks: 0, pend: 0, dma: {src: 0, dst: 0, n: 0, on: false, irq: 0, pos: 0, next: 0, done: 0}, ints: [0, 0, 0], steps: 0};
+    say.textContent = '开机了：DMA 正在从磁盘搬地图……';
+    if (!raf) raf = requestAnimationFrame(loop);
+  }
+  function step(){
+    S.ticks++; S.steps++;
+    if (S.period && S.ticks % (S.period * SLOW) === 0) S.pend |= 1;
+    const d = S.dma;
+    if (d.on && S.ticks >= d.next) { c.mem[u16(d.dst + d.pos)] = IMG[d.pos] || 0; d.pos++; d.next = S.ticks + 3; if (d.pos >= d.n) { d.on = false; d.done = 1; if (d.irq) S.pend |= 4; } }
+    if (c.ie && S.pend) { const n = [0, 1, 2].find(k => (S.pend >> k) & 1); S.pend &= ~(1 << n); c.epc = c.pc; c.efl = c.f; c.ie = 0; c.pc = c.mem[8 + n]; S.ints[n]++; }
+    c.mem[0xFF00] = S.keyq[0] || 0; c.mem[0xFF01] = (S.keyq.length ? 1 : 0) | (S.kie << 1); c.mem[0xFF23] = (d.on ? 8 : 0) | (d.done ? 16 : 0);
+    const w = c.mem[c.pc], op = w >> 12, rd = (w >> 9) & 7, rs = (w >> 6) & 7, addr = u16(c.r[rs] + sext(w, 6)), val = c.r[rd];
+    xcStep(c);
+    if (op === 3 && addr === 0xFF00) S.keyq.shift();
+    if (op === 4) {
+      if (addr === 0xFF01) S.kie = (val >> 1) & 1;
+      else if (addr === 0xFF10) S.period = val;
+      else if (addr >= 0xFF20 && addr <= 0xFF22) d[['src', 'dst', 'n'][addr - 0xFF20]] = val;
+      else if (addr === 0xFF23 && (val & 1)) Object.assign(d, {on: true, done: 0, pos: 0, irq: (val >> 2) & 1, next: S.ticks + 40});
+    }
+    if (op === 10 && rd === 3) c.f = c.efl;
+  }
+  function draw(){
+    const grid = [], mobs = []; let px = -1, py = -1;
+    for (let y = 0; y < 10; y++) { const row = []; for (let x = 0; x < 16; x++) { const v = c.mem[0xF000 + y * 16 + x]; let ch = v ? String.fromCharCode(v) : '~'; if (ch === '@') { px = x; py = y; ch = '.'; } else if (ch === 'o') { mobs.push([x, y]); ch = '.'; } row.push(ch); } grid.push(row); }
+    if (mobs.length && px < 0) { px = mobs[0][0]; py = mobs[0][1]; }
+    isleDraw(map, grid, {px, py, mobs});
+    kv(box, [['已经跑了', S.steps.toLocaleString() + ' 条指令'], ['中断', '定时器 ' + S.ints[0] + ' · 键盘 ' + S.ints[1] + ' · DMA ' + S.ints[2]], ['背包', c.mem[c.bagAt] + ' 样']]);
+  }
+  function loop(){
+    raf = 0;
+    if (!c) return;
+    let n = 2500;
+    while (c.run && n-- > 0) step();
+    draw();
+    if (!c.run) { const o = xcOut(c).split(' '); say.textContent = '游戏结束：挖到 ' + o[0] + ' 样，' + (o[1] === '1' ? '被团团追上了！' : '团团没追上你。') + '一共跑了 ' + S.steps.toLocaleString() + ' 条指令。点“开机”再来一局。'; return; }
+    if (S.dma.done && S.ints[2] && say.textContent.indexOf('搬地图') > 0) say.textContent = '地图到了！用方向键或下面的按钮走；碰到石头和树就挖。';
+    raf = requestAnimationFrame(loop);
+  }
+  const press = ch => { if (!c || !c.run) return; S.keyq.push(ch.charCodeAt(0)); if (S.kie) S.pend |= 2; };
+  fig.addEventListener('click', e => {
+    const b = e.target.closest('[data-x],[data-k]'); if (!b) return;
+    if (b.dataset.x === 'boot') boot(); else if (b.dataset.x === 'q') press('q'); else if (b.dataset.k) press(b.dataset.k);
+  });
+  document.addEventListener('keydown', e => {
+    if (!c || !c.run) return;
+    const r = fig.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return;
+    const k = {ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd', w: 'w', a: 'a', s: 's', d: 'd', q: 'q'}[e.key];
+    if (k) { e.preventDefault(); press(k); }
+  });
+  const g = ISLAND_ROWS.map(r => r.split(''));
+  isleDraw(map, g, {px: 7, py: 3, mobs: [[13, 6]]});
+  say.textContent = '还没开机。上面是磁盘第 0 块里存的地图（你和团团是示意）。';
 });
 
 })();

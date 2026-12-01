@@ -1,0 +1,170 @@
+
+<section class="chap" id="c25" data-vol="卷八 · 进出 · 中断">
+  <div class="chead">
+    <div class="big">断</div>
+    <div>
+      <div class="no">卷八 · 第二十五章</div>
+      <h2>中断</h2>
+      <dl><dt>讲什么</dt><dd>设备好了就举手，CPU 放下手里的活去处理，处理完回来接着干；存断点、存标志、关中断（中断隐指令）；查向量表找服务程序；保护现场和恢复现场；谁先谁后（优先级）、谁可以打断谁（屏蔽字）；流水线里要先排空</dd><dt>装置</dt><dd>多重中断和屏蔽字</dd></dl>
+      <div class="crs" data-c="组成 系统"></div>
+      <div class="lvs"><a data-l="1" href="#c25-1">第一层 · 35 分钟</a><a data-l="2" href="#c25-2">第二层 · 65 分钟</a><a data-l="3" href="#c25-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>上课时我有问题，就举手。老师讲完这一句，过来回答，再接着讲。</span></div>
+    <div class="l"><i class="j">舅</i><span>中断就是这样。难的是“接着讲”：老师得记住讲到哪儿了，黑板上写的东西也不能被擦掉。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出中断的一圈：举手、做完这一条、记下回哪儿、去服务程序、回来。</li>
+      <li><span class="lg lg1">一</span>说出“保护现场”为什么要紧。</li>
+      <li><span class="lg lg2">二</span>说出中断请求、判优、响应条件、中断隐指令、向量地址、服务程序的流程；区分单重和多重中断。</li>
+      <li><span class="lg lg2">二</span>按屏蔽字改变处理优先级，画出多重中断时 CPU 的运行轨迹；区分故障、陷阱、终止。</li>
+      <li><span class="lg lg3">三</span>说出流水线和乱序执行的处理器怎样做到“精确中断”，以及中断控制器。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c25-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：上一章的程序查询、第十六章的调用和栈</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>别问了，举手吧</h3>
+      <p>上一章，CPU 一直问键盘“好了没有”。<b>中断</b>换了个办法：CPU 干自己的事；键盘有字了，就往 CPU 的一根线上“举手”（发中断请求）。</p>
+      <p>CPU 每做完一条指令，看一眼有没有人举手。有，就：</p>
+      <ol class="steps">
+        <li><b>记下回哪儿</b>：把下一条指令的地址存起来（断点，存进 EPC）；顺便把四盏灯也存起来。</li>
+        <li><b>先不让别人打扰</b>：关中断。</li>
+        <li><b>查表</b>：内存第 8 格开始有一张<b>中断向量表</b>，第 n 号设备的服务程序在哪，就写在第 8 + n 格。键盘是 1 号，去第 9 格看。</li>
+        <li><b>做服务程序</b>：取走键盘的字，写到屏幕上。</li>
+        <li><b>回来</b>：IRET，回到断点，灯和中断开关都还原，接着做原来的事，就像没被打扰过一样。</li>
+      </ol>
+      <p>前三步是硬件自己做的，不用写指令，叫<b>中断隐指令</b>。</p>
+
+      <h3>保护现场</h3>
+      <p>服务程序也要用寄存器。可是主程序正用着 r1、r2、r3 呢！如果服务程序把它们改了，回到主程序就乱套了。所以服务程序一开头，先把要用的寄存器 PUSH 进栈（<b>保护现场</b>），最后再 POP 回来（<b>恢复现场</b>）。四盏灯由硬件存，因为主程序可能刚比较完、马上要看灯跳转，被打断在中间。</p>
+      <p>主线第 25 步：主程序一直数数；定时器每 200 拍举一次手，键盘有字也举手。主程序被打断了二十多次，还是数对了自己的数：</p>
+<pre class="out">输出 483（主程序被打断了很多次，还是数对了自己的数）
+中断：定时器 20 次，键盘 7 次；从举手到进服务程序，平均 4.6 拍，最慢 24 拍</pre>
+
+      <h3>两个人一起举手</h3>
+      <p>定时器和键盘同时举手，先理谁？小芯定的规矩：号越小越优先（定时器 0 号）。还可以用一个<b>屏蔽字</b>：某一位是 1，那个设备举手就先不理，等会儿再说。</p>
+      <div class="fig" id="intFig">
+        <div class="fig-label">装置 · 第二十五章</div>
+        <h4>多重中断和屏蔽字</h4>
+        <p class="how">四个设备 L0—L3，号越小越先被响应。下面的表是每个设备的服务程序运行时用的屏蔽字（打勾 = 不理这个设备）。改屏蔽字或请求时间，看 CPU 在每个时刻做什么，谁先做完。</p>
+        <div class="scroll-x"><table class="pd" id="itM"></table></div>
+        <div class="row" id="itR"></div>
+        <div class="tl"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="chip-t25a">
+        <div class="th"><b>被打断的作业</b></div>
+        <div class="tb"><p>写作业时请家里人随时“打断”你（让你去拿一样东西）。每次被打断前，你要记下什么才能回来接着写？如果打断你的事情里又被打断了一次，你要记几样？这就是断点、保护现场和多重中断。</p></div>
+      </div>
+      <div class="pass" data-id="chip-q25a">
+        <div class="qq" data-a="1"><p>CPU 什么时候看有没有人举手？</p><ol><li>每一拍</li><li>每做完一条指令</li><li>程序结束时</li></ol><p class="ex">一条做完才停下来。</p></div>
+        <div class="qq" data-a="0"><p>“记下回哪儿”记的是什么？</p><ol><li>下一条指令的地址（断点）</li><li>键盘的字</li><li>服务程序的地址</li></ol><p class="ex">回来时接着做。</p></div>
+        <div class="qq" data-in="9"><p>小芯的键盘是 1 号中断，服务程序的地址写在第几格？</p><p class="ex">向量表从第 8 格开始，8 + 1。</p></div>
+        <div class="qq" data-a="2"><p>服务程序开头为什么要 PUSH 寄存器？</p><ol><li>让它跑得快</li><li>栈太空了</li><li>主程序正用着这些寄存器，不能被改掉</li></ol><p class="ex">保护现场。</p></div>
+        <div class="qq" data-a="1"><p>屏蔽字某一位是 1，表示？</p><ol><li>那个设备坏了</li><li>那个设备举手先不理</li><li>那个设备最优先</li></ol><p class="ex">等会儿再说。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c25-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：程序中断方式（工作流程、多重中断和中断屏蔽、异常和中断）</span><span class="tm">约 65 分钟</span><span class="sum">内中断（异常）和外中断；中断请求标记、判优（硬件排队、软件查询）；响应的三个条件；中断隐指令；向量地址和入口地址；中断服务程序的步骤；单重和多重中断；屏蔽字和处理优先级；一道画运行轨迹的题；故障、陷阱、终止。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>用户态和内核态、系统调用是“自己请求的中断”、中断和异常的分类，《地基》<a href="../base/four.html#c25">第二十五章第二层</a>从操作系统的角度讲过。这里讲硬件的流程和 408 的大题。</p>
+      <h3>中断的分类</h3>
+      <ul class="plain">
+        <li><b>外中断</b>（中断）：来自 CPU 以外，和当前指令无关：I/O 设备、定时器。可屏蔽中断（INTR）和不可屏蔽中断（NMI，如电源掉电）。</li>
+        <li><b>内中断</b>（异常）：由当前指令引起：<b>故障</b>（fault，在指令执行中检测到，处理后<b>重新执行</b>这条指令，如缺页）；<b>陷阱</b>（trap，有意的，处理后执行<b>下一条</b>，如系统调用、断点）；<b>终止</b>（abort，严重错误，如硬件故障，不再返回）。</li>
+      </ul>
+      <h3>工作流程</h3>
+      <ol class="steps">
+        <li><b>请求</b>：设备把中断请求触发器置 1；多个请求同时存在。</li>
+        <li><b>判优</b>：硬件排队器（如链式）或软件查询，选出响应优先级最高的。一般：硬件故障 &gt; 软件中断（如访存异常）&gt; 不可屏蔽 &gt; 可屏蔽；DMA 请求 &gt; I/O 中断；高速设备 &gt; 低速设备。</li>
+        <li><b>响应条件</b>：① 中断允许触发器 IF（EINT）为 1（开中断）；② 有未被屏蔽的请求；③ 当前指令执行完（处于指令周期的末尾，进入中断周期）。</li>
+        <li><b>中断隐指令</b>（硬件完成，不是一条真正的指令）：关中断、保存断点（PC，常还有 PSW）、引出中断服务程序（把向量地址或入口地址送 PC）。</li>
+        <li><b>中断服务程序</b>：保护现场（通用寄存器）→（多重中断时：设置新的屏蔽字、开中断）→ 设备服务 →（关中断）→ 恢复现场 → 恢复屏蔽字、开中断 → 中断返回。</li>
+      </ol>
+      <p><b>向量地址</b>：由硬件产生的、和中断源一一对应的地址，那里存放着服务程序的入口地址（或一条跳转指令）。小芯：向量表在第 8—15 格，第 n 号的入口在第 8 + n 格。</p>
+      <h3>多重中断和屏蔽字</h3>
+      <p>单重中断：服务程序执行期间不开中断，不允许再被打断。多重中断：服务程序里先保存断点和现场、设好屏蔽字后开中断，允许更“重要”的中断打断它。每个中断源有一个屏蔽字，表示它的服务程序运行时屏蔽哪些中断源（1 屏蔽、0 开放）。通过设置屏蔽字，可以让<b>处理优先级</b>不同于硬件的<b>响应优先级</b>。原则：每个服务程序屏蔽自己和所有处理优先级比自己低的。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>四个中断源 L0—L3，硬件响应优先级 L0 &gt; L1 &gt; L2 &gt; L3。要求处理优先级为 L1 &gt; L3 &gt; L0 &gt; L2。（1）写出各服务程序的屏蔽字（按 L0 L1 L2 L3 的顺序，1 表示屏蔽）。（2）主程序运行时，t = 0 时 L0 和 L2 同时请求，t = 5 时 L3 请求，t = 10 时 L1 请求，每个服务程序要 10 个单位时间（不计其他开销），画出 CPU 的运行轨迹，写出各服务程序完成的时刻。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）L0：屏蔽自己和更低的 L2：1 0 1 0。L1：最高，屏蔽所有：1 1 1 1。L2：最低，只屏蔽自己：0 0 1 0。L3：屏蔽自己和更低的 L0、L2：1 0 1 1。</p>
+          <p>（2）t = 0：L0、L2 都请求，响应优先级 L0 高，进 L0（其屏蔽字屏蔽 L2）。t = 5：L3 请求，L0 的屏蔽字对 L3 开放，L3 打断 L0（L0 已做 5）。t = 10：L1 请求，L3 对 L1 开放，L1 打断 L3（L3 已做 5）。t = 10—20：L1 做完。t = 20—25：回到 L3，做完。t = 25—30：回到 L0，做完；L2 一直被 L0 屏蔽。t = 30—40：回到主程序后立即响应 L2，做完。完成顺序 L1（20）、L3（25）、L0（30）、L2（40），符合要求的处理优先级。装置默认就是这道题。</p>
+        </div></details>
+      </div>
+      <h3>小芯的中断在流水线里</h3>
+      <p>主线第 25 步：取指段发现有未屏蔽的请求且开着中断，就先<b>停止取新指令</b>，等流水线里已经取进来的指令全部做完（排空），再做中断隐指令。这样断点就是“最后一条做完的指令的下一条”，前面的都做完了、后面的一条都没做，叫<b>精确中断</b>。代价是几拍的延迟（主线测得平均 4.6 拍，遇到 Cache 缺失冻住时最慢 24 拍）。IRET 把标志也还原，所以主程序里比较和跳转之间被打断也不会出错。</p>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>中断和 DMA 都能让 CPU 不必一直等设备。二者在“什么时候响应”上有什么不同？</p>
+        <details><summary>看要点</summary><div><p>中断要在一条指令执行完时（指令周期末尾）才响应，因为要保存断点、转到服务程序，CPU 要执行一段程序。DMA 请求在一个总线周期（存取周期）结束时就可以响应，它只是借用总线，CPU 不用执行任何指令，也不用保存现场。所以 DMA 的优先级高于中断，响应也更快。下一章详细比较。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q25b">
+        <div class="qq" data-a="0"><p>缺页属于哪种异常？处理后返回到哪里？</p><ol><li>故障，重新执行这条指令</li><li>陷阱，执行下一条</li><li>终止，不返回</li></ol><p class="ex">页调进来以后重做。</p></div>
+        <div class="qq" data-a="2"><p>中断隐指令不做下列哪件事？</p><ol><li>关中断</li><li>保存断点</li><li>保护通用寄存器</li></ol><p class="ex">通用寄存器由服务程序自己保存。</p></div>
+        <div class="qq" data-a="1"><p>CPU 响应中断的时机是？</p><ol><li>任何时刻</li><li>一条指令执行结束时</li><li>一个总线周期结束时</li></ol><p class="ex">总线周期结束是 DMA 的响应时机。</p></div>
+        <div class="qq" data-in="1010"><p>上面典型题里，L0 的屏蔽字是什么？（四位，按 L0 L1 L2 L3）</p><p class="ex">屏蔽自己和处理优先级更低的 L2。</p></div>
+        <div class="qq" data-a="1"><p>屏蔽字改变的是？</p><ol><li>响应优先级</li><li>处理优先级</li><li>中断向量</li></ol><p class="ex">硬件排队的响应顺序不变。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c25-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">精确中断、中断控制器</span><span class="tm">约 20 分钟</span><span class="sum">乱序执行的核靠重排序缓冲做到精确：异常只在指令提交时才“生效”；ARM 的 GIC、x86 的 APIC 管着几百个中断源、分给不同的核；消息信号中断让设备写一个地址代替拉一根线。</span></div>
+    <div class="lyb">
+      <h3>乱序也要精确</h3>
+      <p>乱序执行的核里，后面的指令可能先做完。如果中间某条指令出了异常（缺页、除以零），怎么保证“它前面的都完成、它和它后面的都没有生效”？办法是：执行时只把异常记在重排序缓冲的那一项上（第二十二章），等它按顺序走到提交的位置时才真正处理，后面的推测结果全部丢掉。外部中断也在某两条已提交指令之间插进去。没有这套机制的早期乱序机器只能给出“不精确中断”，操作系统很难处理。</p>
+      <h3>中断控制器</h3>
+      <p>真实的系统里有几十到几百个中断源，还要分给多个核。x86 用 APIC（每个核一个本地 APIC，加上 I/O APIC），ARM 用 GIC（通用中断控制器），它们负责排队、屏蔽、设置优先级、把中断送到指定的核。PCIe 设备多用<b>消息信号中断</b>（MSI/MSI-X）：不再拉一根中断线，而是往一个特殊地址写一个数，中断控制器看到这次写，就当作中断。Apple Silicon 有自己的中断控制器（AIC），细节公开得不多。</p>
+      <div class="try">
+        <div class="th"><b>看看 Linux 里的中断</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% cat /proc/interrupts | head -20</pre>
+          <p>在 Linux（虚拟机也行）里，每一行是一个中断源，每一列是一个核收到的次数。隔几秒再看一次，定时器和网卡的数字涨得最快。</p>
+        </div>
+      </div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>J. E. Smith, A. R. Pleszkun, “Implementation of Precise Interrupts in Pipelined Processors”, ISCA 1985。</li>
+          <li>Arm, <i>Generic Interrupt Controller Architecture Specification</i>；Intel SDM Vol. 3：APIC。</li>
+          <li>唐朔飞《计算机组成原理》第五章：程序中断方式。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="25">
+    <div class="mh"><b>主线 · 第 25 步</b><span>中断</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>设备举手，CPU 放下手里的活</i></p>
+      <p>取指段发现有中断请求、又开着中断，就先排空流水线，再做“中断隐指令”：存断点和标志、关中断、查向量表。服务程序保护现场、做事、恢复现场、IRET 回去。主程序被打断二十多次，还是数对了自己的数。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>给小芯加上中断嵌套：服务程序里用 <code>MFE</code> 把断点存到栈上再开中断；用屏蔽字实现 408 课本里的“处理优先级和响应优先级不同”，画出 CPU 的运行轨迹。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>中断 <span class="en" data-say="interrupt">interrupt</span></b>设备举手，CPU 放下手里的活去处理。</div>
+    <div data-l="1"><b>断点 <span class="en" data-say="breakpoint">return address</span></b>被打断时下一条指令的地址，回来时接着做。</div>
+    <div data-l="1"><b>向量表 <span class="en" data-say="vector table">vector table</span></b>写着每个中断的服务程序在哪的一张表。</div>
+    <div data-l="2"><b>中断隐指令 <span class="en" data-say="interrupt cycle">interrupt cycle</span></b>硬件自动做的关中断、存断点、转服务程序。</div>
+    <div data-l="2"><b>屏蔽字 <span class="en" data-say="interrupt mask">interrupt mask</span></b>每一位决定对应的中断理不理。</div>
+    <div data-l="3"><b>精确中断 <span class="en" data-say="precise interrupt">precise interrupt</span></b>断点之前的全做完、之后的全没做。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>举手、做完这一条、记下回哪儿、查表、服务、回来；服务程序要保护现场；谁先理看优先级，暂时不理用屏蔽字。</div>
+    <div><i>第二层带走</i>三个响应条件；隐指令：关中断、存断点、送入口；屏蔽字让处理优先级不同于响应优先级；故障重做、陷阱下一条、终止不回。</div>
+    <div><i>第三层带走</i>流水线排空、乱序核在提交时处理异常；中断控制器管分发，设备用写地址代替拉线。</div>
+  </div>
+</section>

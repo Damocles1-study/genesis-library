@@ -1,0 +1,164 @@
+
+<section class="chap" id="c21" data-vol="卷七 · 流水 · 旁路">
+  <div class="chead">
+    <div class="big">旁</div>
+    <div>
+      <div class="no">卷七 · 第二十一章</div>
+      <h2>旁路</h2>
+      <dl><dt>讲什么</dt><dd>数算出来了，别等写回，直接递过去；从后两段往执行段拉两条近路；只有“刚从内存取出来就要用”还得等一拍；标志位也一样递；分支：先当它不跳，跳了就扔两条；把判断提前一段</dd><dt>装置</dt><dd>有旁路和没旁路</dd></dl>
+      <div class="crs" data-c="组成"></div>
+      <div class="lvs"><a data-l="1" href="#c21-1">第一层 · 30 分钟</a><a data-l="2" href="#c21-2">第二层 · 55 分钟</a><a data-l="3" href="#c21-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>ADD 算完 r3，结果明明就在 ALU 出口那儿，下一条为什么要等它写进寄存器再读出来？</span></div>
+    <div class="l"><i class="j">舅</i><span>好问题。那就拉一根线，从出口直接递给下一条。这根线叫旁路。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出旁路是什么，为什么能省掉大部分等待。</li>
+      <li><span class="lg lg1">一</span>说出为什么“取数—使用”还要等一拍。</li>
+      <li><span class="lg lg2">二</span>写出旁路单元和冒险检测单元的判断条件；数有旁路时的停顿。</li>
+      <li><span class="lg lg2">二</span>比较控制冒险的几种对策：停顿、预测不跳、延迟槽、提前判断。</li>
+      <li><span class="lg lg3">三</span>说出宽发射处理器里旁路网络为什么昂贵。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c21-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：上一章的时空图和数据冒险</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>直接递过去</h3>
+      <p>上一章，后一条指令要用前一条的结果，就得在译码段等前一条写回。可是这个数在执行段结束时就已经算出来了，放在 EX/MEM 那个篮子里；它只是还没“写进寄存器”而已。</p>
+      <p><b>旁路</b>（也叫转发）：从后面两个篮子（EX/MEM、MEM/WB）拉两根线回到 ALU 的入口。执行段开始时检查一下：我要的寄存器，是不是刚好是前一条或前两条要写的？是，就直接从篮子里拿，不用等。</p>
+      <p>像传作业：同桌刚写完答案，你不用等老师把它抄到黑板上，直接从同桌手里拿。</p>
+
+      <h3>取出来就用，还得等一拍</h3>
+      <p>有一种情况递不了：上一条是 <b>LW</b>（从内存取数），这一条马上要用取出来的数。LW 要到访存段结束才拿到数，而这一条的执行段和 LW 的访存段在同一拍。手里还没有，怎么递？只好等一拍。这叫<b>取数—使用</b>冒险。</p>
+      <p>主线第 21 步加上旁路以后：</p>
+<pre class="out">程序  没有旁路              有旁路
+求和    116 拍 CPI 2.00  →     90 拍 CPI 1.55（递了 13 次，取数—使用等了 10 拍）
+阶乘    216 拍 CPI 1.96  →    160 拍 CPI 1.45（递了 45 次，取数—使用等了 0 拍）
+排序    554 拍 CPI 1.87  →    435 拍 CPI 1.46（递了 47 次，取数—使用等了 36 拍）</pre>
+      <p>求和程序里每圈都有 “LW r4 → ADD r3, r3, r4”，所以 10 圈等了 10 拍。如果把循环里别的指令挪到 LW 和 ADD 之间，这一拍也能省下来，编译器会做这件事。</p>
+
+      <h3>分支：先当它不跳</h3>
+      <p>标志也可以递：CMP 刚算出的四盏灯，直接递给下一条的分支指令。可是分支还有另一个麻烦：它要到执行段才知道跳不跳，这时后面已经取进两条了。小芯的办法是先当它<b>不跳</b>，接着往下取；真的跳了，就把那两条扔掉。下一章想办法猜得更准。</p>
+      <div class="fig" id="fwdFig">
+        <div class="fig-label">装置 · 第二十一章</div>
+        <h4>有旁路和没旁路</h4>
+        <p class="how">同一个程序，上面没有旁路，下面有旁路。比一比 d（等待）少了多少，哪几个 d 还在。</p>
+        <div class="btns" data-m></div>
+        <h5 style="margin:.4em 0 0;font-size:14px">没有旁路</h5>
+        <div class="scroll-x"><table class="pd" id="fwA"></table></div>
+        <h5 style="margin:.6em 0 0;font-size:14px">有旁路</h5>
+        <div class="scroll-x"><table class="pd" id="fwB"></table></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="chip-t21a">
+        <div class="th"><b>把那一拍省下来</b></div>
+        <div class="tb"><p>在第十六章的模拟器里，把求和程序循环里的 “ADDI r1, r1, 1” 挪到 “LW r4, 0(r1)” 和 “ADD r3, r3, r4” 之间（想一想：LW 的偏移要不要改？）。确认结果还是 55。这样 LW 和 ADD 之间隔了一条，还要等吗？</p></div>
+      </div>
+      <div class="pass" data-id="chip-q21a">
+        <div class="qq" data-a="1"><p>旁路做什么？</p><ol><li>跳过一条指令</li><li>把刚算出来的数直接递给后面要用它的指令</li><li>把数写进内存</li></ol><p class="ex">不等写回。</p></div>
+        <div class="qq" data-a="0"><p>旁路的线从哪儿接回 ALU？</p><ol><li>EX/MEM 和 MEM/WB 两个篮子</li><li>寄存器堆</li><li>指令存储器</li></ol><p class="ex">前一条和前两条的结果。</p></div>
+        <div class="qq" data-a="2"><p>有了旁路，哪种情况还要等一拍？</p><ol><li>两条加法挨着</li><li>分支后面</li><li>上一条 LW 取的数，这一条马上要用</li></ol><p class="ex">取数—使用。</p></div>
+        <div class="qq" data-in="10"><p>求和程序有旁路时，取数—使用一共等了几拍？</p><p class="ex">10 圈，每圈 1 拍。</p></div>
+        <div class="qq" data-a="1"><p>小芯遇到分支，先当它？</p><ol><li>跳</li><li>不跳</li><li>停下来</li></ol><p class="ex">跳了再扔掉两条。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c21-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：数据冒险和控制冒险的处理</span><span class="tm">约 55 分钟</span><span class="sum">旁路单元的判断条件和优先级；冒险检测单元只管取数—使用；编译器调度；控制冒险：停顿、预测不跳、延迟转移、分支提前到译码段；各种对策的代价计算。</span></div>
+    <div class="lyb">
+      <h3>旁路单元</h3>
+      <p>在执行段，对 ALU 的每个操作数（来自寄存器 rs、rt）：</p>
+      <ul class="plain">
+        <li>若 EX/MEM 的指令要写寄存器、目的寄存器不是 r0、等于 rs，且它不是取数指令：用 EX/MEM 里的 ALU 结果。</li>
+        <li>否则，若 MEM/WB 的指令要写寄存器、目的寄存器不是 r0、等于 rs：用 MEM/WB 里的值。</li>
+        <li>否则用译码段读到的值。</li>
+      </ul>
+      <p>EX/MEM 优先，因为它更新（前一条比前两条新）。主线第 21 步的 <code>forward</code> 就是这三行。标志同理：EX/MEM 里有新标志就用它，其次 MEM/WB，再次用标志寄存器。</p>
+      <h3>冒险检测单元</h3>
+      <p>有旁路后，译码段只需检查一种情况：ID/EX 里的指令是取数（会读内存）且它的目的寄存器是本条要读的寄存器 → 停一拍（ID/EX 插气泡，PC 和 IF/ID 保持不变）。停这一拍以后，取出来的数在 MEM/WB 里，可以从那里递过来。</p>
+      <p><b>编译器调度</b>：把一条不相关的指令放进 LW 和使用它的指令之间，这一拍就省了。</p>
+      <h3>控制冒险的对策</h3>
+      <ul class="plain">
+        <li><b>停顿</b>：遇到分支就停，等结果出来再取。小芯在执行段判断，每个分支白白停 2 拍。</li>
+        <li><b>预测不跳</b>：照常取后面的指令，判断为跳转时作废已取的指令（主线第 20、21 步）。不跳时没有损失，跳时损失 2 拍。</li>
+        <li><b>延迟转移</b>：规定分支后面的一条（延迟槽）无论跳不跳都执行，由编译器放一条有用的指令进去。MIPS 早期这样做；流水线变深、变宽以后，一个槽不够用，反而成了包袱。</li>
+        <li><b>提前判断</b>：在译码段就比较两个寄存器、算出目标地址（需要专门的比较器和加法器，还要处理来自前面指令的旁路），猜错只损失 1 拍。</li>
+        <li><b>动态预测</b>：下一章。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>小芯的五段流水线，有完整旁路，分支在 EX 段判断、预测不跳。下面的循环执行 100 次（BNE 跳 99 次、最后一次不跳）：</p>
+<pre class="code" data-k="loop.s">loop: LW   r4, 0(r1)
+      ADD  r3, r3, r4
+      ADDI r1, r1, 1
+      ADDI r2, r2, -1
+      BNE  loop</pre>
+        <p>（1）每圈有几拍停顿？（2）整个循环大约要多少拍？CPI？（3）若把 ADDI r1 挪到 LW 和 ADD 之间（LW 的偏移相应不变，因为 LW 先执行），并把分支提前到 ID 段，又是多少？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）LW → ADD 取数—使用 1 拍；BNE 跳转时作废 2 条，2 拍；BNE 要的标志来自前一条 ADDI，可以旁路，不停。每圈 5 条指令、3 拍停顿（最后一圈 1 拍）。</p>
+          <p>（2）约 100 × 5 + 99 × 3 + 1 + 4（填充）≈ 802 拍，CPI ≈ 1.6。</p>
+          <p>（3）取数—使用的停顿消失；提前判断后跳转损失 1 拍（且 ID 段要用的标志来自紧挨着的 ADDI，在 EX 段才算出，提前判断时这里还要再停一拍，除非再加一条从 EX 到 ID 的旁路；按“有这条旁路”算）：约 100 × 5 + 99 × 1 + 4 ≈ 603 拍，CPI ≈ 1.2。</p>
+        </div></details>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>旁路能解决所有数据冒险吗？</p>
+        <details><summary>看要点</summary><div><p>不能。旁路只能把“已经算出来但还没写回”的值提前送到；如果值还没算出来，就递不了。五段流水线里就是取数—使用：数据要到 MEM 段末才有。乘除、浮点这类多拍运算更明显，后面的相关指令要等好几拍。顺序流水线只能停顿或靠编译器调度；乱序执行（下一章）让不相关的指令先做，把等待藏起来。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q21b">
+        <div class="qq" data-a="0"><p>EX/MEM 和 MEM/WB 都能提供同一个寄存器的值时，用哪个？</p><ol><li>EX/MEM（更新）</li><li>MEM/WB</li><li>寄存器堆</li></ol><p class="ex">前一条比前两条新。</p></div>
+        <div class="qq" data-a="2"><p>有旁路时冒险检测单元要检测什么？</p><ol><li>所有写后读</li><li>写后写</li><li>ID/EX 是取数指令且目的寄存器被本条读</li></ol><p class="ex">只剩取数—使用。</p></div>
+        <div class="qq" data-in="2"><p>分支在 EX 段判断、预测不跳，跳转时损失几拍？</p><p class="ex">IF、ID 两条作废。</p></div>
+        <div class="qq" data-a="1"><p>延迟转移的“延迟槽”是什么？</p><ol><li>分支前面的一条</li><li>分支后面那条，不论跳不跳都执行</li><li>一段空闲时间</li></ol><p class="ex">编译器放有用的指令进去。</p></div>
+        <div class="qq" data-a="0"><p>为什么旁路的条件里要排除目的寄存器是 r0？</p><ol><li>r0 永远是 0，写它的结果不能递给读 r0 的指令</li><li>r0 太慢</li><li>r0 没有旁路线</li></ol><p class="ex">否则会把一个不该有的值递过去。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c21-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">旁路网络的代价</span><span class="tm">约 20 分钟</span><span class="sum">每拍发射 w 条、有 d 级结果可递时，旁路的线和选择器随 w² × d 增长；分簇；把结果写进寄存器堆的那一拍也算延迟。</span></div>
+    <div class="lyb">
+      <h3>线越来越多</h3>
+      <p>五段单发射的小芯只有两个结果源（EX/MEM、MEM/WB）、两个操作数，旁路是几个二选一。一个每拍发射 w 条指令的核，每个功能单元的每个操作数都可能要从 w 个单元、好几级流水线的结果里挑一个：线和选择器大约随 w² 增长，还都是又长又忙的线（第一章第三层：导线比门慢）。所以宽发射的核常把执行单元<b>分簇</b>：簇内递得快，跨簇要多等一拍；或者用专门的结果总线加寄存器缓存。旁路的延迟常常就在关键路径上，决定了“相关的两条加法能不能背靠背每拍一条”。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>S. Palacharla, N. P. Jouppi, J. E. Smith, “Complexity-Effective Superscalar Processors”, ISCA 1997。</li>
+          <li>D. A. Patterson, J. L. Hennessy,《计算机组成与设计》第四章：旁路和冒险检测单元。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="21">
+    <div class="mh"><b>主线 · 第 21 步</b><span>旁路</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>算出来就递过去</i></p>
+      <p><code>forward</code> 从后两段把刚算出来的数递给执行段；只剩“取数—使用”要等一拍。标志位也一样递。三个程序 CPI 从 2 降到 1.5 左右。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>给 Verilog 流水线加旁路单元和冒险检测单元；构造一个测试程序，覆盖“前一条递、前两条递、取数—使用、标志递给分支”四种情况。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>旁路 <span class="en" data-say="forwarding">forwarding</span></b>刚算出来的数，不等写回就直接递给要用的指令。</div>
+    <div data-l="1"><b>取数—使用 <span class="en" data-say="load-use">load-use</span></b>刚从内存取出的数马上要用，还得等一拍。</div>
+    <div data-l="1"><b>作废 <span class="en" data-say="flush">flush</span></b>把取错了的指令扔掉。</div>
+    <div data-l="2"><b>冒险检测单元 <span class="en" data-say="hazard detection unit">hazard detection unit</span></b>发现必须停顿时插入气泡的电路。</div>
+    <div data-l="2"><b>延迟槽 <span class="en" data-say="delay slot">delay slot</span></b>分支后面那条不论跳不跳都执行的指令。</div>
+    <div data-l="3"><b>分簇 <span class="en" data-say="clustering">clustering</span></b>把执行单元分组，组内旁路快、组间慢。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>算出来就递过去，不等写回；刚取出来就要用，还得等一拍；分支先当不跳，跳了扔两条。</div>
+    <div><i>第二层带走</i>旁路条件：要写寄存器、不是 r0、号码相同、EX/MEM 优先；冒险检测只管取数—使用；控制冒险：停顿、预测不跳、延迟槽、提前判断。</div>
+    <div><i>第三层带走</i>宽发射时旁路网络随宽度平方增长，常要分簇。</div>
+  </div>
+</section>

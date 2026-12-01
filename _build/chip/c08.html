@@ -1,0 +1,160 @@
+
+<section class="chap" id="c22" data-vol="卷七 · 流水 · 分支预测和更快的核">
+  <div class="chead">
+    <div class="big">猜</div>
+    <div>
+      <div class="no">卷七 · 第二十二章</div>
+      <h2>分支预测和更快的核</h2>
+      <dl><dt>讲什么</dt><dd>按以前的样子猜：上次跳了，这次多半也跳；两位计数器要错两次才改主意；分支目标缓冲记着跳到哪；每拍发几条指令（超标量）；不按顺序做、按顺序交（乱序执行）；Apple Silicon 有多宽</dd><dt>装置</dt><dd>一位和两位怎样猜</dd></dl>
+      <div class="crs" data-c="组成"></div>
+      <div class="lvs"><a data-l="1" href="#c22-1">第一层 · 30 分钟</a><a data-l="2" href="#c22-2">第二层 · 55 分钟</a><a data-l="3" href="#c22-3">第三层 · 25 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>每次分支都当它不跳，可循环里的分支几乎每次都跳呀。</span></div>
+    <div class="l"><i class="j">舅</i><span>所以要记性：这条分支上次怎么样？用一点点记性，就能猜对九成以上。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出一位和两位预测各怎样猜，为什么两位的在循环里更好。</li>
+      <li><span class="lg lg1">一</span>说出“每拍做几条”和“不按顺序做”大致是什么意思。</li>
+      <li><span class="lg lg2">二</span>画出两位饱和计数器的状态图；说出分支目标缓冲的作用；用准确率算 CPI。</li>
+      <li><span class="lg lg2">二</span>说出超标量、动态调度、按序提交、寄存器重命名的基本概念。</li>
+      <li><span class="lg lg3">三</span>说出全局历史预测器、返回地址栈，以及公开分析中 Apple 性能核的宽度和窗口。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c22-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：上一章的“先当它不跳”</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>按以前的样子猜</h3>
+      <p>一个循环做 10 圈，回头的那条分支跳 9 次、不跳 1 次。总猜“不跳”，就错 9 次。</p>
+      <p><b>一位预测</b>：给每条分支记一个比特：上次跳了记 1，没跳记 0；这次就照着上次猜。循环里只有两次猜错：最后一圈（以为还会跳）和下一次进循环的第一圈（记着上次没跳）。</p>
+      <p><b>两位预测</b>：记两个比特，像一个从 0 数到 3 的计数器。跳一次加一，不跳减一，到头就不动了。2 和 3 猜“跳”，0 和 1 猜“不跳”。它要连续错两次才改主意，所以循环最后那一次“不跳”不会把它带偏，下次进循环第一圈还猜“跳”。</p>
+
+      <h3>跳到哪儿也要记</h3>
+      <p>光知道“会跳”还不够，还得知道跳到哪儿，才能马上去取那里的指令。<b>分支目标缓冲</b>（BTB）是一张小表：这个地址上的分支，以前跳到哪儿。取指的时候就查它：表里有、计数器说跳，就直接去取目标那条。</p>
+      <p>主线第 22 步：</p>
+<pre class="out">程序  预测方法    分支和跳转  猜错  准确率  拍数   CPI
+排序  总猜不跳          71     49   31.0%    435  1.46
+排序  一位            71     29   59.2%    395  1.33
+排序  两位计数器         71     23   67.6%    383  1.29</pre>
+      <p>小程序跑得短，计数器还没“学会”就结束了，所以准确率看起来不高；真实程序里，两位计数器加上更聪明的办法，能猜对九成五以上。</p>
+      <div class="fig" id="bpFig">
+        <div class="fig-label">装置 · 第二十二章</div>
+        <h4>一位和两位怎样猜</h4>
+        <p class="how">选一种分支的样子（T 是跳，N 是不跳），看一位预测和两位计数器每一次猜的是什么、猜没猜对（红色是猜错）。两位计数器的数字是它当时的状态 0—3。</p>
+        <div class="btns" data-m></div>
+        <div class="scroll-x"><table class="pd" id="bpT"></table></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>一拍做几条，不按顺序做</h3>
+      <p>流水线已经让一拍完成一条。还想更快，有两个办法：</p>
+      <ul class="plain">
+        <li><b>每拍做好几条</b>：两套、四套、八套流水线并排，一拍取好几条、做好几条。这叫<b>超标量</b>。</li>
+        <li><b>不按顺序做</b>：前面那条在等内存，后面不相关的先做；做完以后再按原来的顺序“交卷”。这叫<b>乱序执行</b>。就像考试时先做会的题，最后按题号誊到答题纸上。</li>
+      </ul>
+      <p>你的 Mac 的大核就是这样：每拍能看好几条指令，几百条指令同时在里面排队、等待、执行。</p>
+      <div class="task" data-id="chip-t22a">
+        <div class="th"><b>猜硬币</b></div>
+        <div class="tb"><p>请家里人写一串 T 和 N（比如 TTTN TTTN TTTN），你一个一个猜下一个是什么，先用“照上次猜”的办法，再用“错两次才改主意”的办法，各猜对几个？再让他们写一串完全随便的，还猜得准吗？</p></div>
+      </div>
+      <div class="pass" data-id="chip-q22a">
+        <div class="qq" data-a="1"><p>一位预测怎样猜？</p><ol><li>总猜跳</li><li>照着这条分支上次的样子猜</li><li>随便猜</li></ol><p class="ex">记一个比特。</p></div>
+        <div class="qq" data-a="0"><p>两位计数器的 3 状态遇到一次“不跳”，下一次猜什么？</p><ol><li>还猜跳（变成 2）</li><li>猜不跳</li><li>停下来</li></ol><p class="ex">错两次才改主意。</p></div>
+        <div class="qq" data-a="2"><p>分支目标缓冲记着什么？</p><ol><li>寄存器的值</li><li>指令的条数</li><li>这条分支以前跳到哪儿</li></ol><p class="ex">取指时就能去取目标。</p></div>
+        <div class="qq" data-a="1"><p>每拍取好几条、做好几条，叫？</p><ol><li>流水线</li><li>超标量</li><li>微程序</li></ol><p class="ex">好几套流水线并排。</p></div>
+        <div class="qq" data-a="0"><p>乱序执行做完以后怎样交卷？</p><ol><li>按原来的顺序</li><li>谁先做完谁先交</li><li>不交</li></ol><p class="ex">按序提交，结果才对。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c22-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：控制冒险的处理（分支预测）、超标量和动态流水线的基本概念</span><span class="tm">约 55 分钟</span><span class="sum">静态预测；一位和两位饱和计数器；BTB；用准确率和代价算 CPI；超标量（多发射）；动态调度：发射、执行、按序提交，重排序缓冲；写后写、读后写和寄存器重命名。</span></div>
+    <div class="lyb">
+      <h3>静态和动态</h3>
+      <ul class="plain">
+        <li><b>静态预测</b>：编译时就定。总猜不跳；或者“向后跳的猜跳、向前跳的猜不跳”（向后跳的多半是循环）；或者指令里带一位提示。</li>
+        <li><b>动态预测</b>：运行时按历史猜。一位预测在循环出口和入口各错一次；<b>两位饱和计数器</b>四个状态：强不跳 0、弱不跳 1、弱跳 2、强跳 3，跳 +1、不跳 −1、到头不动，2、3 猜跳。一个循环 n 圈，两位计数器每次进出只错一次。</li>
+      </ul>
+      <p>计数器表通常按分支指令地址的低几位索引（不同的分支可能撞到同一项，叫别名）；BTB 再存目标地址，带标记以确认是不是同一条分支。主线第 22 步的 BTB 有 16 项，按 PC mod 16 索引，存 PC 作标记。</p>
+      <h3>用准确率算 CPI</h3>
+      <p class="big1" style="text-align:center">CPI = 基本 CPI + 分支比例 × 猜错率 × 猜错代价</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>五段流水线基本 CPI 为 1（不计分支），分支占 20%，其中 60% 会跳，分支在 EX 段判断，猜错代价 2 拍。比较：（1）总猜不跳；（2）向后跳猜跳、向前跳猜不跳，预测准确率 80%；（3）两位计数器，准确率 92%。</p>
+        <details><summary>看解答</summary><div><p>（1）猜错率 = 跳的比例 60%：CPI = 1 + 0.2 × 0.6 × 2 = 1.24。（2）1 + 0.2 × 0.2 × 2 = 1.08。（3）1 + 0.2 × 0.08 × 2 = 1.032。注意：要猜跳，BTB 必须在取指段就给出目标；否则即使猜对“跳”，也要等目标算出来。</p></div></details>
+      </div>
+      <h3>超标量和动态流水线</h3>
+      <ul class="plain">
+        <li><b>超标量</b>（多发射）：每拍取出、译码、发射多条指令到多个功能单元，理想 CPI &lt; 1（或说 IPC &gt; 1）。要有多套部件，取指和译码要更宽，相关检查和旁路成倍增加。</li>
+        <li><b>静态多发射（VLIW）</b>：由编译器把可以并行的指令打包成一条长指令；硬件简单，依赖编译器。</li>
+        <li><b>动态调度</b>（乱序执行）：指令按序取指、译码，进入等待区（保留站或发射队列）；操作数就绪的先执行；执行完放进<b>重排序缓冲</b>（ROB），按程序顺序<b>提交</b>（写回体系结构状态）。按序提交保证了精确中断和猜错后的回滚：没提交的都可以扔掉。</li>
+        <li><b>寄存器重命名</b>：乱序时，写后写和读后写这两种“假相关”会出错。办法是给每个结果分配一个新的物理寄存器（第八章第三层），只保留真正的写后读。</li>
+      </ul>
+      <p>《地基》<a href="../base/two.html#c15">第十五章第三层</a>讲过托马苏洛算法和 ROB 的来历；408 只要求知道这些概念的含义。</p>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么对数组先排序，再统计其中大于某个值的元素，会比不排序快很多？</p>
+        <details><summary>看要点</summary><div><p>循环里的 <code>if (a[i] &gt; t)</code> 是条件分支。数据随机时，它的结果随机，预测器只能猜对一半，每次猜错都要作废流水线里的一大批指令；排序后，前一半一直不跳、后一半一直跳，预测器几乎全对。《地基》第十五章第三层有这个实验的 C 程序。编译器有时会把它变成条件选择（第十六章第三层）消除分支，这时两者差不多快。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q22b">
+        <div class="qq" data-a="1"><p>两位饱和计数器在“弱不跳 1”状态遇到一次跳，变成？</p><ol><li>强跳 3</li><li>弱跳 2</li><li>强不跳 0</li></ol><p class="ex">加一。</p></div>
+        <div class="qq" data-in="1.06"><p>分支占 15%，猜错率 10%，猜错代价 4 拍，基本 CPI 1，CPI 是？</p><p class="ex">1 + 0.15 × 0.1 × 4 = 1.06。</p></div>
+        <div class="qq" data-a="0"><p>“向后跳猜跳”的理由是？</p><ol><li>向后跳的多半是循环</li><li>向后跳比较近</li><li>没有理由</li></ol><p class="ex">循环回头的分支大多数时候跳。</p></div>
+        <div class="qq" data-a="2"><p>乱序执行的处理器靠什么保证精确中断？</p><ol><li>不处理中断</li><li>多发射</li><li>重排序缓冲按序提交</li></ol><p class="ex">没提交的都可以扔。</p></div>
+        <div class="qq" data-a="1"><p>寄存器重命名消除的是哪类相关？</p><ol><li>写后读</li><li>写后写和读后写</li><li>控制相关</li></ol><p class="ex">名字撞了的假相关。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c22-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">更聪明的预测器、返回地址栈、真实的核</span><span class="tm">约 25 分钟</span><span class="sum">gshare 用全局历史；TAGE 用几种长度的历史；感知机预测器；返回地址栈让 RET 不再猜错；公开分析中 Apple 性能核的宽度和乱序窗口；预测器和幽灵漏洞。</span></div>
+    <div class="lyb">
+      <h3>看看别的分支</h3>
+      <p>很多分支的结果和前面几条分支有关（if (a) … if (a &amp;&amp; b) …）。<b>全局历史</b>预测器把最近若干条分支的结果拼成一串比特，和 PC 一起去查计数器表：gshare（1993 年，麦克法林）把两者异或做索引；后来的 TAGE（塞兹内克等，2006 年前后）用几张表、几种长度的历史，挑最匹配的那一张，是今天高性能预测器的主流；也有用小型神经网络（感知机）的。</p>
+      <h3>RET 为什么总猜错</h3>
+      <p>主线第 22 步里，阶乘程序的准确率只有约七成，很大一部分错在 RET：同一条 RET 每次返回到不同的地方（递归返回到 fact 内部，最后一次返回到主程序），BTB 只记得上一次的目标。真实处理器有<b>返回地址栈</b>：遇到 CALL 就把返回地址压进一个小栈，遇到 RET 就弹出来当预测，几乎从不猜错。主线第二层的任务就是给小芯加上它。</p>
+      <h3>你的 Mac 有多宽</h3>
+      <p>Apple 不公布微体系结构的细节。按公开的测评分析，M1 的性能核每拍译码约 8 条指令，乱序窗口（重排序缓冲）约 600 多项，有十几个执行端口，整数物理寄存器几百个；这些数字比同时期的 x86 核都大，被认为是它“主频不高、单核却很快”的主要原因之一。代价是面积和设计难度。</p>
+      <div class="story"><h5>猜，也会泄密</h5><p>2018 年公布的幽灵漏洞，就是利用分支预测：先训练预测器让它猜错，CPU 会沿着错误的方向“预先执行”几条指令，虽然结果最后被扔掉，可是它们碰过的 Cache 行留下了痕迹，用计时就能读出来。《地基》第十五章第三层讲过。今天的处理器和操作系统用隔离预测器状态、限制推测等办法缓解。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>J. E. Smith, “A Study of Branch Prediction Strategies”, ISCA 1981：两位计数器。</li>
+          <li>S. McFarling, “Combining Branch Predictors”, DEC WRL Technical Note TN-36, 1993：gshare。</li>
+          <li>A. Seznec, P. Michaud, “A case for (partially) TAgged GEometric history length branch prediction”, <i>Journal of Instruction-Level Parallelism</i>, 2006。</li>
+          <li>R. M. Tomasulo, “An Efficient Algorithm for Exploiting Multiple Arithmetic Units”, <i>IBM Journal</i>, 1967。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="22">
+    <div class="mh"><b>主线 · 第 22 步</b><span>分支预测</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>分支目标缓冲和两位计数器</i></p>
+      <p><code>predict</code> 查 16 项的分支目标缓冲，计数器说“会跳”就先去取目标；<code>bp_update</code> 在执行段知道真相后改计数器。排序程序的准确率从 31% 升到 68%。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>实现一个全局历史的 gshare 预测器和返回地址栈，比较三个程序上的准确率；说明阶乘程序里的 RET 为什么总猜错。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>分支预测 <span class="en" data-say="branch prediction">branch prediction</span></b>还没算出来，先猜跳不跳。</div>
+    <div data-l="1"><b>超标量 <span class="en" data-say="superscalar">superscalar</span></b>每拍取好几条、做好几条。</div>
+    <div data-l="1"><b>乱序执行 <span class="en" data-say="out-of-order execution">out-of-order execution</span></b>不相关的先做，最后按顺序交卷。</div>
+    <div data-l="2"><b>饱和计数器 <span class="en" data-say="saturating counter">saturating counter</span></b>数到头就不动的计数器。</div>
+    <div data-l="2"><b>重排序缓冲 <span class="en" data-say="reorder buffer">reorder buffer</span></b>做完的指令在这里排队，按程序顺序提交。</div>
+    <div data-l="3"><b>返回地址栈 <span class="en" data-say="return address stack">return address stack</span></b>CALL 压、RET 弹，专门预测返回地址。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>按以前的样子猜；两位计数器错两次才改主意；记住跳到哪儿；更快的核每拍做几条、不按顺序做、按顺序交。</div>
+    <div><i>第二层带走</i>CPI = 基本 + 分支比例 × 猜错率 × 代价；猜跳要有 BTB；动态调度靠 ROB 按序提交，靠重命名消除假相关。</div>
+    <div><i>第三层带走</i>全局历史和 TAGE；返回地址栈；公开分析里 Apple 的核又宽又深；预测会留下痕迹。</div>
+  </div>
+</section>

@@ -1,0 +1,172 @@
+
+<section class="chap" id="c18" data-vol="卷六 · 控制 · 硬布线控制器">
+  <div class="chead">
+    <div class="big">控</div>
+    <div>
+      <div class="no">卷六 · 第十八章</div>
+      <h2>硬布线控制器</h2>
+      <dl><dt>讲什么</dt><dd>不必一拍做完：把一条指令切成几步，一拍一步；简单的指令三拍，取数五拍，乘法二十拍；控制器变成一台状态机，记着“现在做到第几步”；指令周期、机器周期、节拍；CPI 和真正的时间</dd><dt>装置</dt><dd>状态机一拍一拍</dd></dl>
+      <div class="crs" data-c="组成"></div>
+      <div class="lvs"><a data-l="1" href="#c18-1">第一层 · 30 分钟</a><a data-l="2" href="#c18-2">第二层 · 55 分钟</a><a data-l="3" href="#c18-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>每条指令都陪着乘法等，太冤了。能不能快的指令快点做完？</span></div>
+    <div class="l"><i class="j">舅</i><span>能。一拍只做一小步，快的指令走三步就完，乘法多走几步。一拍变短了，大家都不用陪着等。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出多周期 CPU 怎样把一条指令切成几步，为什么不同的指令拍数不同。</li>
+      <li><span class="lg lg1">一</span>说出控制器怎样记住“现在做到第几步”。</li>
+      <li><span class="lg lg2">二</span>区分指令周期、机器周期、节拍；写出多周期小芯的状态和微操作；由状态表写出控制信号的逻辑表达式。</li>
+      <li><span class="lg lg2">二</span>比较单周期和多周期的执行时间，算 CPI。</li>
+      <li><span class="lg lg3">三</span>说出真实处理器的译码器和微操作序列器。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c18-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：上一章的五段</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>一拍一步</h3>
+      <p>上一章的单周期 CPU，一拍要做完五段，所以一拍很长。<b>多周期</b> CPU 换个做法：一拍只做一段。</p>
+      <ul class="plain">
+        <li>第 1 拍：取指（把指令拿进来，PC 加一）。</li>
+        <li>第 2 拍：译码（读两个寄存器）。</li>
+        <li>第 3 拍：算。</li>
+        <li>第 4 拍：访存（只有取数和存数要）。</li>
+        <li>第 5 拍：写回。</li>
+      </ul>
+      <p>不需要的步骤就跳过。跳转指令第 3 拍就做完了；加法 4 拍；取数 5 拍；乘法要在第 3 步原地转 16 圈（第五章的乘法器一拍走一步），一共 20 拍。</p>
+      <p>每一拍只要等最慢的那一个部件（内存，40 个门），再加一点点，就是 42 个门，比单周期的 578 短多了。</p>
+
+      <h3>控制器是一台状态机</h3>
+      <p>现在控制器不能只看操作码了，它还要记住“这条指令做到第几步了”。它是一台<b>状态机</b>（《地基》第十一章的“找出 101”就是一台）：每个状态是一步，每一拍按“现在的状态”和“操作码”决定发哪些控制信号、下一拍去哪个状态。</p>
+      <p>主线第 18 步把它写成一张表，比如：</p>
+<pre class="out">'IF':        (['M[PC]→IR', 'PC+1→PC'], 'ID')
+'ID':        (['R[rs]→A', 'R[rt]→B'], '按操作码')
+'EX取数地址': (['A+imm6→地址'], 'MEM读')
+'MEM读':      (['M[Y]→MDR'], 'WB取数')
+'WB取数':     (['MDR→R[rd]'], 'IF')</pre>
+      <p>“M[PC]→IR”这样一句叫一个<b>微操作</b>：一拍里做的一个小动作。把这张表直接做成门电路，就是<b>硬布线控制器</b>。</p>
+      <div class="fig" id="fsmFig">
+        <div class="fig-label">装置 · 第十八章</div>
+        <h4>状态机一拍一拍</h4>
+        <p class="how">多周期小芯跑求和程序（或阶乘）。点“一拍”，看现在在哪个状态、做了哪几个微操作；数一数每条指令用了几拍。</p>
+        <div class="btns" data-m></div>
+        <div class="row"><button class="btn pri" data-x="tick">一拍</button><button class="btn" data-x="inst">做完这条指令</button><button class="btn" data-x="all">跑完</button><button class="btn" data-x="re">重来</button></div>
+        <div class="fsm"></div>
+        <div class="regs" id="fsmR"></div>
+        <div class="say"></div>
+      </div>
+      <h3>一共快了吗</h3>
+      <p>平均每条指令要几拍，叫 CPI。多周期的 CPI 大约是 4，单周期是 1；可是多周期的一拍短得多。主线第 18 步算了总账（单位都是“门延迟”）：</p>
+<pre class="out">求和：58 条 227 拍，CPI 3.91
+   单周期 58 × 578 = 33524 个门延迟；多周期 227 × 42 = 9534</pre>
+      <p>快了三倍多。要比快慢，得把拍数和每拍多长<b>乘起来</b>，只看一个会上当。</p>
+      <div class="task" data-id="chip-t18a">
+        <div class="th"><b>数拍子</b></div>
+        <div class="tb"><p>在装置里用“做完这条指令”，记下求和程序前 8 条指令各用了几拍。哪几种指令 3 拍、4 拍、5 拍？换成阶乘程序，找到那条要 20 拍的 MUL。</p></div>
+      </div>
+      <div class="pass" data-id="chip-q18a">
+        <div class="qq" data-a="1"><p>多周期 CPU 一拍做什么？</p><ol><li>一整条指令</li><li>一条指令里的一步</li><li>两条指令</li></ol><p class="ex">一拍一步。</p></div>
+        <div class="qq" data-in="5"><p>多周期小芯的取数指令 LW 要几拍？</p><p class="ex">取指、译码、算地址、读内存、写回。</p></div>
+        <div class="qq" data-a="0"><p>为什么多周期的一拍可以比单周期短很多？</p><ol><li>一拍只要等最慢的一个部件，不用等整条路</li><li>它的门更快</li><li>它不做乘法</li></ol><p class="ex">每拍只走一段。</p></div>
+        <div class="qq" data-a="2"><p>多周期的控制器除了操作码，还要知道什么？</p><ol><li>寄存器的值</li><li>今天几号</li><li>现在做到第几步（状态）</li></ol><p class="ex">它是一台状态机。</p></div>
+        <div class="qq" data-a="1"><p>比较两台 CPU 的快慢，要看什么？</p><ol><li>只看拍数</li><li>拍数 × 每拍多长</li><li>只看每拍多长</li></ol><p class="ex">两个要乘起来。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c18-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：指令周期、机器周期、时钟周期；硬布线控制器</span><span class="tm">约 55 分钟</span><span class="sum">指令周期由若干机器周期组成（取指、间址、执行、中断），机器周期由若干节拍组成；多周期小芯的二十个状态；硬布线控制器 = 状态（节拍）× 操作码 × 条件 → 控制信号的组合逻辑；由状态表写逻辑表达式；CPI 和执行时间。</span></div>
+    <div class="lyb">
+      <h3>三种周期</h3>
+      <ul class="plain">
+        <li><b>时钟周期</b>（节拍）：最小的时间单位，一个微操作或一组可以同时做的微操作占一拍。</li>
+        <li><b>机器周期</b>（CPU 周期）：完成一个基本操作（比如一次访存）的时间，由若干节拍组成。课本常把一次主存访问的时间定为一个机器周期。</li>
+        <li><b>指令周期</b>：取出并执行完一条指令的时间，由若干机器周期组成：<b>取指周期</b>（每条都有）、<b>间址周期</b>（间接寻址才有，去内存取操作数的地址）、<b>执行周期</b>、<b>中断周期</b>（有中断请求、指令执行完时才有，第二十五章）。CPU 用几个触发器（FE、IND、EX、INT）标记现在处在哪个周期。</li>
+      </ul>
+      <p>“定长机器周期”时每个机器周期的节拍数相同，简单但浪费；也可以让不同的机器周期节拍数不同。小芯的多周期实现更接近教科书（帕特森和亨尼斯）里的“每拍一个状态”：没有分机器周期，直接按状态走。</p>
+      <h3>多周期小芯的状态</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>指令</th><th>经过的状态</th><th>拍数</th></tr>
+          <tr><td>运算（R 型）</td><td>IF → ID → EX运算 → WB运算</td><td>4</td></tr>
+          <tr><td>ADDI</td><td>IF → ID → EX加立即数 → WB运算</td><td>4</td></tr>
+          <tr><td>LW</td><td>IF → ID → EX取数地址 → MEM读 → WB取数</td><td>5</td></tr>
+          <tr><td>SW</td><td>IF → ID → EX存数地址 → MEM写</td><td>4</td></tr>
+          <tr><td>LLI</td><td>IF → ID → EX低位</td><td>3</td></tr>
+          <tr><td>LHI</td><td>IF → ID → EX高位 → WB高位</td><td>4</td></tr>
+          <tr><td>B 系列、JAL、JR、系统</td><td>IF → ID → 一个执行状态</td><td>3</td></tr>
+          <tr><td>乘除</td><td>IF → ID → EX乘除准备 → EX乘除 × 16 → WB运算</td><td>20</td></tr>
+        </table>
+      </div>
+      <p>注意分支的目标地址：IF 里 PC 已经加了 1，所以 EX分支 里算 PC + 偏移就是“下一条 + 偏移”。</p>
+      <h3>硬布线控制器的设计</h3>
+      <p>输入：当前状态（或机器周期 + 节拍）、操作码、条件（标志、计数器是否为 0）；输出：所有控制信号和下一状态。设计步骤：① 列出每条指令在每一拍的微操作（状态表）；② 对每个控制信号，找出它在哪些“状态 × 指令”组合下为 1；③ 写成与或式、化简、用门实现。比如小芯里写寄存器堆的信号 RegWrite 在这些状态为 1：WB运算、WB取数、EX低位、WB高位、EX调用（写 r7）。若状态用独热码（每个状态一个触发器），RegWrite = WB运算 + WB取数 + EX低位 + WB高位 + EX调用。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某 CPU 采用定长机器周期，每个机器周期 4 拍 T1—T4。取指周期 FE 中 T1 做 PC → MAR；执行周期 EX 中，取数指令 LOAD 和存数指令 STORE 在 T1 做 Ad(IR) → MAR，跳转指令 JMP 不访存。另外间址周期 IND 的 T1 做 Ad(IR) → MAR。写出控制信号 MARin 的逻辑表达式。</p>
+        <details><summary>看解答</summary><div><p>MARin = FE·T1 + IND·T1 + EX·T1·(LOAD + STORE)。其中 LOAD、STORE 是操作码译码器的输出。写成 T1·(FE + IND + EX·(LOAD + STORE)) 可以少用门。硬布线控制器就是很多这样的表达式。</p></div></details>
+      </div>
+      <h3>CPI 和执行时间</h3>
+      <p>多周期的 CPI = Σ（每类指令的拍数 × 所占比例）。主线三个程序的 CPI：求和 3.91、阶乘 4.88（7 条乘法每条 20 拍）、排序 3.96。和单周期比：执行时间 = 指令数 × CPI × 时钟周期，单周期 CPI = 1、周期 578；多周期 CPI ≈ 4、周期 42。若程序里没有乘除，单周期周期可以是 123：58 × 123 = 7134 比 227 × 42 = 9534 还快。所以多周期赢在“不同的指令可以要不同的时间”，赢多少看最慢的指令比平均慢多少。</p>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>多周期 CPU 除了时钟周期变短，还有什么好处？</p>
+        <details><summary>看要点</summary><div><p>部件可以复用：同一个 ALU 在 IF 拍算 PC + 1、在 ID 拍算分支目标、在 EX 拍做运算；同一块存储器在 IF 取指、在 MEM 读写数据，不必分开（冯·诺依曼结构可以只有一块内存）；复杂指令（乘除、浮点、字符串操作）可以多转几拍，而不拖慢简单指令。代价是要在各步之间加寄存器（IR、A、B、Y、MDR）保存中间结果，控制器变成状态机。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q18b">
+        <div class="qq" data-a="2"><p>哪种机器周期只有间接寻址的指令才有？</p><ol><li>取指周期</li><li>执行周期</li><li>间址周期</li></ol><p class="ex">去内存取操作数的地址。</p></div>
+        <div class="qq" data-a="0"><p>中断周期什么时候进入？</p><ol><li>一条指令执行完，且有中断请求、允许中断</li><li>每条指令都有</li><li>取指之前</li></ol><p class="ex">第二十五章细讲。</p></div>
+        <div class="qq" data-in="20"><p>多周期小芯的一条 MUL 要几拍？</p><p class="ex">IF、ID、准备、16 拍、WB。</p></div>
+        <div class="qq" data-a="1"><p>独热码的状态机里，RegWrite 的表达式是？</p><ol><li>各状态的与</li><li>需要写寄存器的那几个状态的或</li><li>操作码的或</li></ol><p class="ex">哪个状态要写就把它或进去。</p></div>
+        <div class="qq" data-in="4|4.0"><p>运算 50%（4 拍）、LW 20%（5 拍）、SW 10%（4 拍）、分支 20%（3 拍），平均 CPI？</p><p class="ex">0.5×4 + 0.2×5 + 0.1×4 + 0.2×3 = 2 + 1 + 0.4 + 0.6 = 4.0。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c18-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实的控制器</span><span class="tm">约 20 分钟</span><span class="sum">今天的 RISC 核没有“多周期状态机”，控制信号在译码段一次生成、随指令流过流水线；x86 把指令译成微操作，复杂指令交给微码；乘除、浮点单元自己有小状态机。</span></div>
+    <div class="lyb">
+      <h3>控制信号跟着指令走</h3>
+      <p>流水线处理器（第二十章）里，控制器不再是一台“全局状态机”：译码段一次性把这条指令要用的控制信号全部生成，放进流水线寄存器，跟着指令一段一段往后流，每一段取用属于自己的那几个。这仍然是硬布线：一大片组合逻辑。</p>
+      <p>多周期的思想没有消失，它躲进了部件里：整数除法器、浮点除法和开方单元、页表遍历器、Cache 缺失处理，都是自带状态机、要转很多拍的小部件，主流水线遇到它们时要么等，要么先去做别的（乱序执行，第二十二章）。x86 的前端把常见指令直接译成一两个微操作，罕见的复杂指令（如带 rep 前缀的字符串指令）交给微码序列器，一条一条吐出微操作，这又是下一章的微程序。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>D. A. Patterson, J. L. Hennessy,《计算机组成与设计》附录：多周期实现与有限状态机控制。</li>
+          <li>唐朔飞《计算机组成原理》第十章：硬布线控制器的设计步骤。</li>
+          <li>A. Fog, “The microarchitecture of Intel, AMD and VIA CPUs”：各代 x86 的译码器与微码（公开手册）。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="18">
+    <div class="mh"><b>主线 · 第 18 步</b><span>多周期和硬布线</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>状态机控制器，CPI 不再是 1</i></p>
+      <p><code>STATES</code> 写出每个状态这一拍做哪些微操作、下一拍去哪儿；乘除法在一个状态里转 16 圈。一条指令 3 到 20 拍，可是一拍短多了。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>用 Verilog 写多周期小芯，控制器写成状态机（<code>always @(posedge clk)</code> 里一个 <code>case</code>）；统计三个程序的 CPI，和 Python 版一致。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>多周期 <span class="en" data-say="multi-cycle">multi-cycle</span></b>一拍只做一步，不同的指令拍数不同。</div>
+    <div data-l="1"><b>状态机 <span class="en" data-say="state machine">state machine</span></b>记着“现在在哪一步”，按规则走到下一步。</div>
+    <div data-l="1"><b>硬布线 <span class="en" data-say="hardwired">hardwired</span></b>控制信号直接用门电路产生。</div>
+    <div data-l="2"><b>机器周期 <span class="en" data-say="machine cycle">machine cycle</span></b>完成一个基本操作的时间，由几拍组成。</div>
+    <div data-l="2"><b>指令周期 <span class="en" data-say="instruction cycle">instruction cycle</span></b>取出并执行完一条指令的时间。</div>
+    <div data-l="3"><b>微码 <span class="en" data-say="microcode">microcode</span></b>处理器内部，用来拆解复杂指令的一段段控制序列。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>一拍一步，快的指令少走几步；控制器记着做到第几步；快慢要拿拍数乘每拍多长。</div>
+    <div><i>第二层带走</i>指令周期 ⊃ 机器周期 ⊃ 节拍；硬布线 = 状态 × 操作码 × 条件 → 控制信号的与或式；CPI 按比例加权。</div>
+    <div><i>第三层带走</i>流水线里控制信号随指令流动；多周期的状态机躲进了除法器、页表遍历器这些部件里。</div>
+  </div>
+</section>

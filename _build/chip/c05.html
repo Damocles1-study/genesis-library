@@ -1,0 +1,186 @@
+
+<section class="chap" id="c19" data-vol="卷六 · 控制 · 微程序控制器">
+  <div class="chead">
+    <div class="big">微</div>
+    <div>
+      <div class="no">卷六 · 第十九章</div>
+      <h2>微程序控制器</h2>
+      <dl><dt>讲什么</dt><dd>不用门搭控制器：把每一拍要拨的开关写在一张卡片上，一叠卡片放进 ROM，按顺序一张张读；微命令、微操作、微指令、微程序；水平型和垂直型；下一张卡片怎么找；想加一条新指令，只要多写几张卡片</dd><dt>装置</dt><dd>控制存储器</dd></dl>
+      <div class="crs" data-c="组成"></div>
+      <div class="lvs"><a data-l="1" href="#c19-1">第一层 · 30 分钟</a><a data-l="2" href="#c19-2">第二层 · 60 分钟</a><a data-l="3" href="#c19-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>状态机那张表，要是写错了一格，电路就得重新搭？</span></div>
+    <div class="l"><i class="j">舅</i><span>所以有人想：干脆别搭了，把表抄进一块 ROM，让一个小计数器一行一行地读。改表就是改 ROM。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出“把每一拍的开关写在卡片上”是什么意思，微程序控制器和硬布线控制器的区别。</li>
+      <li><span class="lg lg2">二</span>分清微命令、微操作、微指令、微程序、控制存储器；说出取指微程序和每条指令的微程序怎样衔接。</li>
+      <li><span class="lg lg2">二</span>算水平型、字段直接编码的微指令长度和控制存储器容量；说出下址字段法和计数器法。</li>
+      <li><span class="lg lg3">三</span>说出威尔克斯 1951 年的想法、IBM System/360 的微码，和今天 x86 的微码补丁。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c19-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：上一章的状态和微操作</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>一叠卡片</h3>
+      <p>上一章的控制器，每一拍要决定拨哪几个开关。假如我们把<b>每一拍</b>要拨的开关写在<b>一张卡片</b>上：这一格打勾就拨，不打勾就不拨。小芯有 22 个开关，一张卡片就是 22 个格子。</p>
+      <p>取指那一拍是一张卡片，译码那一拍是一张，取数指令的“算地址”是一张……全部写下来，一共 20 张。把它们按顺序放进一块 ROM（叫<b>控制存储器</b>），再用一个小计数器指着“现在读第几张”。每一拍：读出一张卡片，照着拨开关，再决定下一拍读哪一张。</p>
+      <p>这就是<b>微程序控制器</b>。每张卡片叫一条<b>微指令</b>；一条机器指令对应的那几张卡片，叫这条指令的<b>微程序</b>。</p>
+
+      <h3>下一张是哪张</h3>
+      <p>每张卡片的最后几格，写着“下一张怎么找”：</p>
+      <ul class="plain">
+        <li>顺序：读下一张。</li>
+        <li>转移：跳到第几张。</li>
+        <li>按操作码：译码那一张后面，看是什么指令，跳到那条指令的第一张卡片。</li>
+        <li>回取指：这条指令做完了，回到第 0 张，取下一条。</li>
+      </ul>
+
+      <h3>好处是好改</h3>
+      <p>硬布线的控制器是门搭的，改一个状态要重新连线。微程序的控制器，改卡片就行；想加一条新指令，只要多写几张卡片、在“按操作码”那张表里加一行。代价是：每一拍要先读 ROM，慢一点。</p>
+      <p>主线第 19 步把 20 张卡片编成了 0 和 1，让控制器真的从这串 0 和 1 里读命令。它跑三个程序，拍数和上一章的硬布线控制器<b>一模一样</b>：</p>
+<pre class="out">地址  标号        微命令位（水平型）     方式 下址
+  0   IF         1100000000000000000000 000 00000
+  1   ID         0011000000000000000000 010 00000
+  2   EX运算       0000010000000000000000 000 00000
+  3   WB运算       0000000000100000000000 011 00000
+……一共 20 条微指令，每条 30 位，控制存储器 600 位</pre>
+      <div class="fig" id="cmFig">
+        <div class="fig-label">装置 · 第十九章</div>
+        <h4>控制存储器</h4>
+        <p class="how">这是小芯的 20 张卡片（微指令），每一行是一张：中间一串是 22 个开关，后面是“下一张怎么找”。点“一拍”，看现在读的是哪一张（黄色），程序跑到了哪条指令。</p>
+        <div class="row"><button class="btn pri" data-x="tick">一拍</button><button class="btn" data-x="inst">做完这条指令</button><button class="btn" data-x="re">重来</button></div>
+        <div class="scroll-x"><table class="pd" id="cmT"></table></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="chip-t19a">
+        <div class="th"><b>写一张卡片</b></div>
+        <div class="tb"><p>想给小芯加一条“把两个寄存器的值互换”的指令（SWAP r1, r2）。在纸上写出它要几张卡片，每张做哪几个微操作（提示：要借用 A、B 两个暂存器）。你需要改电路吗？</p></div>
+      </div>
+      <div class="pass" data-id="chip-q19a">
+        <div class="qq" data-a="1"><p>微程序控制器把什么放进 ROM？</p><ol><li>机器指令</li><li>每一拍要拨的开关（微指令）</li><li>数据</li></ol><p class="ex">一张卡片一拍。</p></div>
+        <div class="qq" data-a="0"><p>一条机器指令对应的一串微指令叫什么？</p><ol><li>微程序</li><li>子程序</li><li>中断</li></ol><p class="ex">它的微程序。</p></div>
+        <div class="qq" data-a="2"><p>一条指令的微程序做完后，下一张读哪一张？</p><ol><li>随便一张</li><li>最后一张</li><li>回到取指的那一张</li></ol><p class="ex">取下一条指令。</p></div>
+        <div class="qq" data-a="1"><p>微程序控制器比硬布线好在哪儿？</p><ol><li>更快</li><li>好改，加新指令只要写卡片</li><li>不要时钟</li></ol><p class="ex">代价是稍慢。</p></div>
+        <div class="qq" data-in="20"><p>小芯一共有几张卡片（微指令）？</p><p class="ex">20 条，每条 30 位。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c19-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：微程序控制器（基本结构、微指令格式、编码方式、地址形成方式）</span><span class="tm">约 60 分钟</span><span class="sum">微命令和微操作、微指令、微周期、微程序、控存 CM、CMAR、CMDR；取指微程序公用；操作码映射到入口地址；水平型（直接编码、字段直接编码、字段间接编码）和垂直型；下址字段法、计数器法、断定方式；容量计算；硬布线和微程序的比较。</span></div>
+    <div class="lyb">
+      <h3>几个词</h3>
+      <ul class="plain">
+        <li><b>微命令</b>：控制部件发出的最小控制信号（如 PCout、MARin）；<b>微操作</b>：微命令引起的执行部件的最小动作。两者一一对应。互相不能同时出现的叫<b>互斥</b>的微命令（同一个 ALU 不能同时做加和减），可以同时出现的叫<b>相容</b>的。</li>
+        <li><b>微指令</b>：一个微周期（通常一个时钟周期）里要发出的一组微命令，加上下一条微指令地址的信息。</li>
+        <li><b>微程序</b>：实现一条机器指令的一串微指令。<b>控制存储器</b>（CM，一般是 ROM）存放所有微程序；<b>CMAR</b>（微地址寄存器，也叫 μPC）放下一条微指令的地址；<b>CMDR</b>（微指令寄存器）放读出来的微指令。</li>
+      </ul>
+      <p>工作过程：取指微程序（所有指令共用，放在 CM 开头）→ 根据 IR 中的操作码，经“微地址形成部件”（主线里的 <code>MAP_ROM</code>）得到这条指令微程序的入口地址 → 逐条执行该指令的微程序 → 最后一条微指令把地址转回取指微程序。若有间址周期、中断周期，它们也各有一段公用的微程序。一台机器 CM 里的微程序个数 ≈ 机器指令数 + 取指（+ 间址 + 中断）。</p>
+      <h3>微指令格式</h3>
+      <ul class="plain">
+        <li><b>水平型</b>：一条微指令能同时发出多个微命令，并行度高、微程序短、速度快，但字长。
+          <ul class="plain">
+            <li><b>直接编码</b>（直接控制）：每个微命令一位，1 有效。小芯：22 位。</li>
+            <li><b>字段直接编码</b>：把互斥的微命令分成一组，每组编码成一个字段，经译码器输出。每个字段要留一个编码表示“这组都不发”，所以 n 个互斥微命令的字段要 ⌈log<sub>2</sub>(n + 1)⌉ 位。小芯分 7 组：[2, 1, 2, 3, 3, 3, 1] 位，22 位变 15 位。</li>
+            <li><b>字段间接编码</b>：一个字段的含义还要看另一个字段，更省位、更慢。</li>
+          </ul>
+        </li>
+        <li><b>垂直型</b>：像机器指令一样有“微操作码”，一条微指令只做一两个微操作。字短、好写，但并行度低、微程序长、慢。</li>
+      </ul>
+      <h3>下一条微指令的地址</h3>
+      <ul class="plain">
+        <li><b>下址字段法</b>（断定方式）：微指令里直接写下一条的地址，再加一个“转移条件”字段，条件满足时修改地址的某几位。小芯：3 位方式 + 5 位下址。</li>
+        <li><b>计数器法</b>：多数时候 CMAR 加一（顺序执行），遇到转移时由微指令里的转移字段给出目标。微指令短，但转移要单独处理。</li>
+        <li>入口地址由操作码通过映射（硬件逻辑或映射 ROM）得到；指令执行完时转回取指入口。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某微程序控制器采用水平型字段直接编码，共 33 个微命令，分成 5 组互斥的微命令，各组分别有 5、8、12、3、5 个；下址字段法，可判断的外部条件有 3 个（另需一种“不转移”）；控制存储器有 256 个单元。（1）微指令的控制字段、判断字段、下址字段各几位？（2）控制存储器容量是多少？（3）若改为直接编码，微指令多长？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）控制字段：⌈log<sub>2</sub>6⌉ + ⌈log<sub>2</sub>9⌉ + ⌈log<sub>2</sub>13⌉ + ⌈log<sub>2</sub>4⌉ + ⌈log<sub>2</sub>6⌉ = 3 + 4 + 4 + 2 + 3 = 16 位。判断字段：3 个条件 + 不转移 = 4 种，2 位。下址字段：256 个单元，8 位。</p>
+          <p>（2）每条 16 + 2 + 8 = 26 位，容量 256 × 26 位。</p>
+          <p>（3）直接编码控制字段 33 位，微指令 33 + 2 + 8 = 43 位。</p>
+        </div></details>
+      </div>
+      <h3>硬布线和微程序</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th></th><th>硬布线</th><th>微程序</th></tr>
+          <tr><td>实现</td><td>组合逻辑电路</td><td>控制存储器 + 微地址形成</td></tr>
+          <tr><td>速度</td><td>快</td><td>较慢（每拍要读 CM）</td></tr>
+          <tr><td>修改、扩充</td><td>难，要改电路</td><td>容易，改微程序</td></tr>
+          <tr><td>设计</td><td>指令多时很复杂</td><td>规整</td></tr>
+          <tr><td>常用于</td><td>RISC</td><td>CISC（复杂指令）</td></tr>
+        </table>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么 RISC 处理器一般不用微程序控制？</p>
+        <details><summary>看要点</summary><div><p>RISC 指令简单、格式规整、条数少，每条指令的控制信号用组合逻辑就能直接产生，硬布线更快，也便于流水线（控制信号在译码段一次生成）。微程序的优势在于把复杂、变长、多步的 CISC 指令拆开来实现，以及出厂后还能修改（第三层的微码补丁）。今天的 x86 是两者混用：常用指令硬布线译码，复杂指令走微码。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q19b">
+        <div class="qq" data-a="1"><p>存放下一条微指令地址的寄存器是？</p><ol><li>PC</li><li>CMAR（μPC）</li><li>MAR</li></ol><p class="ex">微地址寄存器。</p></div>
+        <div class="qq" data-in="3"><p>一组有 7 个互斥微命令，字段直接编码要几位？</p><p class="ex">⌈log₂(7 + 1)⌉ = 3。</p></div>
+        <div class="qq" data-a="0"><p>水平型和垂直型比，哪个并行度高、字长？</p><ol><li>水平型</li><li>垂直型</li></ol><p class="ex">一条水平型微指令可以同时发很多微命令。</p></div>
+        <div class="qq" data-a="2"><p>某机有 40 条机器指令，各用一段微程序，另有取指、间址、中断三段公用微程序，CM 中至少有几段微程序？</p><ol><li>40</li><li>41</li><li>43</li></ol><p class="ex">40 + 3。</p></div>
+        <div class="qq" data-a="1"><p>机器指令的操作码在微程序控制器里用来？</p><ol><li>直接当控制信号</li><li>形成该指令微程序的入口地址</li><li>写进 CM</li></ol><p class="ex">映射到入口。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c19-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">威尔克斯、System/360、微码补丁</span><span class="tm">约 20 分钟</span><span class="sum">1951 年威尔克斯提出微程序设计；System/360 的小型号靠微码实现同一套指令；今天的 x86 可以在开机时加载微码更新，用来修处理器的错误和安全漏洞。</span></div>
+    <div class="lyb">
+      <div class="story"><h5>一个让控制器变得规整的想法</h5><p>1951 年，剑桥大学的威尔克斯（EDSAC 的设计者）在一次会议上提出：控制器里杂乱的逻辑可以换成一个规整的“二极管矩阵”，每一行是一步的控制信号，像执行程序一样一步步读出。他把这叫微程序设计。EDSAC 2（1958 年）用上了它。十几年后，IBM System/360 用微程序让便宜的小型号和昂贵的大型号执行同一套指令（第零章第三层）：小型号的数据通路窄，就多走几步微程序。</p></div>
+      <h3>出厂以后还能改</h3>
+      <p>英特尔和 AMD 的处理器里有一块可写的微码存储区，操作系统或主板固件在开机时加载厂商发布的<b>微码更新</b>。它能修正某些处理器错误，也被用来缓解 2018 年的幽灵、熔断等安全漏洞（改变某些指令或预测器的行为）。这是“把控制写成程序”在半个多世纪后的回报。Apple Silicon 这样的 ARM 核不公开微码机制。</p>
+      <div class="try">
+        <div class="th"><b>在 Linux 里看微码版本</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% grep -m1 microcode /proc/cpuinfo</pre>
+          <p>只在 x86 的 Linux 机器上有这一行（可以用《地基》第二十五章的办法开一台虚拟机，但虚拟机里看到的可能是虚拟的值）。Mac 上没有对应的命令。</p>
+        </div>
+      </div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>M. V. Wilkes, “The Best Way to Design an Automatic Calculating Machine”, Manchester University Computer Inaugural Conference, 1951。</li>
+          <li>S. G. Tucker, “Microprogram control for System/360”, <i>IBM Systems Journal</i>, 1967。</li>
+          <li>Intel, “Microcode Update Guidance”（公开文档）；P. Kocher 等, “Spectre Attacks”, 2019。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="19">
+    <div class="mh"><b>主线 · 第 19 步</b><span>微程序控制器</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>控制信号写进一块 ROM</i></p>
+      <p><code>CM</code> 是控制存储器：20 条微指令，每条 22 位微命令加 8 位下址字段。<code>micro_run</code> 照着 ROM 一拍一拍地做，拍数和硬布线那台一模一样。改成字段直接编码，22 位变 15 位。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>用 Verilog 写微程序控制器，控制存储器用 <code>$readmemb</code> 从文件里读；给小芯加一条新指令（比如 <code>SWAP</code>），只改微程序不改电路。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>微指令 <span class="en" data-say="microinstruction">microinstruction</span></b>一拍要发的一组控制信号，写成一行 0 和 1。</div>
+    <div data-l="1"><b>微程序 <span class="en" data-say="microprogram">microprogram</span></b>实现一条机器指令的一串微指令。</div>
+    <div data-l="1"><b>控制存储器 <span class="en" data-say="control store">control store</span></b>放所有微程序的 ROM。</div>
+    <div data-l="2"><b>微命令 <span class="en" data-say="micro-command">micro-command</span></b>最小的控制信号。</div>
+    <div data-l="2"><b>字段直接编码 <span class="en" data-say="field encoding">field encoding</span></b>互斥的微命令编成一个字段，再译码。</div>
+    <div data-l="3"><b>微码更新 <span class="en" data-say="microcode update">microcode update</span></b>开机时加载的、修正处理器行为的微程序。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>每一拍的开关写成一张卡片，一叠卡片放进 ROM，一张张读；好改，稍慢。</div>
+    <div><i>第二层带走</i>取指微程序公用，操作码映射入口；水平型并行快、垂直型短而慢；字段编码 ⌈log₂(n + 1)⌉ 位；CM 容量 = 单元数 × 微指令字长。</div>
+    <div><i>第三层带走</i>威尔克斯让控制器规整；System/360 用微程序统一一个家族；x86 的微码出厂后还能补。</div>
+  </div>
+</section>

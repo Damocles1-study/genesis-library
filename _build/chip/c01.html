@@ -1,0 +1,202 @@
+
+<section class="chap" id="c15" data-vol="卷五 · 指令 · 指令系统">
+  <div class="vol-h">
+    <div class="k">卷五</div>
+    <h2>指令</h2>
+    <p>CPU 只听得懂一种话：一串 0 和 1。哪几位说“做什么”、哪几位说“和谁做”，这套约定叫指令系统。这一卷先定下小芯的 36 条指令，写一个把字母翻成数字的汇编器；再看 if、while、函数调用在机器里是什么样子，写一个一条一条跑的模拟器，以后每一台 CPU 都要和它对答案。</p>
+  </div>
+  <div class="chead">
+    <div class="big">令</div>
+    <div>
+      <div class="no">卷五 · 第十五章</div>
+      <h2>指令系统</h2>
+      <dl><dt>讲什么</dt><dd>一条指令 16 位：前 4 位说做什么，后面说和谁做；五种格式；立即数和偏移；扩展操作码；寻址方式和有效地址；精简和复杂；两遍汇编器和标号</dd><dt>装置</dt><dd>拼一条指令</dd></dl>
+      <div class="crs" data-c="组成"></div>
+      <div class="lvs"><a data-l="1" href="#c15-1">第一层 · 35 分钟</a><a data-l="2" href="#c15-2">第二层 · 55 分钟</a><a data-l="3" href="#c15-3">第三层 · 25 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>小机的指令只有 8 位，前 4 位做什么，后 4 位哪一格。小芯的为什么复杂这么多？</span></div>
+    <div class="l"><i class="j">舅</i><span>因为小芯要说“把 r1 和 r2 加起来放进 r3”，一句话里有三个寄存器。16 位怎样分，才装得下最多的话，这就是指令系统的设计。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>把一条小芯的指令拆成几段，说出每段的意思。</li>
+      <li><span class="lg lg1">一</span>说出汇编器为什么要读两遍。</li>
+      <li><span class="lg lg2">二</span>做扩展操作码的设计题；按各种寻址方式算有效地址，算相对寻址的偏移量。</li>
+      <li><span class="lg lg2">二</span>说出小芯每种格式的取舍，比较定长和变长、精简和复杂指令集。</li>
+      <li><span class="lg lg3">三</span>读懂 RISC-V 的指令格式为什么把立即数拆得七零八落，x86 为什么长短不一。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c15-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：小机的指令（《地基》第十三、十四章）</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>一句话，16 个开关</h3>
+      <p>小芯的一条指令是 16 位。最左边 4 位叫<b>操作码</b>，说“做什么”：0 是做运算，3 是从内存取数，7 是跳转……4 位能编 16 种，小芯用了 12 种。</p>
+      <p>剩下的 12 位说“和谁做”，不同的操作码分法不同。比如 “ADD r3, r1, r2”（把 r1 和 r2 加起来放进 r3）：</p>
+      <div class="fmt"><span class="f0" style="flex:4"><b>0000</b><small>操作码：运算</small></span><span class="f1" style="flex:3"><b>011</b><small>放进 r3</small></span><span class="f2" style="flex:3"><b>001</b><small>r1</small></span><span class="f3" style="flex:3"><b>010</b><small>r2</small></span><span class="f4" style="flex:3"><b>000</b><small>功能：加</small></span></div>
+      <p>写成十六进制是 0650。最后 3 位叫<b>功能码</b>：同一个“运算”操作码下面，再细分成加、减、与、或……8 种。</p>
+
+      <h3>五种分法</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>格式</th><th>12 位怎样分</th><th>例子</th></tr>
+          <tr><td>三个寄存器</td><td>rd、rs、rt 各 3 位 + 功能 3 位</td><td>ADD r3, r1, r2</td></tr>
+          <tr><td>寄存器和小数</td><td>rd、rs 各 3 位 + 6 位的数（−32 到 31）</td><td>ADDI r1, r1, −1；LW r4, 0(r1)</td></tr>
+          <tr><td>一个寄存器和 8 位的数</td><td>rd 3 位 + 8 位的数（0 到 255）</td><td>LLI r2, 10</td></tr>
+          <tr><td>条件跳</td><td>条件 3 位 + 9 位的距离</td><td>BNE loop</td></tr>
+          <tr><td>调用</td><td>12 位的距离</td><td>CALL fact</td></tr>
+        </table>
+      </div>
+      <p>指令里直接写着的数叫<b>立即数</b>。地方太小，所以立即数都不大：想放一个 16 位的大数（比如屏幕地址 F000），要用两条指令，先放低 8 位（LLI），再放高 8 位（LHI）。汇编器给它起了个省事的名字：SET。</p>
+
+      <h3>跳多远，不是跳到哪</h3>
+      <p>跳转指令里写的不是“跳到第几格”，而是“从下一条往前或往后跳几格”。9 位能写 −256 到 255。好处是：程序搬到内存别的地方，这个距离不用改。</p>
+
+      <h3>汇编器为什么读两遍</h3>
+      <p>写程序时，我们给地方起名字（<b>标号</b>），比如 <code>loop:</code>。可是“BNE loop”可能写在 loop 的前面，也可能在后面；如果 loop 在后面，汇编器读到这一行时还不知道 loop 在哪。</p>
+      <p>办法是读两遍：第一遍只数每条指令占几格，记下每个标号的地址；第二遍才真正翻译。主线第 15 步的汇编器就是这样，它把求和程序翻成了这样（左边是地址，中间是机器码）：</p>
+<pre class="out">0000  520D 6200   SET r1, data       ; r1 指着第一个数
+0002  540A        LLI r2, 10         ; 还剩几个
+0003  5600        LLI r3, 0          ; 和
+0004  3840        loop:   LW r4, 0(r1)
+0005  06E0        ADD r3, r3, r4
+0006  2241        ADDI r1, r1, 1
+0007  24BF        ADDI r2, r2, -1    ; 减到 0 时 Z = 1
+0008  75FB        BNE loop</pre>
+      <p>最后一行 75FB：7 是条件跳，010 是“不等于”，后面 9 位是 −5：从下一条（第 9 格）往回跳 5 格，正好是第 4 格 loop。</p>
+      <div class="fig" id="encFig">
+        <div class="fig-label">装置 · 第十五章</div>
+        <h4>拼一条指令</h4>
+        <p class="how">选一条指令，填寄存器和数，看它拼成哪 16 位；或者在下面填一个十六进制的机器码，看它是哪条指令（反汇编）。</p>
+        <div class="row"><label class="lab">指令 <select id="enM"></select></label><label class="lab" id="enF"></label></div>
+        <div class="fmt" id="enFmt"></div>
+        <label class="lab">反过来：机器码（十六进制） <input type="text" id="enH" value="75FB" style="width:5.5em"></label>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="chip-t15a">
+        <div class="th"><b>手翻三条</b></div>
+        <div class="tb"><p>在纸上把 “SUB r2, r5, r1”、“LLI r6, 200”、“ADDI r3, r3, −2” 翻成 16 位二进制和十六进制，再用装置检查。最后一条的 −2 写成 6 位补码是什么？</p></div>
+      </div>
+      <div class="pass" data-id="chip-q15a">
+        <div class="qq" data-a="0"><p>小芯指令最左边 4 位叫什么？</p><ol><li>操作码</li><li>立即数</li><li>功能码</li></ol><p class="ex">说“做什么”。</p></div>
+        <div class="qq" data-in="16"><p>4 位操作码最多能编几种？</p><p class="ex">2 的 4 次方。</p></div>
+        <div class="qq" data-a="2"><p>为什么放 F000 这样的大数要两条指令？</p><ol><li>F000 是负数</li><li>汇编器不会</li><li>一条指令里放数的地方只有 8 位</li></ol><p class="ex">先低 8 位，再高 8 位。</p></div>
+        <div class="qq" data-a="1"><p>跳转指令里写的是什么？</p><ol><li>要跳到的地址</li><li>从下一条往前或往后跳几格</li><li>标号的名字</li></ol><p class="ex">相对的距离，程序搬家不用改。</p></div>
+        <div class="qq" data-a="1"><p>汇编器为什么要读两遍？</p><ol><li>读一遍会累</li><li>标号可能写在用它的指令后面，第一遍先记下所有标号的地址</li><li>为了检查拼写</li></ol><p class="ex">第二遍才翻译。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c15-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：指令格式、扩展操作码、寻址方式、CISC 和 RISC</span><span class="tm">约 55 分钟</span><span class="sum">小芯的五种格式和取舍；扩展操作码的设计和计数；有效地址和相对寻址的偏移；定长和变长；按字节编址时 PC 的增量；一张小芯指令表。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>零到三地址指令、九种寻址方式（立即、直接、间接、寄存器、寄存器间接、相对、基址、变址、堆栈）和它们的访存次数、RISC 和 CISC 的对比，见《地基》<a href="../base/two.html#c14">第十四章第二层</a>。这里补指令格式的设计计算。</p>
+      <h3>小芯的格式和取舍</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>操作码</th><th>指令</th><th>格式（12 位）</th><th>改标志</th></tr>
+          <tr><td>0</td><td>ADD SUB AND OR XOR SHL SHR SAR</td><td>rd rs rt 功能3</td><td>是</td></tr>
+          <tr><td>1</td><td>MUL MULH DIV REM</td><td>rd rs rt 功能3</td><td>N Z</td></tr>
+          <tr><td>2</td><td>ADDI</td><td>rd rs 立即数6（−32—31）</td><td>是</td></tr>
+          <tr><td>3、4</td><td>LW、SW</td><td>rd rs 偏移6：地址 = rs + 偏移（基址寻址）</td><td>否</td></tr>
+          <tr><td>5、6</td><td>LLI、LHI</td><td>rd 0 立即数8</td><td>否</td></tr>
+          <tr><td>7</td><td>B BEQ BNE BLT BGE BLO BHS BMI</td><td>条件3 偏移9：目标 = PC + 1 + 偏移（相对寻址）</td><td>否</td></tr>
+          <tr><td>8</td><td>JAL（CALL）</td><td>偏移12，下一条的地址存进 r7</td><td>否</td></tr>
+          <tr><td>9</td><td>JR（RET = JR r7）</td><td>— rs —（寄存器间接）</td><td>否</td></tr>
+          <tr><td>10</td><td>HALT EI DI IRET MFE MTE</td><td>功能3 rs</td><td>IRET 还原</td></tr>
+          <tr><td>11</td><td>FADD FSUB FMUL</td><td>rd rs rt 功能3</td><td>否</td></tr>
+        </table>
+      </div>
+      <p>设计上的几个选择：<b>定长 16 位</b>（取指、译码简单，流水线好做；代价是立即数小）；<b>load/store 结构</b>（只有 LW、SW 访存，运算都在寄存器之间，第三部的各种 CPU 都因此简单）；<b>寄存器号在每种格式里尽量待在同一个位置</b>（rd 总在 11—9 位，rs 总在 8—6 位），译码时不用先看操作码就能去读寄存器；<b>操作码 0、1、10、11 下面再分功能码</b>，这是一种扩展操作码。</p>
+      <h3>扩展操作码</h3>
+      <p>指令字长固定、地址码个数不同时，可以让地址码少的指令“借用”地址码的位置来扩展操作码。规则：短的操作码不能是长操作码的前缀（否则译码分不清）。设计题的算法：从地址最多的指令开始分，留出若干个编码作为“扩展窗口”给下一类。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某机指令字长 16 位，每个地址码 4 位，采用扩展操作码。要求：三地址指令 14 条、二地址指令若干条、一地址指令 31 条、零地址指令 16 条。问二地址指令最多能有几条？</p>
+        <details><summary>看解答</summary><div>
+          <p>三地址：操作码 4 位，共 16 个编码，用 14 个，留 2 个扩展（1110、1111）。二地址：操作码 8 位，可用 2 × 16 = 32 个编码，设用了 x 条，留 32 − x 个扩展。一地址：操作码 12 位，可用 (32 − x) × 16 个编码，要容纳 31 条，还要给零地址留扩展。零地址 16 条只需要 1 个一地址编码扩展出来（16 位操作码，16 个）。所以 (32 − x) × 16 ≥ 31 + 1 = 32，32 − x ≥ 2，x ≤ 30。二地址指令最多 30 条。</p>
+        </div></details>
+      </div>
+      <h3>有效地址和相对寻址</h3>
+      <p>小芯按字编址、每条指令一个字，所以“下一条”是 PC + 1。按字节编址、指令长 2 字节或 4 字节的机器，取指以后 PC 已经加了 2 或 4，相对寻址的目标 = (PC + 指令长度) + 偏移 × 比例（RISC-V 和 ARM 的偏移以 2 或 4 字节为单位，省下最低几位）。408 题目常问“偏移量是多少”或“目标地址是多少”，关键是先弄清 PC 在什么时候已经加过。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某机按字节编址，指令长 2 字节，转移指令采用相对寻址，偏移量 8 位补码，以字节为单位，取指后 PC 自动加 2。（1）某转移指令存放在 2000H，偏移量为 E6H，转移目标地址是多少？（2）若要从 2000H 转到 1F80H，偏移量应为多少，能否实现？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）E6H 作为 8 位补码是 −26，目标 = 2000H + 2 − 26 = 2002H − 1AH = 1FE8H。</p>
+          <p>（2）偏移 = 1F80H − 2002H = −130，超出 8 位补码的范围 −128—127，不能用一条相对转移实现，要先跳到中间或改用寄存器间接转移。</p>
+        </div></details>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>定长指令和变长指令各有什么好处？为什么现在的 x86 处理器内部还要把指令翻成定长的“微操作”？</p>
+        <details><summary>看要点</summary><div><p>定长：取指和译码简单、可以并行译码多条（下一条从哪开始一眼就知道）、适合流水线；代价是代码密度低、立即数受限。变长：常用指令短、代码紧凑、立即数可以很大；代价是找指令边界本身就要串行解析，宽发射的译码器很难做。x86 处理器在前端把变长指令译成内部的定长微操作，后端按 RISC 的方式乱序执行，并用微操作缓存避免反复译码。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q15b">
+        <div class="qq" data-a="1"><p>小芯的 LW r4, 3(r1) 用的是哪种寻址？</p><ol><li>立即寻址</li><li>基址寻址（寄存器 + 偏移）</li><li>间接寻址</li></ol><p class="ex">地址 = r1 + 3。</p></div>
+        <div class="qq" data-in="-5"><p>小芯第 8 格的 BNE 要跳到第 4 格，偏移量是几？</p><p class="ex">4 − (8 + 1) = −5。</p></div>
+        <div class="qq" data-a="2"><p>扩展操作码的基本规则是？</p><ol><li>所有操作码一样长</li><li>短操作码要比长操作码多</li><li>短操作码不能是长操作码的前缀</li></ol><p class="ex">否则译码时分不清。</p></div>
+        <div class="qq" data-a="0"><p>指令字长 16 位、地址码 4 位，三地址指令用了 15 个编码，留给二地址指令扩展的编码有几个？</p><ol><li>16</li><li>1</li><li>15</li></ol><p class="ex">留 1 个编码，后面 4 位可扩展出 16 个二地址操作码。</p></div>
+        <div class="qq" data-a="1"><p>为什么小芯把寄存器号尽量放在固定位置？</p><ol><li>好看</li><li>译码时不必先看操作码，就能同时去读寄存器堆</li><li>省一位</li></ol><p class="ex">RISC-V 也这样做。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c15-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">RISC-V、ARM64、x86 的编码</span><span class="tm">约 25 分钟</span><span class="sum">RISC-V 为了让寄存器字段永远不动，把立即数拆开放；压缩指令扩展；AArch64 定长 32 位；x86 一条指令 1 到 15 字节；宏融合。</span></div>
+    <div class="lyb">
+      <h3>RISC-V：寄存器不动，立即数拆开</h3>
+      <p>RISC-V 的基本指令 32 位，六种格式（R、I、S、B、U、J）。它坚持一条规矩：rs1、rs2、rd 三个寄存器字段在所有格式里位置都一样，符号位永远在最高位。于是 S 型（存数）和 B 型（分支）的立即数被拆成两三段，分散在不同的位置，看起来很乱，可是硬件读寄存器、做符号扩展都不用等译码完成。小芯学了这一半：寄存器字段尽量固定。</p>
+      <p>RISC-V 还有可选的 C 扩展：常用指令有 16 位的压缩写法，程序可以变小两到三成，16 位和 32 位指令混在一起，靠最低两位区分。ARM 早年的 Thumb 也是这个思路。</p>
+      <h3>AArch64 和 x86</h3>
+      <p>AArch64 全部是 32 位定长指令，有 31 个通用寄存器，立即数编码很巧（比如逻辑运算的立即数是“重复的位模式”）。x86 一条指令 1 到 15 字节：前缀、操作码（1 到 3 字节）、ModRM、SIB、偏移、立即数，层层叠加，是四十多年兼容的结果。现代处理器还会做<b>宏融合</b>：把相邻的“比较 + 条件跳转”两条指令在译码时合成一个内部操作。</p>
+      <div class="try">
+        <div class="th"><b>看看 arm64 的机器码</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="enc.c">int f(int a, int b) { return a - b; }</pre>
+<pre class="sh">% clang -O2 -c enc.c -o enc.o
+% objdump -d enc.o</pre>
+          <p>会看到 <code>sub w0, w0, w1</code> 对应 4 个字节的机器码（小端存放）。《地基》第十四章第三层逐位拆过一条 <code>add</code>，可以照着拆这条 <code>sub</code>。</p>
+        </div>
+      </div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>The RISC-V Instruction Set Manual, Volume I：第 2 章（基本格式）和 C 扩展。</li>
+          <li>A. Waterman, “Design of the RISC-V Instruction Set Architecture”, 博士论文, UC Berkeley, 2016：立即数编码的取舍。</li>
+          <li>Arm Architecture Reference Manual（Armv8-A）；Intel SDM Vol. 2：指令格式。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="15">
+    <div class="mh"><b>主线 · 第 15 步</b><span>汇编器</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>小芯的指令系统和两遍汇编器</i></p>
+      <p><code>asm</code> 第一遍只数地址、记下标号，第二遍才翻译；认 36 条指令和几个伪指令（SET、CMP、MOV、PUSH、POP、CALL、RET）。<code>dis</code> 能把机器码翻回去。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>用 C 写同一个汇编器（或者给 Python 版加上 <code>.include</code> 和宏）；写一份小芯的指令手册，每条指令一行：格式、操作、改不改标志。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>操作码 <span class="en" data-say="opcode">opcode</span></b>指令里说“做什么”的那几位。</div>
+    <div data-l="1"><b>立即数 <span class="en" data-say="immediate">immediate</span></b>直接写在指令里的数。</div>
+    <div data-l="1"><b>标号 <span class="en" data-say="label">label</span></b>给程序里一个地方起的名字。</div>
+    <div data-l="2"><b>扩展操作码 <span class="en" data-say="expanding opcode">expanding opcode</span></b>地址码少的指令借用地址码的位置当操作码。</div>
+    <div data-l="2"><b>有效地址 <span class="en" data-say="effective address">effective address</span></b>按寻址方式算出来的、真正要访问的地址。</div>
+    <div data-l="3"><b>宏融合 <span class="en" data-say="macro fusion">macro-fusion</span></b>把相邻的两条指令在译码时合成一个操作。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>一条指令 = 做什么 + 和谁做；立即数装不下就分两次放；跳转写的是距离；汇编器读两遍，先记标号。</div>
+    <div><i>第二层带走</i>扩展操作码从地址多的开始分，留扩展窗口；相对寻址先弄清 PC 加过没有；定长利于流水线，变长利于代码密度。</div>
+    <div><i>第三层带走</i>RISC-V 让寄存器字段永远不动，立即数为此拆散；x86 的变长是历史，处理器内部再翻成定长的微操作。</div>
+  </div>
+</section>

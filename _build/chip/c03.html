@@ -1,0 +1,191 @@
+
+<section class="chap" id="c17" data-vol="卷六 · 控制 · 数据通路">
+  <div class="vol-h">
+    <div class="k">卷六</div>
+    <h2>控制</h2>
+    <p>零件有了，指令定了。剩下的问题是：每一拍，哪些线要通、哪些寄存器要收数、ALU 做哪种运算？管这些的叫控制器。这一卷搭三台小芯：一拍做完一条的单周期，一拍只做一步的多周期（控制器是一台状态机），和把每一拍的命令写进一块 ROM 的微程序控制器。</p>
+  </div>
+  <div class="chead">
+    <div class="big">通</div>
+    <div>
+      <div class="no">卷六 · 第十七章</div>
+      <h2>数据通路</h2>
+      <dl><dt>讲什么</dt><dd>零件之间的路；控制信号像一排开关，决定哪条路通；单周期 CPU：一拍走完取指、读寄存器、算、访存、写回；控制器就是一张真值表；一拍多长要看最慢的那条指令；单总线 CPU 的微操作</dd><dt>装置</dt><dd>一条指令走过哪些路</dd></dl>
+      <div class="crs" data-c="组成"></div>
+      <div class="lvs"><a data-l="1" href="#c17-1">第一层 · 35 分钟</a><a data-l="2" href="#c17-2">第二层 · 60 分钟</a><a data-l="3" href="#c17-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>寄存器堆、ALU、内存都搭好了。怎样让它们一起干活？</span></div>
+    <div class="l"><i class="j">舅</i><span>用线连起来，在路口装上开关。每条指令要走的路不一样，开关怎么拨，就是控制器的事。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出数据通路和控制信号各是什么，举一个控制信号的例子。</li>
+      <li><span class="lg lg1">一</span>说出单周期 CPU 的一拍为什么要按最慢的那条指令来定。</li>
+      <li><span class="lg lg2">二</span>写出单周期小芯每类指令的控制信号；算各类指令的路径延迟和时钟周期。</li>
+      <li><span class="lg lg2">二</span>写出单总线 CPU 上一条指令的微操作序列和每一拍的控制信号。</li>
+      <li><span class="lg lg3">三</span>说出真实处理器为什么没有单周期的，软核和 FPGA 上的取舍。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c17-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：寄存器堆、ALU、多路选择器</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>路和开关</h3>
+      <p>想象一座小城：PC、指令存储器、寄存器堆、ALU、数据存储器是几栋房子，数沿着路在房子之间跑。这些路叫<b>数据通路</b>。</p>
+      <p>路口有开关：ALU 的第二个数，是从寄存器来，还是从指令里的立即数来？写进寄存器的，是 ALU 算出来的，还是从内存读来的？要不要写内存？每一个这样的开关，就是一个<b>控制信号</b>。</p>
+      <div class="mc">
+        <h5>红石里的开关</h5>
+        <p>红石电路里，用一根拉杆控制活塞推开或挡住一条红石线，就是一个控制信号。CPU 里有十几根这样的“拉杆”，每一拍都按指令自动拨好。</p>
+      </div>
+
+      <h3>一拍走完一条</h3>
+      <p>最简单的 CPU 叫<b>单周期</b>：一拍之内，一条指令从头走到尾：</p>
+      <ol class="steps">
+        <li><b>取指</b>：按 PC 从指令存储器里拿出这条指令。</li>
+        <li><b>读寄存器</b>：按指令里的寄存器号，从寄存器堆读出两个数。</li>
+        <li><b>算</b>：ALU 算（加减、比较，或者算出要访问的地址）。</li>
+        <li><b>访存</b>：取数指令读内存，存数指令写内存。</li>
+        <li><b>写回</b>：把结果写进寄存器；PC 变成下一条的地址。</li>
+      </ol>
+      <p>控制器看一眼操作码，就把所有开关拨好。它其实就是一张表：每种指令一行，每个开关一列。主线第 17 步的这张表（节选）：</p>
+<pre class="out">指令    写寄存器 第二个数用立即数 读内存 写内存 写回选谁
+运算       1           0          0     0     ALU
+LW         1           1          1     0     内存
+SW         0           1          0     1      —
+B 系列     0           0          0     0      —</pre>
+      <p>这一步用第三章用门搭的 ALU 跑了三个程序，结果和标准答案一模一样。</p>
+
+      <h3>一拍要多长</h3>
+      <p>麻烦来了：不同的指令走的路长短不一样。取数指令要走完五段，最长；跳转指令只走两段。可是一拍的长度只能有一个，只好按<b>最慢的那条</b>来定。主线第 17 步数了门：</p>
+<pre class="out">每类指令的路径： {'运算': 83, '乘除': 578, 'LW': 123, 'SW': 120, '分支': 73, 'JAL': 76}
+时钟周期要按最慢的那一类定： 578 个门延迟；要是没有乘除指令，就是 123</pre>
+      <p>乘法要在一拍里做完，就要 16 行加法器叠起来，一拍长得吓人。每条指令都得陪着乘法等。这就是下一章要解决的问题。</p>
+      <div class="fig" id="dpFig">
+        <div class="fig-label">装置 · 第十七章</div>
+        <h4>一条指令走过哪些路</h4>
+        <p class="how">点“下一条”，单周期小芯执行求和程序的下一条指令。亮起来的是这条指令用到的部件和路，下面是这一拍拨好的控制信号。</p>
+        <div class="row"><button class="btn pri" data-x="step">下一条</button><button class="btn" data-x="re">重来</button></div>
+        <svg class="dp" id="dpSvg" viewBox="0 0 720 300"></svg>
+        <div class="sigs"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="chip-t17a">
+        <div class="th"><b>拨开关</b></div>
+        <div class="tb"><p>不看表，自己想：“ADDI r1, r1, 1” 要用到哪几个部件？“写寄存器”“第二个数用立即数”“读内存”三个开关各该拨成几？再用装置一条一条走到这条指令，对一对。</p></div>
+      </div>
+      <div class="pass" data-id="chip-q17a">
+        <div class="qq" data-a="1"><p>控制信号是什么？</p><ol><li>数据本身</li><li>决定哪条路通、哪个部件干活的开关</li><li>时钟</li></ol><p class="ex">像红石里控制活塞的拉杆。</p></div>
+        <div class="qq" data-a="2"><p>存数指令 SW 要不要写寄存器？</p><ol><li>要</li><li>有时要</li><li>不要</li></ol><p class="ex">它写内存，不写寄存器。</p></div>
+        <div class="qq" data-a="0"><p>单周期 CPU 的一拍按什么来定？</p><ol><li>最慢的那条指令</li><li>最快的那条</li><li>平均</li></ol><p class="ex">一拍只能有一个长度。</p></div>
+        <div class="qq" data-a="1"><p>五段里，哪一段只有取数和存数指令用？</p><ol><li>取指</li><li>访存</li><li>写回</li></ol><p class="ex">只有它们碰数据存储器。</p></div>
+        <div class="qq" data-in="5"><p>单周期里，一条指令从头到尾分几段？</p><p class="ex">取指、读寄存器、算、访存、写回。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c17-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：数据通路的功能和基本结构、指令执行过程、控制信号</span><span class="tm">约 60 分钟</span><span class="sum">数据通路由操作元件和状态元件组成；单周期小芯的控制信号表和路径延迟；单总线结构的数据通路和微操作序列（取指、取操作数、执行）；专用通路；一道单总线微操作大题。</span></div>
+    <div class="lyb">
+      <h3>两种元件</h3>
+      <p>数据通路里有两种元件：<b>组合元件</b>（操作元件：ALU、加法器、多路选择器、译码器，输出只取决于当前输入）和<b>时序元件</b>（状态元件：PC、寄存器堆、存储器、流水线寄存器，在时钟沿改变状态）。一拍的时间 ≥ 从一个状态元件出发、穿过组合元件、到下一个状态元件的最长路径（再加建立时间等，《地基》第十一章第二层的 T<sub>c</sub> ≥ t<sub>pcq</sub> + t<sub>pd</sub> + t<sub>setup</sub>）。</p>
+      <h3>单周期小芯</h3>
+      <p>主线第 17 步的 <code>sc_step</code> 一拍做完一条：① 用 PC 取指；② 查 <code>CONTROL</code> 表（操作码 → 9 个控制信号）；③ 读寄存器堆两个读口（存数和 LHI 的第二个读口读 rd，其余读 rt）；④ 多路选择器挑 ALU 的第二个操作数（寄存器或符号扩展后的 6 位立即数）；⑤ ALU；⑥ 读或写数据存储器；⑦ 多路选择器挑写回的值（ALU、内存、立即数、拼高位、PC+1、乘除、浮点）；⑧ 算下一个 PC（PC+1、分支目标、跳转目标或寄存器）；⑨ 时钟沿：寄存器堆、PC 一起更新。</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>指令</th><th>写寄存器</th><th>用立即数</th><th>读内存</th><th>写内存</th><th>写回选谁</th><th>条件分支</th><th>跳转</th><th>改标志</th></tr>
+          <tr><td>运算</td><td>1</td><td>0</td><td>0</td><td>0</td><td>ALU</td><td>0</td><td>0</td><td>1</td></tr>
+          <tr><td>乘除</td><td>1</td><td>0</td><td>0</td><td>0</td><td>乘除</td><td>0</td><td>0</td><td>1</td></tr>
+          <tr><td>ADDI</td><td>1</td><td>1</td><td>0</td><td>0</td><td>ALU</td><td>0</td><td>0</td><td>1</td></tr>
+          <tr><td>LW</td><td>1</td><td>1</td><td>1</td><td>0</td><td>内存</td><td>0</td><td>0</td><td>0</td></tr>
+          <tr><td>SW</td><td>0</td><td>1</td><td>0</td><td>1</td><td>—</td><td>0</td><td>0</td><td>0</td></tr>
+          <tr><td>LLI / LHI</td><td>1</td><td>0</td><td>0</td><td>0</td><td>立即数 / 拼高位</td><td>0</td><td>0</td><td>0</td></tr>
+          <tr><td>B 系列</td><td>0</td><td>0</td><td>0</td><td>0</td><td>—</td><td>1</td><td>0</td><td>0</td></tr>
+          <tr><td>JAL / JR</td><td>1 / 0</td><td>0</td><td>0</td><td>0</td><td>PC+1 / —</td><td>0</td><td>1 / 2</td><td>0</td></tr>
+        </table>
+      </div>
+      <p>路径延迟（本书的门延迟单位）：取指 40、读寄存器 7、ALU 33、访存 40、写回 3、单拍乘法器 528。LW = 40 + 7 + 33 + 40 + 3 = 123；乘除 = 40 + 7 + 528 + 3 = 578。单周期的 CPI 是 1，但时钟周期 = 最长路径。</p>
+      <h3>单总线 CPU 的微操作</h3>
+      <p>408 更常考另一种数据通路：<b>单总线</b>。所有寄存器（PC、MAR、MDR、IR、通用寄存器、ALU 的暂存器 Y 和结果寄存器 Z）都挂在一条内部总线上，同一拍只能有一个部件往总线上送数（out 信号），可以有多个部件从总线收数（in 信号）。ALU 的一个输入固定来自 Y，另一个来自总线，结果先放进 Z。于是一条指令要拆成很多拍，每一拍的动作叫<b>微操作</b>。</p>
+      <p>取指周期（每条指令都一样）：</p>
+      <ol class="steps">
+        <li>PC → MAR，1 → R（控制信号 PCout、MARin、MemR）</li>
+        <li>M(MAR) → MDR，(PC) + 1 → PC</li>
+        <li>MDR → IR，OP(IR) → 控制器（MDRout、IRin）</li>
+      </ol>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>单总线 CPU（结构如上），写出指令 <code>ADD R0, (R1)</code>（功能：R0 ← (R0) + M[(R1)]）执行阶段的微操作序列和控制信号。</p>
+        <details><summary>看解答</summary><div>
+          <ol class="steps">
+            <li>R1 → MAR，1 → R：R1out、MARin、MemR</li>
+            <li>M(MAR) → MDR：（存储器读）</li>
+            <li>MDR → Y：MDRout、Yin</li>
+            <li>(R0) + (Y) → Z：R0out、ADD、Zin</li>
+            <li>Z → R0：Zout、R0in</li>
+          </ol>
+          <p>加上取指的 3 拍，这条指令共 8 拍。若改成双总线或专用通路，第 3、4 步可以合并，拍数减少，代价是更多的线和多路选择器。</p>
+        </div></details>
+      </div>
+      <p><b>专用通路</b>（本章的单周期小芯就是）：部件之间有专门的连线，冲突少、并行多，但线多、选择器多。单总线省线，但每拍只能传一个数。</p>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么没有人做真正的单周期 CPU？</p>
+        <details><summary>看要点</summary><div><p>时钟周期被最慢的指令拖住；同一拍里取指和访存都要用存储器，必须分开指令和数据存储器（也就是要有两块）；复杂运算（乘除、浮点）塞进一拍不现实；功能部件在一拍的大部分时间里闲着。实际处理器用多周期或流水线：一拍只做一段，让部件轮流或同时被不同的指令使用。单周期主要用来教学：控制最简单，正确性最容易验证。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q17b">
+        <div class="qq" data-a="1"><p>下列哪个是状态元件？</p><ol><li>ALU</li><li>寄存器堆</li><li>多路选择器</li></ol><p class="ex">在时钟沿改变状态。</p></div>
+        <div class="qq" data-in="123"><p>按本书的数，单周期小芯 LW 的路径延迟是多少？</p><p class="ex">40 + 7 + 33 + 40 + 3。</p></div>
+        <div class="qq" data-a="0"><p>单总线 CPU 中，同一拍里能往总线送数的部件有几个？</p><ol><li>一个</li><li>两个</li><li>任意多</li></ol><p class="ex">只能一个送，可以多个收。</p></div>
+        <div class="qq" data-a="2"><p>取指周期第 2 拍做什么？</p><ol><li>PC → MAR</li><li>MDR → IR</li><li>M(MAR) → MDR，PC + 1 → PC</li></ol><p class="ex">读存储器的同时让 PC 加一。</p></div>
+        <div class="qq" data-a="1"><p>单总线结构里，ALU 的一个输入为什么要先放进 Y？</p><ol><li>Y 比较快</li><li>总线同一拍只能传一个数，另一个操作数要先存起来</li><li>为了做减法</li></ol><p class="ex">两个操作数要分两拍送。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c17-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">软核、FPGA、门控时钟</span><span class="tm">约 20 分钟</span><span class="sum">在 FPGA 上，小而慢的多周期核往往比单周期更划算；有名的小 RISC-V 软核；数据通路里大部分时间闲着的部件，用门控时钟省电。</span></div>
+    <div class="lyb">
+      <h3>FPGA 上的小芯</h3>
+      <p>把 Verilog 写的 CPU 下载到 FPGA 上，就是一个“软核”。FPGA 上的存储器块（BRAM）通常要一拍才能读出数据，单周期做不成；多周期或很短的流水线反而更自然。开源的 PicoRV32（一个小而慢、按多周期设计的 RISC-V 核）、VexRiscv（可配置流水线）都是常被拿来学习的例子。主线第 17—20 步的第二层任务，就是把小芯一步一步写成这样的软核。</p>
+      <h3>闲着的部件</h3>
+      <p>单周期的一拍里，乘法器只在乘法指令时有用；运算指令时数据存储器闲着。真实芯片里，闲着的部件也在耗电（时钟在翻转、线在充放电）。<b>门控时钟</b>在部件不用时关掉它的时钟，是最常用的省电手段之一（《地基》第十一章第三层）。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>D. A. Patterson, J. L. Hennessy,《计算机组成与设计》第四章：单周期数据通路的标准讲法。</li>
+          <li>唐朔飞《计算机组成原理》第八、九章：单总线结构和微操作。</li>
+          <li>YosysHQ/picorv32、SpinalHDL/VexRiscv：两个开源 RISC-V 软核（GitHub）。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="17">
+    <div class="mh"><b>主线 · 第 17 步</b><span>单周期 CPU</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>数据通路和主控制器的真值表</i></p>
+      <p><code>CONTROL</code> 是一张真值表：每种指令要哪些控制信号。<code>sc_step</code> 一拍走完取指、读寄存器、ALU、访存、写回，这一步用门搭的 ALU 跑三个程序，和标准答案一样。时钟周期要按最慢的那条路定。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>用 Verilog 写单周期小芯（寄存器堆、ALU、主控制器、指令和数据存储器各一个模块），用 <code>$readmemh</code> 装程序；Python 的汇编器输出十六进制文件，两边对比寄存器。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>数据通路 <span class="en" data-say="datapath">datapath</span></b>数在部件之间跑的路。</div>
+    <div data-l="1"><b>控制信号 <span class="en" data-say="control signal">control signal</span></b>决定路怎么通、部件做什么的开关。</div>
+    <div data-l="1"><b>单周期 <span class="en" data-say="single cycle">single-cycle</span></b>一拍做完一整条指令。</div>
+    <div data-l="2"><b>微操作 <span class="en" data-say="micro-operation">micro-operation</span></b>一拍里做的一个最小动作，比如 PC → MAR。</div>
+    <div data-l="2"><b>单总线 <span class="en" data-say="single bus">single bus</span></b>CPU 内部所有寄存器挂在同一条总线上。</div>
+    <div data-l="3"><b>软核 <span class="en" data-say="soft core">soft core</span></b>用硬件描述语言写、下载到 FPGA 上的 CPU。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>数据走路，控制信号拨开关；单周期一拍走完五段；一拍只能有一个长度，要等最慢的那条。</div>
+    <div><i>第二层带走</i>控制器是“操作码 → 控制信号”的真值表；周期 = 最长路径；单总线一拍一个数，微操作序列要一步步写。</div>
+    <div><i>第三层带走</i>真实处理器没有单周期的；FPGA 上小而慢的核更划算；闲着的部件用门控时钟关掉。</div>
+  </div>
+</section>

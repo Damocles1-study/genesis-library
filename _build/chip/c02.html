@@ -1,0 +1,207 @@
+
+<section class="chap" id="c16" data-vol="卷五 · 指令 · 程序的机器级表示">
+  <div class="chead">
+    <div class="big">码</div>
+    <div>
+      <div class="no">卷五 · 第十六章</div>
+      <h2>程序的机器级表示</h2>
+      <dl><dt>讲什么</dt><dd>如果……就……，在机器里是“比一比，不对就跳过去”；循环是“跳回去”；调用函数要记住回哪儿，套着调用要用栈；条件码和有无符号；一条一条跑的模拟器，以后当标准答案</dd><dt>装置</dt><dd>小芯模拟器</dd></dl>
+      <div class="crs" data-c="组成"></div>
+      <div class="lvs"><a data-l="1" href="#c16-1">第一层 · 35 分钟</a><a data-l="2" href="#c16-2">第二层 · 60 分钟</a><a data-l="3" href="#c16-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>小蟒里有 if、while、def。可是小芯的指令里一个都没有啊。</span></div>
+    <div class="l"><i class="j">舅</i><span>它只有“比一比”和“跳”。if、while、def 全是用这两样拼出来的，编译器替你拼。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>把一个 if 和一个 while 改写成“比较 + 跳转”。</li>
+      <li><span class="lg lg1">一</span>说出调用函数时为什么要记住“回哪儿”，套着调用为什么要用栈。</li>
+      <li><span class="lg lg2">二</span>读懂 IA-32 和小芯的选择、循环、switch、过程调用的汇编；按有无符号选条件转移；算指令比例和平均 CPI。</li>
+      <li><span class="lg lg2">二</span>用模拟器单步跑一个程序，看寄存器和标志怎样变。</li>
+      <li><span class="lg lg3">三</span>说出编译器怎样把分支变成条件选择，模拟器（QEMU、Spike）和二进制翻译在做什么。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c16-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：小蟒的 if、while、def；上一章的指令</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>如果……就……</h3>
+      <p>小蟒里写：</p>
+<pre class="code" data-k="if.py">if a == b:
+    c = 1
+c = c + 2</pre>
+      <p>小芯没有 if。它这样做：先<b>比一比</b>（CMP，就是做一次减法，只看四盏灯）；如果<b>不相等</b>，就<b>跳过</b>“c = 1”那一句：</p>
+<pre class="code" data-k="if.s">        CMP r1, r2      ; a 在 r1，b 在 r2
+        BNE skip        ; 不相等：跳过下一句
+        LLI r3, 1       ; c = 1
+skip:   ADDI r3, r3, 2  ; c = c + 2</pre>
+      <p>注意：小蟒里写的是“相等就做”，机器里变成了“不相等就跳过”。</p>
+
+      <h3>一遍一遍</h3>
+      <p>while 是“做完了跳回开头再比一次”。上一章的求和程序就是一个循环：减一个数，不是 0 就跳回 loop。</p>
+
+      <h3>调用函数：记住回哪儿</h3>
+      <p>小蟒里调用一个函数，做完会回到调用它的地方继续。机器里，CALL 做两件事：把“下一条的地址”存进 r7，再跳到函数开头。函数做完，RET 就是“跳到 r7 里写的地址”。</p>
+      <p>可是如果函数里又调用了别的函数，r7 会被盖掉，就回不去了。办法是：调用别人之前，先把 r7 放进<b>栈</b>（一摞盘子，《地基》第二十章），回来以后再拿出来。递归的阶乘程序就是这样做的：</p>
+<pre class="code" data-k="fact.s">more:   PUSH r7            ; 记住回哪儿
+        PUSH r1            ; 记住 n
+        ADDI r1, r1, -1
+        CALL fact          ; r1 = fact(n - 1)
+        POP r2
+        MUL r1, r1, r2     ; r1 = fact(n - 1) × n
+        POP r7
+        RET</pre>
+
+      <h3>标准答案</h3>
+      <p>主线第 16 步写了一个<b>指令集模拟器</b>：用 Python 一条一条地做小芯的指令，取指、拆开、照着做。它不管电路怎么搭，只管“每条指令做完以后，寄存器和内存应该是什么样”。后面我们要搭四台不同的 CPU，每一台都要和它对答案，一个寄存器都不许错。它跑出来的结果：</p>
+<pre class="out">求和：输出 55；走了 58 条（运算 36，取数 10，分支 10，存数 1，系统 1）
+阶乘：输出 5040；走了 110 条（运算 49，跳转 16，存数 15，取数 14，分支 8，乘除 7，系统 1）
+排序：输出 -8 -3 0 2 5 7 9 12；走了 297 条（运算 127，分支 71，取数 64，存数 34，系统 1）</pre>
+      <div class="fig" id="simFig">
+        <div class="fig-label">装置 · 第十六章</div>
+        <h4>小芯模拟器</h4>
+        <p class="how">左边是汇编程序，可以改；点“汇编”，右边是机器码。“一条”单步执行，黄色是下一条要做的；看寄存器、四盏灯和输出。三个按钮装入主线里的三个程序。</p>
+        <div class="btns" data-m></div>
+        <div class="asmbox"><textarea id="smSrc" spellcheck="false" aria-label="汇编程序"></textarea><div class="lst" id="smLst"></div></div>
+        <div class="row"><button class="btn pri" data-x="asm">汇编</button><button class="btn" data-x="step">一条</button><button class="btn" data-x="run">跑完</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="regs" id="smRegs"></div>
+        <div class="lights" id="smF"></div>
+        <div class="con" id="smOut"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="chip-t16a">
+        <div class="th"><b>写一个循环</b></div>
+        <div class="tb"><p>在模拟器里写一个程序：从 10 数到 1，每个数都打印出来（往 FFF0 写一个数就是打印）。提示：用 SET 把 FFF0 放进一个寄存器；ADDI 减一；BNE 跳回去。写不出来，就先把求和程序改一改。</p></div>
+      </div>
+      <div class="pass" data-id="chip-q16a">
+        <div class="qq" data-a="1"><p>小芯怎样做“如果 a 等于 b”？</p><ol><li>有一条 IF 指令</li><li>先比较，不相等就跳过那几句</li><li>做不了</li></ol><p class="ex">比一比 + 跳。</p></div>
+        <div class="qq" data-a="0"><p>循环在机器里是什么？</p><ol><li>跳回去</li><li>一条 LOOP 指令</li><li>重复写很多遍</li></ol><p class="ex">条件满足就跳回开头。</p></div>
+        <div class="qq" data-a="2"><p>CALL 把什么存进 r7？</p><ol><li>函数的地址</li><li>参数</li><li>下一条指令的地址（回哪儿）</li></ol><p class="ex">RET 就跳回那里。</p></div>
+        <div class="qq" data-a="1"><p>函数里再调用别的函数，为什么要先把 r7 放进栈？</p><ol><li>r7 太大了</li><li>再次 CALL 会把 r7 盖掉，就回不去了</li><li>栈比较快</li></ol><p class="ex">一摞盘子，后放的先拿。</p></div>
+        <div class="qq" data-a="0"><p>指令集模拟器在主线里是做什么用的？</p><ol><li>当标准答案，给后面每台 CPU 对答案</li><li>画电路</li><li>算延迟</li></ol><p class="ex">它只管每条指令做完应该是什么样。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c16-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：程序的机器级代码表示（选择、循环、过程调用）</span><span class="tm">约 60 分钟</span><span class="sum">IA-32 的常用指令和条件转移；if-else、循环、switch 跳转表的机器级样子；有符号和无符号用不同的条件；过程调用：参数、返回值、栈帧、保存寄存器；指令比例和 CPI。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>栈帧、call/ret、push/pop、leave、参数在 8(%ebp)（IA-32）或 x0—x7（arm64）里，见《地基》<a href="../base/three.html#c20">第二十章第二层</a>；arm64 的 cmp 和条件分支见<a href="../base/two.html#c14">第十四章</a>。408 的机器级表示以 IA-32 为主，教材里常见 AT&amp;T 格式（源在前、目的在后、寄存器带 %），也有用 Intel 格式的，题目会给出约定。下面用 Intel 格式（目的在前），右边对照小芯。</p>
+      <h3>条件转移看的是标志</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>C 里的比较（cmp a, b 以后）</th><th>有符号（IA-32 / 小芯）</th><th>无符号（IA-32 / 小芯）</th></tr>
+          <tr><td>a == b / a != b</td><td colspan="2">je / BEQ；jne / BNE（看 ZF）</td></tr>
+          <tr><td>a &lt; b</td><td>jl / BLT（SF ≠ OF）</td><td>jb / BLO（CF = 1）</td></tr>
+          <tr><td>a ≥ b</td><td>jge / BGE</td><td>jae / BHS</td></tr>
+          <tr><td>a &gt; b</td><td>jg（ZF = 0 且 SF = OF）</td><td>ja（CF = 0 且 ZF = 0）</td></tr>
+          <tr><td>a ≤ b</td><td>jle</td><td>jbe</td></tr>
+        </table>
+      </div>
+      <p>编译器按变量的类型选条件：同样一条 <code>cmp</code>，int 用 jl，unsigned 用 jb（第三章第二层）。小芯没有“大于”和“小于等于”，把两个操作数换个位置比就行。</p>
+      <h3>选择、循环和 switch</h3>
+<pre class="code" data-k="c.c">int f(int x, int y) {
+    int s = 0;
+    while (x &gt; 0) {          /* 循环 */
+        if (x &amp; 1) s += y;   /* 选择 */
+        x &gt;&gt;= 1; y &lt;&lt;= 1;
+    }
+    return s;
+}</pre>
+<pre class="code" data-k="f.asm（IA-32，Intel 格式，示意）">f:  push ebp
+    mov  ebp, esp
+    mov  ecx, [ebp+8]      ; x
+    mov  edx, [ebp+12]     ; y
+    xor  eax, eax          ; s = 0
+.L1: test ecx, ecx
+    jle  .L3               ; x &lt;= 0 跳出（有符号）
+    test ecx, 1
+    je   .L2               ; 最低位是 0：跳过 s += y
+    add  eax, edx
+.L2: sar  ecx, 1
+    shl  edx, 1
+    jmp  .L1
+.L3: pop  ebp
+    ret                    ; 返回值在 eax</pre>
+      <p>这其实是第五章的移位加乘法，写成了软件。注意 <code>x &gt;&gt;= 1</code> 对 int 是算术右移 sar。switch 语句的 case 多而连续时，编译器生成<b>跳转表</b>：一个数组里放着各个 case 的入口地址，先检查范围（用无符号比较一次就能同时排除负数和过大的值），再按 <code>jmp [表 + 4×(x − 最小值)]</code> 间接跳转。</p>
+      <h3>过程调用</h3>
+      <p>IA-32 的常见约定（cdecl）：调用者从右到左把参数压栈，<code>call</code> 把返回地址压栈并跳转；被调用者 <code>push ebp; mov ebp, esp</code> 建立栈帧，局部变量在 ebp 下面，参数在 [ebp+8]、[ebp+12]……；返回值放 eax；eax、ecx、edx 由调用者保存，ebx、esi、edi、ebp 由被调用者保存；<code>leave; ret</code> 返回，调用者负责把参数弹掉。小芯的约定是本书自定的：参数和返回值放 r1，r7 放返回地址，r6 是栈指针，要用到的寄存器自己 PUSH 保存。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>有 C 代码 <code>unsigned u; int i; … if (u &lt; 100) A(); if (i &lt; 100) B();</code>，编译成 IA-32 以后两处各用什么条件转移跳过函数调用？若 u = 0xFFFFFFF0、i = −16，各会不会调用？</p>
+        <details><summary>看解答</summary><div><p>都是 <code>cmp 变量, 100</code> 后跳过调用：无符号用 <code>jae</code>（≥ 时跳过），有符号用 <code>jge</code>。u = 0xFFFFFFF0 当无符号是 4294967280，不小于 100，跳过 A；i = −16 小于 100，调用 B。两个变量的位模式完全相同，结果却不同。</p></div></details>
+      </div>
+      <h3>指令比例和 CPI</h3>
+      <p>模拟器顺便数出每类指令有多少条，就能估算平均 CPI（第零章）。主线第 16 步用排序程序算了一次：若运算 4 拍、取数 5 拍、存数 4 拍、分支和跳转 3 拍、乘除 20 拍，平均 CPI = 1180 ÷ 297 ≈ 3.97，主频 100 MHz 时约 25 MIPS。第十八章的多周期 CPU 真的跑出了 3.96。</p>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么说“递归太深会爆栈”，从机器级看每层递归用掉了什么？</p>
+        <details><summary>看要点</summary><div><p>每层调用至少压入返回地址，通常还有保存的帧指针、被调用者保存的寄存器、局部变量和传栈的参数，形成一个栈帧。阶乘程序每层用掉两个字（r7 和 n）。栈的大小是操作系统给定的（Mac 主线程约 8 MB，《地基》第二十章），层数乘以每层的帧大小超过它就越界，触发保护页引起段错误。尾递归可以被编译器改成循环，不再增长栈。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q16b">
+        <div class="qq" data-a="1"><p>C 里两个 unsigned 比较 a &lt; b，IA-32 用哪条转移？</p><ol><li>jl</li><li>jb</li><li>jg</li></ol><p class="ex">无符号看 CF：jb。</p></div>
+        <div class="qq" data-a="2"><p>cdecl 约定下，IA-32 函数的返回值在哪？</p><ol><li>栈顶</li><li>ebx</li><li>eax</li></ol><p class="ex">整数返回值在 eax。</p></div>
+        <div class="qq" data-a="0"><p>建立栈帧后，第一个参数在？</p><ol><li>[ebp+8]</li><li>[ebp+4]</li><li>[ebp−4]</li></ol><p class="ex">[ebp+4] 是返回地址，[ebp] 是旧的 ebp。</p></div>
+        <div class="qq" data-a="1"><p>switch 的跳转表里存的是什么？</p><ol><li>每个 case 的值</li><li>每个 case 代码的入口地址</li><li>每个 case 的条件</li></ol><p class="ex">按下标间接跳转。</p></div>
+        <div class="qq" data-in="3.97|3.9|4"><p>主线算的排序程序平均 CPI 约是多少？（保留两位小数）</p><p class="ex">1180 ÷ 297 ≈ 3.97。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c16-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">无分支代码、模拟器和二进制翻译</span><span class="tm">约 20 分钟</span><span class="sum">编译器把简单的 if 变成条件选择指令，换掉猜不准的分支；QEMU 把一种指令翻成另一种；RISC-V 的 Spike 是官方的标准答案；Rosetta 2 预先翻译。</span></div>
+    <div class="lyb">
+      <h3>不跳的 if</h3>
+      <p>第二十二章会看到，猜错一次分支要白扔好几拍，在宽而深的流水线里是几十条指令。所以编译器会把简单的 if 改成<b>条件选择</b>：两边都算，再按条件挑一个（arm64 的 <code>csel</code>，x86 的 <code>cmov</code>），没有跳转，就不会猜错。《地基》第十四章的装置里 max 函数就是 csel。代价是两边都要算；条件很好猜时，普通分支反而更快。</p>
+      <h3>模拟器的家族</h3>
+      <p>主线第 16 步的模拟器是最朴素的“取指—译码—执行”循环。同一个思路在工程里有很多变体：RISC-V 基金会的 <b>Spike</b> 是官方参考模拟器，硬件设计要和它逐条对比（和主线的用法一样）；<b>QEMU</b> 把一段目标机器的指令翻译成宿主机的指令再执行（动态二进制翻译），比一条条解释快得多；Apple 的 <b>Rosetta 2</b> 在安装或第一次运行时把 x86-64 程序整体翻成 arm64，遇到运行时生成的代码再即时翻译（《地基》第十四章第三层）。</p>
+      <div class="try">
+        <div class="th"><b>看 if 变成 csel</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code" data-k="sel.c">int pick(int c, int a, int b) { return c ? a : b; }
+int clamp(int x) { if (x &gt; 100) x = 100; return x; }</pre>
+<pre class="sh">% clang -O2 -S sel.c -o - | grep -E "csel|b\.|cmp"</pre>
+          <p>两个函数都没有条件分支 <code>b.xx</code>，只有 <code>cmp</code> 和 <code>csel</code>。</p>
+        </div>
+      </div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>R. E. Bryant, D. R. O’Hallaron,《深入理解计算机系统》第三章：程序的机器级表示。</li>
+          <li>袁春风等《计算机系统基础》：IA-32 机器级表示（AT&amp;T 格式），408 的常用参考。</li>
+          <li>F. Bellard, “QEMU, a Fast and Portable Dynamic Translator”, USENIX ATC 2005。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="16">
+    <div class="mh"><b>主线 · 第 16 步</b><span>指令集模拟器</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>一条一条跑的“标准答案”</i></p>
+      <p><code>iss_step</code> 取指、译码、执行，一条做完再做下一条。求和、阶乘、排序三个程序跑出 55、5040 和排好的八个数；数一数每类指令各几条。以后每一台 CPU 都要和它对答案。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>用 C 写模拟器（一个大 <code>switch</code>），速度和 Python 版比一比；给它加“单步打印寄存器”的调试模式，和《地基》第二十四章的 lldb 对照。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>比较 <span class="en" data-say="compare">compare</span></b>做一次减法，只看四盏灯。</div>
+    <div data-l="1"><b>条件跳转 <span class="en" data-say="conditional branch">conditional branch</span></b>灯的样子对，才跳过去。</div>
+    <div data-l="1"><b>模拟器 <span class="en" data-say="simulator">simulator</span></b>用程序一条一条地照着做指令。</div>
+    <div data-l="2"><b>跳转表 <span class="en" data-say="jump table">jump table</span></b>存着各个分支入口地址的数组。</div>
+    <div data-l="2"><b>调用约定 <span class="en" data-say="calling convention">calling convention</span></b>参数放哪、返回值放哪、谁保存哪些寄存器。</div>
+    <div data-l="3"><b>二进制翻译 <span class="en" data-say="binary translation">binary translation</span></b>把一种机器的指令翻成另一种机器的指令。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>if 是“比一比，不对就跳过”；while 是“跳回去”；调用要记住回哪儿，套着调用用栈。</div>
+    <div><i>第二层带走</i>有符号看 SF ⊕ OF，无符号看 CF；switch 用跳转表；栈帧里参数在 ebp 上面、局部变量在下面；指令比例算平均 CPI。</div>
+    <div><i>第三层带走</i>猜不准的分支换成条件选择；模拟器从解释到翻译，参考模拟器是硬件的标准答案。</div>
+  </div>
+</section>

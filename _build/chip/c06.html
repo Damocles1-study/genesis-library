@@ -1,0 +1,179 @@
+
+<section class="chap" id="c20" data-vol="卷七 · 流水 · 五段流水线">
+  <div class="vol-h">
+    <div class="k">卷七</div>
+    <h2>流水</h2>
+    <p>多周期 CPU 一拍只做一步，其余的部件都闲着。为什么不让下一条指令马上用上它们？像洗衣房一样，第一桶在烘干时第二桶在洗，五条指令叠着做。这一卷搭五段流水线，再一个一个地解决它带来的麻烦：数还没算好、方向还没定、两个人抢同一样东西。</p>
+  </div>
+  <div class="chead">
+    <div class="big">流</div>
+    <div>
+      <div class="no">卷七 · 第二十章</div>
+      <h2>五段流水线</h2>
+      <dl><dt>讲什么</dt><dd>五条指令叠着做，理想时一拍完成一条；段和段之间放流水线寄存器；时空图；三种冒险：数还没好、方向没定、抢同一样东西；没有旁路时只好停下来等；吞吐率、加速比、效率</dd><dt>装置</dt><dd>时空图（没有旁路）</dd></dl>
+      <div class="crs" data-c="组成"></div>
+      <div class="lvs"><a data-l="1" href="#c20-1">第一层 · 35 分钟</a><a data-l="2" href="#c20-2">第二层 · 60 分钟</a><a data-l="3" href="#c20-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>《地基》里用洗衣服讲过流水线。小芯真的能叠着做吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>能，主线第 20 步就是。可是你很快会发现：下一条要用的数，上一条还没算完。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>画出五条指令叠着做的时空图，说出理想时为什么一拍完成一条。</li>
+      <li><span class="lg lg1">一</span>说出三种冒险各是什么，举一个“数还没好”的例子。</li>
+      <li><span class="lg lg2">二</span>说出流水线寄存器里放什么；按“前半拍写、后半拍读”判断没有旁路时要停几拍；算吞吐率、加速比、效率和实际 CPI。</li>
+      <li><span class="lg lg2">二</span>说出结构冒险怎样避免（指令和数据分开的 Cache）。</li>
+      <li><span class="lg lg3">三</span>说出流水线为什么不能无限加深，奔腾 4 的教训。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c20-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：多周期的五步；《地基》第十五章的洗衣房</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>叠着做</h3>
+      <p>多周期 CPU 做取指时，ALU 闲着；做运算时，内存闲着。流水线让它们都忙起来：第 1 拍，第 1 条指令取指；第 2 拍，第 1 条译码，第 2 条取指；第 3 拍，第 1 条运算、第 2 条译码、第 3 条取指……到第 5 拍，五个段里各有一条指令。</p>
+      <p>以后每一拍都有一条指令做完。一条指令还是要走 5 拍，可是平均一拍就完成一条。</p>
+      <h3>段和段之间放篮子</h3>
+      <p>每一段做完，要把结果交给下一段；可是下一拍，这一段又要做下一条指令了。所以段和段之间放一排寄存器，叫<b>流水线寄存器</b>，像洗衣房里的篮子：洗好的衣服放进篮子，烘干机下一拍从篮子里拿。五段之间有四个篮子：IF/ID、ID/EX、EX/MEM、MEM/WB。</p>
+
+      <h3>时空图</h3>
+      <p>一行是一条指令，一列是一拍，格子里写着这一拍它在哪一段（F 取指、D 译码、X 执行、M 访存、W 写回）。下面是主线第 20 步打印的求和程序开头：</p>
+<pre class="out">    指令              1234567890123456789012
+0004 LW r4, 0(r1)       ......FDXMW...........
+0005 ADD r3, r3, r4     .......FddDXMW........
+0006 ADDI r1, r1, 1     ..........FDXMW.......
+0007 ADDI r2, r2, -1    ...........FDXMW......
+0008 BNE 0004           ............FdDXMW....
+0009 LLI r5, 240        ..............F×......
+000A LHI r5, 255        ...............×......</pre>
+      <p>理想的时空图应该是一条整齐的斜线。可是你看，有好几个小写的 d 和 ×。它们就是麻烦。</p>
+
+      <h3>三种麻烦</h3>
+      <ul class="plain">
+        <li><b>数还没好</b>（数据冒险）：ADD 要用 r4，可是 r4 是上一条 LW 刚从内存读的，还没写回寄存器。ADD 只好在译码段等着（d d），等 LW 写回了才往下走。</li>
+        <li><b>方向没定</b>（控制冒险）：BNE 要到执行段才知道跳不跳。在它后面，CPU 已经按“不跳”取进了两条指令（0009、000A）。结果它跳了，那两条白取了，只好作废（×）。</li>
+        <li><b>抢同一样东西</b>（结构冒险）：如果取指和读数据用同一块内存，同一拍里两条指令要抢它。小芯把指令和数据的存储器分开（就像分开的指令 Cache 和数据 Cache），避开了这一种。</li>
+      </ul>
+      <p>停一拍叫插入一个<b>气泡</b>。主线第 20 步跑下来：</p>
+<pre class="out">求和：58 条 116 拍，CPI 2.00；等数据 36 拍，作废 20 条
+阶乘：110 条 216 拍，CPI 1.96；等数据 56 拍，作废 48 条
+排序：297 条 554 拍，CPI 1.87；等数据 155 拍，作废 100 条</pre>
+      <p>理想的 CPI 是 1，现在是 2 左右，可是一拍和多周期一样短，所以已经比多周期快一倍。下两章想办法把这些等待和作废减下来。</p>
+      <div class="fig" id="pipeFig">
+        <div class="fig-label">装置 · 第二十章</div>
+        <h4>时空图（没有旁路）</h4>
+        <p class="how">选一个程序，看前 16 条指令的时空图。d 是在译码段等数据，× 是白取了作废。下面是整个程序跑完的统计。</p>
+        <div class="btns" data-m></div>
+        <div class="scroll-x"><table class="pd"></table></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="chip-t20a">
+        <div class="th"><b>画一张时空图</b></div>
+        <div class="tb"><p>在方格纸上画四条互不相关的指令的理想时空图（每条 F D X M W），一共要几拍？再假设第 2 条要用第 1 条的结果、必须等第 1 条写回了才能译码，重画一遍，要多几拍？</p></div>
+      </div>
+      <div class="pass" data-id="chip-q20a">
+        <div class="qq" data-a="1"><p>理想的五段流水线，一拍完成几条指令？</p><ol><li>五条</li><li>一条</li><li>五分之一条</li></ol><p class="ex">每拍都有一条走完写回。</p></div>
+        <div class="qq" data-a="0"><p>流水线寄存器像洗衣房里的什么？</p><ol><li>篮子</li><li>洗衣机</li><li>衣服</li></ol><p class="ex">放这一段的成果，给下一段用。</p></div>
+        <div class="qq" data-a="2"><p>下一条要用的数上一条还没写回，这叫？</p><ol><li>结构冒险</li><li>控制冒险</li><li>数据冒险</li></ol><p class="ex">数还没好。</p></div>
+        <div class="qq" data-a="1"><p>为什么分支后面会有指令作废？</p><ol><li>它们写错了</li><li>CPU 先按“不跳”取进来了，结果跳了</li><li>内存坏了</li></ol><p class="ex">方向没定就先取了。</p></div>
+        <div class="qq" data-a="0"><p>小芯怎样避开取指和读数据抢内存？</p><ol><li>指令和数据的存储器分开</li><li>只取指不读数</li><li>停一拍</li></ol><p class="ex">像分开的指令 Cache 和数据 Cache。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c20-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408：指令流水线的基本实现、三种冒险、性能指标</span><span class="tm">约 60 分钟</span><span class="sum">流水线寄存器里传什么；周期取最慢的一段加寄存器开销；吞吐率、加速比、效率的公式一句话回顾；实际 CPI = 1 + 停顿；没有旁路时的冒险检测；三种数据相关 RAW、WAR、WAW；一道原创的停顿计数题。</span></div>
+    <div class="lyb">
+      <h3>一句话回顾</h3>
+      <p>时空图、吞吐率 TP = n ÷ ((k + n − 1)Δt)、加速比 S = nkΔt ÷ ((k + n − 1)Δt)、效率 E = n ÷ (k + n − 1)，以及三种冒险的名字，见《地基》<a href="../base/two.html#c15">第十五章第二层</a>。这里讲主线第 20 步的实现和停顿怎样数。</p>
+      <h3>流水线寄存器里放什么</h3>
+      <ul class="plain">
+        <li><b>IF/ID</b>：取到的指令、它的 PC、预测的下一个 PC。</li>
+        <li><b>ID/EX</b>：译码结果（操作码、寄存器号、立即数）、从寄存器堆读出的两个值、这条指令后面几段要用的控制信号。</li>
+        <li><b>EX/MEM</b>：ALU 结果或访存地址、要存的数、新的标志、控制信号。</li>
+        <li><b>MEM/WB</b>：要写回的值和目的寄存器号。</li>
+      </ul>
+      <p>控制信号在译码段一次生成，随指令往后流（第十八章第三层）。时钟周期 = 最慢一段的延迟 + 流水线寄存器的开销；段分得不均匀，快的段就要陪慢的段等。</p>
+      <h3>没有旁路时怎样检测</h3>
+      <p>主线第 20 步的寄存器堆“前半拍写、后半拍读”：一个周期里先做写回，再做译码。于是在译码段的指令，只要它要读的寄存器正被<b>执行段或访存段</b>的指令写着（还没写回），就停在译码段（插气泡），取指段也停住。分支要看标志：前一条改标志的指令还在执行段时，分支停一拍。</p>
+      <p>停顿让实际 CPI = 1 + (数据停顿拍数 + 控制停顿拍数 + …) ÷ 指令数。主线求和程序 58 条指令用了 116 拍：其中 36 拍在等数据，20 条被取进来又作废，还有开头填满流水线的 4 拍，CPI 约 2。</p>
+      <h3>三种数据相关</h3>
+      <ul class="plain">
+        <li><b>写后读</b>（RAW）：后一条要读前一条写的结果。真正的依赖，顺序流水线里只有它会引起冒险。</li>
+        <li><b>读后写</b>（WAR）、<b>写后写</b>（WAW）：只是名字撞了（用了同一个寄存器），不是真的依赖。按顺序执行的五段流水线里不会出问题；乱序执行时会，要用寄存器重命名消除（第二十二章）。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>五段流水线（IF ID EX MEM WB），寄存器堆前半拍写、后半拍读，没有旁路，ID 段检测到数据相关就停顿。执行：</p>
+<pre class="code" data-k="p.s">I1: ADD r1, r2, r3
+I2: SUB r4, r1, r5
+I3: AND r6, r1, r7
+I4: OR  r2, r4, r6</pre>
+        <p>（1）各指令在哪些拍停顿？共要多少拍？（2）有完整旁路时共要多少拍？（3）哪一对指令之间是读后写相关？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）I1：IF1 ID2 EX3 MEM4 WB5。I2 读 r1，要等 I1 在第 5 拍写回，ID 在第 3、4 拍停顿，第 5 拍译码：IF2 ID5 EX6 MEM7 WB8。I3 第 3 拍取指后在 IF 等待，第 6 拍译码（r1 已写回）：EX7 MEM8 WB9。I4 第 6 拍取指，读 r4（I2 第 8 拍写回）和 r6（I3 第 9 拍写回），第 7、8 拍停顿，第 9 拍译码：EX10 MEM11 WB12。共 12 拍，停顿 4 拍（I2 两拍、I4 两拍）。</p>
+          <p>（2）没有取数指令，旁路能解决全部相关：5 + 3 = 8 拍。</p>
+          <p>（3）I1 读 r2、I4 写 r2：读后写。顺序流水线里 I4 写回时 I1 早已读完，不会出错。</p>
+        </div></details>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>流水线越深越快吗？</p>
+        <details><summary>看要点</summary><div><p>段数 k 增加，每段的逻辑变少，周期可以缩短；但每段都有流水线寄存器的固定开销，周期缩不到零；分支猜错时要作废的指令随深度增加，数据相关造成的停顿拍数也增加；功耗上升（更高的频率、更多的寄存器）。所以存在最合适的深度。奔腾 4 把流水线做到二十多到三十多级、追求高主频，结果 IPC 下降、功耗太高，后来的 Core 架构又回到十几级（第三层）。</p></div></details>
+      </div>
+      <div class="pass" data-id="chip-q20b">
+        <div class="qq" data-a="2"><p>ID/EX 流水线寄存器里不放哪一样？</p><ol><li>从寄存器堆读出的值</li><li>后几段要用的控制信号</li><li>访存读出的数据</li></ol><p class="ex">访存在 MEM 段，结果放 MEM/WB。</p></div>
+        <div class="qq" data-a="0"><p>顺序执行的五段流水线里，哪种相关会引起冒险？</p><ol><li>写后读</li><li>读后写</li><li>写后写</li></ol><p class="ex">真依赖。</p></div>
+        <div class="qq" data-in="12"><p>上面典型题里，没有旁路时四条指令共要几拍？</p><p class="ex">I4 第 12 拍写回。</p></div>
+        <div class="qq" data-a="1"><p>五段的延迟分别是 200、100、150、200、100 ps，寄存器开销 20 ps，时钟周期至少是？</p><ol><li>150 ps</li><li>220 ps</li><li>750 ps</li></ol><p class="ex">最慢一段 200 + 20。</p></div>
+        <div class="qq" data-a="1"><p>100 条指令、5 段、无停顿，共要几拍？</p><ol><li>100</li><li>104</li><li>500</li></ol><p class="ex">k + n − 1。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c20-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">流水线的深度</span><span class="tm">约 20 分钟</span><span class="sum">从五段到三十一段，又回到十几段；超流水线；用 FO4 衡量一段有多少逻辑；今天的高性能核大约十几级。</span></div>
+    <div class="lyb">
+      <h3>主频大战</h3>
+      <p>2000 年前后，主频是卖处理器的头号指标。英特尔的奔腾 4 把流水线拉到 20 级（Willamette），后来的 Prescott 是 31 级，每一段只有很少的逻辑（大约十几个 FO4，第一章第三层），主频冲到 3 GHz 以上。代价是分支猜错一次要白扔二三十拍的工作，功耗和发热也压不住（《地基》第九章的功耗墙）。原计划的 10 GHz 没有来，2006 年的 Core 架构回到 14 级左右、主频更低、每拍做更多的事，反而更快。今天的高性能核大约十几级（具体数字厂商很少公开），靠更宽（每拍多条，第二十二章）而不是更深来提速。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>A. Hartstein, T. R. Puzak, “The Optimum Pipeline Depth for a Microprocessor”, ISCA 2002。</li>
+          <li>M. S. Hrishikesh 等, “The Optimal Logic Depth Per Pipeline Stage is 6 to 8 FO4 Inverter Delays”, ISCA 2002。</li>
+          <li>J. L. Hennessy, D. A. Patterson,《计算机体系结构：量化研究方法》附录 C：流水线基础。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="20">
+    <div class="mh"><b>主线 · 第 20 步</b><span>五段流水线</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给小芯加上：<i>取指、译码、执行、访存、写回叠着做</i></p>
+      <p><code>pipe_cycle</code> 每拍从后往前走一遍五段；没有旁路时，要用的数还没写回就停在译码段等。<code>show_pipe</code> 画出时空图，CPI 降到 2 左右。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>用 Verilog 写五段流水线（先不做旁路，冒险时插气泡），四个流水线寄存器各写成一组 <code>reg</code>；和 Python 版对比每个程序的总拍数。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>流水线 <span class="en" data-say="pipeline">pipeline</span></b>把一件事分成几段，几件事叠着做。</div>
+    <div data-l="1"><b>冒险 <span class="en" data-say="hazard">hazard</span></b>让流水线不能顺顺当当往下走的情况。</div>
+    <div data-l="1"><b>气泡 <span class="en" data-say="bubble">bubble</span></b>流水线里空着、什么也不做的一格。</div>
+    <div data-l="2"><b>流水线寄存器 <span class="en" data-say="pipeline register">pipeline register</span></b>段和段之间的寄存器。</div>
+    <div data-l="2"><b>写后读 <span class="en" data-say="read after write">read after write</span></b>后一条要读前一条写的结果，真依赖。</div>
+    <div data-l="3"><b>超流水线 <span class="en" data-say="superpipelining">superpipelining</span></b>把每一段切得更细、段数更多。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>五条叠着做，平均一拍一条；段之间放篮子；数没好、方向没定、抢东西，三种麻烦让流水线停下来。</div>
+    <div><i>第二层带走</i>实际 CPI = 1 + 停顿 ÷ 指令数；前半拍写后半拍读；没有旁路时读的寄存器在 EX、MEM 段被写着就停；只有写后读是真依赖。</div>
+    <div><i>第三层带走</i>流水线不是越深越好；奔腾 4 的 31 级是教训；今天靠更宽而不是更深。</div>
+  </div>
+</section>

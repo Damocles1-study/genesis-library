@@ -119,6 +119,10 @@ def build(key):
         js = '\n'.join(open(os.path.join(jsdir, f), encoding='utf-8').read() for f in sorted(os.listdir(jsdir)) if f.endswith('.js'))
     else:
         js = open(os.path.join(src, 'app.js'), encoding='utf-8').read()
+    # 分部的书：把书房公用的瘦身脚本（_build/slim.js）插到最外层 })(); 前面
+    if 'chapPage' in js and 'const PAGE' in js and js.rstrip().endswith('})();'):
+        k = js.rstrip().rfind('})();')
+        js = js[:k] + open(os.path.join(ROOT, '_build', 'slim.js'), encoding='utf-8').read() + '\n' + js.rstrip()[k:]
     html += '\n<script>\n' + js + '\n</script>\n</body>\n</html>\n'
 
     # 简单自检：id 不重复、锚点都存在

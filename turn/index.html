@@ -4784,11 +4784,13 @@ dev('#canalFig', fig => {
   // [名称, 绕道海里, 运河海里, 绕道路径, 运河路径]（经纬度粗描）
   const NY = [-74, 40.4], SF = [-122.5, 37.7], LV = [-3.2, 53.4], VP = [-71.7, -33];
   const HORN = [[-65, 30], [-48, 8], [-34.5, -6], [-39, -20], [-50, -34], [-64, -47], [-66, -56.3], [-74, -54], [-76, -46], [-73, -36]];
-  const PAC_N = [[-80, -5], [-88, 6], [-105, 17], [-116, 28]];
+  const PAC_N = [[-80, -5], [-88, 6], [-106, 16], [-119, 30]];
+  // 世界示意图的北美西海岸太粗，这里补一块（墨西哥西岸、下加利福尼亚、加州到阿拉斯加南部）
+  const WEST = [[-105, 20], [-106, 23], [-110, 24], [-109.5, 23], [-112, 26.5], [-114.5, 30], [-117, 32.5], [-120.5, 34.5], [-122.5, 37.7], [-124, 40.5], [-124.5, 43], [-124, 46.5], [-124.7, 48.4], [-123, 49], [-127, 51], [-130, 55], [-130, 56], [-105, 56]];
   const CANAL = [[-75, 28], [-77, 18], [-79.9, 9.4], [-79.5, 8.8]];
   const R = [
-    ['纽约 → 旧金山', 13135, 5262, [NY].concat(HORN, PAC_N, [SF]), [NY].concat(CANAL, [[-88, 11], [-105, 19], [-116, 29], SF])],
-    ['利物浦 → 旧金山', 13502, 7836, [LV, [-12, 45], [-20, 25]].concat(HORN.slice(1), PAC_N, [SF]), [LV, [-15, 45], [-40, 30], [-62, 18]].concat(CANAL.slice(2), [[-88, 11], [-105, 19], [-116, 29], SF])],
+    ['纽约 → 旧金山', 13135, 5262, [NY].concat(HORN, PAC_N, [SF]), [NY].concat(CANAL, [[-88, 11], [-106, 17], [-119, 30], SF])],
+    ['利物浦 → 旧金山', 13502, 7836, [LV, [-12, 45], [-20, 25]].concat(HORN.slice(1), PAC_N, [SF]), [LV, [-15, 45], [-40, 30], [-62, 18]].concat(CANAL.slice(2), [[-88, 11], [-106, 17], [-119, 30], SF])],
     ['纽约 → 瓦尔帕莱索（智利）', 8380, 4633, [NY].concat(HORN.slice(0, 9), [VP]), [NY].concat(CANAL, [[-81, 0], [-78, -15], VP])]
   ];
   const m = worldMap({lon0: -130, lon1: 5, lat0: -58, lat1: 56, W: 600});
@@ -4799,7 +4801,7 @@ dev('#canalFig', fig => {
   function go(){
     const r = R[route], k = +K.value;
     $('#cnKo').textContent = k + ' 节';
-    let g = m.svg;
+    let g = m.svg + '<path d="' + m.poly(WEST) + '" fill="var(--land)" stroke="var(--ink-3)" stroke-width=".6" stroke-linejoin="round"/>';
     g += '<path d="' + path(r[3]) + '" fill="none" stroke="var(--red)" stroke-width="2.4" stroke-dasharray="6 4" stroke-linejoin="round"/>';
     g += '<path d="' + path(r[4]) + '" fill="none" stroke="var(--main)" stroke-width="3" stroke-linejoin="round"/>';
     const pan = m.P(-79.7, 9.1); g += '<circle cx="' + pan[0] + '" cy="' + pan[1] + '" r="5" fill="var(--och)" stroke="var(--ink)"/>' + txt(pan[0] + 8, pan[1] + 14, '巴拿马', {s: 12, a: 'start', w: 1});
@@ -4921,14 +4923,14 @@ dev('#domFig', fig => {
   }
   function draw(){
     const st = mode === 'hist' ? N.map(n => n[3]) : state;
-    let g = '<rect width="520" height="360" fill="var(--sea)" fill-opacity=".35" rx="8"/>';
+    let g = '<rect width="520" height="385" fill="var(--sea)" fill-opacity=".35" rx="8"/>';
     E.forEach(e => { const a = N[e[0]], b = N[e[1]]; g += '<line x1="' + a[1] + '" y1="' + a[2] + '" x2="' + b[1] + '" y2="' + b[2] + '" stroke="var(--ink-3)" stroke-width="1.2" stroke-dasharray="3 3"/>'; });
     N.forEach((n, i) => {
       const s = st[i], fill = s === 2 ? 'var(--paper-2)' : s === 1 ? 'var(--red)' : 'var(--card)';
       g += '<g transform="translate(' + n[1] + ',' + n[2] + ')' + (s === 1 ? ' rotate(-18)' : '') + '"><rect x="-11" y="-20" width="22" height="40" rx="3" fill="' + fill + '" stroke="var(--ink)" stroke-width="1.4"/><circle cx="0" cy="-9" r="2.5" fill="var(--ink)"/><circle cx="0" cy="9" r="2.5" fill="var(--ink)"/></g>';
       g += txt(n[1], n[2] + 36, n[0], {s: 12, w: s === 1});
     });
-    svg.setAttribute('viewBox', '0 0 520 360'); svg.innerHTML = g;
+    svg.setAttribute('viewBox', '0 0 520 385'); svg.innerHTML = g;
     const say = $('#dmSay');
     if (mode === 'hist') {
       say.className = 'say';
@@ -5029,12 +5031,12 @@ dev('#peakFig', fig => {
 dev('#rhymeFig', fig => {
   const W4 = [['美国', '#2a9d9a'], ['中国', '#c9573a'], ['欧盟', '#3a6ea5'], ['印度', '#e08a2e']];
   // [尺子, 单位, [美, 中, 欧盟, 印], 越小越好?]（2024 年前后约数）
-  const R = [['人口', '亿人', [3.4, 14.1, 4.5, 14.4]], ['经济总量（汇率）', '万亿美元', [29.2, 18.7, 19.4, 3.9]], ['经济总量（购买力）', '万亿国际元', [29.2, 37.1, 28, 16]],
-    ['制造业份额', '% 世界', [16, 29, 14, 3]], ['军费', '十亿美元', [997, 314, 350, 86]], ['储备货币份额', '% 世界外汇储备', [58, 2, 20, 0.1]], ['年轻', '年龄中位数（岁）', [38.9, 39.5, 44.5, 28.4], 1]];
+  const R = [['人口', '亿人', [3.4, 14.1, 4.5, 14.4]], ['汇率GDP', '经济总量，按市场汇率，万亿美元', [29.2, 18.7, 19.4, 3.9]], ['购买力GDP', '经济总量，按购买力平价，万亿国际元', [29.2, 37.1, 28, 16]],
+    ['制造业', '占世界制造业 %', [16, 29, 14, 3]], ['军费', '十亿美元', [997, 314, 350, 86]], ['储备货币', '占世界外汇储备 %', [58, 2, 20, 0.1]], ['年轻', '年龄中位数（岁）', [38.9, 39.5, 44.5, 28.4], 1]];
   let wt = R.map(() => 1), tab = 0;
   btnRow($('#rmTab'), ['选你的尺子', '猜猜是谁', '山顶上站了多久'], 0, i => { tab = i; go(); });
   const rul = $('#rmRulers'), sayBox = $('#rmSay');
-  rul.innerHTML = R.map((r, i) => '<div class="ctl" style="flex-wrap:wrap"><span style="min-width:7em">' + r[0] + '</span><span class="btns" data-r="' + i + '" style="margin:0">' + ['不看', '一般', '看重'].map((t, k) => '<button class="btn' + (k === 1 ? ' on' : '') + '" data-k="' + k + '">' + t + '</button>').join('') + '</span></div>').join('');
+  rul.innerHTML = R.map((r, i) => '<div class="ctl" style="grid-template-columns:5.5em minmax(0,1fr)"><span>' + r[0] + '</span><span class="btns" data-r="' + i + '" style="margin:0">' + ['不看', '一般', '看重'].map((t, k) => '<button class="btn' + (k === 1 ? ' on' : '') + '" data-k="' + k + '">' + t + '</button>').join('') + '</span></div>').join('');
   rul.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const g = b.parentNode; $$('button', g).forEach(x => x.classList.toggle('on', x === b)); wt[+g.dataset.r] = [0, 1, 2.5][+b.dataset.k]; go(); });
   // 猜猜是谁：[题面, 答案（0 雅典 1 罗马 2 英国 3 美国）, 解说]
   const Q = [
@@ -5107,8 +5109,105 @@ dev('#rhymeFig', fig => {
 });
 
 
+/* ===== 书房瘦身（_build/slim.js；build.py 自动插进每一本分部的书，别在各书里复制）=====
+   分了好几部的书，每一部的封面都有全书目录，右上角的“目录”抽屉里也有一份。
+   这里让两份目录都只展开“这一部”，别的部只留一行部名，点一下展开；
+   封面目录下面加一个“展开全书目录”按钮；抽屉顶上加一个找章节的小框。
+   依赖各书 00core.js 里的 TOC（x.p 是部名）、chapPage、PAGE。 */
+(function slim(){
+  if (typeof TOC === 'undefined' || typeof chapPage === 'undefined' || typeof PAGE === 'undefined') return;
+  const part = []; let n = 0;
+  TOC.forEach((x, i) => { if (x.p) n++; part[i] = n; });
+  if (n < 2) return;
+  let cur = 0;
+  TOC.forEach((x, i) => { if (!cur && x.id && chapPage[x.id] === PAGE) cur = part[i]; });
+  if (!cur) return;
+  const st = document.createElement('style');
+  st.textContent =
+    '.slim-h{cursor:pointer;user-select:none}' +
+    '.slim-h::before{content:"\\25B8";display:inline-block;width:1.1em;transition:transform .15s}' +
+    '.slim-h.slim-open::before{transform:rotate(90deg)}' +
+    '.slim-hide{display:none!important}' +
+    '.slim-tog{margin:.7em 0 0;font:inherit;font-size:13px;background:transparent;border:1px solid var(--rule);border-radius:6px;padding:3px 12px;color:var(--ink-2);cursor:pointer}' +
+    '.slim-find{display:block;width:100%;box-sizing:border-box;margin:0 0 10px;padding:6px 10px;font:inherit;font-size:14px;border:1px solid var(--rule);border-radius:6px;background:var(--paper);color:var(--ink)}' +
+    '.slim-none{font-size:13px;color:var(--ink-3);margin:.4em 0}';
+  document.head.appendChild(st);
+
+  function fold(ul){
+    if (!ul) return null;
+    const lis = [...ul.children];
+    if (lis.length !== TOC.length) return null;
+    const heads = {};
+    lis.forEach((li, i) => {
+      if (TOC[i].p) { heads[part[i]] = li; li.classList.add('slim-h'); li.setAttribute('role', 'button'); li.tabIndex = 0; return; }
+    });
+    function setPart(p, on){
+      if (!heads[p]) return;
+      heads[p].classList.toggle('slim-open', on);
+      heads[p].setAttribute('aria-expanded', on ? 'true' : 'false');
+      lis.forEach((li, i) => { if (part[i] === p && !TOC[i].p) li.classList.toggle('slim-hide', !on); });
+    }
+    const keys = Object.keys(heads).map(Number);
+    keys.forEach(k => setPart(k, k === cur));
+    const toggle = k => setPart(k, !heads[k].classList.contains('slim-open'));
+    keys.forEach(k => {
+      heads[k].addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); toggle(k); ul.dispatchEvent(new Event('slim')); });
+      heads[k].addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(k); ul.dispatchEvent(new Event('slim')); } });
+    });
+    return {lis, heads, keys, setPart};
+  }
+
+  /* 封面目录 */
+  const toc = fold(document.getElementById('toc'));
+  if (toc) {
+    const ul = document.getElementById('toc');
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'slim-tog';
+    const allOpen = () => toc.keys.every(k => toc.heads[k].classList.contains('slim-open'));
+    const upd = () => { b.textContent = allOpen() ? '只看这一部的目录' : '展开全书目录（点部名也能单独展开）'; };
+    b.addEventListener('click', () => { const all = allOpen(); toc.keys.forEach(k => toc.setPart(k, all ? k === cur : true)); upd(); });
+    ul.addEventListener('slim', upd);
+    ul.after(b); upd();
+  }
+
+  /* 目录抽屉 + 找章节 */
+  const dl = document.getElementById('drawerList');
+  const dr = fold(dl);
+  if (dr) {
+    const box = document.createElement('input');
+    box.type = 'search'; box.className = 'slim-find'; box.placeholder = '找章节：输入一个词，比如“缓存”';
+    box.setAttribute('aria-label', '在全书目录里找章节');
+    const none = document.createElement('p'); none.className = 'slim-none'; none.textContent = '没找到。换一个词试试。'; none.hidden = true;
+    dl.before(box); dl.before(none);
+    const state = {};
+    box.addEventListener('input', () => {
+      const q = box.value.trim().toLowerCase();
+      if (!q) {
+        dr.lis.forEach(li => li.classList.remove('slim-hide'));
+        dr.keys.forEach(k => dr.setPart(k, state[k] !== undefined ? state[k] : k === cur));
+        none.hidden = true; box.dataset.fresh = ''; return;
+      }
+      if (box.dataset.fresh !== '1') { dr.keys.forEach(k => { state[k] = dr.heads[k].classList.contains('slim-open'); }); box.dataset.fresh = '1'; }
+      const hitPart = {}; let hits = 0;
+      dr.lis.forEach((li, i) => {
+        const x = TOC[i];
+        if (x.p || x.v) return;
+        const ok = li.textContent.toLowerCase().includes(q);
+        li.classList.toggle('slim-hide', !ok);
+        if (ok) { hitPart[part[i]] = 1; hits++; }
+      });
+      /* 部名：这一部有找到的才留；卷名：这一卷（到下一个卷名或部名为止）有找到的才留 */
+      dr.lis.forEach((li, i) => {
+        const x = TOC[i];
+        if (x.p) li.classList.toggle('slim-hide', !hitPart[part[i]]);
+        else if (x.v) { let any = false; for (let j = i + 1; j < TOC.length && !TOC[j].p && !TOC[j].v; j++) if (!dr.lis[j].classList.contains('slim-hide')) { any = true; break; } li.classList.toggle('slim-hide', !any); }
+      });
+      none.hidden = hits > 0;
+    });
+  }
 })();
 
+})();
 </script>
 </body>
 </html>

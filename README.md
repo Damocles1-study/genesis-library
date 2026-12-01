@@ -24,8 +24,14 @@
 | 红与绿 · 投资创世记（三部，三个网页） | `stock/index.html`、`stock/two.html`、`stock/three.html` |
 | 开张 · 一个人的生意创世记（三部，三个网页） | `open/index.html`、`open/two.html`、`open/three.html` |
 | 能不能 · 常识创世记（三部，三个网页） | `can/index.html`、`can/two.html`、`can/three.html` |
+| 小岛工坊 · 两周做一个小游戏 | `isle/index.html` |
+
+还有《一块一块》和“一层一层”计算机学习系列（《地基》《链与树》《芯》《调度》），说明见项目须知。
 
 ## 改书
+
+书架首页 `index.html` 是 `python3 _build/shelf.py` 生成的（数据在脚本里的 `BOOKS`）。分部的书构建时会自动插入 `_build/slim.js`：封面目录和目录抽屉只展开当前这一部，抽屉里能搜章节。《小岛工坊》用 `python3 _build/isle/make.py` 生成（会先测试每一天的程序）。
+
 
 《点石成金》《是，大人》《苇城书记》《柜台里外》《回宿舍的路》《几点了》都是分段源文件拼出来的，别直接改生成页。只改 `_build/money/`、`_build/yes/`、`_build/reed/`、`_build/finance/`、`_build/walk/` 或 `_build/time/` 下的源文件（`head.html` 样式、`sNN.html` 各段正文、`app.js` 装置脚本），然后运行：
 

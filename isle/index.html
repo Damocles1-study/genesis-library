@@ -1,0 +1,854 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="小岛工坊：两周，每天三四十分钟，用 Python 自带的小海龟做一个能玩的方格小游戏。写给四年级左右、学过一点图形化编程的读者，大人也能陪着做。">
+<title>小岛工坊</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%234a90c8'/%3E%3Crect x='6' y='8' width='20' height='16' fill='%237cc35a'/%3E%3Ccircle cx='13' cy='16' r='3' fill='%23fff'/%3E%3Ccircle cx='21' cy='18' r='3' fill='%23e53935'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;700&family=ZCOOL+KuaiLe&display=swap">
+<style>
+/* ZCOOL 系列字体的“回”字会画成实心方块：这一个字改用系统字体 */
+@font-face{font-family:"Hui Fix";unicode-range:U+56DE;src:local("PingFang SC"),local("Songti SC"),local("STSong"),local("Microsoft YaHei"),local("Noto Sans CJK SC")}
+:root{--paper:#ebe2cd;--paper-2:#ddd2b8;--card:#f2e9d6;--ink:#1f2420;--ink-2:#4b524c;--ink-3:#5c625a;--rule:#c9bc9f;
+  --main:#2f6f4f;--ter:#2f5f8a;--zhu:#b23a2e;--hl:#f6dd85;--code:#efe6d1;
+  --f-display:"Hui Fix","ZCOOL KuaiLe","PingFang SC",sans-serif;--f-body:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;--f-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--paper:#121614;--paper-2:#1a201c;--card:#1a211d;--ink:#e5e0d2;--ink-2:#b0b5aa;--ink-3:#8d9389;--rule:#2f3a33;--main:#7cc39c;--ter:#86b4dd;--zhu:#e57565;--hl:#5a4c16;--code:#171d19;color-scheme:dark}}
+:root[data-theme="dark"]{--paper:#121614;--paper-2:#1a201c;--card:#1a211d;--ink:#e5e0d2;--ink-2:#b0b5aa;--ink-3:#8d9389;--rule:#2f3a33;--main:#7cc39c;--ter:#86b4dd;--zhu:#e57565;--hl:#5a4c16;--code:#171d19;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--f-body);font-size:17px;line-height:1.8;-webkit-font-smoothing:antialiased}
+.g{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+a{color:var(--ter);text-underline-offset:3px}
+.bar{position:sticky;top:0;z-index:10;background:var(--paper);border-bottom:1px solid var(--rule)}
+.bar-in{max-width:52rem;margin:0 auto;display:flex;align-items:center;gap:10px;height:50px;overflow-x:auto;scrollbar-width:none}
+.bar-in::-webkit-scrollbar{display:none}
+.bar .home{flex:none;font-size:13px;border:1px solid var(--rule);border-radius:999px;padding:1px 10px;text-decoration:none;color:var(--ink-2)}
+.bar .name{flex:none;font-family:var(--f-display);font-size:20px;text-decoration:none;color:var(--ink)}
+.bar nav{display:flex;gap:4px;flex:none}
+.bar nav a{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:6px;font-size:13px;text-decoration:none;color:var(--ink-2);font-family:var(--f-mono)}
+.bar nav a:hover{background:var(--paper-2)}
+main{max-width:52rem;margin:0 auto;padding-bottom:60px}
+.hero{padding:36px 0 10px}
+.eyebrow{font-size:12px;letter-spacing:.14em;color:var(--ink-3)}
+h1{font-family:var(--f-display);font-weight:400;font-size:clamp(46px,12vw,84px);line-height:1.05;margin:.15em 0 .1em;color:var(--main)}
+h1 small{display:block;font-size:.3em;color:var(--ink-2);margin-top:.35em}
+.lead{font-size:18px;color:var(--ink-2);max-width:36em}
+h2{font-family:var(--f-display);font-weight:400;font-size:30px;margin:2.2em 0 .4em;line-height:1.3}
+h3{font-size:18px;margin:1.6em 0 .3em}
+p{margin:.5em 0 .9em}
+code{font-family:var(--f-mono);font-size:.9em;background:var(--code);border-radius:4px;padding:0 4px}
+kbd{font-family:var(--f-mono);font-size:.85em;border:1px solid var(--rule);border-bottom-width:2px;border-radius:5px;padding:0 5px;background:var(--card)}
+.box{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:16px 18px;margin:1.2em 0}
+.box h3{margin-top:0}
+.box.adult{border-left:5px solid var(--ter)}
+.box.why{border-left:5px solid var(--main)}
+.box.err{border-left:5px solid var(--zhu)}
+.box.try{border-left:5px solid #c98a1b}
+.box ul,.box ol{padding-left:1.3em;margin:.3em 0}
+ol.steps{padding-left:1.4em}
+ol.steps li{margin:.35em 0}
+.fig{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:14px;margin:1.4em 0;outline:none}
+.fig:focus-visible{box-shadow:0 0 0 3px var(--ter)}
+.fig .lab{font-size:12px;letter-spacing:.12em;color:var(--ink-3)}
+.fig h4{font-family:var(--f-display);font-weight:400;font-size:22px;margin:.1em 0 .3em}
+.fig canvas{display:block;margin:8px auto;border-radius:6px;max-width:100%;border:1px solid var(--rule)}
+.fig .say{font-size:14.5px;color:var(--ink-2);min-height:1.6em}
+.btns{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0}
+.btns button,.dl,.tbtn{font:inherit;font-size:14px;border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:8px;padding:4px 12px;cursor:pointer;text-decoration:none}
+.btns button.on{background:var(--main);color:var(--paper);border-color:var(--main)}
+.pad{display:grid;grid-template-columns:repeat(3,44px);gap:4px;justify-content:center}
+.pad button{height:40px;padding:0}
+.window{max-width:100%;margin:10px auto;border:1px solid var(--rule);border-radius:10px;overflow:hidden;background:#fff}
+.window .tb{display:flex;align-items:center;gap:6px;background:#e6e6e6;color:#333;font-size:12px;padding:4px 10px}
+.window .tb i{width:10px;height:10px;border-radius:50%;background:#ff5f57;display:inline-block}
+.window .tb i+i{background:#febc2e}.window .tb i+i+i{background:#28c840}
+.window canvas{border:0;border-radius:0;margin:0 auto}
+.daymap{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:8px;margin:1em 0}
+.daymap a{display:block;background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:8px 10px;text-decoration:none;color:var(--ink)}
+.daymap a b{font-family:var(--f-display);font-weight:400;font-size:19px;color:var(--main)}
+.daymap a span{display:block;font-size:13px;color:var(--ink-3);line-height:1.5}
+.daymap a.ok{border-color:var(--main);box-shadow:inset 4px 0 0 var(--main)}
+.tally{font-family:var(--f-mono);font-size:13px;color:var(--main)}
+section.day{border-top:2px dashed var(--rule);margin-top:3em;padding-top:.6em}
+.dhead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.dhead .no{font-family:var(--f-display);font-size:44px;color:var(--main);line-height:1}
+.dhead h2{margin:0}
+.meta{font-size:14px;color:var(--ink-3);margin:.2em 0 .8em}
+.meta b{color:var(--ink-2);font-weight:700}
+.codehead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;font-size:13.5px;color:var(--ink-3);margin-top:1.2em}
+.cp{float:right;margin:6px 6px -40px 0;position:relative;z-index:1;font:inherit;font-size:12px;border:1px solid var(--rule);background:var(--card);color:var(--ink-2);border-radius:6px;padding:1px 8px;cursor:pointer}
+pre.code{background:var(--code);border:1px solid var(--rule);border-radius:10px;padding:12px 0;margin:.5em 0 1em;overflow-x:auto;font-family:var(--f-mono);font-size:13.5px;line-height:1.6;max-height:34em;overflow-y:auto}
+pre.code .ln{display:block;padding:0 14px;white-space:pre;min-height:1.6em}
+pre.code .ln.nw{background:var(--hl)}
+pre.code.onlynew .ln:not(.nw){display:none}
+.tbtn{font-size:13px;padding:2px 10px}
+.done{display:inline-flex;align-items:center;gap:8px;margin-top:.6em;font-size:15px;background:var(--card);border:1px solid var(--rule);border-radius:999px;padding:4px 14px;cursor:pointer}
+.done input{width:18px;height:18px;accent-color:var(--main)}
+details.q{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:8px 14px;margin:.5em 0}
+details.q summary{cursor:pointer;font-weight:700}
+details.q p{margin:.4em 0 .2em}
+textarea{width:100%;min-height:15em;font-family:var(--f-mono);font-size:13px;background:var(--code);color:var(--ink);border:1px solid var(--rule);border-radius:8px;padding:8px}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:.8em 0}
+th,td{border-bottom:1px solid var(--rule);padding:6px 8px;text-align:left;vertical-align:top}
+th{color:var(--ink-3);font-weight:400;font-size:13px}
+.scroll-x{overflow-x:auto}
+.foot{margin-top:4em;border-top:1px solid var(--rule);padding-top:1em;font-size:14px;color:var(--ink-3)}
+@media (max-width:480px){h2{font-size:26px}.dhead .no{font-size:36px}pre.code{font-size:12.5px}}
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="bar-in g">
+    <a class="home" href="../" title="回创世书房">书房</a>
+    <a class="name" href="#top">小岛工坊</a>
+    <nav aria-label="十四天">
+      <a href="#prep">备</a><a href="#d1">1</a><a href="#d2">2</a><a href="#d3">3</a><a href="#d4">4</a><a href="#d5">5</a><a href="#d6">6</a><a href="#d7">7</a><a href="#d8">8</a><a href="#d9">9</a><a href="#d10">10</a><a href="#d11">11</a><a href="#d12">12</a><a href="#d13">13</a><a href="#d14">14</a><a href="#next">后</a>
+    </nav>
+  </div>
+</header>
+<main class="g">
+<section class="hero" id="top">
+  <div class="eyebrow">创世书房 · 动手小书 · 两周做完</div>
+  <h1>小岛工坊<small>两周，用 Python 做一个方格小游戏</small></h1>
+  <p class="lead">每天三四十分钟，用电脑里就能装上的 Python 和它自带的“小海龟”，一天加一样东西：先画一个格子，再画一座岛，然后让你在岛上走、挖树、放木块，再请来一个会追你的小怪“团团”。第十三天，你会有一个真的能玩的游戏。</p>
+  <p>写给四年级左右、学过一点图形化编程的读者，大人也能陪着做。读过书房里《一块一块》第十部“程”的前几章（变量、如果、重复、函数）会更顺；没读过也行，每一行都会讲。</p>
+</section>
+
+<section class="fig" id="playFig" aria-label="先玩一下">
+  <div class="lab">装置 · 先玩一下</div>
+  <h4>十三天以后，你会做出这个</h4>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>小岛工坊</span></div><canvas aria-label="小岛"></canvas></div>
+  <div class="btns">
+    <div class="pad"><span></span><button data-k="Up" aria-label="上">↑</button><span></span><button data-k="Left" aria-label="左">←</button><button data-k="Down" aria-label="下">↓</button><button data-k="Right" aria-label="右">→</button></div>
+  </div>
+  <div class="btns"><button data-k="dig">挖（空格）</button><button data-k="build">放木块（B）</button><button data-k="pour">倒水（W）</button><button data-k="undo">撤销（Z）</button><button data-k="reset">重来</button></div>
+  <p class="say"></p>
+  <p style="font-size:14px;color:var(--ink-3);margin:0">白点是你，黑色的小点是眼睛（你面朝哪边）。红点是团团：你每走两步，它朝你走一步。挖树得木头，用木块、石头、水把团团四面围住，就赢了。这个网页版只是让你先看看；真正的游戏，要你自己一行一行做出来。</p>
+</section>
+
+<h2 id="map">十四天的地图</h2>
+<p>一天一格。做完一天，在那一天最后点“我做完了”，这里就会亮起来。<span class="tally"></span></p>
+<div class="daymap">
+  <a href="#d1"><b>1 · 一格</b><span>画一个正方形；格子的号码</span></a>
+  <a href="#d2"><b>2 · 一片</b><span>两层重复，画满 160 格</span></a>
+  <a href="#d3"><b>3 · 地图</b><span>用一串串字画出小岛</span></a>
+  <a href="#d4"><b>4 · 你</b><span>变量记住你在哪儿</span></a>
+  <a href="#d5"><b>5 · 走</b><span>方向键；不能走进水里</span></a>
+  <a href="#d6"><b>6 · 挖</b><span>面朝哪边；挖树得木头</span></a>
+  <a href="#d7"><b>7 · 放</b><span>把木块放回地图上</span></a>
+  <a href="#d8"><b>8 · 设计你的岛</b><span>不写新代码，画自己的地图</span></a>
+  <a href="#d9"><b>9 · 团团</b><span>一个会追你的小怪</span></a>
+  <a href="#d10"><b>10 · 抓住了</b><span>真和假；游戏结束</span></a>
+  <a href="#d11"><b>11 · 撤销</b><span>一摞记录：栈</span></a>
+  <a href="#d12"><b>12 · 倒水</b><span>一圈一圈：队列</span></a>
+  <a href="#d13"><b>13 · 围住它</b><span>赢的条件；游戏完成</span></a>
+  <a href="#d14"><b>14 · 秀一秀</b><span>改成你的游戏，给家人玩</span></a>
+</div>
+
+<section id="prep">
+<h2>开工前：准备一次就够</h2>
+<div class="box">
+  <h3>要什么</h3>
+  <ul>
+    <li><b>一台电脑</b>：Mac 或 Windows 都行，轻薄本完全够用。这个游戏只有一个小窗口，比打开一个网页还省力气。</li>
+    <li><b>Python</b>：免费。下面教你装。</li>
+    <li>不用鼠标，不用联网玩，不用注册任何账号。</li>
+  </ul>
+</div>
+<ol class="steps">
+  <li><b>装 Python</b>（请大人帮忙）：用浏览器打开 <b>python.org</b>，点 Downloads，下载给 macOS（或 Windows）的安装包，打开它一路点“继续”。Mac 自带的 python3 有时缺小海龟要用的窗口零件，所以还是装官网这一个。</li>
+  <li><b>找到 IDLE</b>：装好以后，Mac 上在“启动台”或“应用程序 → Python 3.x”文件夹里，Windows 上在开始菜单里。IDLE 是 Python 自带的写代码的小本子。</li>
+  <li><b>建一个文件夹</b>：在“文稿”（Windows 是“文档”）里新建一个文件夹，叫“小岛”。这两周的程序都放在这里。</li>
+  <li><b>新建文件</b>：在 IDLE 里点菜单 File → New File，会弹出一个空白窗口。代码就写在这里。</li>
+  <li><b>保存</b>：按 <kbd>⌘</kbd> <kbd>S</kbd>（Windows 是 <kbd>Ctrl</kbd> <kbd>S</kbd>），存进“小岛”文件夹，名字叫 <code>isle.py</code>。千万别叫 <code>turtle.py</code>，那样 Python 会把你的文件当成小海龟本身，什么都画不出来。</li>
+  <li><b>运行</b>：按 <kbd>F5</kbd>（Mac 上可能要按 <kbd>fn</kbd> <kbd>F5</kbd>），或者点菜单 Run → Run Module。会弹出一个白色的窗口，那就是小岛。</li>
+</ol>
+<div class="box">
+  <h3>每天怎样做</h3>
+  <ol>
+    <li>先看那一天的“窗口长这样”，说一说今天要做出什么。</li>
+    <li>打开你的 <code>isle.py</code>，把程序里<b>黄底的行</b>打进去，放在和网页上一样的位置。没有黄底的行，昨天已经有了。</li>
+    <li>按 <kbd>F5</kbd> 运行，和“窗口长这样”比一比。</li>
+    <li>读“这几行是什么意思”，再试一个“挑战”。</li>
+    <li>回答两个小问题，点“我做完了”。</li>
+  </ol>
+  <p style="margin-bottom:0">打错了找不出来？点“下载这一天的完整程序”，用它换掉你的文件就能接着走。<b>先自己找十分钟，再下载</b>：找错本身就是在学本事。</p>
+</div>
+<div class="box adult">
+  <h3>给陪着的大人</h3>
+  <p>不需要会编程。您只要做三件事：</p>
+  <ol>
+    <li><b>开始前</b>，请孩子看着“窗口长这样”讲一讲：今天要加什么？</li>
+    <li><b>做完后</b>，请孩子演示，再指着一行问：“这一行删掉会怎样？”让他试一试，再改回来。</li>
+    <li><b>最后</b>，念那一天的两个小问题，请孩子回答；答案收在问题里，点开就能对。</li>
+  </ol>
+  <p>每天三四十分钟就停，做不完明天接着做。第 1 天的程序最长，可以直接下载，把时间花在“改一改，看看会怎样”上；从第 2 天起，每天只需要打十几到三十几行。卡住了，先看那一天的“出错了怎么办”；还不行，再请孩子把报错的最后一行念给 AI 助手听（用大人的账号，大人在旁边），问“这是什么意思”，别让它直接把整段代码改好。</p>
+</div>
+</section>
+
+<!-- ============ 第 1 天 ============ -->
+<section class="day" id="d1">
+  <div class="dhead"><span class="no">1</span><h2>一格</h2></div>
+  <p class="meta">约 30 分钟 · 今天学到：<b>import</b>（请来帮手）、<b>函数</b>（教电脑一个新词）、<b>坐标</b></p>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 1 天 · 窗口长这样</span></div><canvas data-stage="1" aria-label="窗口里左上角有三个格子：草地、水和石头"></canvas></div>
+  <p>小岛是一格一格的，所以今天只学一件事：<b>画一个格子</b>。会画一格，就会画一百格。</p>
+  <div class="codehead"><span>第 1 天的程序 · 43 行 · 黄底的 31 行是今天新加或改过的</span><span><button class="tbtn" type="button" data-only-new>只看今天新加的行</button> <a class="dl" href="code/day01.py" download="isle.py">下载这一天的完整程序</a></span></div><pre class="code"><span class="ln"># 小岛工坊 · 第 1 天：一格</span><span class="ln"># 保存成 isle.py，按 F5 运行。按键没反应时，先用鼠标点一下小岛的窗口。</span><span class="ln"> </span><span class="ln nw">import turtle</span><span class="ln"> </span><span class="ln nw">SIZE = 36                      # 一格是 36 × 36 个像素</span><span class="ln nw">W = 16                         # 小岛有 16 格宽</span><span class="ln nw">H = 10                         # 10 格高</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">screen = turtle.Screen()</span><span class="ln nw">screen.title(&#x27;小岛工坊&#x27;)</span><span class="ln nw">screen.setup(W * SIZE + 60, H * SIZE + 120)</span><span class="ln nw">pen = turtle.Turtle()</span><span class="ln nw">pen.hideturtle()</span><span class="ln nw">pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def to_screen(x, y):</span><span class="ln nw">    &quot;&quot;&quot;把“第 x 列、第 y 行”换成屏幕上的坐标（这一格的左上角）&quot;&quot;&quot;</span><span class="ln nw">    left = -W * SIZE / 2</span><span class="ln nw">    top = H * SIZE / 2 - 30</span><span class="ln nw">    return left + x * SIZE, top - y * SIZE</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def square(x, y, color):</span><span class="ln nw">    &quot;&quot;&quot;在第 x 列、第 y 行画一个涂了颜色的正方形&quot;&quot;&quot;</span><span class="ln nw">    sx, sy = to_screen(x, y)</span><span class="ln nw">    pen.goto(sx, sy)</span><span class="ln nw">    pen.color(&#x27;#333333&#x27;, color)</span><span class="ln nw">    pen.pendown()</span><span class="ln nw">    pen.begin_fill()</span><span class="ln nw">    for i in range(4):</span><span class="ln nw">        pen.forward(SIZE)</span><span class="ln nw">        pen.right(90)</span><span class="ln nw">    pen.end_fill()</span><span class="ln nw">    pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">square(0, 0, &#x27;#7cc35a&#x27;)        # 第 0 列、第 0 行：草地</span><span class="ln nw">square(1, 0, &#x27;#4a90c8&#x27;)        # 第 1 列、第 0 行：水</span><span class="ln nw">square(0, 1, &#x27;#8a8a8a&#x27;)        # 第 0 列、第 1 行：石头</span><span class="ln nw">turtle.done()</span><span class="ln"> </span></pre>
+  <div class="box why">
+    <h3>这几行是什么意思</h3>
+    <ul>
+      <li><code>import turtle</code>：请来一只“小海龟”。它拿着一支笔，你让它往前爬，它就画一条线。</li>
+      <li><code>SIZE = 36</code>：给一个数起名字。以后写 <code>SIZE</code>，就是 36。想让格子变大，只改这一处。</li>
+      <li><code>def square(x, y, color):</code> 教电脑一个新词“画格子”。冒号下面缩进的几行，就是这个词的意思：走到格子的左上角，落笔，往前爬 36，右转，重复 4 次，涂上颜色。</li>
+      <li><code>to_screen</code>：把“第几列、第几行”换成小海龟认识的坐标。下面的装置可以点一点。</li>
+      <li>最后三行 <code>square(…)</code>：真的去画。第一个数是第几列（往右数），第二个是第几行（往下数），<b>都从 0 开始数</b>。</li>
+    </ul>
+  </div>
+  <section class="fig" id="xyFig">
+    <div class="lab">装置 · 第 1 天</div>
+    <h4>格子号码和小海龟的坐标</h4>
+    <canvas aria-label="16 列 10 行的格子，点一格看它的坐标"></canvas>
+    <p class="say"></p>
+  </section>
+  <p>小海龟的坐标和数学课上一样：窗口正中间是 (0, 0)，往右 x 变大，<b>往上</b> y 变大。可我们数行是往下数的，所以 <code>to_screen</code> 里用的是减号：<code>top - y * SIZE</code>。</p>
+  <div class="box try">
+    <h3>挑战</h3>
+    <ul>
+      <li>在最后加一行，在第 2 列、第 1 行画一棵树，树的颜色是 <code>'#2e7d32'</code>。</li>
+      <li>把 <code>SIZE = 36</code> 改成 60，再运行。为什么只改一处，三个格子全变大了？</li>
+      <li>把 <code>for i in range(4)</code> 里的 4 改成 3，会画出什么？（记得改回来。）</li>
+    </ul>
+  </div>
+  <div class="box err">
+    <h3>出错了怎么办</h3>
+    <ul>
+      <li>红字最后一行写着 <code>NameError: name 'squre' is not defined</code>：名字打错了，<code>squre</code> 少了一个 a。Python 只认一模一样的名字。</li>
+      <li><code>IndentationError</code>：缩进不对。<code>def</code> 下面的行要比它多空 4 格（IDLE 里按一下 <kbd>Tab</kbd>）。</li>
+      <li>窗口一闪就没了：最后一行 <code>turtle.done()</code> 漏了。它让窗口一直开着。</li>
+    </ul>
+  </div>
+  <details class="q"><summary>小问题 1：第 3 列、第 0 行的格子，在第 1 列、第 0 行的哪一边？</summary><p>右边，隔着一格（第 2 列）。列号往右变大。</p></details>
+  <details class="q"><summary>小问题 2：<code>square</code> 里为什么要“往前爬、右转”重复 4 次？</summary><p>正方形有 4 条边、4 个角。每次右转 90 度，转 4 次正好回到出发时的方向。</p></details>
+  <label class="done"><input type="checkbox"> 我做完了第 1 天</label>
+</section>
+
+<!-- ============ 第 2 天 ============ -->
+<section class="day" id="d2">
+  <div class="dhead"><span class="no">2</span><h2>一片</h2></div>
+  <p class="meta">约 25 分钟 · 今天学到：<b>重复里面套重复</b>（两层循环）</p>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 2 天 · 窗口长这样</span></div><canvas data-stage="2" aria-label="窗口里画满了 16 列 10 行的草地"></canvas></div>
+  <p>小岛有 16 列、10 行。一格一格写 160 行 <code>square</code>？太累了。我们让电脑重复：<b>每一行里，从左到右画 16 格；一共画 10 行。</b></p>
+  <div class="codehead"><span>第 2 天的程序 · 45 行 · 黄底的 5 行是今天新加或改过的</span><span><button class="tbtn" type="button" data-only-new>只看今天新加的行</button> <a class="dl" href="code/day02.py" download="isle.py">下载这一天的完整程序</a></span></div><pre class="code"><span class="ln"># 小岛工坊 · 第 2 天：一片</span><span class="ln"># 保存成 isle.py，按 F5 运行。按键没反应时，先用鼠标点一下小岛的窗口。</span><span class="ln"> </span><span class="ln">import turtle</span><span class="ln"> </span><span class="ln">SIZE = 36                      # 一格是 36 × 36 个像素</span><span class="ln">W = 16                         # 小岛有 16 格宽</span><span class="ln">H = 10                         # 10 格高</span><span class="ln"> </span><span class="ln"> </span><span class="ln">screen = turtle.Screen()</span><span class="ln">screen.title(&#x27;小岛工坊&#x27;)</span><span class="ln">screen.setup(W * SIZE + 60, H * SIZE + 120)</span><span class="ln nw">screen.tracer(0)               # 先别一笔一笔地显示，画完再一起显示</span><span class="ln">pen = turtle.Turtle()</span><span class="ln">pen.hideturtle()</span><span class="ln">pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def to_screen(x, y):</span><span class="ln">    &quot;&quot;&quot;把“第 x 列、第 y 行”换成屏幕上的坐标（这一格的左上角）&quot;&quot;&quot;</span><span class="ln">    left = -W * SIZE / 2</span><span class="ln">    top = H * SIZE / 2 - 30</span><span class="ln">    return left + x * SIZE, top - y * SIZE</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def square(x, y, color):</span><span class="ln">    &quot;&quot;&quot;在第 x 列、第 y 行画一个涂了颜色的正方形&quot;&quot;&quot;</span><span class="ln">    sx, sy = to_screen(x, y)</span><span class="ln">    pen.goto(sx, sy)</span><span class="ln">    pen.color(&#x27;#333333&#x27;, color)</span><span class="ln">    pen.pendown()</span><span class="ln">    pen.begin_fill()</span><span class="ln">    for i in range(4):</span><span class="ln">        pen.forward(SIZE)</span><span class="ln">        pen.right(90)</span><span class="ln">    pen.end_fill()</span><span class="ln">    pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">for y in range(H):</span><span class="ln nw">    for x in range(W):</span><span class="ln nw">        square(x, y, &#x27;#7cc35a&#x27;)</span><span class="ln nw">screen.update()</span><span class="ln">turtle.done()</span><span class="ln"> </span></pre>
+  <div class="box why">
+    <h3>这几行是什么意思</h3>
+    <ul>
+      <li><code>for y in range(H):</code> 让 <code>y</code> 依次等于 0、1、2……9，每一次都做一遍下面缩进的事。</li>
+      <li>里面又有一个 <code>for x in range(W):</code>，让 <code>x</code> 依次等于 0 到 15。外面走一步，里面走一整圈：像读书，一行读完，再换下一行。</li>
+      <li><code>screen.tracer(0)</code> 和 <code>screen.update()</code>：小海龟画得很慢。先让它“偷偷画”，画完 160 格再一起显示出来，一眨眼就好。</li>
+    </ul>
+  </div>
+  <div class="box try">
+    <h3>挑战</h3>
+    <ul>
+      <li>把 <code>screen.tracer(0)</code> 那一行前面加一个 <code>#</code>（这一行就不算数了），再运行，看小海龟一格一格地爬。看完删掉 <code>#</code>。</li>
+      <li>只画棋盘格：在 <code>square</code> 前面加一句 <code>if (x + y) % 2 == 0:</code>，把 <code>square</code> 再往里缩进一层。<code>%</code> 是求余数。</li>
+    </ul>
+  </div>
+  <details class="q"><summary>小问题 1：两层重复一共画了多少格？</summary><p>每行 16 格，一共 10 行：16 × 10 = 160 格。</p></details>
+  <details class="q"><summary>小问题 2：最后一格是第几列、第几行？</summary><p>第 15 列、第 9 行。从 0 开始数，16 格的最后一格是 15。</p></details>
+  <label class="done"><input type="checkbox"> 我做完了第 2 天</label>
+</section>
+
+<!-- ============ 第 3 天 ============ -->
+<section class="day" id="d3">
+  <div class="dhead"><span class="no">3</span><h2>地图</h2></div>
+  <p class="meta">约 35 分钟 · 今天学到：<b>列表</b>、<b>字符串</b>、<b>字典</b></p>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 3 天 · 窗口长这样</span></div><canvas data-stage="3" aria-label="一座小岛：四周是水，有沙滩、草地、树和石头"></canvas></div>
+  <p>全是草地太单调。我们用字来画地图：一行字就是小岛的一行，一个字就是一格。<code>~</code> 是水，<code>.</code> 是草地，<code>:</code> 是沙滩，<code>#</code> 是石头，<code>T</code> 是树。把 <code>MAP</code> 那几行眯着眼看，是不是已经能看出小岛的样子？</p>
+  <div class="codehead"><span>第 3 天的程序 · 74 行 · 黄底的 32 行是今天新加或改过的</span><span><button class="tbtn" type="button" data-only-new>只看今天新加的行</button> <a class="dl" href="code/day03.py" download="isle.py">下载这一天的完整程序</a></span></div><pre class="code"><span class="ln"># 小岛工坊 · 第 3 天：地图</span><span class="ln"># 保存成 isle.py，按 F5 运行。按键没反应时，先用鼠标点一下小岛的窗口。</span><span class="ln"> </span><span class="ln">import turtle</span><span class="ln"> </span><span class="ln">SIZE = 36                      # 一格是 36 × 36 个像素</span><span class="ln nw">MAP = [</span><span class="ln nw">    &#x27;~~~~~~~~~~~~~~~~&#x27;,</span><span class="ln nw">    &#x27;~~::....T...::~~&#x27;,</span><span class="ln nw">    &#x27;~:..T.....##..:~&#x27;,</span><span class="ln nw">    &#x27;~:.....T..#...:~&#x27;,</span><span class="ln nw">    &#x27;~:.TT.........:~&#x27;,</span><span class="ln nw">    &#x27;~:......~~..T.:~&#x27;,</span><span class="ln nw">    &#x27;~:..##..~~....:~&#x27;,</span><span class="ln nw">    &#x27;~:T.........T.:~&#x27;,</span><span class="ln nw">    &#x27;~~::..T.....::~~&#x27;,</span><span class="ln nw">    &#x27;~~~~~~~~~~~~~~~~&#x27;,</span><span class="ln nw">]</span><span class="ln nw">COLORS = {</span><span class="ln nw">    &#x27;~&#x27;: &#x27;#4a90c8&#x27;,    # 水</span><span class="ln nw">    &#x27;.&#x27;: &#x27;#7cc35a&#x27;,    # 草地</span><span class="ln nw">    &#x27;:&#x27;: &#x27;#e8d48a&#x27;,    # 沙滩</span><span class="ln nw">    &#x27;#&#x27;: &#x27;#8a8a8a&#x27;,    # 石头</span><span class="ln nw">    &#x27;T&#x27;: &#x27;#2e7d32&#x27;,    # 树</span><span class="ln nw">}</span><span class="ln nw">W = len(MAP[0])                # 一行有几个字，小岛就有几格宽</span><span class="ln nw">H = len(MAP)                   # 有几行，就有几格高</span><span class="ln"> </span><span class="ln nw">grid = []                      # 把每一行拆成一格一格，以后才能改</span><span class="ln nw">for row in MAP:</span><span class="ln nw">    grid.append(list(row))</span><span class="ln"> </span><span class="ln"> </span><span class="ln">screen = turtle.Screen()</span><span class="ln">screen.title(&#x27;小岛工坊&#x27;)</span><span class="ln">screen.setup(W * SIZE + 60, H * SIZE + 120)</span><span class="ln">screen.tracer(0)               # 先别一笔一笔地显示，画完再一起显示</span><span class="ln">pen = turtle.Turtle()</span><span class="ln">pen.hideturtle()</span><span class="ln">pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def to_screen(x, y):</span><span class="ln">    &quot;&quot;&quot;把“第 x 列、第 y 行”换成屏幕上的坐标（这一格的左上角）&quot;&quot;&quot;</span><span class="ln">    left = -W * SIZE / 2</span><span class="ln">    top = H * SIZE / 2 - 30</span><span class="ln">    return left + x * SIZE, top - y * SIZE</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def square(x, y, color):</span><span class="ln">    &quot;&quot;&quot;在第 x 列、第 y 行画一个涂了颜色的正方形&quot;&quot;&quot;</span><span class="ln">    sx, sy = to_screen(x, y)</span><span class="ln">    pen.goto(sx, sy)</span><span class="ln">    pen.color(&#x27;#333333&#x27;, color)</span><span class="ln">    pen.pendown()</span><span class="ln">    pen.begin_fill()</span><span class="ln">    for i in range(4):</span><span class="ln">        pen.forward(SIZE)</span><span class="ln">        pen.right(90)</span><span class="ln">    pen.end_fill()</span><span class="ln">    pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def draw():</span><span class="ln nw">    &quot;&quot;&quot;把整个小岛重新画一遍&quot;&quot;&quot;</span><span class="ln nw">    pen.clear()</span><span class="ln nw">    for y in range(H):</span><span class="ln nw">        for x in range(W):</span><span class="ln nw">            square(x, y, COLORS[grid[y][x]])</span><span class="ln nw">    screen.update()</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">draw()</span><span class="ln">turtle.done()</span><span class="ln"> </span></pre>
+  <div class="box why">
+    <h3>这几行是什么意思</h3>
+    <ul>
+      <li><code>MAP = [ … ]</code> 是一个<b>列表</b>：方括号里放了 10 样东西，每样是一行字（字符串），用逗号隔开。</li>
+      <li><code>COLORS = { … }</code> 是一个<b>字典</b>：像查字典，左边是“字”，右边是“意思”。<code>COLORS['T']</code> 查出来是树的绿色。</li>
+      <li><code>grid.append(list(row))</code>：把每一行字拆成一个一个的格子，放进 <code>grid</code>。为什么要拆？字符串不能改，拆开以后，第 6 天才能把树挖掉。</li>
+      <li><code>grid[y][x]</code>：先找第 <code>y</code> 行，再找这一行里的第 <code>x</code> 格。<b>先行，后列</b>，别弄反。</li>
+      <li><code>def draw():</code> 把“画整个小岛”打包成一个词。以后小岛一变，就喊一声 <code>draw()</code>。</li>
+    </ul>
+  </div>
+  <div class="box try">
+    <h3>挑战</h3>
+    <ul>
+      <li>在 <code>MAP</code> 里把几个 <code>.</code> 改成 <code>T</code>，种几棵新树。每行要保持 16 个字！</li>
+      <li>把水的颜色改成你喜欢的蓝色。颜色可以写成 <code>'#'</code> 加 6 个数字字母，也可以直接写英文，比如 <code>'skyblue'</code>。</li>
+    </ul>
+  </div>
+  <div class="box err">
+    <h3>出错了怎么办</h3>
+    <ul>
+      <li><code>KeyError: 'x'</code>：地图里有一个字典里没有的字（这里是 <code>x</code>）。要么改地图，要么在 <code>COLORS</code> 里给它配一个颜色。</li>
+      <li><code>IndexError: list index out of range</code>：有一行不是 16 个字，数一数。</li>
+    </ul>
+  </div>
+  <details class="q"><summary>小问题 1：<code>grid[4][3]</code> 是什么？</summary><p>第 4 行（<code>'~:.TT.........:~'</code>）的第 3 个字（从 0 数）：<code>T</code>，一棵树。</p></details>
+  <details class="q"><summary>小问题 2：<code>COLORS['#']</code> 查出来是什么？</summary><p><code>'#8a8a8a'</code>，石头的灰色。</p></details>
+  <label class="done"><input type="checkbox"> 我做完了第 3 天</label>
+</section>
+
+<!-- ============ 第 4 天 ============ -->
+<section class="day" id="d4">
+  <div class="dhead"><span class="no">4</span><h2>你</h2></div>
+  <p class="meta">约 20 分钟 · 今天学到：<b>变量</b>记住会变的东西</p>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 4 天 · 窗口长这样</span></div><canvas data-stage="4" aria-label="小岛中间多了一个白色圆点"></canvas></div>
+  <p>岛上该有个人了。你在哪儿？用两个变量记住：<code>px</code> 是第几列，<code>py</code> 是第几行。今天它们还不会变，明天就会。</p>
+  <div class="codehead"><span>第 4 天的程序 · 83 行 · 黄底的 7 行是今天新加或改过的</span><span><button class="tbtn" type="button" data-only-new>只看今天新加的行</button> <a class="dl" href="code/day04.py" download="isle.py">下载这一天的完整程序</a></span></div><pre class="code"><span class="ln"># 小岛工坊 · 第 4 天：你</span><span class="ln"># 保存成 isle.py，按 F5 运行。按键没反应时，先用鼠标点一下小岛的窗口。</span><span class="ln"> </span><span class="ln">import turtle</span><span class="ln"> </span><span class="ln">SIZE = 36                      # 一格是 36 × 36 个像素</span><span class="ln">MAP = [</span><span class="ln">    &#x27;~~~~~~~~~~~~~~~~&#x27;,</span><span class="ln">    &#x27;~~::....T...::~~&#x27;,</span><span class="ln">    &#x27;~:..T.....##..:~&#x27;,</span><span class="ln">    &#x27;~:.....T..#...:~&#x27;,</span><span class="ln">    &#x27;~:.TT.........:~&#x27;,</span><span class="ln">    &#x27;~:......~~..T.:~&#x27;,</span><span class="ln">    &#x27;~:..##..~~....:~&#x27;,</span><span class="ln">    &#x27;~:T.........T.:~&#x27;,</span><span class="ln">    &#x27;~~::..T.....::~~&#x27;,</span><span class="ln">    &#x27;~~~~~~~~~~~~~~~~&#x27;,</span><span class="ln">]</span><span class="ln">COLORS = {</span><span class="ln">    &#x27;~&#x27;: &#x27;#4a90c8&#x27;,    # 水</span><span class="ln">    &#x27;.&#x27;: &#x27;#7cc35a&#x27;,    # 草地</span><span class="ln">    &#x27;:&#x27;: &#x27;#e8d48a&#x27;,    # 沙滩</span><span class="ln">    &#x27;#&#x27;: &#x27;#8a8a8a&#x27;,    # 石头</span><span class="ln">    &#x27;T&#x27;: &#x27;#2e7d32&#x27;,    # 树</span><span class="ln">}</span><span class="ln">W = len(MAP[0])                # 一行有几个字，小岛就有几格宽</span><span class="ln">H = len(MAP)                   # 有几行，就有几格高</span><span class="ln"> </span><span class="ln">grid = []                      # 把每一行拆成一格一格，以后才能改</span><span class="ln">for row in MAP:</span><span class="ln">    grid.append(list(row))</span><span class="ln"> </span><span class="ln nw">px, py = 7, 4                  # 你站在第 7 列、第 4 行</span><span class="ln"> </span><span class="ln">screen = turtle.Screen()</span><span class="ln">screen.title(&#x27;小岛工坊&#x27;)</span><span class="ln">screen.setup(W * SIZE + 60, H * SIZE + 120)</span><span class="ln">screen.tracer(0)               # 先别一笔一笔地显示，画完再一起显示</span><span class="ln">pen = turtle.Turtle()</span><span class="ln">pen.hideturtle()</span><span class="ln">pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def to_screen(x, y):</span><span class="ln">    &quot;&quot;&quot;把“第 x 列、第 y 行”换成屏幕上的坐标（这一格的左上角）&quot;&quot;&quot;</span><span class="ln">    left = -W * SIZE / 2</span><span class="ln">    top = H * SIZE / 2 - 30</span><span class="ln">    return left + x * SIZE, top - y * SIZE</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def square(x, y, color):</span><span class="ln">    &quot;&quot;&quot;在第 x 列、第 y 行画一个涂了颜色的正方形&quot;&quot;&quot;</span><span class="ln">    sx, sy = to_screen(x, y)</span><span class="ln">    pen.goto(sx, sy)</span><span class="ln">    pen.color(&#x27;#333333&#x27;, color)</span><span class="ln">    pen.pendown()</span><span class="ln">    pen.begin_fill()</span><span class="ln">    for i in range(4):</span><span class="ln">        pen.forward(SIZE)</span><span class="ln">        pen.right(90)</span><span class="ln">    pen.end_fill()</span><span class="ln">    pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def dot(x, y, color, size):</span><span class="ln nw">    &quot;&quot;&quot;在第 x 列、第 y 行这一格的正中间点一个圆点&quot;&quot;&quot;</span><span class="ln nw">    sx, sy = to_screen(x, y)</span><span class="ln nw">    pen.goto(sx + SIZE / 2, sy - SIZE / 2)</span><span class="ln nw">    pen.dot(size, color)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def draw():</span><span class="ln">    &quot;&quot;&quot;把整个小岛重新画一遍&quot;&quot;&quot;</span><span class="ln">    pen.clear()</span><span class="ln">    for y in range(H):</span><span class="ln">        for x in range(W):</span><span class="ln">            square(x, y, COLORS[grid[y][x]])</span><span class="ln nw">    dot(px, py, &#x27;white&#x27;, SIZE * 0.7)                       # 你</span><span class="ln">    screen.update()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">draw()</span><span class="ln">turtle.done()</span><span class="ln"> </span></pre>
+  <div class="box why">
+    <h3>这几行是什么意思</h3>
+    <ul>
+      <li><code>px, py = 7, 4</code>：一次给两个变量赋值，<code>px</code> 是 7，<code>py</code> 是 4。</li>
+      <li><code>def dot(…)</code>：在一格的正中间点一个圆点。格子的左上角往右挪半格、往下挪半格，就是正中间。</li>
+      <li><code>draw()</code> 最后多了一行：画完地图，再把你画上去。<b>先画的在下面，后画的在上面</b>，所以“你”要最后画。</li>
+    </ul>
+  </div>
+  <div class="box try">
+    <h3>挑战</h3>
+    <ul>
+      <li>把你换成黄色的：<code>'white'</code> 改成 <code>'gold'</code>。</li>
+      <li>把 <code>px, py</code> 改成 <code>2, 2</code>，你跑到哪儿去了？改成 <code>0, 0</code> 呢？（站在水里了！明天就不许了。）</li>
+    </ul>
+  </div>
+  <details class="q"><summary>小问题 1：要是先画你、再画地图，会怎样？</summary><p>你会被地图盖住，看不见了。</p></details>
+  <details class="q"><summary>小问题 2：<code>SIZE * 0.7</code> 是多少？</summary><p>36 × 0.7 = 25.2，圆点大约是格子的七成大。</p></details>
+  <label class="done"><input type="checkbox"> 我做完了第 4 天</label>
+</section>
+
+<!-- ============ 第 5 天 ============ -->
+<section class="day" id="d5">
+  <div class="dhead"><span class="no">5</span><h2>走</h2></div>
+  <p class="meta">约 40 分钟 · 今天学到：<b>按键事件</b>、<b>如果</b>、<b>真和假</b></p>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 5 天 · 窗口长这样（按方向键会走）</span></div><canvas data-stage="5" aria-label="和第 4 天一样，但按方向键白点会走"></canvas></div>
+  <p>今天是最好玩的一天：按方向键，你就走。可是不能走进水里，也不能穿过树和石头。</p>
+  <div class="codehead"><span>第 5 天的程序 · 118 行 · 黄底的 23 行是今天新加或改过的</span><span><button class="tbtn" type="button" data-only-new>只看今天新加的行</button> <a class="dl" href="code/day05.py" download="isle.py">下载这一天的完整程序</a></span></div><pre class="code"><span class="ln"># 小岛工坊 · 第 5 天：走</span><span class="ln"># 保存成 isle.py，按 F5 运行。按键没反应时，先用鼠标点一下小岛的窗口。</span><span class="ln"> </span><span class="ln">import turtle</span><span class="ln"> </span><span class="ln">SIZE = 36                      # 一格是 36 × 36 个像素</span><span class="ln">MAP = [</span><span class="ln">    &#x27;~~~~~~~~~~~~~~~~&#x27;,</span><span class="ln">    &#x27;~~::....T...::~~&#x27;,</span><span class="ln">    &#x27;~:..T.....##..:~&#x27;,</span><span class="ln">    &#x27;~:.....T..#...:~&#x27;,</span><span class="ln">    &#x27;~:.TT.........:~&#x27;,</span><span class="ln">    &#x27;~:......~~..T.:~&#x27;,</span><span class="ln">    &#x27;~:..##..~~....:~&#x27;,</span><span class="ln">    &#x27;~:T.........T.:~&#x27;,</span><span class="ln">    &#x27;~~::..T.....::~~&#x27;,</span><span class="ln">    &#x27;~~~~~~~~~~~~~~~~&#x27;,</span><span class="ln">]</span><span class="ln">COLORS = {</span><span class="ln">    &#x27;~&#x27;: &#x27;#4a90c8&#x27;,    # 水</span><span class="ln">    &#x27;.&#x27;: &#x27;#7cc35a&#x27;,    # 草地</span><span class="ln">    &#x27;:&#x27;: &#x27;#e8d48a&#x27;,    # 沙滩</span><span class="ln">    &#x27;#&#x27;: &#x27;#8a8a8a&#x27;,    # 石头</span><span class="ln">    &#x27;T&#x27;: &#x27;#2e7d32&#x27;,    # 树</span><span class="ln">}</span><span class="ln">W = len(MAP[0])                # 一行有几个字，小岛就有几格宽</span><span class="ln">H = len(MAP)                   # 有几行，就有几格高</span><span class="ln"> </span><span class="ln">grid = []                      # 把每一行拆成一格一格，以后才能改</span><span class="ln">for row in MAP:</span><span class="ln">    grid.append(list(row))</span><span class="ln"> </span><span class="ln">px, py = 7, 4                  # 你站在第 7 列、第 4 行</span><span class="ln"> </span><span class="ln">screen = turtle.Screen()</span><span class="ln">screen.title(&#x27;小岛工坊&#x27;)</span><span class="ln">screen.setup(W * SIZE + 60, H * SIZE + 120)</span><span class="ln">screen.tracer(0)               # 先别一笔一笔地显示，画完再一起显示</span><span class="ln">pen = turtle.Turtle()</span><span class="ln">pen.hideturtle()</span><span class="ln">pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def to_screen(x, y):</span><span class="ln">    &quot;&quot;&quot;把“第 x 列、第 y 行”换成屏幕上的坐标（这一格的左上角）&quot;&quot;&quot;</span><span class="ln">    left = -W * SIZE / 2</span><span class="ln">    top = H * SIZE / 2 - 30</span><span class="ln">    return left + x * SIZE, top - y * SIZE</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def square(x, y, color):</span><span class="ln">    &quot;&quot;&quot;在第 x 列、第 y 行画一个涂了颜色的正方形&quot;&quot;&quot;</span><span class="ln">    sx, sy = to_screen(x, y)</span><span class="ln">    pen.goto(sx, sy)</span><span class="ln">    pen.color(&#x27;#333333&#x27;, color)</span><span class="ln">    pen.pendown()</span><span class="ln">    pen.begin_fill()</span><span class="ln">    for i in range(4):</span><span class="ln">        pen.forward(SIZE)</span><span class="ln">        pen.right(90)</span><span class="ln">    pen.end_fill()</span><span class="ln">    pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def dot(x, y, color, size):</span><span class="ln">    &quot;&quot;&quot;在第 x 列、第 y 行这一格的正中间点一个圆点&quot;&quot;&quot;</span><span class="ln">    sx, sy = to_screen(x, y)</span><span class="ln">    pen.goto(sx + SIZE / 2, sy - SIZE / 2)</span><span class="ln">    pen.dot(size, color)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def draw():</span><span class="ln">    &quot;&quot;&quot;把整个小岛重新画一遍&quot;&quot;&quot;</span><span class="ln">    pen.clear()</span><span class="ln">    for y in range(H):</span><span class="ln">        for x in range(W):</span><span class="ln">            square(x, y, COLORS[grid[y][x]])</span><span class="ln">    dot(px, py, &#x27;white&#x27;, SIZE * 0.7)                       # 你</span><span class="ln">    screen.update()</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def can_walk(x, y):</span><span class="ln nw">    &quot;&quot;&quot;这一格能不能站：草地和沙滩能，水、石头、树、木块不能&quot;&quot;&quot;</span><span class="ln nw">    return grid[y][x] == &#x27;.&#x27; or grid[y][x] == &#x27;:&#x27;</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def move(dx, dy):</span><span class="ln nw">    &quot;&quot;&quot;往 (dx, dy) 那边走一格&quot;&quot;&quot;</span><span class="ln nw">    global px, py</span><span class="ln nw">    nx, ny = px + dx, py + dy      # 想去的那一格</span><span class="ln nw">    if can_walk(nx, ny):</span><span class="ln nw">        px, py = nx, ny</span><span class="ln nw">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def up():</span><span class="ln nw">    move(0, -1)</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def down():</span><span class="ln nw">    move(0, 1)</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def left():</span><span class="ln nw">    move(-1, 0)</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def right():</span><span class="ln nw">    move(1, 0)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">draw()</span><span class="ln nw">screen.onkey(up, &#x27;Up&#x27;)</span><span class="ln nw">screen.onkey(down, &#x27;Down&#x27;)</span><span class="ln nw">screen.onkey(left, &#x27;Left&#x27;)</span><span class="ln nw">screen.onkey(right, &#x27;Right&#x27;)</span><span class="ln nw">screen.listen()                # 开始听键盘</span><span class="ln">turtle.done()</span><span class="ln"> </span></pre>
+  <div class="box why">
+    <h3>这几行是什么意思</h3>
+    <ul>
+      <li><code>screen.onkey(up, 'Up')</code>：告诉窗口“有人按了 ↑ 键，就去做 <code>up</code>”。最后的 <code>screen.listen()</code> 是“开始听键盘”。</li>
+      <li><code>move(dx, dy)</code>：往右走一格是 <code>(1, 0)</code>，往上是 <code>(0, -1)</code>，因为行号往下变大。</li>
+      <li><code>can_walk</code> 回答一个“是不是”的问题：草地和沙滩是 <code>True</code>（真），别的都是 <code>False</code>（假）。<code>or</code> 是“或者”。</li>
+      <li><code>if can_walk(nx, ny):</code> 只有能走，才挪过去。不能走，就站着不动。</li>
+      <li><code>global px, py</code>：<code>px</code> 和 <code>py</code> 是写在最外面的变量，要在函数里改它们，得先说一声。</li>
+    </ul>
+  </div>
+  <div class="box try">
+    <h3>挑战</h3>
+    <ul>
+      <li>让你也能在水上走：在 <code>can_walk</code> 里加上 <code>or grid[y][x] == '~'</code>。走到最边上会怎样？（会出错！明天你就知道为什么最外一圈要是水了。改回来。）</li>
+      <li>让 <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> 也能走：再加四行 <code>screen.onkey(up, 'w')</code>……（第 12 天 <kbd>W</kbd> 要用来倒水，到时候再删掉。）</li>
+    </ul>
+  </div>
+  <div class="box err">
+    <h3>出错了怎么办</h3>
+    <ul>
+      <li>按键没反应：先用鼠标点一下小岛的窗口，让它“听见”键盘。再把输入法换成英文。</li>
+      <li><code>UnboundLocalError</code>：函数里改了 <code>px</code>，却忘了写 <code>global px, py</code>。</li>
+    </ul>
+  </div>
+  <details class="q"><summary>小问题 1：按 ← 键，<code>move</code> 收到的 <code>dx, dy</code> 是多少？</summary><p><code>-1, 0</code>：往左一列，行不变。</p></details>
+  <details class="q"><summary>小问题 2：<code>can_walk(0, 0)</code> 是真还是假？</summary><p>假。第 0 行第 0 格是水 <code>~</code>。</p></details>
+  <label class="done"><input type="checkbox"> 我做完了第 5 天</label>
+</section>
+
+<!-- ============ 第 6 天 ============ -->
+<section class="day" id="d6">
+  <div class="dhead"><span class="no">6</span><h2>挖</h2></div>
+  <p class="meta">约 35 分钟 · 今天学到：<b>方向</b>、<b>计数</b>、<b>把数写进字里</b></p>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 6 天 · 窗口长这样</span></div><canvas data-stage="6" aria-label="你有了眼睛，上面写着木头的数量和步数，两棵树被挖掉了"></canvas></div>
+  <p>你要记住自己<b>面朝哪边</b>，才知道挖哪一棵树。我们给你画一只眼睛，再在窗口上面写上“木头几块、走了几步”。按 <kbd>空格</kbd> 挖掉面前的树。</p>
+  <div class="codehead"><span>第 6 天的程序 · 143 行 · 黄底的 22 行是今天新加或改过的</span><span><button class="tbtn" type="button" data-only-new>只看今天新加的行</button> <a class="dl" href="code/day06.py" download="isle.py">下载这一天的完整程序</a></span></div><pre class="code"><span class="ln"># 小岛工坊 · 第 6 天：挖</span><span class="ln"># 保存成 isle.py，按 F5 运行。按键没反应时，先用鼠标点一下小岛的窗口。</span><span class="ln"> </span><span class="ln">import turtle</span><span class="ln"> </span><span class="ln">SIZE = 36                      # 一格是 36 × 36 个像素</span><span class="ln">MAP = [</span><span class="ln">    &#x27;~~~~~~~~~~~~~~~~&#x27;,</span><span class="ln">    &#x27;~~::....T...::~~&#x27;,</span><span class="ln">    &#x27;~:..T.....##..:~&#x27;,</span><span class="ln">    &#x27;~:.....T..#...:~&#x27;,</span><span class="ln">    &#x27;~:.TT.........:~&#x27;,</span><span class="ln">    &#x27;~:......~~..T.:~&#x27;,</span><span class="ln">    &#x27;~:..##..~~....:~&#x27;,</span><span class="ln">    &#x27;~:T.........T.:~&#x27;,</span><span class="ln">    &#x27;~~::..T.....::~~&#x27;,</span><span class="ln">    &#x27;~~~~~~~~~~~~~~~~&#x27;,</span><span class="ln">]</span><span class="ln">COLORS = {</span><span class="ln">    &#x27;~&#x27;: &#x27;#4a90c8&#x27;,    # 水</span><span class="ln">    &#x27;.&#x27;: &#x27;#7cc35a&#x27;,    # 草地</span><span class="ln">    &#x27;:&#x27;: &#x27;#e8d48a&#x27;,    # 沙滩</span><span class="ln">    &#x27;#&#x27;: &#x27;#8a8a8a&#x27;,    # 石头</span><span class="ln">    &#x27;T&#x27;: &#x27;#2e7d32&#x27;,    # 树</span><span class="ln">}</span><span class="ln">W = len(MAP[0])                # 一行有几个字，小岛就有几格宽</span><span class="ln">H = len(MAP)                   # 有几行，就有几格高</span><span class="ln"> </span><span class="ln">grid = []                      # 把每一行拆成一格一格，以后才能改</span><span class="ln">for row in MAP:</span><span class="ln">    grid.append(list(row))</span><span class="ln"> </span><span class="ln">px, py = 7, 4                  # 你站在第 7 列、第 4 行</span><span class="ln nw">fx, fy = 1, 0                  # 你面朝哪边：(1, 0) 是朝右</span><span class="ln nw">wood = 0                       # 手里有几块木头</span><span class="ln nw">steps = 0                      # 走了几步</span><span class="ln"> </span><span class="ln">screen = turtle.Screen()</span><span class="ln">screen.title(&#x27;小岛工坊&#x27;)</span><span class="ln">screen.setup(W * SIZE + 60, H * SIZE + 120)</span><span class="ln">screen.tracer(0)               # 先别一笔一笔地显示，画完再一起显示</span><span class="ln">pen = turtle.Turtle()</span><span class="ln">pen.hideturtle()</span><span class="ln">pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def to_screen(x, y):</span><span class="ln">    &quot;&quot;&quot;把“第 x 列、第 y 行”换成屏幕上的坐标（这一格的左上角）&quot;&quot;&quot;</span><span class="ln">    left = -W * SIZE / 2</span><span class="ln">    top = H * SIZE / 2 - 30</span><span class="ln">    return left + x * SIZE, top - y * SIZE</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def square(x, y, color):</span><span class="ln">    &quot;&quot;&quot;在第 x 列、第 y 行画一个涂了颜色的正方形&quot;&quot;&quot;</span><span class="ln">    sx, sy = to_screen(x, y)</span><span class="ln">    pen.goto(sx, sy)</span><span class="ln">    pen.color(&#x27;#333333&#x27;, color)</span><span class="ln">    pen.pendown()</span><span class="ln">    pen.begin_fill()</span><span class="ln">    for i in range(4):</span><span class="ln">        pen.forward(SIZE)</span><span class="ln">        pen.right(90)</span><span class="ln">    pen.end_fill()</span><span class="ln">    pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def dot(x, y, color, size):</span><span class="ln">    &quot;&quot;&quot;在第 x 列、第 y 行这一格的正中间点一个圆点&quot;&quot;&quot;</span><span class="ln">    sx, sy = to_screen(x, y)</span><span class="ln">    pen.goto(sx + SIZE / 2, sy - SIZE / 2)</span><span class="ln">    pen.dot(size, color)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def draw():</span><span class="ln">    &quot;&quot;&quot;把整个小岛重新画一遍&quot;&quot;&quot;</span><span class="ln">    pen.clear()</span><span class="ln">    for y in range(H):</span><span class="ln">        for x in range(W):</span><span class="ln">            square(x, y, COLORS[grid[y][x]])</span><span class="ln">    dot(px, py, &#x27;white&#x27;, SIZE * 0.7)                       # 你</span><span class="ln nw">    dot(px + fx * 0.22, py + fy * 0.22, &#x27;black&#x27;, 9)        # 眼睛：看着你面朝的那边</span><span class="ln nw">    pen.goto(-W * SIZE / 2, H * SIZE / 2 - 20)</span><span class="ln nw">    pen.color(&#x27;black&#x27;)</span><span class="ln nw">    pen.write(f&#x27;木头 {wood}    步数 {steps}&#x27;, font=(&#x27;Arial&#x27;, 16, &#x27;normal&#x27;))</span><span class="ln">    screen.update()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def can_walk(x, y):</span><span class="ln">    &quot;&quot;&quot;这一格能不能站：草地和沙滩能，水、石头、树、木块不能&quot;&quot;&quot;</span><span class="ln">    return grid[y][x] == &#x27;.&#x27; or grid[y][x] == &#x27;:&#x27;</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def move(dx, dy):</span><span class="ln">    &quot;&quot;&quot;往 (dx, dy) 那边走一格&quot;&quot;&quot;</span><span class="ln nw">    global px, py, fx, fy, steps</span><span class="ln nw">    fx, fy = dx, dy                # 先转过身去</span><span class="ln">    nx, ny = px + dx, py + dy      # 想去的那一格</span><span class="ln">    if can_walk(nx, ny):</span><span class="ln">        px, py = nx, ny</span><span class="ln nw">        steps = steps + 1</span><span class="ln">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def up():</span><span class="ln">    move(0, -1)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def down():</span><span class="ln">    move(0, 1)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def left():</span><span class="ln">    move(-1, 0)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def right():</span><span class="ln">    move(1, 0)</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def front():</span><span class="ln nw">    &quot;&quot;&quot;你面前的那一格&quot;&quot;&quot;</span><span class="ln nw">    return px + fx, py + fy</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def dig():</span><span class="ln nw">    &quot;&quot;&quot;挖掉面前的树，得到一块木头&quot;&quot;&quot;</span><span class="ln nw">    global wood</span><span class="ln nw">    tx, ty = front()</span><span class="ln nw">    if grid[ty][tx] == &#x27;T&#x27;:</span><span class="ln nw">        grid[ty][tx] = &#x27;.&#x27;</span><span class="ln nw">        wood = wood + 1</span><span class="ln nw">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">draw()</span><span class="ln">screen.onkey(up, &#x27;Up&#x27;)</span><span class="ln">screen.onkey(down, &#x27;Down&#x27;)</span><span class="ln">screen.onkey(left, &#x27;Left&#x27;)</span><span class="ln">screen.onkey(right, &#x27;Right&#x27;)</span><span class="ln nw">screen.onkey(dig, &#x27;space&#x27;)</span><span class="ln">screen.listen()                # 开始听键盘</span><span class="ln">turtle.done()</span><span class="ln"> </span></pre>
+  <div class="box why">
+    <h3>这几行是什么意思</h3>
+    <ul>
+      <li><code>fx, fy</code> 记着你面朝哪边，和走路用的 <code>dx, dy</code> 一样。每次按方向键，先转身；前面是树走不过去，也会转过去看着它。</li>
+      <li><code>front()</code> 算出你面前那一格：你的位置加上面朝的方向。</li>
+      <li><code>wood = wood + 1</code>：木头多一块。<b>拿原来的数加 1，再放回去。</b></li>
+      <li><code>f'木头 {wood}'</code>：字前面有个 <code>f</code>，大括号里的变量会换成它现在的值。</li>
+    </ul>
+  </div>
+  <div class="box try">
+    <h3>挑战</h3>
+    <ul>
+      <li>让石头也能挖，挖一块石头得一块木头（有点奇怪，但能练手）。</li>
+      <li>你的眼睛离中心远一点：把 <code>0.22</code> 改成 <code>0.3</code>。</li>
+    </ul>
+  </div>
+  <details class="q"><summary>小问题 1：你在 (5, 4)，面朝左，<code>front()</code> 是哪一格？</summary><p>(4, 4)。面朝左是 <code>(-1, 0)</code>，5 − 1 = 4。</p></details>
+  <details class="q"><summary>小问题 2：为什么最外一圈必须是水？</summary><p>你走不进水里，所以永远站不到最外一圈，你面前的那一格也就永远在地图里面。要是最边上是草地，你走过去，面前那一格就跑到地图外面，<code>grid[ty][tx]</code> 会出错。</p></details>
+  <label class="done"><input type="checkbox"> 我做完了第 6 天</label>
+</section>
+
+<!-- ============ 第 7 天 ============ -->
+<section class="day" id="d7">
+  <div class="dhead"><span class="no">7</span><h2>放</h2></div>
+  <p class="meta">约 25 分钟 · 今天学到：<b>改地图</b>、<b>并且</b></p>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 7 天 · 窗口长这样</span></div><canvas data-stage="7" aria-label="地图上多了一块棕色的木块"></canvas></div>
+  <p>挖来的木头要能用。按 <kbd>B</kbd>，在面前的空地上放一块木块（棕色）。木块也能挖回来。</p>
+  <div class="codehead"><span>第 7 天的程序 · 155 行 · 黄底的 11 行是今天新加或改过的</span><span><button class="tbtn" type="button" data-only-new>只看今天新加的行</button> <a class="dl" href="code/day07.py" download="isle.py">下载这一天的完整程序</a></span></div><pre class="code"><span class="ln"># 小岛工坊 · 第 7 天：放</span><span class="ln"># 保存成 isle.py，按 F5 运行。按键没反应时，先用鼠标点一下小岛的窗口。</span><span class="ln"> </span><span class="ln">import turtle</span><span class="ln"> </span><span class="ln">SIZE = 36                      # 一格是 36 × 36 个像素</span><span class="ln">MAP = [</span><span class="ln">    &#x27;~~~~~~~~~~~~~~~~&#x27;,</span><span class="ln">    &#x27;~~::....T...::~~&#x27;,</span><span class="ln">    &#x27;~:..T.....##..:~&#x27;,</span><span class="ln">    &#x27;~:.....T..#...:~&#x27;,</span><span class="ln">    &#x27;~:.TT.........:~&#x27;,</span><span class="ln">    &#x27;~:......~~..T.:~&#x27;,</span><span class="ln">    &#x27;~:..##..~~....:~&#x27;,</span><span class="ln">    &#x27;~:T.........T.:~&#x27;,</span><span class="ln">    &#x27;~~::..T.....::~~&#x27;,</span><span class="ln">    &#x27;~~~~~~~~~~~~~~~~&#x27;,</span><span class="ln">]</span><span class="ln">COLORS = {</span><span class="ln">    &#x27;~&#x27;: &#x27;#4a90c8&#x27;,    # 水</span><span class="ln">    &#x27;.&#x27;: &#x27;#7cc35a&#x27;,    # 草地</span><span class="ln">    &#x27;:&#x27;: &#x27;#e8d48a&#x27;,    # 沙滩</span><span class="ln">    &#x27;#&#x27;: &#x27;#8a8a8a&#x27;,    # 石头</span><span class="ln">    &#x27;T&#x27;: &#x27;#2e7d32&#x27;,    # 树</span><span class="ln nw">    &#x27;W&#x27;: &#x27;#a0522d&#x27;,    # 你放的木块</span><span class="ln">}</span><span class="ln">W = len(MAP[0])                # 一行有几个字，小岛就有几格宽</span><span class="ln">H = len(MAP)                   # 有几行，就有几格高</span><span class="ln"> </span><span class="ln">grid = []                      # 把每一行拆成一格一格，以后才能改</span><span class="ln">for row in MAP:</span><span class="ln">    grid.append(list(row))</span><span class="ln"> </span><span class="ln">px, py = 7, 4                  # 你站在第 7 列、第 4 行</span><span class="ln">fx, fy = 1, 0                  # 你面朝哪边：(1, 0) 是朝右</span><span class="ln">wood = 0                       # 手里有几块木头</span><span class="ln">steps = 0                      # 走了几步</span><span class="ln"> </span><span class="ln">screen = turtle.Screen()</span><span class="ln">screen.title(&#x27;小岛工坊&#x27;)</span><span class="ln">screen.setup(W * SIZE + 60, H * SIZE + 120)</span><span class="ln">screen.tracer(0)               # 先别一笔一笔地显示，画完再一起显示</span><span class="ln">pen = turtle.Turtle()</span><span class="ln">pen.hideturtle()</span><span class="ln">pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def to_screen(x, y):</span><span class="ln">    &quot;&quot;&quot;把“第 x 列、第 y 行”换成屏幕上的坐标（这一格的左上角）&quot;&quot;&quot;</span><span class="ln">    left = -W * SIZE / 2</span><span class="ln">    top = H * SIZE / 2 - 30</span><span class="ln">    return left + x * SIZE, top - y * SIZE</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def square(x, y, color):</span><span class="ln">    &quot;&quot;&quot;在第 x 列、第 y 行画一个涂了颜色的正方形&quot;&quot;&quot;</span><span class="ln">    sx, sy = to_screen(x, y)</span><span class="ln">    pen.goto(sx, sy)</span><span class="ln">    pen.color(&#x27;#333333&#x27;, color)</span><span class="ln">    pen.pendown()</span><span class="ln">    pen.begin_fill()</span><span class="ln">    for i in range(4):</span><span class="ln">        pen.forward(SIZE)</span><span class="ln">        pen.right(90)</span><span class="ln">    pen.end_fill()</span><span class="ln">    pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def dot(x, y, color, size):</span><span class="ln">    &quot;&quot;&quot;在第 x 列、第 y 行这一格的正中间点一个圆点&quot;&quot;&quot;</span><span class="ln">    sx, sy = to_screen(x, y)</span><span class="ln">    pen.goto(sx + SIZE / 2, sy - SIZE / 2)</span><span class="ln">    pen.dot(size, color)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def draw():</span><span class="ln">    &quot;&quot;&quot;把整个小岛重新画一遍&quot;&quot;&quot;</span><span class="ln">    pen.clear()</span><span class="ln">    for y in range(H):</span><span class="ln">        for x in range(W):</span><span class="ln">            square(x, y, COLORS[grid[y][x]])</span><span class="ln">    dot(px, py, &#x27;white&#x27;, SIZE * 0.7)                       # 你</span><span class="ln">    dot(px + fx * 0.22, py + fy * 0.22, &#x27;black&#x27;, 9)        # 眼睛：看着你面朝的那边</span><span class="ln">    pen.goto(-W * SIZE / 2, H * SIZE / 2 - 20)</span><span class="ln">    pen.color(&#x27;black&#x27;)</span><span class="ln">    pen.write(f&#x27;木头 {wood}    步数 {steps}&#x27;, font=(&#x27;Arial&#x27;, 16, &#x27;normal&#x27;))</span><span class="ln">    screen.update()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def can_walk(x, y):</span><span class="ln">    &quot;&quot;&quot;这一格能不能站：草地和沙滩能，水、石头、树、木块不能&quot;&quot;&quot;</span><span class="ln">    return grid[y][x] == &#x27;.&#x27; or grid[y][x] == &#x27;:&#x27;</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def move(dx, dy):</span><span class="ln">    &quot;&quot;&quot;往 (dx, dy) 那边走一格&quot;&quot;&quot;</span><span class="ln">    global px, py, fx, fy, steps</span><span class="ln">    fx, fy = dx, dy                # 先转过身去</span><span class="ln">    nx, ny = px + dx, py + dy      # 想去的那一格</span><span class="ln">    if can_walk(nx, ny):</span><span class="ln">        px, py = nx, ny</span><span class="ln">        steps = steps + 1</span><span class="ln">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def up():</span><span class="ln">    move(0, -1)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def down():</span><span class="ln">    move(0, 1)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def left():</span><span class="ln">    move(-1, 0)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def right():</span><span class="ln">    move(1, 0)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def front():</span><span class="ln">    &quot;&quot;&quot;你面前的那一格&quot;&quot;&quot;</span><span class="ln">    return px + fx, py + fy</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def dig():</span><span class="ln">    &quot;&quot;&quot;挖掉面前的树，得到一块木头&quot;&quot;&quot;</span><span class="ln">    global wood</span><span class="ln">    tx, ty = front()</span><span class="ln nw">    if grid[ty][tx] == &#x27;T&#x27; or grid[ty][tx] == &#x27;W&#x27;:         # 树和木块都能挖</span><span class="ln">        grid[ty][tx] = &#x27;.&#x27;</span><span class="ln">        wood = wood + 1</span><span class="ln nw">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def build():</span><span class="ln nw">    &quot;&quot;&quot;在面前的空地上放一块木头&quot;&quot;&quot;</span><span class="ln nw">    global wood</span><span class="ln nw">    tx, ty = front()</span><span class="ln nw">    if wood &gt; 0 and can_walk(tx, ty):</span><span class="ln nw">        grid[ty][tx] = &#x27;W&#x27;</span><span class="ln nw">        wood = wood - 1</span><span class="ln">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">draw()</span><span class="ln">screen.onkey(up, &#x27;Up&#x27;)</span><span class="ln">screen.onkey(down, &#x27;Down&#x27;)</span><span class="ln">screen.onkey(left, &#x27;Left&#x27;)</span><span class="ln">screen.onkey(right, &#x27;Right&#x27;)</span><span class="ln">screen.onkey(dig, &#x27;space&#x27;)</span><span class="ln nw">screen.onkey(build, &#x27;b&#x27;)</span><span class="ln">screen.listen()                # 开始听键盘</span><span class="ln">turtle.done()</span><span class="ln"> </span></pre>
+  <div class="box why">
+    <h3>这几行是什么意思</h3>
+    <ul>
+      <li><code>COLORS</code> 里多了 <code>'W'</code>：木块的棕色。地图上原来没有 <code>W</code>，是你放上去的。</li>
+      <li><code>if wood > 0 and can_walk(tx, ty):</code> 两件事<b>都</b>要成立：手里有木头，并且面前是空地。<code>and</code> 是“并且”。</li>
+      <li><code>grid[ty][tx] = 'W'</code>：把地图上那一格换成木块。第 3 天把字拆成格子，就是为了这一步。</li>
+    </ul>
+  </div>
+  <div class="box try">
+    <h3>挑战</h3>
+    <ul>
+      <li>挖五块木头，给自己搭一圈小屋（你站在中间，四面都是木块）。你出得来吗？</li>
+      <li>加一种新方块：花 <code>'F'</code>，颜色 <code>'pink'</code>，按 <kbd>F</kbd> 种花，花可以踩上去（<code>can_walk</code> 里要加什么？）。</li>
+    </ul>
+  </div>
+  <details class="q"><summary>小问题 1：手里 0 块木头，按 B 会怎样？</summary><p>什么都不发生：<code>wood > 0</code> 不成立，<code>and</code> 后面就不用看了。</p></details>
+  <details class="q"><summary>小问题 2：能把木块放在水上吗？</summary><p>不能。<code>can_walk</code> 说水不能站，所以也不能放。</p></details>
+  <label class="done"><input type="checkbox"> 我做完了第 7 天</label>
+</section>
+
+<!-- ============ 第 8 天 ============ -->
+<section class="day" id="d8">
+  <div class="dhead"><span class="no">8</span><h2>设计你的岛</h2></div>
+  <p class="meta">约 30 分钟 · 今天不写新代码 · 今天学到：<b>备份</b></p>
+  <p>写了一周，歇一天手，动动脑。今天画一张你自己的地图。</p>
+  <ol class="steps">
+    <li><b>先备份</b>：在 IDLE 里点 File → Save As，存一份叫 <code>isle_day7.py</code>。以后改坏了，还有它。然后再 Save As 回 <code>isle.py</code>，接着在这一份上改。</li>
+    <li>在下面的装置里画地图：选一样东西，在格子上点或拖。</li>
+    <li>点“在上面的游戏里试玩”，看看好不好玩：树够不够？路通不通？</li>
+    <li>满意了，点“复制”，到 IDLE 里把原来的 <code>MAP = [</code> 到 <code>]</code> 那十二行整个换掉，按 <kbd>F5</kbd>。</li>
+  </ol>
+  <section class="fig" id="editFig">
+    <div class="lab">装置 · 第 8 天</div>
+    <h4>地图编辑器</h4>
+    <div class="btns"><button data-b="." class="on">草地 .</button><button data-b=":">沙滩 :</button><button data-b="T">树 T</button><button data-b="#">石头 #</button><button data-b="~">水 ~</button></div>
+    <canvas aria-label="地图编辑器：点格子换成选中的东西"></canvas>
+    <p class="say"></p>
+    <div class="btns"><button data-x="try">在上面的游戏里试玩</button><button data-x="copy">复制</button><button data-x="reset">换回原来的地图</button></div>
+    <textarea readonly aria-label="复制到程序里的地图"></textarea>
+  </section>
+  <div class="box try">
+    <h3>好地图的三个小秘诀</h3>
+    <ul>
+      <li>树别太少：要围住团团，至少要几块木头。</li>
+      <li>留几条窄路：一条一格宽的小路，放一块木头就能堵住。</li>
+      <li>你和团团别离得太近，不然一开局就被抓了。</li>
+    </ul>
+  </div>
+  <label class="done"><input type="checkbox"> 我做完了第 8 天</label>
+</section>
+
+<!-- ============ 第 9 天 ============ -->
+<section class="day" id="d9">
+  <div class="dhead"><span class="no">9</span><h2>团团</h2></div>
+  <p class="meta">约 35 分钟 · 今天学到：<b>比大小</b>、<b>否则如果</b>、<b>余数</b></p>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 9 天 · 窗口长这样</span></div><canvas data-stage="9" aria-label="地图上多了一个红色圆点：团团"></canvas></div>
+  <p>团团是一个红色的小怪，它只想贴着你。它不太聪明：只会朝你那边走，先试左右，走不通再试上下。</p>
+  <div class="codehead"><span>第 9 天的程序 · 178 行 · 黄底的 22 行是今天新加或改过的</span><span><button class="tbtn" type="button" data-only-new>只看今天新加的行</button> <a class="dl" href="code/day09.py" download="isle.py">下载这一天的完整程序</a></span></div><pre class="code"><span class="ln"># 小岛工坊 · 第 9 天：团团</span><span class="ln"># 保存成 isle.py，按 F5 运行。按键没反应时，先用鼠标点一下小岛的窗口。</span><span class="ln"> </span><span class="ln">import turtle</span><span class="ln"> </span><span class="ln">SIZE = 36                      # 一格是 36 × 36 个像素</span><span class="ln">MAP = [</span><span class="ln">    &#x27;~~~~~~~~~~~~~~~~&#x27;,</span><span class="ln">    &#x27;~~::....T...::~~&#x27;,</span><span class="ln">    &#x27;~:..T.....##..:~&#x27;,</span><span class="ln">    &#x27;~:.....T..#...:~&#x27;,</span><span class="ln">    &#x27;~:.TT.........:~&#x27;,</span><span class="ln">    &#x27;~:......~~..T.:~&#x27;,</span><span class="ln">    &#x27;~:..##..~~....:~&#x27;,</span><span class="ln">    &#x27;~:T.........T.:~&#x27;,</span><span class="ln">    &#x27;~~::..T.....::~~&#x27;,</span><span class="ln">    &#x27;~~~~~~~~~~~~~~~~&#x27;,</span><span class="ln">]</span><span class="ln">COLORS = {</span><span class="ln">    &#x27;~&#x27;: &#x27;#4a90c8&#x27;,    # 水</span><span class="ln">    &#x27;.&#x27;: &#x27;#7cc35a&#x27;,    # 草地</span><span class="ln">    &#x27;:&#x27;: &#x27;#e8d48a&#x27;,    # 沙滩</span><span class="ln">    &#x27;#&#x27;: &#x27;#8a8a8a&#x27;,    # 石头</span><span class="ln">    &#x27;T&#x27;: &#x27;#2e7d32&#x27;,    # 树</span><span class="ln">    &#x27;W&#x27;: &#x27;#a0522d&#x27;,    # 你放的木块</span><span class="ln">}</span><span class="ln">W = len(MAP[0])                # 一行有几个字，小岛就有几格宽</span><span class="ln">H = len(MAP)                   # 有几行，就有几格高</span><span class="ln"> </span><span class="ln">grid = []                      # 把每一行拆成一格一格，以后才能改</span><span class="ln">for row in MAP:</span><span class="ln">    grid.append(list(row))</span><span class="ln"> </span><span class="ln">px, py = 7, 4                  # 你站在第 7 列、第 4 行</span><span class="ln">fx, fy = 1, 0                  # 你面朝哪边：(1, 0) 是朝右</span><span class="ln">wood = 0                       # 手里有几块木头</span><span class="ln">steps = 0                      # 走了几步</span><span class="ln nw">mx, my = 13, 7                 # 团团站在哪儿</span><span class="ln"> </span><span class="ln">screen = turtle.Screen()</span><span class="ln">screen.title(&#x27;小岛工坊&#x27;)</span><span class="ln">screen.setup(W * SIZE + 60, H * SIZE + 120)</span><span class="ln">screen.tracer(0)               # 先别一笔一笔地显示，画完再一起显示</span><span class="ln">pen = turtle.Turtle()</span><span class="ln">pen.hideturtle()</span><span class="ln">pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def to_screen(x, y):</span><span class="ln">    &quot;&quot;&quot;把“第 x 列、第 y 行”换成屏幕上的坐标（这一格的左上角）&quot;&quot;&quot;</span><span class="ln">    left = -W * SIZE / 2</span><span class="ln">    top = H * SIZE / 2 - 30</span><span class="ln">    return left + x * SIZE, top - y * SIZE</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def square(x, y, color):</span><span class="ln">    &quot;&quot;&quot;在第 x 列、第 y 行画一个涂了颜色的正方形&quot;&quot;&quot;</span><span class="ln">    sx, sy = to_screen(x, y)</span><span class="ln">    pen.goto(sx, sy)</span><span class="ln">    pen.color(&#x27;#333333&#x27;, color)</span><span class="ln">    pen.pendown()</span><span class="ln">    pen.begin_fill()</span><span class="ln">    for i in range(4):</span><span class="ln">        pen.forward(SIZE)</span><span class="ln">        pen.right(90)</span><span class="ln">    pen.end_fill()</span><span class="ln">    pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def dot(x, y, color, size):</span><span class="ln">    &quot;&quot;&quot;在第 x 列、第 y 行这一格的正中间点一个圆点&quot;&quot;&quot;</span><span class="ln">    sx, sy = to_screen(x, y)</span><span class="ln">    pen.goto(sx + SIZE / 2, sy - SIZE / 2)</span><span class="ln">    pen.dot(size, color)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def draw():</span><span class="ln">    &quot;&quot;&quot;把整个小岛重新画一遍&quot;&quot;&quot;</span><span class="ln">    pen.clear()</span><span class="ln">    for y in range(H):</span><span class="ln">        for x in range(W):</span><span class="ln">            square(x, y, COLORS[grid[y][x]])</span><span class="ln">    dot(px, py, &#x27;white&#x27;, SIZE * 0.7)                       # 你</span><span class="ln">    dot(px + fx * 0.22, py + fy * 0.22, &#x27;black&#x27;, 9)        # 眼睛：看着你面朝的那边</span><span class="ln nw">    dot(mx, my, &#x27;#e53935&#x27;, SIZE * 0.6)                     # 团团</span><span class="ln">    pen.goto(-W * SIZE / 2, H * SIZE / 2 - 20)</span><span class="ln">    pen.color(&#x27;black&#x27;)</span><span class="ln">    pen.write(f&#x27;木头 {wood}    步数 {steps}&#x27;, font=(&#x27;Arial&#x27;, 16, &#x27;normal&#x27;))</span><span class="ln">    screen.update()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def can_walk(x, y):</span><span class="ln">    &quot;&quot;&quot;这一格能不能站：草地和沙滩能，水、石头、树、木块不能&quot;&quot;&quot;</span><span class="ln">    return grid[y][x] == &#x27;.&#x27; or grid[y][x] == &#x27;:&#x27;</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def mob_step():</span><span class="ln nw">    &quot;&quot;&quot;团团朝你走一格：先试左右，走不了再试上下&quot;&quot;&quot;</span><span class="ln nw">    global mx, my</span><span class="ln nw">    dx = 0</span><span class="ln nw">    dy = 0</span><span class="ln nw">    if px &gt; mx:</span><span class="ln nw">        dx = 1</span><span class="ln nw">    if px &lt; mx:</span><span class="ln nw">        dx = -1</span><span class="ln nw">    if py &gt; my:</span><span class="ln nw">        dy = 1</span><span class="ln nw">    if py &lt; my:</span><span class="ln nw">        dy = -1</span><span class="ln nw">    if dx != 0 and can_walk(mx + dx, my):</span><span class="ln nw">        mx = mx + dx</span><span class="ln nw">    elif dy != 0 and can_walk(mx, my + dy):</span><span class="ln nw">        my = my + dy</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def move(dx, dy):</span><span class="ln">    &quot;&quot;&quot;往 (dx, dy) 那边走一格&quot;&quot;&quot;</span><span class="ln">    global px, py, fx, fy, steps</span><span class="ln">    fx, fy = dx, dy                # 先转过身去</span><span class="ln">    nx, ny = px + dx, py + dy      # 想去的那一格</span><span class="ln">    if can_walk(nx, ny):</span><span class="ln">        px, py = nx, ny</span><span class="ln">        steps = steps + 1</span><span class="ln nw">        if steps % 2 == 0:         # 你走两步，团团走一步</span><span class="ln nw">            mob_step()</span><span class="ln">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def up():</span><span class="ln">    move(0, -1)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def down():</span><span class="ln">    move(0, 1)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def left():</span><span class="ln">    move(-1, 0)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def right():</span><span class="ln">    move(1, 0)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def front():</span><span class="ln">    &quot;&quot;&quot;你面前的那一格&quot;&quot;&quot;</span><span class="ln">    return px + fx, py + fy</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def dig():</span><span class="ln">    &quot;&quot;&quot;挖掉面前的树，得到一块木头&quot;&quot;&quot;</span><span class="ln">    global wood</span><span class="ln">    tx, ty = front()</span><span class="ln">    if grid[ty][tx] == &#x27;T&#x27; or grid[ty][tx] == &#x27;W&#x27;:         # 树和木块都能挖</span><span class="ln">        grid[ty][tx] = &#x27;.&#x27;</span><span class="ln">        wood = wood + 1</span><span class="ln">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def build():</span><span class="ln">    &quot;&quot;&quot;在面前的空地上放一块木头&quot;&quot;&quot;</span><span class="ln">    global wood</span><span class="ln">    tx, ty = front()</span><span class="ln nw">    if wood &gt; 0 and can_walk(tx, ty) and (tx, ty) != (mx, my):</span><span class="ln">        grid[ty][tx] = &#x27;W&#x27;</span><span class="ln">        wood = wood - 1</span><span class="ln">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">draw()</span><span class="ln">screen.onkey(up, &#x27;Up&#x27;)</span><span class="ln">screen.onkey(down, &#x27;Down&#x27;)</span><span class="ln">screen.onkey(left, &#x27;Left&#x27;)</span><span class="ln">screen.onkey(right, &#x27;Right&#x27;)</span><span class="ln">screen.onkey(dig, &#x27;space&#x27;)</span><span class="ln">screen.onkey(build, &#x27;b&#x27;)</span><span class="ln">screen.listen()                # 开始听键盘</span><span class="ln">turtle.done()</span><span class="ln"> </span></pre>
+  <div class="box why">
+    <h3>这几行是什么意思</h3>
+    <ul>
+      <li><code>if px > mx: dx = 1</code>：你在团团右边，它就往右走。四个 <code>if</code> 决定它想往哪边走。</li>
+      <li><code>elif</code> 是“否则如果”：左右走得通，就不试上下了。</li>
+      <li><code>if steps % 2 == 0:</code> 步数除以 2 余 0，就是走了偶数步：<b>你走两步，它走一步</b>。</li>
+      <li>放木块时多了一个条件：不能把木块砸在团团头上。</li>
+    </ul>
+  </div>
+  <div class="box try">
+    <h3>挑战</h3>
+    <ul>
+      <li>让团团跑得和你一样快：删掉 <code>if steps % 2 == 0:</code> 这一行，把下面的 <code>mob_step()</code> 往左挪一层。太难了就改回来。</li>
+      <li>团团有时会卡在树后面一动不动。为什么？想一想：怎样才能让它绕过去？（书房里《链与树》第十七章讲了一种办法：像水一样一圈一圈地找路。）</li>
+    </ul>
+  </div>
+  <details class="q"><summary>小问题 1：你在 (7, 4)，团团在 (13, 7)，团团想往哪边走？</summary><p>你在它左边（7 &lt; 13），也在它上面（4 &lt; 7）。它先试往左走一格。</p></details>
+  <details class="q"><summary>小问题 2：<code>7 % 2</code> 是多少？</summary><p>1。7 除以 2 等于 3 余 1。</p></details>
+  <label class="done"><input type="checkbox"> 我做完了第 9 天</label>
+</section>
+
+<!-- ============ 第 10 天 ============ -->
+<section class="day" id="d10">
+  <div class="dhead"><span class="no">10</span><h2>抓住了</h2></div>
+  <p class="meta">约 30 分钟 · 今天学到：<b>记住“是不是”的变量</b>、<b>提早离开函数</b></p>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 10 天 · 窗口长这样</span></div><canvas data-stage="10" aria-label="团团和你在同一格，上面写着被团团抓住了"></canvas></div>
+  <p>团团碰到你，游戏就结束：上面写一句话，你也不能再动。</p>
+  <div class="codehead"><span>第 10 天的程序 · 206 行 · 黄底的 23 行是今天新加或改过的</span><span><button class="tbtn" type="button" data-only-new>只看今天新加的行</button> <a class="dl" href="code/day10.py" download="isle.py">下载这一天的完整程序</a></span></div><pre class="code"><span class="ln"># 小岛工坊 · 第 10 天：抓住了</span><span class="ln"># 保存成 isle.py，按 F5 运行。按键没反应时，先用鼠标点一下小岛的窗口。</span><span class="ln"> </span><span class="ln">import turtle</span><span class="ln"> </span><span class="ln">SIZE = 36                      # 一格是 36 × 36 个像素</span><span class="ln">MAP = [</span><span class="ln">    &#x27;~~~~~~~~~~~~~~~~&#x27;,</span><span class="ln">    &#x27;~~::....T...::~~&#x27;,</span><span class="ln">    &#x27;~:..T.....##..:~&#x27;,</span><span class="ln">    &#x27;~:.....T..#...:~&#x27;,</span><span class="ln">    &#x27;~:.TT.........:~&#x27;,</span><span class="ln">    &#x27;~:......~~..T.:~&#x27;,</span><span class="ln">    &#x27;~:..##..~~....:~&#x27;,</span><span class="ln">    &#x27;~:T.........T.:~&#x27;,</span><span class="ln">    &#x27;~~::..T.....::~~&#x27;,</span><span class="ln">    &#x27;~~~~~~~~~~~~~~~~&#x27;,</span><span class="ln">]</span><span class="ln">COLORS = {</span><span class="ln">    &#x27;~&#x27;: &#x27;#4a90c8&#x27;,    # 水</span><span class="ln">    &#x27;.&#x27;: &#x27;#7cc35a&#x27;,    # 草地</span><span class="ln">    &#x27;:&#x27;: &#x27;#e8d48a&#x27;,    # 沙滩</span><span class="ln">    &#x27;#&#x27;: &#x27;#8a8a8a&#x27;,    # 石头</span><span class="ln">    &#x27;T&#x27;: &#x27;#2e7d32&#x27;,    # 树</span><span class="ln">    &#x27;W&#x27;: &#x27;#a0522d&#x27;,    # 你放的木块</span><span class="ln">}</span><span class="ln">W = len(MAP[0])                # 一行有几个字，小岛就有几格宽</span><span class="ln">H = len(MAP)                   # 有几行，就有几格高</span><span class="ln"> </span><span class="ln">grid = []                      # 把每一行拆成一格一格，以后才能改</span><span class="ln">for row in MAP:</span><span class="ln">    grid.append(list(row))</span><span class="ln"> </span><span class="ln">px, py = 7, 4                  # 你站在第 7 列、第 4 行</span><span class="ln">fx, fy = 1, 0                  # 你面朝哪边：(1, 0) 是朝右</span><span class="ln">wood = 0                       # 手里有几块木头</span><span class="ln">steps = 0                      # 走了几步</span><span class="ln">mx, my = 13, 7                 # 团团站在哪儿</span><span class="ln nw">caught = False                 # 被团团抓住了吗</span><span class="ln"> </span><span class="ln">screen = turtle.Screen()</span><span class="ln">screen.title(&#x27;小岛工坊&#x27;)</span><span class="ln">screen.setup(W * SIZE + 60, H * SIZE + 120)</span><span class="ln">screen.tracer(0)               # 先别一笔一笔地显示，画完再一起显示</span><span class="ln">pen = turtle.Turtle()</span><span class="ln">pen.hideturtle()</span><span class="ln">pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def to_screen(x, y):</span><span class="ln">    &quot;&quot;&quot;把“第 x 列、第 y 行”换成屏幕上的坐标（这一格的左上角）&quot;&quot;&quot;</span><span class="ln">    left = -W * SIZE / 2</span><span class="ln">    top = H * SIZE / 2 - 30</span><span class="ln">    return left + x * SIZE, top - y * SIZE</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def square(x, y, color):</span><span class="ln">    &quot;&quot;&quot;在第 x 列、第 y 行画一个涂了颜色的正方形&quot;&quot;&quot;</span><span class="ln">    sx, sy = to_screen(x, y)</span><span class="ln">    pen.goto(sx, sy)</span><span class="ln">    pen.color(&#x27;#333333&#x27;, color)</span><span class="ln">    pen.pendown()</span><span class="ln">    pen.begin_fill()</span><span class="ln">    for i in range(4):</span><span class="ln">        pen.forward(SIZE)</span><span class="ln">        pen.right(90)</span><span class="ln">    pen.end_fill()</span><span class="ln">    pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def dot(x, y, color, size):</span><span class="ln">    &quot;&quot;&quot;在第 x 列、第 y 行这一格的正中间点一个圆点&quot;&quot;&quot;</span><span class="ln">    sx, sy = to_screen(x, y)</span><span class="ln">    pen.goto(sx + SIZE / 2, sy - SIZE / 2)</span><span class="ln">    pen.dot(size, color)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def draw():</span><span class="ln">    &quot;&quot;&quot;把整个小岛重新画一遍&quot;&quot;&quot;</span><span class="ln">    pen.clear()</span><span class="ln">    for y in range(H):</span><span class="ln">        for x in range(W):</span><span class="ln">            square(x, y, COLORS[grid[y][x]])</span><span class="ln">    dot(px, py, &#x27;white&#x27;, SIZE * 0.7)                       # 你</span><span class="ln">    dot(px + fx * 0.22, py + fy * 0.22, &#x27;black&#x27;, 9)        # 眼睛：看着你面朝的那边</span><span class="ln">    dot(mx, my, &#x27;#e53935&#x27;, SIZE * 0.6)                     # 团团</span><span class="ln">    pen.goto(-W * SIZE / 2, H * SIZE / 2 - 20)</span><span class="ln">    pen.color(&#x27;black&#x27;)</span><span class="ln nw">    pen.write(f&#x27;木头 {wood}    步数 {steps}    {message()}&#x27;, font=(&#x27;Arial&#x27;, 16, &#x27;normal&#x27;))</span><span class="ln">    screen.update()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def can_walk(x, y):</span><span class="ln">    &quot;&quot;&quot;这一格能不能站：草地和沙滩能，水、石头、树、木块不能&quot;&quot;&quot;</span><span class="ln">    return grid[y][x] == &#x27;.&#x27; or grid[y][x] == &#x27;:&#x27;</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def playing():</span><span class="ln nw">    &quot;&quot;&quot;游戏还在进行吗&quot;&quot;&quot;</span><span class="ln nw">    return not caught</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def message():</span><span class="ln nw">    &quot;&quot;&quot;写在最上面的那句话&quot;&quot;&quot;</span><span class="ln nw">    if caught:</span><span class="ln nw">        return &#x27;被团团抓住了！按 Z 撤销&#x27;</span><span class="ln nw">    return &#x27;&#x27;</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def check():</span><span class="ln nw">    &quot;&quot;&quot;看看是不是被抓住了（或者赢了）&quot;&quot;&quot;</span><span class="ln nw">    global caught</span><span class="ln nw">    if (px, py) == (mx, my):</span><span class="ln nw">        caught = True</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def mob_step():</span><span class="ln">    &quot;&quot;&quot;团团朝你走一格：先试左右，走不了再试上下&quot;&quot;&quot;</span><span class="ln">    global mx, my</span><span class="ln">    dx = 0</span><span class="ln">    dy = 0</span><span class="ln">    if px &gt; mx:</span><span class="ln">        dx = 1</span><span class="ln">    if px &lt; mx:</span><span class="ln">        dx = -1</span><span class="ln">    if py &gt; my:</span><span class="ln">        dy = 1</span><span class="ln">    if py &lt; my:</span><span class="ln">        dy = -1</span><span class="ln">    if dx != 0 and can_walk(mx + dx, my):</span><span class="ln">        mx = mx + dx</span><span class="ln">    elif dy != 0 and can_walk(mx, my + dy):</span><span class="ln">        my = my + dy</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def move(dx, dy):</span><span class="ln">    &quot;&quot;&quot;往 (dx, dy) 那边走一格&quot;&quot;&quot;</span><span class="ln">    global px, py, fx, fy, steps</span><span class="ln nw">    if not playing():</span><span class="ln nw">        return</span><span class="ln">    fx, fy = dx, dy                # 先转过身去</span><span class="ln">    nx, ny = px + dx, py + dy      # 想去的那一格</span><span class="ln">    if can_walk(nx, ny):</span><span class="ln">        px, py = nx, ny</span><span class="ln">        steps = steps + 1</span><span class="ln">        if steps % 2 == 0:         # 你走两步，团团走一步</span><span class="ln">            mob_step()</span><span class="ln nw">    check()</span><span class="ln">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def up():</span><span class="ln">    move(0, -1)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def down():</span><span class="ln">    move(0, 1)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def left():</span><span class="ln">    move(-1, 0)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def right():</span><span class="ln">    move(1, 0)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def front():</span><span class="ln">    &quot;&quot;&quot;你面前的那一格&quot;&quot;&quot;</span><span class="ln">    return px + fx, py + fy</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def dig():</span><span class="ln">    &quot;&quot;&quot;挖掉面前的树，得到一块木头&quot;&quot;&quot;</span><span class="ln">    global wood</span><span class="ln nw">    if not playing():</span><span class="ln nw">        return</span><span class="ln">    tx, ty = front()</span><span class="ln">    if grid[ty][tx] == &#x27;T&#x27; or grid[ty][tx] == &#x27;W&#x27;:         # 树和木块都能挖</span><span class="ln">        grid[ty][tx] = &#x27;.&#x27;</span><span class="ln">        wood = wood + 1</span><span class="ln">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def build():</span><span class="ln">    &quot;&quot;&quot;在面前的空地上放一块木头&quot;&quot;&quot;</span><span class="ln">    global wood</span><span class="ln nw">    if not playing():</span><span class="ln nw">        return</span><span class="ln">    tx, ty = front()</span><span class="ln">    if wood &gt; 0 and can_walk(tx, ty) and (tx, ty) != (mx, my):</span><span class="ln">        grid[ty][tx] = &#x27;W&#x27;</span><span class="ln">        wood = wood - 1</span><span class="ln nw">    check()</span><span class="ln">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">draw()</span><span class="ln">screen.onkey(up, &#x27;Up&#x27;)</span><span class="ln">screen.onkey(down, &#x27;Down&#x27;)</span><span class="ln">screen.onkey(left, &#x27;Left&#x27;)</span><span class="ln">screen.onkey(right, &#x27;Right&#x27;)</span><span class="ln">screen.onkey(dig, &#x27;space&#x27;)</span><span class="ln">screen.onkey(build, &#x27;b&#x27;)</span><span class="ln">screen.listen()                # 开始听键盘</span><span class="ln">turtle.done()</span><span class="ln"> </span></pre>
+  <div class="box why">
+    <h3>这几行是什么意思</h3>
+    <ul>
+      <li><code>caught = False</code>：一个只有“真”和“假”两种值的变量，记着“被抓住了吗”。</li>
+      <li><code>check()</code>：你和团团在同一格，就把 <code>caught</code> 改成 <code>True</code>。每走一步、每放一块木头都检查一次。</li>
+      <li><code>if not playing(): return</code>：游戏已经结束，就直接离开，后面的不做了。<code>return</code> 是“到此为止”。</li>
+      <li><code>message()</code> 根据情况给出一句话，写在步数后面。</li>
+    </ul>
+  </div>
+  <div class="box try">
+    <h3>挑战</h3>
+    <ul>
+      <li>被抓住时，让团团变大：在 <code>draw()</code> 里，如果 <code>caught</code>，就用 <code>SIZE * 0.9</code> 画团团。</li>
+      <li>加一个按 <kbd>R</kbd> 重新开始：想一想要把哪些变量变回一开始的样子？（提示：明天的“撤销”会给你一个更好的办法。）</li>
+    </ul>
+  </div>
+  <details class="q"><summary>小问题 1：<code>not True</code> 是什么？</summary><p><code>False</code>。<code>not</code> 把真变成假，把假变成真。</p></details>
+  <details class="q"><summary>小问题 2：被抓住以后按空格，为什么挖不了树？</summary><p><code>dig()</code> 一开头检查 <code>playing()</code>，游戏已经结束，就 <code>return</code> 了。</p></details>
+  <label class="done"><input type="checkbox"> 我做完了第 10 天</label>
+</section>
+
+<!-- ============ 第 11 天 ============ -->
+<section class="day" id="d11">
+  <div class="dhead"><span class="no">11</span><h2>撤销</h2></div>
+  <p class="meta">约 35 分钟 · 今天学到：<b>栈</b>（一摞记录）、<b>复制一份</b></p>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 11 天 · 按 Z 能退回去</span></div><canvas data-stage="11" aria-label="和前一天一样，但按 Z 可以撤销"></canvas></div>
+  <p>画图软件里按 <kbd>⌘</kbd> <kbd>Z</kbd>，最后画的那一笔先没了。我们也来做一个：每次要变之前，先把现在的样子抄一份，放在一摞纸的最上面；按 <kbd>Z</kbd>，就拿走最上面那一张，变回那时候的样子。被团团抓住了？撤销几步，换条路走。</p>
+  <div class="codehead"><span>第 11 天的程序 · 229 行 · 黄底的 19 行是今天新加或改过的</span><span><button class="tbtn" type="button" data-only-new>只看今天新加的行</button> <a class="dl" href="code/day11.py" download="isle.py">下载这一天的完整程序</a></span></div><pre class="code"><span class="ln"># 小岛工坊 · 第 11 天：撤销</span><span class="ln"># 保存成 isle.py，按 F5 运行。按键没反应时，先用鼠标点一下小岛的窗口。</span><span class="ln"> </span><span class="ln">import turtle</span><span class="ln"> </span><span class="ln">SIZE = 36                      # 一格是 36 × 36 个像素</span><span class="ln">MAP = [</span><span class="ln">    &#x27;~~~~~~~~~~~~~~~~&#x27;,</span><span class="ln">    &#x27;~~::....T...::~~&#x27;,</span><span class="ln">    &#x27;~:..T.....##..:~&#x27;,</span><span class="ln">    &#x27;~:.....T..#...:~&#x27;,</span><span class="ln">    &#x27;~:.TT.........:~&#x27;,</span><span class="ln">    &#x27;~:......~~..T.:~&#x27;,</span><span class="ln">    &#x27;~:..##..~~....:~&#x27;,</span><span class="ln">    &#x27;~:T.........T.:~&#x27;,</span><span class="ln">    &#x27;~~::..T.....::~~&#x27;,</span><span class="ln">    &#x27;~~~~~~~~~~~~~~~~&#x27;,</span><span class="ln">]</span><span class="ln">COLORS = {</span><span class="ln">    &#x27;~&#x27;: &#x27;#4a90c8&#x27;,    # 水</span><span class="ln">    &#x27;.&#x27;: &#x27;#7cc35a&#x27;,    # 草地</span><span class="ln">    &#x27;:&#x27;: &#x27;#e8d48a&#x27;,    # 沙滩</span><span class="ln">    &#x27;#&#x27;: &#x27;#8a8a8a&#x27;,    # 石头</span><span class="ln">    &#x27;T&#x27;: &#x27;#2e7d32&#x27;,    # 树</span><span class="ln">    &#x27;W&#x27;: &#x27;#a0522d&#x27;,    # 你放的木块</span><span class="ln">}</span><span class="ln">W = len(MAP[0])                # 一行有几个字，小岛就有几格宽</span><span class="ln">H = len(MAP)                   # 有几行，就有几格高</span><span class="ln"> </span><span class="ln">grid = []                      # 把每一行拆成一格一格，以后才能改</span><span class="ln">for row in MAP:</span><span class="ln">    grid.append(list(row))</span><span class="ln"> </span><span class="ln">px, py = 7, 4                  # 你站在第 7 列、第 4 行</span><span class="ln">fx, fy = 1, 0                  # 你面朝哪边：(1, 0) 是朝右</span><span class="ln">wood = 0                       # 手里有几块木头</span><span class="ln">steps = 0                      # 走了几步</span><span class="ln">mx, my = 13, 7                 # 团团站在哪儿</span><span class="ln">caught = False                 # 被团团抓住了吗</span><span class="ln nw">history = []                   # 撤销用的一摞记录</span><span class="ln"> </span><span class="ln">screen = turtle.Screen()</span><span class="ln">screen.title(&#x27;小岛工坊&#x27;)</span><span class="ln">screen.setup(W * SIZE + 60, H * SIZE + 120)</span><span class="ln">screen.tracer(0)               # 先别一笔一笔地显示，画完再一起显示</span><span class="ln">pen = turtle.Turtle()</span><span class="ln">pen.hideturtle()</span><span class="ln">pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def to_screen(x, y):</span><span class="ln">    &quot;&quot;&quot;把“第 x 列、第 y 行”换成屏幕上的坐标（这一格的左上角）&quot;&quot;&quot;</span><span class="ln">    left = -W * SIZE / 2</span><span class="ln">    top = H * SIZE / 2 - 30</span><span class="ln">    return left + x * SIZE, top - y * SIZE</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def square(x, y, color):</span><span class="ln">    &quot;&quot;&quot;在第 x 列、第 y 行画一个涂了颜色的正方形&quot;&quot;&quot;</span><span class="ln">    sx, sy = to_screen(x, y)</span><span class="ln">    pen.goto(sx, sy)</span><span class="ln">    pen.color(&#x27;#333333&#x27;, color)</span><span class="ln">    pen.pendown()</span><span class="ln">    pen.begin_fill()</span><span class="ln">    for i in range(4):</span><span class="ln">        pen.forward(SIZE)</span><span class="ln">        pen.right(90)</span><span class="ln">    pen.end_fill()</span><span class="ln">    pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def dot(x, y, color, size):</span><span class="ln">    &quot;&quot;&quot;在第 x 列、第 y 行这一格的正中间点一个圆点&quot;&quot;&quot;</span><span class="ln">    sx, sy = to_screen(x, y)</span><span class="ln">    pen.goto(sx + SIZE / 2, sy - SIZE / 2)</span><span class="ln">    pen.dot(size, color)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def draw():</span><span class="ln">    &quot;&quot;&quot;把整个小岛重新画一遍&quot;&quot;&quot;</span><span class="ln">    pen.clear()</span><span class="ln">    for y in range(H):</span><span class="ln">        for x in range(W):</span><span class="ln">            square(x, y, COLORS[grid[y][x]])</span><span class="ln">    dot(px, py, &#x27;white&#x27;, SIZE * 0.7)                       # 你</span><span class="ln">    dot(px + fx * 0.22, py + fy * 0.22, &#x27;black&#x27;, 9)        # 眼睛：看着你面朝的那边</span><span class="ln">    dot(mx, my, &#x27;#e53935&#x27;, SIZE * 0.6)                     # 团团</span><span class="ln">    pen.goto(-W * SIZE / 2, H * SIZE / 2 - 20)</span><span class="ln">    pen.color(&#x27;black&#x27;)</span><span class="ln">    pen.write(f&#x27;木头 {wood}    步数 {steps}    {message()}&#x27;, font=(&#x27;Arial&#x27;, 16, &#x27;normal&#x27;))</span><span class="ln">    screen.update()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def can_walk(x, y):</span><span class="ln">    &quot;&quot;&quot;这一格能不能站：草地和沙滩能，水、石头、树、木块不能&quot;&quot;&quot;</span><span class="ln">    return grid[y][x] == &#x27;.&#x27; or grid[y][x] == &#x27;:&#x27;</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def playing():</span><span class="ln">    &quot;&quot;&quot;游戏还在进行吗&quot;&quot;&quot;</span><span class="ln">    return not caught</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def message():</span><span class="ln">    &quot;&quot;&quot;写在最上面的那句话&quot;&quot;&quot;</span><span class="ln">    if caught:</span><span class="ln">        return &#x27;被团团抓住了！按 Z 撤销&#x27;</span><span class="ln">    return &#x27;&#x27;</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def check():</span><span class="ln">    &quot;&quot;&quot;看看是不是被抓住了（或者赢了）&quot;&quot;&quot;</span><span class="ln">    global caught</span><span class="ln">    if (px, py) == (mx, my):</span><span class="ln">        caught = True</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def save():</span><span class="ln nw">    &quot;&quot;&quot;把现在的样子抄一份，放到那一摞的最上面&quot;&quot;&quot;</span><span class="ln nw">    copy = []</span><span class="ln nw">    for row in grid:</span><span class="ln nw">        copy.append(row[:])</span><span class="ln nw">    history.append((px, py, fx, fy, mx, my, wood, steps, copy))</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def undo():</span><span class="ln nw">    &quot;&quot;&quot;拿走最上面那一份，变回那时候的样子&quot;&quot;&quot;</span><span class="ln nw">    global px, py, fx, fy, mx, my, wood, steps, grid, caught</span><span class="ln nw">    if len(history) == 0:</span><span class="ln nw">        return</span><span class="ln nw">    px, py, fx, fy, mx, my, wood, steps, grid = history.pop()</span><span class="ln nw">    caught = False</span><span class="ln nw">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def mob_step():</span><span class="ln">    &quot;&quot;&quot;团团朝你走一格：先试左右，走不了再试上下&quot;&quot;&quot;</span><span class="ln">    global mx, my</span><span class="ln">    dx = 0</span><span class="ln">    dy = 0</span><span class="ln">    if px &gt; mx:</span><span class="ln">        dx = 1</span><span class="ln">    if px &lt; mx:</span><span class="ln">        dx = -1</span><span class="ln">    if py &gt; my:</span><span class="ln">        dy = 1</span><span class="ln">    if py &lt; my:</span><span class="ln">        dy = -1</span><span class="ln">    if dx != 0 and can_walk(mx + dx, my):</span><span class="ln">        mx = mx + dx</span><span class="ln">    elif dy != 0 and can_walk(mx, my + dy):</span><span class="ln">        my = my + dy</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def move(dx, dy):</span><span class="ln">    &quot;&quot;&quot;往 (dx, dy) 那边走一格&quot;&quot;&quot;</span><span class="ln">    global px, py, fx, fy, steps</span><span class="ln">    if not playing():</span><span class="ln">        return</span><span class="ln">    fx, fy = dx, dy                # 先转过身去</span><span class="ln">    nx, ny = px + dx, py + dy      # 想去的那一格</span><span class="ln">    if can_walk(nx, ny):</span><span class="ln nw">        save()</span><span class="ln">        px, py = nx, ny</span><span class="ln">        steps = steps + 1</span><span class="ln">        if steps % 2 == 0:         # 你走两步，团团走一步</span><span class="ln">            mob_step()</span><span class="ln">    check()</span><span class="ln">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def up():</span><span class="ln">    move(0, -1)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def down():</span><span class="ln">    move(0, 1)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def left():</span><span class="ln">    move(-1, 0)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def right():</span><span class="ln">    move(1, 0)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def front():</span><span class="ln">    &quot;&quot;&quot;你面前的那一格&quot;&quot;&quot;</span><span class="ln">    return px + fx, py + fy</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def dig():</span><span class="ln">    &quot;&quot;&quot;挖掉面前的树，得到一块木头&quot;&quot;&quot;</span><span class="ln">    global wood</span><span class="ln">    if not playing():</span><span class="ln">        return</span><span class="ln">    tx, ty = front()</span><span class="ln">    if grid[ty][tx] == &#x27;T&#x27; or grid[ty][tx] == &#x27;W&#x27;:         # 树和木块都能挖</span><span class="ln nw">        save()</span><span class="ln">        grid[ty][tx] = &#x27;.&#x27;</span><span class="ln">        wood = wood + 1</span><span class="ln">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def build():</span><span class="ln">    &quot;&quot;&quot;在面前的空地上放一块木头&quot;&quot;&quot;</span><span class="ln">    global wood</span><span class="ln">    if not playing():</span><span class="ln">        return</span><span class="ln">    tx, ty = front()</span><span class="ln">    if wood &gt; 0 and can_walk(tx, ty) and (tx, ty) != (mx, my):</span><span class="ln nw">        save()</span><span class="ln">        grid[ty][tx] = &#x27;W&#x27;</span><span class="ln">        wood = wood - 1</span><span class="ln">    check()</span><span class="ln">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">draw()</span><span class="ln">screen.onkey(up, &#x27;Up&#x27;)</span><span class="ln">screen.onkey(down, &#x27;Down&#x27;)</span><span class="ln">screen.onkey(left, &#x27;Left&#x27;)</span><span class="ln">screen.onkey(right, &#x27;Right&#x27;)</span><span class="ln">screen.onkey(dig, &#x27;space&#x27;)</span><span class="ln">screen.onkey(build, &#x27;b&#x27;)</span><span class="ln nw">screen.onkey(undo, &#x27;z&#x27;)</span><span class="ln">screen.listen()                # 开始听键盘</span><span class="ln">turtle.done()</span><span class="ln"> </span></pre>
+  <div class="box why">
+    <h3>这几行是什么意思</h3>
+    <ul>
+      <li><code>history.append(…)</code> 往一摞上放一张；<code>history.pop()</code> 从最上面拿一张。<b>最后放的最先拿</b>，这种“一摞”叫<b>栈</b>。</li>
+      <li><code>(px, py, fx, fy, …)</code> 是一个<b>元组</b>：把好几样东西捆成一包。拿回来的时候一次拆开：<code>px, py, … = history.pop()</code>。</li>
+      <li><code>row[:]</code> 是把这一行<b>复制一份</b>。为什么非抄不可？如果只记下“地图就是那一张”，以后地图一改，记录也跟着变了，就像在同一张纸上涂改，撤销不回去。</li>
+    </ul>
+  </div>
+  <div class="box try">
+    <h3>挑战</h3>
+    <ul>
+      <li>在 <code>draw()</code> 的那句话里，加上“还能撤销 几 次”：用 <code>len(history)</code>。</li>
+      <li>做一个“重做”：再用一摞 <code>redo</code>，撤销时把现在的样子放进去，按 <kbd>Y</kbd> 再拿回来。（书房里《链与树》第四章讲的就是用两摞做撤销和重做。）</li>
+    </ul>
+  </div>
+  <details class="q"><summary>小问题 1：往一摞里依次放进 A、B、C，第一次拿出来的是谁？</summary><p>C，最后放进去的。</p></details>
+  <details class="q"><summary>小问题 2：为什么转身不算一步、不用存？</summary><p>程序只在“真的走过去”“挖到了”“放下了”的时候才存。只转身，地图和位置都没变，撤销起来也没意思。</p></details>
+  <label class="done"><input type="checkbox"> 我做完了第 11 天</label>
+</section>
+
+<!-- ============ 第 12 天 ============ -->
+<section class="day" id="d12">
+  <div class="dhead"><span class="no">12</span><h2>倒水</h2></div>
+  <p class="meta">约 40 分钟 · 今天学到：<b>队列</b>（排队）、<b>过一会儿再做</b></p>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 12 天 · 按 W 倒水</span></div><canvas data-stage="12" aria-label="草地上出现了一小片水塘"></canvas></div>
+  <p>按 <kbd>W</kbd>，在面前的草地上倒一桶水。水不会一下子铺开，而是<b>一圈一圈</b>往外流，流三圈就停。水也能挡住团团。</p>
+  <div class="codehead"><span>第 12 天的程序 · 265 行 · 黄底的 32 行是今天新加或改过的</span><span><button class="tbtn" type="button" data-only-new>只看今天新加的行</button> <a class="dl" href="code/day12.py" download="isle.py">下载这一天的完整程序</a></span></div><pre class="code"><span class="ln"># 小岛工坊 · 第 12 天：倒水</span><span class="ln"># 保存成 isle.py，按 F5 运行。按键没反应时，先用鼠标点一下小岛的窗口。</span><span class="ln"> </span><span class="ln">import turtle</span><span class="ln nw">from collections import deque</span><span class="ln"> </span><span class="ln">SIZE = 36                      # 一格是 36 × 36 个像素</span><span class="ln">MAP = [</span><span class="ln">    &#x27;~~~~~~~~~~~~~~~~&#x27;,</span><span class="ln">    &#x27;~~::....T...::~~&#x27;,</span><span class="ln">    &#x27;~:..T.....##..:~&#x27;,</span><span class="ln">    &#x27;~:.....T..#...:~&#x27;,</span><span class="ln">    &#x27;~:.TT.........:~&#x27;,</span><span class="ln">    &#x27;~:......~~..T.:~&#x27;,</span><span class="ln">    &#x27;~:..##..~~....:~&#x27;,</span><span class="ln">    &#x27;~:T.........T.:~&#x27;,</span><span class="ln">    &#x27;~~::..T.....::~~&#x27;,</span><span class="ln">    &#x27;~~~~~~~~~~~~~~~~&#x27;,</span><span class="ln">]</span><span class="ln">COLORS = {</span><span class="ln">    &#x27;~&#x27;: &#x27;#4a90c8&#x27;,    # 水</span><span class="ln">    &#x27;.&#x27;: &#x27;#7cc35a&#x27;,    # 草地</span><span class="ln">    &#x27;:&#x27;: &#x27;#e8d48a&#x27;,    # 沙滩</span><span class="ln">    &#x27;#&#x27;: &#x27;#8a8a8a&#x27;,    # 石头</span><span class="ln">    &#x27;T&#x27;: &#x27;#2e7d32&#x27;,    # 树</span><span class="ln">    &#x27;W&#x27;: &#x27;#a0522d&#x27;,    # 你放的木块</span><span class="ln">}</span><span class="ln">W = len(MAP[0])                # 一行有几个字，小岛就有几格宽</span><span class="ln">H = len(MAP)                   # 有几行，就有几格高</span><span class="ln"> </span><span class="ln">grid = []                      # 把每一行拆成一格一格，以后才能改</span><span class="ln">for row in MAP:</span><span class="ln">    grid.append(list(row))</span><span class="ln"> </span><span class="ln">px, py = 7, 4                  # 你站在第 7 列、第 4 行</span><span class="ln">fx, fy = 1, 0                  # 你面朝哪边：(1, 0) 是朝右</span><span class="ln">wood = 0                       # 手里有几块木头</span><span class="ln">steps = 0                      # 走了几步</span><span class="ln">mx, my = 13, 7                 # 团团站在哪儿</span><span class="ln">caught = False                 # 被团团抓住了吗</span><span class="ln">history = []                   # 撤销用的一摞记录</span><span class="ln nw">water = deque()                # 正在流的水</span><span class="ln"> </span><span class="ln">screen = turtle.Screen()</span><span class="ln">screen.title(&#x27;小岛工坊&#x27;)</span><span class="ln">screen.setup(W * SIZE + 60, H * SIZE + 120)</span><span class="ln">screen.tracer(0)               # 先别一笔一笔地显示，画完再一起显示</span><span class="ln">pen = turtle.Turtle()</span><span class="ln">pen.hideturtle()</span><span class="ln">pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def to_screen(x, y):</span><span class="ln">    &quot;&quot;&quot;把“第 x 列、第 y 行”换成屏幕上的坐标（这一格的左上角）&quot;&quot;&quot;</span><span class="ln">    left = -W * SIZE / 2</span><span class="ln">    top = H * SIZE / 2 - 30</span><span class="ln">    return left + x * SIZE, top - y * SIZE</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def square(x, y, color):</span><span class="ln">    &quot;&quot;&quot;在第 x 列、第 y 行画一个涂了颜色的正方形&quot;&quot;&quot;</span><span class="ln">    sx, sy = to_screen(x, y)</span><span class="ln">    pen.goto(sx, sy)</span><span class="ln">    pen.color(&#x27;#333333&#x27;, color)</span><span class="ln">    pen.pendown()</span><span class="ln">    pen.begin_fill()</span><span class="ln">    for i in range(4):</span><span class="ln">        pen.forward(SIZE)</span><span class="ln">        pen.right(90)</span><span class="ln">    pen.end_fill()</span><span class="ln">    pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def dot(x, y, color, size):</span><span class="ln">    &quot;&quot;&quot;在第 x 列、第 y 行这一格的正中间点一个圆点&quot;&quot;&quot;</span><span class="ln">    sx, sy = to_screen(x, y)</span><span class="ln">    pen.goto(sx + SIZE / 2, sy - SIZE / 2)</span><span class="ln">    pen.dot(size, color)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def draw():</span><span class="ln">    &quot;&quot;&quot;把整个小岛重新画一遍&quot;&quot;&quot;</span><span class="ln">    pen.clear()</span><span class="ln">    for y in range(H):</span><span class="ln">        for x in range(W):</span><span class="ln">            square(x, y, COLORS[grid[y][x]])</span><span class="ln">    dot(px, py, &#x27;white&#x27;, SIZE * 0.7)                       # 你</span><span class="ln">    dot(px + fx * 0.22, py + fy * 0.22, &#x27;black&#x27;, 9)        # 眼睛：看着你面朝的那边</span><span class="ln">    dot(mx, my, &#x27;#e53935&#x27;, SIZE * 0.6)                     # 团团</span><span class="ln">    pen.goto(-W * SIZE / 2, H * SIZE / 2 - 20)</span><span class="ln">    pen.color(&#x27;black&#x27;)</span><span class="ln">    pen.write(f&#x27;木头 {wood}    步数 {steps}    {message()}&#x27;, font=(&#x27;Arial&#x27;, 16, &#x27;normal&#x27;))</span><span class="ln">    screen.update()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def can_walk(x, y):</span><span class="ln">    &quot;&quot;&quot;这一格能不能站：草地和沙滩能，水、石头、树、木块不能&quot;&quot;&quot;</span><span class="ln">    return grid[y][x] == &#x27;.&#x27; or grid[y][x] == &#x27;:&#x27;</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def playing():</span><span class="ln">    &quot;&quot;&quot;游戏还在进行吗&quot;&quot;&quot;</span><span class="ln">    return not caught</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def message():</span><span class="ln">    &quot;&quot;&quot;写在最上面的那句话&quot;&quot;&quot;</span><span class="ln">    if caught:</span><span class="ln">        return &#x27;被团团抓住了！按 Z 撤销&#x27;</span><span class="ln">    return &#x27;&#x27;</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def check():</span><span class="ln">    &quot;&quot;&quot;看看是不是被抓住了（或者赢了）&quot;&quot;&quot;</span><span class="ln">    global caught</span><span class="ln">    if (px, py) == (mx, my):</span><span class="ln">        caught = True</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def save():</span><span class="ln">    &quot;&quot;&quot;把现在的样子抄一份，放到那一摞的最上面&quot;&quot;&quot;</span><span class="ln">    copy = []</span><span class="ln">    for row in grid:</span><span class="ln">        copy.append(row[:])</span><span class="ln">    history.append((px, py, fx, fy, mx, my, wood, steps, copy))</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def undo():</span><span class="ln">    &quot;&quot;&quot;拿走最上面那一份，变回那时候的样子&quot;&quot;&quot;</span><span class="ln">    global px, py, fx, fy, mx, my, wood, steps, grid, caught</span><span class="ln">    if len(history) == 0:</span><span class="ln">        return</span><span class="ln nw">    water.clear()                                          # 还在流的水也停下</span><span class="ln">    px, py, fx, fy, mx, my, wood, steps, grid = history.pop()</span><span class="ln">    caught = False</span><span class="ln">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def mob_step():</span><span class="ln">    &quot;&quot;&quot;团团朝你走一格：先试左右，走不了再试上下&quot;&quot;&quot;</span><span class="ln">    global mx, my</span><span class="ln">    dx = 0</span><span class="ln">    dy = 0</span><span class="ln">    if px &gt; mx:</span><span class="ln">        dx = 1</span><span class="ln">    if px &lt; mx:</span><span class="ln">        dx = -1</span><span class="ln">    if py &gt; my:</span><span class="ln">        dy = 1</span><span class="ln">    if py &lt; my:</span><span class="ln">        dy = -1</span><span class="ln">    if dx != 0 and can_walk(mx + dx, my):</span><span class="ln">        mx = mx + dx</span><span class="ln">    elif dy != 0 and can_walk(mx, my + dy):</span><span class="ln">        my = my + dy</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def move(dx, dy):</span><span class="ln">    &quot;&quot;&quot;往 (dx, dy) 那边走一格&quot;&quot;&quot;</span><span class="ln">    global px, py, fx, fy, steps</span><span class="ln">    if not playing():</span><span class="ln">        return</span><span class="ln">    fx, fy = dx, dy                # 先转过身去</span><span class="ln">    nx, ny = px + dx, py + dy      # 想去的那一格</span><span class="ln">    if can_walk(nx, ny):</span><span class="ln">        save()</span><span class="ln">        px, py = nx, ny</span><span class="ln">        steps = steps + 1</span><span class="ln">        if steps % 2 == 0:         # 你走两步，团团走一步</span><span class="ln">            mob_step()</span><span class="ln">    check()</span><span class="ln">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def up():</span><span class="ln">    move(0, -1)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def down():</span><span class="ln">    move(0, 1)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def left():</span><span class="ln">    move(-1, 0)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def right():</span><span class="ln">    move(1, 0)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def front():</span><span class="ln">    &quot;&quot;&quot;你面前的那一格&quot;&quot;&quot;</span><span class="ln">    return px + fx, py + fy</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def dig():</span><span class="ln">    &quot;&quot;&quot;挖掉面前的树，得到一块木头&quot;&quot;&quot;</span><span class="ln">    global wood</span><span class="ln">    if not playing():</span><span class="ln">        return</span><span class="ln">    tx, ty = front()</span><span class="ln">    if grid[ty][tx] == &#x27;T&#x27; or grid[ty][tx] == &#x27;W&#x27;:         # 树和木块都能挖</span><span class="ln">        save()</span><span class="ln">        grid[ty][tx] = &#x27;.&#x27;</span><span class="ln">        wood = wood + 1</span><span class="ln">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def build():</span><span class="ln">    &quot;&quot;&quot;在面前的空地上放一块木头&quot;&quot;&quot;</span><span class="ln">    global wood</span><span class="ln">    if not playing():</span><span class="ln">        return</span><span class="ln">    tx, ty = front()</span><span class="ln">    if wood &gt; 0 and can_walk(tx, ty) and (tx, ty) != (mx, my):</span><span class="ln">        save()</span><span class="ln">        grid[ty][tx] = &#x27;W&#x27;</span><span class="ln">        wood = wood - 1</span><span class="ln">    check()</span><span class="ln">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def pour():</span><span class="ln nw">    &quot;&quot;&quot;在面前的草地上倒一桶水&quot;&quot;&quot;</span><span class="ln nw">    if not playing():</span><span class="ln nw">        return</span><span class="ln nw">    tx, ty = front()</span><span class="ln nw">    if grid[ty][tx] != &#x27;.&#x27;:</span><span class="ln nw">        return</span><span class="ln nw">    save()</span><span class="ln nw">    grid[ty][tx] = &#x27;~&#x27;</span><span class="ln nw">    water.append((tx, ty, 0))      # 排进队：在 (tx, ty)，是第 0 圈</span><span class="ln nw">    flow()</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def flow():</span><span class="ln nw">    &quot;&quot;&quot;水往外流一圈；过一会儿再流下一圈，一共流 3 圈&quot;&quot;&quot;</span><span class="ln nw">    if len(water) == 0:</span><span class="ln nw">        return</span><span class="ln nw">    r = water[0][2]                # 队头那一格是第几圈</span><span class="ln nw">    while len(water) &gt; 0 and water[0][2] == r:</span><span class="ln nw">        x, y, r = water.popleft()  # 先排进来的先流</span><span class="ln nw">        if r == 3:</span><span class="ln nw">            continue</span><span class="ln nw">        for dx, dy in [(1, 0), (-1, 0), (0, 1), (0, -1)]:</span><span class="ln nw">            nx, ny = x + dx, y + dy</span><span class="ln nw">            if grid[ny][nx] == &#x27;.&#x27; and (nx, ny) != (px, py) and (nx, ny) != (mx, my):</span><span class="ln nw">                grid[ny][nx] = &#x27;~&#x27;</span><span class="ln nw">                water.append((nx, ny, r + 1))</span><span class="ln nw">    check()</span><span class="ln nw">    draw()</span><span class="ln nw">    screen.ontimer(flow, 250)      # 250 毫秒以后流下一圈</span><span class="ln"> </span><span class="ln"> </span><span class="ln">draw()</span><span class="ln">screen.onkey(up, &#x27;Up&#x27;)</span><span class="ln">screen.onkey(down, &#x27;Down&#x27;)</span><span class="ln">screen.onkey(left, &#x27;Left&#x27;)</span><span class="ln">screen.onkey(right, &#x27;Right&#x27;)</span><span class="ln">screen.onkey(dig, &#x27;space&#x27;)</span><span class="ln">screen.onkey(build, &#x27;b&#x27;)</span><span class="ln">screen.onkey(undo, &#x27;z&#x27;)</span><span class="ln nw">screen.onkey(pour, &#x27;w&#x27;)</span><span class="ln">screen.listen()                # 开始听键盘</span><span class="ln">turtle.done()</span><span class="ln"> </span></pre>
+  <div class="box why">
+    <h3>这几行是什么意思</h3>
+    <ul>
+      <li><code>deque</code> 是一条<b>队</b>：<code>append</code> 从队尾排进来，<code>popleft</code> 从队头出去。<b>先来的先走</b>，和食堂排队一样。</li>
+      <li>队里每一样是 <code>(x, y, 第几圈)</code>。轮到一格，它就让四周的草地变成水，并把这些新的水排到队尾，圈数加 1。</li>
+      <li>因为先来的先走，第 1 圈的水全部流完，才轮到第 2 圈。所以水是一圈一圈铺开的。</li>
+      <li><code>screen.ontimer(flow, 250)</code>：“250 毫秒以后再做一次 <code>flow</code>”。这样每一圈之间停一下，你能看见水在流。</li>
+    </ul>
+  </div>
+  <div class="box try">
+    <h3>挑战</h3>
+    <ul>
+      <li>让水流 5 圈：改 <code>if r == 3</code>。</li>
+      <li>把 <code>popleft()</code> 换成 <code>pop()</code>（从队尾拿），再倒水。水的样子变了吗？为什么？（书房里《链与树》第五章就用这个例子讲队列。）</li>
+    </ul>
+  </div>
+  <details class="q"><summary>小问题 1：队里依次排进 A、B、C，<code>popleft()</code> 第一次拿出来的是谁？</summary><p>A。队列是先来的先走；栈是最后来的先走。</p></details>
+  <details class="q"><summary>小问题 2：为什么水不会流到你和团团脚下？</summary><p><code>flow()</code> 里多了两个条件：那一格不是你，也不是团团。</p></details>
+  <label class="done"><input type="checkbox"> 我做完了第 12 天</label>
+</section>
+
+<!-- ============ 第 13 天 ============ -->
+<section class="day" id="d13">
+  <div class="dhead"><span class="no">13</span><h2>围住它</h2></div>
+  <p class="meta">约 30 分钟 · 今天学到：<b>赢的条件</b> · 游戏完成</p>
+  <div class="window"><div class="tb"><i></i><i></i><i></i><span>第 13 天 · 窗口长这样</span></div><canvas data-stage="13" aria-label="团团四面都是木块和石头，上面写着你赢了"></canvas></div>
+  <p>最后一块拼图：怎样才算赢？<b>团团四面都走不了</b>：上下左右都是木块、石头、树或者水。</p>
+  <div class="codehead"><span>第 13 天的程序 · 279 行 · 黄底的 15 行是今天新加或改过的</span><span><button class="tbtn" type="button" data-only-new>只看今天新加的行</button> <a class="dl" href="code/day13.py" download="isle.py">下载这一天的完整程序</a></span></div><pre class="code"><span class="ln"># 小岛工坊 · 第 13 天：围住它</span><span class="ln"># 保存成 isle.py，按 F5 运行。按键没反应时，先用鼠标点一下小岛的窗口。</span><span class="ln"> </span><span class="ln">import turtle</span><span class="ln">from collections import deque</span><span class="ln"> </span><span class="ln">SIZE = 36                      # 一格是 36 × 36 个像素</span><span class="ln">MAP = [</span><span class="ln">    &#x27;~~~~~~~~~~~~~~~~&#x27;,</span><span class="ln">    &#x27;~~::....T...::~~&#x27;,</span><span class="ln">    &#x27;~:..T.....##..:~&#x27;,</span><span class="ln">    &#x27;~:.....T..#...:~&#x27;,</span><span class="ln">    &#x27;~:.TT.........:~&#x27;,</span><span class="ln">    &#x27;~:......~~..T.:~&#x27;,</span><span class="ln">    &#x27;~:..##..~~....:~&#x27;,</span><span class="ln">    &#x27;~:T.........T.:~&#x27;,</span><span class="ln">    &#x27;~~::..T.....::~~&#x27;,</span><span class="ln">    &#x27;~~~~~~~~~~~~~~~~&#x27;,</span><span class="ln">]</span><span class="ln">COLORS = {</span><span class="ln">    &#x27;~&#x27;: &#x27;#4a90c8&#x27;,    # 水</span><span class="ln">    &#x27;.&#x27;: &#x27;#7cc35a&#x27;,    # 草地</span><span class="ln">    &#x27;:&#x27;: &#x27;#e8d48a&#x27;,    # 沙滩</span><span class="ln">    &#x27;#&#x27;: &#x27;#8a8a8a&#x27;,    # 石头</span><span class="ln">    &#x27;T&#x27;: &#x27;#2e7d32&#x27;,    # 树</span><span class="ln">    &#x27;W&#x27;: &#x27;#a0522d&#x27;,    # 你放的木块</span><span class="ln">}</span><span class="ln">W = len(MAP[0])                # 一行有几个字，小岛就有几格宽</span><span class="ln">H = len(MAP)                   # 有几行，就有几格高</span><span class="ln"> </span><span class="ln">grid = []                      # 把每一行拆成一格一格，以后才能改</span><span class="ln">for row in MAP:</span><span class="ln">    grid.append(list(row))</span><span class="ln"> </span><span class="ln">px, py = 7, 4                  # 你站在第 7 列、第 4 行</span><span class="ln">fx, fy = 1, 0                  # 你面朝哪边：(1, 0) 是朝右</span><span class="ln">wood = 0                       # 手里有几块木头</span><span class="ln">steps = 0                      # 走了几步</span><span class="ln">mx, my = 13, 7                 # 团团站在哪儿</span><span class="ln">caught = False                 # 被团团抓住了吗</span><span class="ln nw">won = False                    # 赢了吗</span><span class="ln">history = []                   # 撤销用的一摞记录</span><span class="ln">water = deque()                # 正在流的水</span><span class="ln"> </span><span class="ln">screen = turtle.Screen()</span><span class="ln">screen.title(&#x27;小岛工坊&#x27;)</span><span class="ln">screen.setup(W * SIZE + 60, H * SIZE + 120)</span><span class="ln">screen.tracer(0)               # 先别一笔一笔地显示，画完再一起显示</span><span class="ln">pen = turtle.Turtle()</span><span class="ln">pen.hideturtle()</span><span class="ln">pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def to_screen(x, y):</span><span class="ln">    &quot;&quot;&quot;把“第 x 列、第 y 行”换成屏幕上的坐标（这一格的左上角）&quot;&quot;&quot;</span><span class="ln">    left = -W * SIZE / 2</span><span class="ln">    top = H * SIZE / 2 - 30</span><span class="ln">    return left + x * SIZE, top - y * SIZE</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def square(x, y, color):</span><span class="ln">    &quot;&quot;&quot;在第 x 列、第 y 行画一个涂了颜色的正方形&quot;&quot;&quot;</span><span class="ln">    sx, sy = to_screen(x, y)</span><span class="ln">    pen.goto(sx, sy)</span><span class="ln">    pen.color(&#x27;#333333&#x27;, color)</span><span class="ln">    pen.pendown()</span><span class="ln">    pen.begin_fill()</span><span class="ln">    for i in range(4):</span><span class="ln">        pen.forward(SIZE)</span><span class="ln">        pen.right(90)</span><span class="ln">    pen.end_fill()</span><span class="ln">    pen.penup()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def dot(x, y, color, size):</span><span class="ln">    &quot;&quot;&quot;在第 x 列、第 y 行这一格的正中间点一个圆点&quot;&quot;&quot;</span><span class="ln">    sx, sy = to_screen(x, y)</span><span class="ln">    pen.goto(sx + SIZE / 2, sy - SIZE / 2)</span><span class="ln">    pen.dot(size, color)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def draw():</span><span class="ln">    &quot;&quot;&quot;把整个小岛重新画一遍&quot;&quot;&quot;</span><span class="ln">    pen.clear()</span><span class="ln">    for y in range(H):</span><span class="ln">        for x in range(W):</span><span class="ln">            square(x, y, COLORS[grid[y][x]])</span><span class="ln">    dot(px, py, &#x27;white&#x27;, SIZE * 0.7)                       # 你</span><span class="ln">    dot(px + fx * 0.22, py + fy * 0.22, &#x27;black&#x27;, 9)        # 眼睛：看着你面朝的那边</span><span class="ln">    dot(mx, my, &#x27;#e53935&#x27;, SIZE * 0.6)                     # 团团</span><span class="ln">    pen.goto(-W * SIZE / 2, H * SIZE / 2 - 20)</span><span class="ln">    pen.color(&#x27;black&#x27;)</span><span class="ln">    pen.write(f&#x27;木头 {wood}    步数 {steps}    {message()}&#x27;, font=(&#x27;Arial&#x27;, 16, &#x27;normal&#x27;))</span><span class="ln">    screen.update()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def can_walk(x, y):</span><span class="ln">    &quot;&quot;&quot;这一格能不能站：草地和沙滩能，水、石头、树、木块不能&quot;&quot;&quot;</span><span class="ln">    return grid[y][x] == &#x27;.&#x27; or grid[y][x] == &#x27;:&#x27;</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def playing():</span><span class="ln">    &quot;&quot;&quot;游戏还在进行吗&quot;&quot;&quot;</span><span class="ln nw">    return not caught and not won</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def message():</span><span class="ln">    &quot;&quot;&quot;写在最上面的那句话&quot;&quot;&quot;</span><span class="ln">    if caught:</span><span class="ln">        return &#x27;被团团抓住了！按 Z 撤销&#x27;</span><span class="ln nw">    if won:</span><span class="ln nw">        return &#x27;团团被围住了，你赢了！&#x27;</span><span class="ln">    return &#x27;&#x27;</span><span class="ln"> </span><span class="ln"> </span><span class="ln nw">def trapped():</span><span class="ln nw">    &quot;&quot;&quot;团团四面都走不了，就是被围住了&quot;&quot;&quot;</span><span class="ln nw">    for dx, dy in [(1, 0), (-1, 0), (0, 1), (0, -1)]:</span><span class="ln nw">        if can_walk(mx + dx, my + dy):</span><span class="ln nw">            return False</span><span class="ln nw">    return True</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def check():</span><span class="ln">    &quot;&quot;&quot;看看是不是被抓住了（或者赢了）&quot;&quot;&quot;</span><span class="ln nw">    global caught, won</span><span class="ln">    if (px, py) == (mx, my):</span><span class="ln">        caught = True</span><span class="ln nw">    if not caught and trapped():</span><span class="ln nw">        won = True</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def save():</span><span class="ln">    &quot;&quot;&quot;把现在的样子抄一份，放到那一摞的最上面&quot;&quot;&quot;</span><span class="ln">    copy = []</span><span class="ln">    for row in grid:</span><span class="ln">        copy.append(row[:])</span><span class="ln">    history.append((px, py, fx, fy, mx, my, wood, steps, copy))</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def undo():</span><span class="ln">    &quot;&quot;&quot;拿走最上面那一份，变回那时候的样子&quot;&quot;&quot;</span><span class="ln nw">    global px, py, fx, fy, mx, my, wood, steps, grid, caught, won</span><span class="ln">    if len(history) == 0:</span><span class="ln">        return</span><span class="ln">    water.clear()                                          # 还在流的水也停下</span><span class="ln">    px, py, fx, fy, mx, my, wood, steps, grid = history.pop()</span><span class="ln">    caught = False</span><span class="ln nw">    won = False</span><span class="ln">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def mob_step():</span><span class="ln">    &quot;&quot;&quot;团团朝你走一格：先试左右，走不了再试上下&quot;&quot;&quot;</span><span class="ln">    global mx, my</span><span class="ln">    dx = 0</span><span class="ln">    dy = 0</span><span class="ln">    if px &gt; mx:</span><span class="ln">        dx = 1</span><span class="ln">    if px &lt; mx:</span><span class="ln">        dx = -1</span><span class="ln">    if py &gt; my:</span><span class="ln">        dy = 1</span><span class="ln">    if py &lt; my:</span><span class="ln">        dy = -1</span><span class="ln">    if dx != 0 and can_walk(mx + dx, my):</span><span class="ln">        mx = mx + dx</span><span class="ln">    elif dy != 0 and can_walk(mx, my + dy):</span><span class="ln">        my = my + dy</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def move(dx, dy):</span><span class="ln">    &quot;&quot;&quot;往 (dx, dy) 那边走一格&quot;&quot;&quot;</span><span class="ln">    global px, py, fx, fy, steps</span><span class="ln">    if not playing():</span><span class="ln">        return</span><span class="ln">    fx, fy = dx, dy                # 先转过身去</span><span class="ln">    nx, ny = px + dx, py + dy      # 想去的那一格</span><span class="ln">    if can_walk(nx, ny):</span><span class="ln">        save()</span><span class="ln">        px, py = nx, ny</span><span class="ln">        steps = steps + 1</span><span class="ln">        if steps % 2 == 0:         # 你走两步，团团走一步</span><span class="ln">            mob_step()</span><span class="ln">    check()</span><span class="ln">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def up():</span><span class="ln">    move(0, -1)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def down():</span><span class="ln">    move(0, 1)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def left():</span><span class="ln">    move(-1, 0)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def right():</span><span class="ln">    move(1, 0)</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def front():</span><span class="ln">    &quot;&quot;&quot;你面前的那一格&quot;&quot;&quot;</span><span class="ln">    return px + fx, py + fy</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def dig():</span><span class="ln">    &quot;&quot;&quot;挖掉面前的树，得到一块木头&quot;&quot;&quot;</span><span class="ln">    global wood</span><span class="ln">    if not playing():</span><span class="ln">        return</span><span class="ln">    tx, ty = front()</span><span class="ln">    if grid[ty][tx] == &#x27;T&#x27; or grid[ty][tx] == &#x27;W&#x27;:         # 树和木块都能挖</span><span class="ln">        save()</span><span class="ln">        grid[ty][tx] = &#x27;.&#x27;</span><span class="ln">        wood = wood + 1</span><span class="ln">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def build():</span><span class="ln">    &quot;&quot;&quot;在面前的空地上放一块木头&quot;&quot;&quot;</span><span class="ln">    global wood</span><span class="ln">    if not playing():</span><span class="ln">        return</span><span class="ln">    tx, ty = front()</span><span class="ln">    if wood &gt; 0 and can_walk(tx, ty) and (tx, ty) != (mx, my):</span><span class="ln">        save()</span><span class="ln">        grid[ty][tx] = &#x27;W&#x27;</span><span class="ln">        wood = wood - 1</span><span class="ln">    check()</span><span class="ln">    draw()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def pour():</span><span class="ln">    &quot;&quot;&quot;在面前的草地上倒一桶水&quot;&quot;&quot;</span><span class="ln">    if not playing():</span><span class="ln">        return</span><span class="ln">    tx, ty = front()</span><span class="ln">    if grid[ty][tx] != &#x27;.&#x27;:</span><span class="ln">        return</span><span class="ln">    save()</span><span class="ln">    grid[ty][tx] = &#x27;~&#x27;</span><span class="ln">    water.append((tx, ty, 0))      # 排进队：在 (tx, ty)，是第 0 圈</span><span class="ln">    flow()</span><span class="ln"> </span><span class="ln"> </span><span class="ln">def flow():</span><span class="ln">    &quot;&quot;&quot;水往外流一圈；过一会儿再流下一圈，一共流 3 圈&quot;&quot;&quot;</span><span class="ln">    if len(water) == 0:</span><span class="ln">        return</span><span class="ln">    r = water[0][2]                # 队头那一格是第几圈</span><span class="ln">    while len(water) &gt; 0 and water[0][2] == r:</span><span class="ln">        x, y, r = water.popleft()  # 先排进来的先流</span><span class="ln">        if r == 3:</span><span class="ln">            continue</span><span class="ln">        for dx, dy in [(1, 0), (-1, 0), (0, 1), (0, -1)]:</span><span class="ln">            nx, ny = x + dx, y + dy</span><span class="ln">            if grid[ny][nx] == &#x27;.&#x27; and (nx, ny) != (px, py) and (nx, ny) != (mx, my):</span><span class="ln">                grid[ny][nx] = &#x27;~&#x27;</span><span class="ln">                water.append((nx, ny, r + 1))</span><span class="ln">    check()</span><span class="ln">    draw()</span><span class="ln">    screen.ontimer(flow, 250)      # 250 毫秒以后流下一圈</span><span class="ln"> </span><span class="ln"> </span><span class="ln">draw()</span><span class="ln">screen.onkey(up, &#x27;Up&#x27;)</span><span class="ln">screen.onkey(down, &#x27;Down&#x27;)</span><span class="ln">screen.onkey(left, &#x27;Left&#x27;)</span><span class="ln">screen.onkey(right, &#x27;Right&#x27;)</span><span class="ln">screen.onkey(dig, &#x27;space&#x27;)</span><span class="ln">screen.onkey(build, &#x27;b&#x27;)</span><span class="ln">screen.onkey(undo, &#x27;z&#x27;)</span><span class="ln">screen.onkey(pour, &#x27;w&#x27;)</span><span class="ln">screen.listen()                # 开始听键盘</span><span class="ln">turtle.done()</span><span class="ln"> </span></pre>
+  <div class="box why">
+    <h3>这几行是什么意思</h3>
+    <ul>
+      <li><code>trapped()</code> 一个一个看团团的上下左右。只要有一边能走，马上 <code>return False</code>：没围住。四边都看完了还没离开，才 <code>return True</code>。</li>
+      <li><code>check()</code> 里多了一句：没被抓住，并且团团被围住了，就赢了。</li>
+      <li><code>playing()</code> 现在要看两件事：没被抓住，并且还没赢。</li>
+    </ul>
+  </div>
+  <div class="box try">
+    <h3>挑战</h3>
+    <ul>
+      <li>你最少用几步赢？把步数写下来，请家人来比。</li>
+      <li>赢了以后，让窗口标题变成“你赢了”：<code>screen.title('你赢了')</code> 该放在哪儿？</li>
+    </ul>
+  </div>
+  <details class="q"><summary>小问题 1：要是你站在团团旁边，它算被围住吗？</summary><p>不算。你站的是草地或沙滩，<code>can_walk</code> 说那一格能走（团团正想走过去抓你呢）。</p></details>
+  <details class="q"><summary>小问题 2：这个游戏一共用到了哪几种“装东西的盒子”？</summary><p>变量（一个值）、列表（<code>MAP</code>、<code>grid</code>）、字典（<code>COLORS</code>）、元组（撤销的每一包）、栈（<code>history</code>）、队列（<code>water</code>）。</p></details>
+  <label class="done"><input type="checkbox"> 我做完了第 13 天</label>
+</section>
+
+<!-- ============ 第 14 天 ============ -->
+<section class="day" id="d14">
+  <div class="dhead"><span class="no">14</span><h2>秀一秀</h2></div>
+  <p class="meta">约 40 分钟 · 今天学到：<b>把作品交给别人</b></p>
+  <p>游戏做完了。今天把它变成<b>你的</b>游戏，再请别人来玩。</p>
+  <ol class="steps">
+    <li><b>改一样东西</b>：从下面挑一个，或者自己想一个。</li>
+    <li><b>写一张说明书</b>：在纸上写游戏叫什么、怎样操作、怎样算赢。写给一个从没见过它的人。</li>
+    <li><b>请家人玩</b>：只给他说明书，你在旁边看，不许插嘴。记下他卡在哪儿、笑了几次。</li>
+    <li><b>改一处</b>：根据他卡住的地方，改一处（可能是地图，可能是说明书）。</li>
+  </ol>
+  <div class="box try">
+    <h3>可以改的地方</h3>
+    <table>
+      <tr><th>难度</th><th>改什么</th><th>提示</th></tr>
+      <tr><td>★</td><td>换颜色、换地图、给游戏起名字</td><td><code>COLORS</code>、<code>MAP</code>、<code>screen.title</code></td></tr>
+      <tr><td>★</td><td>团团跑得快一点或慢一点</td><td><code>steps % 2</code> 改成 <code>% 3</code> 就更慢</td></tr>
+      <tr><td>★★</td><td>新方块：花能踩、仙人掌碰了扣步数</td><td><code>COLORS</code> + <code>can_walk</code> + 一个新按键</td></tr>
+      <tr><td>★★</td><td>加一只团团</td><td>再来一组 <code>mx2, my2</code>，画它、让它走、检查它</td></tr>
+      <tr><td>★★★</td><td>聪明的团团：会绕过树来找你</td><td>像倒水那样从你这儿一圈一圈往外找路（《链与树》第十七章）</td></tr>
+      <tr><td>★★★</td><td>记住最好成绩</td><td>把最少步数写进一个文件，下次打开时读出来</td></tr>
+    </table>
+  </div>
+  <label class="done"><input type="checkbox"> 我做完了第 14 天</label>
+</section>
+
+<section id="next">
+<h2>做完以后，往哪儿走</h2>
+<p>你刚刚用到的东西，在书房里都有更长的故事：</p>
+<ul>
+  <li>想把 Python 和小海龟学得更稳：<a href="../block/ten.html#c72">《一块一块》第十部“程”</a>（变量、如果、重复、函数、列表、字典、找错）。</li>
+  <li>想知道“一摞”和“一队”还能做什么、团团怎样变聪明：<a href="../tree/index.html#c4">《链与树》第四章“栈”</a>、<a href="../tree/index.html#c5">第五章“队”</a>、<a href="../tree/three.html#c17">第十七章“搜”</a>。那本书的主线也是一座方格岛，只是做得更深。</li>
+  <li>想知道颜色、按键、格子在电脑里到底是什么：<a href="../base/">《地基》</a>每一章的第一层。</li>
+</ul>
+<p>别急。先把这个游戏玩够、改够、给够人看。会做一个完整的小东西，比读完十本书都难得。</p>
+</section>
+
+<div class="foot">
+  <p>书里的游戏和小怪“团团”是原创的；代码用 Python 自带的 turtle 模块，在 Python 3.9 以上都能运行。网页里的“先玩一下”和地图编辑器只在你的浏览器里运行，“我做完了”只记在这台电脑的浏览器里。</p>
+  <p>书房里的另一本书：<a href="../block/">《一块一块 · 我的世界创世记》</a>，写给同一群读者。　<a href="../">回书房</a></p>
+</div>
+</main>
+<script>
+(function(){
+'use strict';
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+const MAP0 = [
+  '~~~~~~~~~~~~~~~~',
+  '~~::....T...::~~',
+  '~:..T.....##..:~',
+  '~:.....T..#...:~',
+  '~:.TT.........:~',
+  '~:......~~..T.:~',
+  '~:..##..~~....:~',
+  '~:T.........T.:~',
+  '~~::..T.....::~~',
+  '~~~~~~~~~~~~~~~~',
+];
+const COL = {'~': '#4a90c8', '.': '#7cc35a', ':': '#e8d48a', '#': '#8a8a8a', 'T': '#2e7d32', 'W': '#a0522d'};
+const NAME = {'~': '水', '.': '草地', ':': '沙滩', '#': '石头', 'T': '树', 'W': '木块'};
+const W = 16, H = 10, P0 = [7, 4], M0 = [13, 7];
+let customMap = null;
+
+/* ---------- 画一个“小岛窗口” ---------- */
+function newState(map){
+  return {grid: (map || customMap || MAP0).map(r => r.split('')), px: P0[0], py: P0[1], fx: 1, fy: 0,
+    mx: M0[0], my: M0[1], wood: 0, steps: 0, caught: false, won: false, history: [], water: []};
+}
+function paint(cv, s, o){
+  o = o || {};
+  const box = cv.parentElement.clientWidth || 600;
+  const cell = Math.max(14, Math.min(36, Math.floor((box - 4) / W)));
+  const top = o.noText ? 0 : 30;
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = (W * cell) * dpr; cv.height = (H * cell + top) * dpr;
+  cv.style.width = W * cell + 'px'; cv.style.height = H * cell + top + 'px';
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W * cell, H * cell + top);
+  const only = o.only;   // 第 1 天只画三格
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let c = o.allGrass ? '.' : s.grid[y][x];
+    if (only) { const k = only.find(a => a[0] === x && a[1] === y); if (!k) continue; c = k[2]; }
+    g.fillStyle = COL[c]; g.fillRect(x * cell, top + y * cell, cell, cell);
+    g.strokeStyle = '#333'; g.lineWidth = 1; g.strokeRect(x * cell + .5, top + y * cell + .5, cell - 1, cell - 1);
+  }
+  const dot = (x, y, col, r) => { g.beginPath(); g.arc(x * cell + cell / 2, top + y * cell + cell / 2, r, 0, 7); g.fillStyle = col; g.fill(); };
+  if (o.player !== false && !only && !o.allGrass) {
+    dot(s.px, s.py, '#ffffff', cell * .35);
+    if (o.eye !== false) dot(s.px + s.fx * .22, s.py + s.fy * .22, '#000', Math.max(2, cell * .13));
+  }
+  if (o.mob) dot(s.mx, s.my, '#e53935', cell * .3);
+  if (!o.noText) {
+    g.fillStyle = '#000'; g.font = '15px Arial, sans-serif'; g.textBaseline = 'middle';
+    const msg = s.caught ? '被团团抓住了！按 Z 撤销' : s.won ? '团团被围住了，你赢了！' : '';
+    g.fillText(o.text != null ? o.text : '木头 ' + s.wood + '    步数 ' + s.steps + (msg ? '    ' + msg : ''), 4, 15);
+  }
+}
+
+/* ---------- 游戏规则（和第 13 天的 Python 程序一样） ---------- */
+const canWalk = (s, x, y) => s.grid[y][x] === '.' || s.grid[y][x] === ':';
+const playing = s => !s.caught && !s.won;
+function trapped(s){ return ![[1,0],[-1,0],[0,1],[0,-1]].some(d => canWalk(s, s.mx + d[0], s.my + d[1])); }
+function check(s){ if (s.px === s.mx && s.py === s.my) s.caught = true; if (!s.caught && trapped(s)) s.won = true; }
+function save(s){ s.history.push(JSON.stringify({g: s.grid, p: [s.px, s.py, s.fx, s.fy, s.mx, s.my, s.wood, s.steps]})); }
+function undo(s){ const h = s.history.pop(); if (!h) return; const o = JSON.parse(h); s.grid = o.g; [s.px, s.py, s.fx, s.fy, s.mx, s.my, s.wood, s.steps] = o.p; s.caught = s.won = false; s.water = []; }
+function mobStep(s){
+  let dx = s.px > s.mx ? 1 : s.px < s.mx ? -1 : 0, dy = s.py > s.my ? 1 : s.py < s.my ? -1 : 0;
+  if (dx && canWalk(s, s.mx + dx, s.my)) s.mx += dx; else if (dy && canWalk(s, s.mx, s.my + dy)) s.my += dy;
+}
+function move(s, dx, dy){
+  if (!playing(s)) return;
+  s.fx = dx; s.fy = dy;
+  const nx = s.px + dx, ny = s.py + dy;
+  if (canWalk(s, nx, ny)) { save(s); s.px = nx; s.py = ny; s.steps++; if (s.steps % 2 === 0) mobStep(s); }
+  check(s);
+}
+function dig(s){ if (!playing(s)) return; const tx = s.px + s.fx, ty = s.py + s.fy; if (s.grid[ty][tx] === 'T' || s.grid[ty][tx] === 'W') { save(s); s.grid[ty][tx] = '.'; s.wood++; } }
+function build(s){ if (!playing(s)) return; const tx = s.px + s.fx, ty = s.py + s.fy; if (s.wood > 0 && canWalk(s, tx, ty) && !(tx === s.mx && ty === s.my)) { save(s); s.grid[ty][tx] = 'W'; s.wood--; } check(s); }
+function pour(s, redraw){
+  if (!playing(s)) return;
+  const tx = s.px + s.fx, ty = s.py + s.fy;
+  if (s.grid[ty][tx] !== '.') return;
+  save(s); s.grid[ty][tx] = '~'; s.water.push([tx, ty, 0]);
+  const flow = () => {
+    if (!s.water.length) return;
+    const r = s.water[0][2];
+    while (s.water.length && s.water[0][2] === r) {
+      const [x, y, rr] = s.water.shift();
+      if (rr === 3) continue;
+      for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (s.grid[ny][nx] === '.' && !(nx === s.px && ny === s.py) && !(nx === s.mx && ny === s.my)) { s.grid[ny][nx] = '~'; s.water.push([nx, ny, rr + 1]); }
+      }
+    }
+    check(s); redraw(); setTimeout(flow, 250);
+  };
+  flow();
+}
+
+/* ---------- 装置：先玩一下 ---------- */
+const play = $('#playFig');
+if (play) {
+  const cv = $('canvas', play), say = $('.say', play);
+  let s = newState();
+  const draw = () => { paint(cv, s, {mob: true}); say.textContent = s.won ? '赢了！想再来一局，点“重来”。' : s.caught ? '被抓住了。按 Z（或“撤销”）退回去几步，换个走法。' : '方向键走，空格挖，B 放木块，W 倒水，Z 撤销。先点一下这个框。'; };
+  const act = {Up: () => move(s, 0, -1), Down: () => move(s, 0, 1), Left: () => move(s, -1, 0), Right: () => move(s, 1, 0),
+    dig: () => dig(s), build: () => build(s), pour: () => pour(s, draw), undo: () => undo(s), reset: () => { s = newState(); }};
+  play.tabIndex = 0;
+  play.addEventListener('keydown', e => {
+    const k = {ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', ' ': 'dig', b: 'build', B: 'build', w: 'pour', W: 'pour', z: 'undo', Z: 'undo'}[e.key];
+    if (k) { e.preventDefault(); act[k](); draw(); }
+  });
+  $$('button[data-k]', play).forEach(b => b.addEventListener('click', () => { act[b.dataset.k](); draw(); play.focus({preventScroll: true}); }));
+  play.loadMap = m => { customMap = m; s = newState(); draw(); };
+  draw();
+  addEventListener('resize', draw);
+}
+
+/* ---------- 每一天的“窗口长这样” ---------- */
+function stage(n){
+  const s = newState(MAP0);
+  if (n >= 6) { s.px = 5; s.py = 4; s.fx = -1; s.fy = 0; s.wood = 2; s.steps = 6; s.grid[4][3] = '.'; s.grid[4][4] = '.'; }
+  if (n >= 7) { s.grid[3][4] = 'W'; s.wood = 1; s.steps = 9; }
+  if (n >= 9) { s.mx = 10; s.my = 6; }
+  if (n === 10) { s.mx = 5; s.my = 5; s.px = 5; s.py = 5; s.caught = true; }
+  if (n >= 12) { [[6,6],[7,6],[6,7],[7,7],[5,7],[8,7],[6,5],[7,5]].forEach(([x, y]) => { if (s.grid[y][x] === '.') s.grid[y][x] = '~'; }); s.grid[6][4] = '#'; }
+  if (n >= 13) { s.mx = 11; s.my = 2; s.grid[2][12] = 'W'; s.grid[1][11] = 'W'; s.grid[3][11] = 'W'; s.grid[2][10] = '#'; s.px = 11; s.py = 4; s.won = true; s.wood = 0; s.steps = 41; }
+  return s;
+}
+$$('canvas[data-stage]').forEach(cv => {
+  const n = +cv.dataset.stage;
+  const o = {mob: n >= 9};
+  if (n === 1) { o.only = [[0, 0, '.'], [1, 0, '~'], [0, 1, '#']]; o.noText = true; }
+  if (n === 2) { o.allGrass = true; o.noText = true; }
+  if (n === 3) { o.player = false; o.noText = true; }
+  if (n === 4 || n === 5) { o.eye = false; o.noText = true; }
+  const draw = () => paint(cv, stage(n), o);
+  draw(); addEventListener('resize', draw);
+});
+
+/* ---------- 装置：格子和屏幕坐标 ---------- */
+const xy = $('#xyFig');
+if (xy) {
+  const cv = $('canvas', xy), say = $('.say', xy), SIZE = 36;
+  let hx = 3, hy = 2;
+  const draw = () => {
+    const box = cv.parentElement.clientWidth || 600, cell = Math.max(14, Math.min(36, Math.floor((box - 4) / W)));
+    const dpr = window.devicePixelRatio || 1;
+    cv.width = W * cell * dpr; cv.height = H * cell * dpr; cv.style.width = W * cell + 'px'; cv.style.height = H * cell + 'px';
+    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W * cell, H * cell);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      g.fillStyle = x === hx && y === hy ? '#ffd54f' : (x + y) % 2 ? '#eef3e6' : '#f8faf4';
+      g.fillRect(x * cell, y * cell, cell, cell); g.strokeStyle = '#bbb'; g.strokeRect(x * cell + .5, y * cell + .5, cell - 1, cell - 1);
+    }
+    g.fillStyle = '#c62828'; g.beginPath(); g.arc(hx * cell, hy * cell, 4, 0, 7); g.fill();
+    g.strokeStyle = '#1565c0'; g.lineWidth = 1.5; g.setLineDash([4, 3]);
+    g.beginPath(); g.moveTo(W * cell / 2, 0); g.lineTo(W * cell / 2, H * cell); g.moveTo(0, H * cell / 2 + 30 / SIZE * cell); g.lineTo(W * cell, H * cell / 2 + 30 / SIZE * cell); g.stroke(); g.setLineDash([]);
+    const sx = -W * SIZE / 2 + hx * SIZE, sy = H * SIZE / 2 - 30 - hy * SIZE;
+    say.innerHTML = '第 <b>' + hx + '</b> 列、第 <b>' + hy + '</b> 行 → 小海龟的坐标 (<b>' + sx + '</b>, <b>' + sy + '</b>)。红点就是这一格的左上角，<code>square</code> 从这里出发画正方形。蓝色虚线是小海龟的 x = 0 和 y = 0。';
+  };
+  const pick = e => { const r = cv.getBoundingClientRect(), cell = r.width / W; hx = Math.max(0, Math.min(W - 1, Math.floor((e.clientX - r.left) / cell))); hy = Math.max(0, Math.min(H - 1, Math.floor((e.clientY - r.top) / cell))); draw(); };
+  cv.addEventListener('click', pick); cv.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') pick(e); });
+  draw(); addEventListener('resize', draw);
+}
+
+/* ---------- 装置：设计你的岛 ---------- */
+const ed = $('#editFig');
+if (ed) {
+  const cv = $('canvas', ed), out = $('textarea', ed), say = $('.say', ed);
+  let grid = MAP0.map(r => r.split('')), brush = '.', down = false;
+  const locked = (x, y) => x === 0 || y === 0 || x === W - 1 || y === H - 1 || (x === P0[0] && y === P0[1]) || (x === M0[0] && y === M0[1]);
+  const text = () => 'MAP = [\n' + grid.map(r => "    '" + r.join('') + "',").join('\n') + '\n]';
+  const draw = () => {
+    const s = newState(grid.map(r => r.join('')));
+    paint(cv, s, {mob: true, eye: false, noText: true});
+    out.value = text();
+    const n = c => grid.flat().filter(x => x === c).length;
+    say.textContent = '树 ' + n('T') + ' 棵，石头 ' + n('#') + ' 块，草地 ' + n('.') + ' 格。最外一圈和“你”“团团”站的两格不能改。';
+  };
+  const at = e => { const r = cv.getBoundingClientRect(), cell = r.width / W; return [Math.floor((e.clientX - r.left) / cell), Math.floor((e.clientY - r.top) / cell)]; };
+  const put = e => { const [x, y] = at(e); if (x < 0 || y < 0 || x >= W || y >= H || locked(x, y)) return; if (grid[y][x] !== brush) { grid[y][x] = brush; draw(); } };
+  cv.addEventListener('pointerdown', e => { down = true; cv.setPointerCapture(e.pointerId); put(e); });
+  cv.addEventListener('pointermove', e => { if (down) put(e); });
+  cv.addEventListener('pointerup', () => { down = false; });
+  cv.style.touchAction = 'none';
+  $$('button[data-b]', ed).forEach(b => b.addEventListener('click', () => { brush = b.dataset.b; $$('button[data-b]', ed).forEach(x => x.classList.toggle('on', x === b)); }));
+  $('[data-x=reset]', ed).addEventListener('click', () => { grid = MAP0.map(r => r.split('')); draw(); });
+  $('[data-x=copy]', ed).addEventListener('click', () => { out.select(); try { navigator.clipboard.writeText(out.value); say.textContent = '复制好了。到 IDLE 里，把原来的 MAP = [ … ] 那十二行整个换掉。'; } catch (e) { document.execCommand('copy'); } });
+  $('[data-x=try]', ed).addEventListener('click', () => { if (play && play.loadMap) { play.loadMap(grid.map(r => r.join(''))); play.scrollIntoView({behavior: 'smooth', block: 'center'}); play.focus({preventScroll: true}); } });
+  draw(); addEventListener('resize', draw);
+}
+
+/* ---------- 我做完了 ---------- */
+let done = {};
+try { done = JSON.parse(localStorage.getItem('genesis-isle-done') || '{}'); } catch (e) {}
+const keep = () => { try { localStorage.setItem('genesis-isle-done', JSON.stringify(done)); } catch (e) {} };
+function tally(){
+  const n = $$('.done input').filter(i => i.checked).length;
+  $$('.tally').forEach(t => { t.textContent = n + ' / 14 天'; });
+  $$('.daymap a').forEach(a => a.classList.toggle('ok', !!done[a.getAttribute('href').slice(1)]));
+}
+$$('.done').forEach(lab => {
+  const id = lab.closest('section').id, i = $('input', lab);
+  i.checked = !!done[id];
+  i.addEventListener('change', () => { if (i.checked) done[id] = 1; else delete done[id]; keep(); tally(); });
+});
+tally();
+
+/* ---------- 复制代码 ---------- */
+$$('pre.code').forEach(pre => {
+  const b = document.createElement('button'); b.className = 'cp'; b.textContent = '复制'; b.type = 'button';
+  b.addEventListener('click', () => {
+    const t = $$('.ln', pre).map(l => l.textContent).join('\n');
+    try { navigator.clipboard.writeText(t); b.textContent = '复制好了'; setTimeout(() => { b.textContent = '复制'; }, 1500); } catch (e) {}
+  });
+  pre.before(b);
+});
+$$('[data-only-new]').forEach(btn => btn.addEventListener('click', () => {
+  const pre = btn.closest('.day').querySelector('pre.code');
+  const on = pre.classList.toggle('onlynew'); btn.textContent = on ? '显示整个程序' : '只看今天新加的行';
+}));
+})();
+
+</script>
+</body>
+</html>

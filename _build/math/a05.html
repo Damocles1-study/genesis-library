@@ -1,0 +1,224 @@
+<section class="chap" id="c4" data-vol="卷二 · 集合">
+  <div class="vol-h">
+    <div class="k">卷二 · 集合</div>
+    <h2>一堆东西，和它们之间的线</h2>
+    <p>“岛上所有的草地”“合成木镐要用的东西”“玩家的编号”——计算机里到处是“一堆东西”。这一卷四章：集合（一堆东西本身）、关系（东西和东西之间连的线）、函数（每个东西对应一个东西，还有无穷有多大）、自动机（一台只有几种状态的小机器能认出哪些话）。</p>
+  </div>
+  <div class="chead">
+    <div class="big">集</div>
+    <div>
+      <div class="no">卷二 · 第四章</div>
+      <h2>集合</h2>
+      <dl><dt>讲什么</dt><dd>属于和子集；并、交、差、补；空集和全集；文氏图；幂集；集合的运算律；用一排开关（位向量）表示集合；罗素悖论</dd><dt>装置</dt><dd>文氏图；地图上的集合</dd></dl>
+      <div class="crs" data-c="离散 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c4-1">第一层 · 35 分钟</a><a data-l="2" href="#c4-2">第二层 · 50 分钟</a><a data-l="3" href="#c4-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我想在地图上标出“草地里离水近的那些格子”。要一格一格写 if 吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>不用。“草地”是一堆格子，“离水近”也是一堆格子，取它们都有的那部分就行。160 格，用一个数就能装下一堆。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出什么是集合，会用并、交、差、补，在文氏图上找到它们。</li>
+      <li><span class="lg lg1">一</span>列出一个小集合的所有子集，说出 3 样东西有几个子集。</li>
+      <li><span class="lg lg1">一</span>说出怎样用一排开关表示一个集合。</li>
+      <li><span class="lg lg2">二</span>用集合运算律和“逐个元素”的方法证明集合等式；用位运算实现集合并分析复杂度。</li>
+      <li><span class="lg lg3">三</span>讲出罗素悖论，说出公理化集合论和位图索引是怎么回事。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c4-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第一章的与、或、非</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>一个袋子</h3>
+      <p>把一些东西放进一个袋子，袋子里的东西合起来叫一个<b>集合</b>。袋子里的东西叫<b>元素</b>。集合有两条规矩：</p>
+      <ul class="plain">
+        <li><b>不重复</b>：一样东西要么在袋子里，要么不在，放两次也只算一次。</li>
+        <li><b>不讲顺序</b>：{木头, 石头} 和 {石头, 木头} 是同一个集合。</li>
+      </ul>
+      <p>写集合用大括号：背包 = {木头, 石头, 火把}。“木头在背包里”写作 木头 ∈ 背包（∈ 读作“属于”）。一样东西也没有的袋子叫<b>空集</b>，写作 ∅ 或 {}。</p>
+      <p>如果袋子 A 里的每一样东西都在袋子 B 里，就说 A 是 B 的<b>子集</b>，写作 A ⊆ B。{木头} ⊆ {木头, 石头, 火把}。</p>
+
+      <h3>四种运算</h3>
+      <ul class="plain">
+        <li><b>并</b> A ∪ B：两个袋子倒在一起（重复的只留一份）。在 A 里<b>或</b>在 B 里。</li>
+        <li><b>交</b> A ∩ B：两个袋子都有的。在 A 里<b>而且</b>在 B 里。</li>
+        <li><b>差</b> A − B：在 A 里，<b>不</b>在 B 里的。</li>
+        <li><b>补</b>：先说好“所有东西”是什么（叫<b>全集</b>），A 的补就是全集里不在 A 里的。</li>
+      </ul>
+      <p>发现了吗？并就是“或”，交就是“与”，补就是“非”。第一章的逻辑，换成集合又来了一遍。把集合画成圈，就是<b>文氏图</b>。</p>
+      <div class="fig" id="vennFig">
+        <div class="fig-label">装置 · 第四章 · 一</div>
+        <h4>文氏图</h4>
+        <p class="how">全集是 1 到 30 这三十个数。A 是偶数，B 是 3 的倍数，C 是小于 10 的数。点上面的按钮选一种运算，图里涂上颜色的部分就是结果，下面列出里面的数。也可以直接点图里的某一块。</p>
+        <div class="row" data-k="ops"></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 300" role="img" aria-label="三个集合的文氏图"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>我的世界的背包，看起来像一个集合，其实不是：同一种东西可以放好几格，而且格子有顺序。程序员管它叫“列表”或“数组”。小蟒里 <code>{1, 2, 3}</code> 是真正的集合，<code>[1, 2, 3]</code> 是列表：<code>{1, 1, 2}</code> 打出来是 <code>{1, 2}</code>。</p>
+      </div>
+
+      <h3>所有的子集</h3>
+      <p>背包里有 {木头, 石头, 沙子}，从中挑出一些（可以一样都不挑，也可以全挑），能挑出几种？每样东西都有“挑”和“不挑”两种选择，三样东西就是 2 × 2 × 2 = 8 种：</p>
+      <div class="eq" style="white-space:normal">{}　{木头}　{石头}　{沙子}　{木头, 石头}　{木头, 沙子}　{石头, 沙子}　{木头, 石头, 沙子}</div>
+      <p>一个集合所有的子集合起来，叫它的<b>幂集</b>。<i>n</i> 样东西有 2<sup><i>n</i></sup> 个子集。</p>
+
+      <h3>一排开关装一个集合</h3>
+      <p>“挑”记 1，“不挑”记 0，每个子集就是一排开关：{木头, 沙子} 是 1 0 1。方格岛有 160 格，岛上的任何一堆格子，都可以写成 160 个开关：这一格在集合里就是 1。电脑最擅长一次拨很多开关：两排开关一位一位做“或”，就是并；做“与”，就是交。这就是主线第 4 步的<b>位集合</b>。</p>
+      <div class="fig" id="bsetFig">
+        <div class="fig-label">装置 · 第四章 · 二</div>
+        <h4>地图上的集合</h4>
+        <p class="how">选集合 A、集合 B 和一种运算，地图上标出结果（亮框），下面是这个集合的 160 个开关里的头一段。“岸边”是挨着水的陆地，“近处”是离你 4 步以内的格子。</p>
+        <div class="row"><span>A：</span><span data-k="a"></span></div>
+        <div class="row"><span>B：</span><span data-k="b"></span></div>
+        <div class="row" data-k="op"></div>
+        <div data-k="map"></div>
+        <div class="eq" data-k="bits" style="font-size:12px"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="math-t4a">
+        <div class="th"><b>家里的集合</b></div>
+        <div class="tb"><p>A = 家里喜欢吃苹果的人，B = 家里喜欢吃香蕉的人。问一问家里人，画一张文氏图，把每个人的名字写进对的那一块。A ∩ B 里是谁？谁两样都不喜欢（在 A ∪ B 的补里）？</p></div>
+      </div>
+      <div class="pass" data-id="math-q4a">
+        <div class="qq" data-a="1"><p>{1, 2, 2, 3} 这个集合里有几个元素？</p><ol><li>4 个</li><li>3 个</li><li>2 个</li></ol><p class="ex">集合不重复，2 只算一次。</p></div>
+        <div class="qq" data-a="0"><p>A = {1, 2, 3}，B = {2, 3, 4}。A ∩ B 是？</p><ol><li>{2, 3}</li><li>{1, 2, 3, 4}</li><li>{1}</li></ol><p class="ex">两个都有的。</p></div>
+        <div class="qq" data-a="2"><p>同上，A − B 是？</p><ol><li>{4}</li><li>{2, 3}</li><li>{1}</li></ol><p class="ex">在 A 里不在 B 里。</p></div>
+        <div class="qq" data-in="16"><p>4 样东西一共有几个子集（包括空集和它自己）？</p><p class="ex">2⁴ = 16。</p></div>
+        <div class="qq" data-a="1"><p>两排开关表示两个集合，一位一位做“与”，得到的是？</p><ol><li>并</li><li>交</li><li>差</li></ol><p class="ex">与 = 交，或 = 并。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c4-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照离散数学 · 集合论基础</span><span class="tm">约 50 分钟</span><span class="sum">表示法、相等、子集和真子集；幂集；运算律和逐个元素的证明；对称差；两三个集合的容斥；位向量实现和子集枚举；Python 的 set。</span></div>
+    <div class="lyb">
+      <h3>定义</h3>
+      <ul class="plain">
+        <li>表示法：列举法 {1, 2, 3}；描述法 {<i>x</i> ∈ ℤ | 0 &lt; <i>x</i> &lt; 4}。ℕ（自然数，本书含 0）、ℤ（整数）、ℚ（有理数）、ℝ（实数）。</li>
+        <li><i>A</i> = <i>B</i> ⇔ <i>A</i> ⊆ <i>B</i> 且 <i>B</i> ⊆ <i>A</i>。这是证明集合相等的基本办法：两个方向各证一次。</li>
+        <li>真子集 <i>A</i> ⊂ <i>B</i>：<i>A</i> ⊆ <i>B</i> 且 <i>A</i> ≠ <i>B</i>。∅ 是任何集合的子集。注意 ∅、{∅}、{{∅}} 是三个不同的集合：第一个有 0 个元素，后两个各有 1 个。</li>
+        <li>幂集 𝒫(<i>A</i>)：<i>A</i> 所有子集组成的集合，|𝒫(<i>A</i>)| = 2<sup>|<i>A</i>|</sup>。</li>
+        <li>对称差 <i>A</i> ⊕ <i>B</i> = (<i>A</i> − <i>B</i>) ∪ (<i>B</i> − <i>A</i>)，对应异或。</li>
+      </ul>
+
+      <h3>运算律</h3>
+      <p>交换、结合、分配、德摩根、吸收、幂等、同一、零律、排中（<i>A</i> ∪ <i>A</i>′ = <i>U</i>）、矛盾（<i>A</i> ∩ <i>A</i>′ = ∅），和第一章的命题等值式一一对应：∪ ↔ ∨，∩ ↔ ∧，补 ↔ ¬，<i>U</i> ↔ 1，∅ ↔ 0。另外 <i>A</i> − <i>B</i> = <i>A</i> ∩ <i>B</i>′。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>证明 <i>A</i> − (<i>B</i> ∪ <i>C</i>) = (<i>A</i> − <i>B</i>) ∩ (<i>A</i> − <i>C</i>)。用两种办法。</p>
+        <details><summary>看解答</summary><div>
+          <p>逐个元素：<i>x</i> ∈ 左边 ⇔ <i>x</i> ∈ <i>A</i> ∧ ¬(<i>x</i> ∈ <i>B</i> ∨ <i>x</i> ∈ <i>C</i>) ⇔ <i>x</i> ∈ <i>A</i> ∧ <i>x</i> ∉ <i>B</i> ∧ <i>x</i> ∉ <i>C</i> ⇔ (<i>x</i> ∈ <i>A</i> ∧ <i>x</i> ∉ <i>B</i>) ∧ (<i>x</i> ∈ <i>A</i> ∧ <i>x</i> ∉ <i>C</i>) ⇔ <i>x</i> ∈ 右边。（中间用了德摩根和幂等 <i>A</i> ∧ <i>A</i> ⇔ <i>A</i>。）</p>
+          <p>运算律：左边 = <i>A</i> ∩ (<i>B</i> ∪ <i>C</i>)′ = <i>A</i> ∩ <i>B</i>′ ∩ <i>C</i>′ = (<i>A</i> ∩ <i>B</i>′) ∩ (<i>A</i> ∩ <i>C</i>′) = 右边。</p>
+        </div></details>
+      </div>
+
+      <h3>数一数：容斥原理的前两项</h3>
+      <div class="eq">|A ∪ B| = |A| + |B| − |A ∩ B|　　|A ∪ B ∪ C| = |A| + |B| + |C| − |A∩B| − |A∩C| − |B∩C| + |A∩B∩C|</div>
+      <p>交集被加了两次，要减一次；三个集合时，三两相交的部分减多了，再把三个都交的加回来。第九章讲一般的形式。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>1 到 1000 中，能被 3 或 5 或 7 整除的数有多少个？</p>
+        <details><summary>看解答</summary><div>
+          <p>|<i>A</i>₃| = 333，|<i>A</i>₅| = 200，|<i>A</i>₇| = 142；|<i>A</i>₁₅| = 66，|<i>A</i>₂₁| = 47，|<i>A</i>₃₅| = 28；|<i>A</i>₁₀₅| = 9。共 333 + 200 + 142 − 66 − 47 − 28 + 9 = 543。验算：<code>sum(1 for n in range(1, 1001) if n % 3 == 0 or n % 5 == 0 or n % 7 == 0)</code>。</p>
+        </div></details>
+      </div>
+
+      <h3>位向量</h3>
+      <p>全集小而固定（比如 0 到 63）时，一个集合存成一个整数的二进制位，第 <i>i</i> 位是 1 表示 <i>i</i> ∈ <i>S</i>：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>集合运算</th><th>C 的写法</th></tr>
+          <tr><td><i>i</i> ∈ <i>S</i></td><td><code>(S &gt;&gt; i) &amp; 1</code></td></tr>
+          <tr><td>加入、删除 <i>i</i></td><td><code>S |= 1u &lt;&lt; i</code>；<code>S &amp;= ~(1u &lt;&lt; i)</code></td></tr>
+          <tr><td>并、交、差、对称差</td><td><code>A | B</code>、<code>A &amp; B</code>、<code>A &amp; ~B</code>、<code>A ^ B</code></td></tr>
+          <tr><td><i>A</i> ⊆ <i>B</i></td><td><code>(A &amp; ~B) == 0</code></td></tr>
+          <tr><td>|<i>S</i>|</td><td><code>__builtin_popcount(S)</code></td></tr>
+        </table>
+      </div>
+      <p>一次运算处理 64 个元素，比逐个检查快几十倍，内存也省：160 格的地图集合只要 20 个字节。操作系统里到处是位向量：《调度》讲的空闲块位示图、<code>select</code> 用的 <code>fd_set</code>（《包》<a href="../net/three.html#c21">第二十一章</a>）、页表项里的标志位。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：枚举一个集合的所有子集</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">items = ['木头', '石头', '沙子', '煤']
+for m in range(1 &lt;&lt; len(items)):            # 0 到 15，每个数就是一个子集
+    print(format(m, '04b'), [items[i] for i in range(len(items)) if m &gt;&gt; i &amp; 1])
+M = 0b1011                                  # 只枚举 M 的子集（《地基》第七章的技巧）
+s = M
+while s:
+    print(format(s, '04b')); s = (s - 1) &amp; M</pre>
+          <p>第二段从 <i>M</i> 开始，每次减 1 再和 <i>M</i> 相与，跳过不在 <i>M</i> 里的位，按从大到小的顺序走遍 <i>M</i> 的所有非空子集。状态压缩动态规划常用它。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>两个各有一千万个整数的数组，找出同时出现在两个数组里的数。说出至少三种做法和它们的时间、空间。</p>
+        <details><summary>看要点</summary><div><p>①一个放进散列集合，另一个逐个查：期望 O(<i>n</i>) 时间、O(<i>n</i>) 空间。②两个都排序，双指针归并：O(<i>n</i> log <i>n</i>) 时间、可以原地。③整数范围已知且不大（比如 0 到 2³²）时用位向量：2³² 位 = 512 MB，交集就是按字相与。④内存放不下时，先按散列值分桶写到磁盘，每一桶分别求交。补充：要处理重复元素（多重集）时，散列表里存计数。</p></div></details>
+      </div>
+      <div class="pass" data-id="math-q4b">
+        <div class="qq" data-a="2"><p>{∅} 有几个元素？</p><ol><li>0</li><li>无穷</li><li>1</li></ol><p class="ex">它的唯一元素是空集。</p></div>
+        <div class="qq" data-a="0"><p><i>A</i> − <i>B</i> 等于？</p><ol><li><i>A</i> ∩ <i>B</i>′</li><li><i>A</i> ∪ <i>B</i>′</li><li><i>A</i>′ ∩ <i>B</i></li></ol><p class="ex">在 A 且不在 B。</p></div>
+        <div class="qq" data-in="467"><p>1 到 1000 中能被 3 或 5 整除的数有几个？</p><p class="ex">333 + 200 − 66 = 467。</p></div>
+        <div class="qq" data-a="1"><p>用位向量判断 <i>A</i> ⊆ <i>B</i>，正确的是？</p><ol><li><code>(A | B) == 0</code></li><li><code>(A &amp; ~B) == 0</code></li><li><code>(A ^ B) == 0</code></li></ol><p class="ex">A 里没有不在 B 里的元素。第三个是判相等。</p></div>
+        <div class="qq" data-in="1024"><p>|<i>A</i>| = 10，|𝒫(<i>A</i>)| 是多少？</p><p class="ex">2¹⁰ = 1024。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c4-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">罗素悖论、公理化集合论、位图索引</span><span class="tm">约 20 分钟</span><span class="sum">“所有不包含自己的集合”包不包含自己；理发师悖论；策梅洛-弗兰克尔公理怎样堵住漏洞；数据库的位图索引和压缩位图。</span></div>
+    <div class="lyb">
+      <h3>罗素悖论</h3>
+      <p>康托尔在 19 世纪后期创立集合论时，默认“任何一个性质都确定一个集合”。1901 年，罗素想到这样一个集合：<i>R</i> = {<i>x</i> | <i>x</i> ∉ <i>x</i>}，所有“不包含自己”的集合组成的集合。那 <i>R</i> ∈ <i>R</i> 吗？如果是，按定义它不应该包含自己；如果不是，按定义它应该包含自己。怎么说都矛盾。</p>
+      <div class="story"><h5>理发师</h5><p>罗素后来用一个通俗的版本讲它：村里的理发师宣布，他给且只给村里所有“不给自己刮胡子”的人刮胡子。那他给不给自己刮？罗素的信寄到弗雷格那里时，弗雷格的《算术基本规律》第二卷正在付印。弗雷格在附录里坦承，他的体系的基础被动摇了。</p></div>
+      <p>办法是不再允许“随便一个性质就造一个集合”。策梅洛（1908）和弗兰克尔等人给出了一组公理（加上选择公理，合称 ZFC），只允许从已有的集合里“挑出”满足性质的元素组成子集，罗素的 <i>R</i> 就造不出来了。今天绝大多数数学都建立在 ZFC 上。这和第二章的不完备性定理也有关系：ZFC 证明不了自己不矛盾。</p>
+      <h3>位图索引</h3>
+      <p>数据库要查“城市是上海而且会员等级是金卡”的用户。如果给“城市 = 上海”建一个位向量（第 <i>i</i> 位是 1 表示第 <i>i</i> 个用户在上海），再给“等级 = 金卡”建一个，查询就变成两个位向量按位相与，正是本章的交集。这叫<b>位图索引</b>，在取值种类少的列上特别快。用户有几亿个时，位向量很长、而且大部分是 0，于是有了各种压缩办法：游程编码（WAH、EWAH）、把整数空间分块、每块按稀疏程度选择数组或位图（Roaring Bitmap，2016 年前后发表，被很多搜索和分析系统采用）。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>B. Russell, 1902 年致弗雷格的信；《数学原理》（与怀特海合著）。</li>
+          <li>P. R. Halmos,《朴素集合论》：一本薄而清楚的入门书。</li>
+          <li>S. Chambi, D. Lemire 等, “Better bitmap performance with Roaring bitmaps”, <i>Software: Practice and Experience</i>, 2016。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q4c">
+        <div class="qq" data-a="1"><p>罗素悖论里的集合是？</p><ol><li>所有集合的集合</li><li>所有不包含自己的集合组成的集合</li><li>空集</li></ol><p class="ex">问它包不包含自己，怎么答都矛盾。</p></div>
+        <div class="qq" data-a="2"><p>ZFC 怎样避开罗素悖论？</p><ol><li>禁止使用空集</li><li>规定集合只能有限</li><li>只允许从已有集合里挑出元素组成子集</li></ol><p class="ex">分离公理。</p></div>
+        <div class="qq" data-a="0"><p>位图索引上查“A 而且 B”，做的是？</p><ol><li>两个位向量按位与</li><li>按位或</li><li>排序后归并</li></ol><p class="ex">交集就是与。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="4">
+    <div class="mh"><b>主线 · 第 4 步</b><span>位集合</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>160 位的整数当集合、并交差补、位移求邻居、幂集</i></p>
+      <p>岛上 160 格，每格对应一位，一个集合就是一个整数：草、沙、树、石、水五个集合拼起来正好是全集。并交差补就是 <code>|</code>、<code>&amp;</code>、<code>&amp; ~</code>。整串位左移一格、右移一格、移一行，就是“往右、往左、往下挪一格”，四个方向并起来就是“往外长一圈”：岸边 = 陆地 ∩ 水往外长一圈，41 格。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 suan.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>用 <code>timeit</code> 比较位集合和 Python <code>set</code> 求“树旁边的草”各要多久；写 <code>popcount</code> 的三种办法（数 '1'、<code>x &amp;= x − 1</code>、查 256 项的表）；把 <code>grow</code> 改成八个方向（含斜角），算一算岸边有多少格。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>集合 <span class="en" data-say="set">set</span></b>一堆不重复、不讲顺序的东西。</div>
+    <div data-l="1"><b>子集 <span class="en" data-say="subset">subset</span></b>一个集合里的东西全在另一个里。</div>
+    <div data-l="1"><b>并、交 <span class="en" data-say="union, intersection">union, intersection</span></b>合起来；两个都有的。</div>
+    <div data-l="1"><b>空集 <span class="en" data-say="empty set">empty set</span></b>一样东西也没有的集合。</div>
+    <div data-l="2"><b>幂集 <span class="en" data-say="power set">power set</span></b>所有子集组成的集合。</div>
+    <div data-l="2"><b>对称差 <span class="en" data-say="symmetric difference">symmetric difference</span></b>只在一边的元素，对应异或。</div>
+    <div data-l="2"><b>位向量 <span class="en" data-say="bit vector">bit vector</span></b>用一排二进制位表示一个集合。</div>
+    <div data-l="3"><b>悖论 <span class="en" data-say="paradox">paradox</span></b>怎么推都矛盾的说法。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>集合不重复不讲顺序；并是或，交是与，补是非；n 样东西有 2ⁿ 个子集；一排开关就能装一个集合。</div>
+    <div><i>第二层带走</i>证集合相等就证两个方向的包含，或者逐个元素推；容斥：加单个、减两两、加三三；位向量的并交差补是一条指令。</div>
+    <div><i>第三层带走</i>“随便一个性质就是一个集合”会导出罗素悖论，ZFC 用分离公理堵住；数据库的位图索引把查询变成按位运算。</div>
+  </div>
+</section>

@@ -1,0 +1,226 @@
+<section class="chap" id="c3" data-vol="卷一 · 归">
+  <div class="chead">
+    <div class="big">归</div>
+    <div>
+      <div class="no">卷一 · 第三章</div>
+      <h2>归纳和不变式</h2>
+      <dl><dt>讲什么</dt><dd>多米诺骨牌；数学归纳法；强归纳和良序原理；对树的结构归纳；循环不变式三步；循环一定会停吗；递归程序的正确性；错误的归纳</dd><dt>装置</dt><dd>奇数拼正方形；循环的守门员</dd></dl>
+      <div class="crs" data-c="离散 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c3-1">第一层 · 35 分钟</a><a data-l="2" href="#c3-2">第二层 · 60 分钟</a><a data-l="3" href="#c3-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>上一章说试一万次都不算证明。那“1 + 3 + 5 + …… 总是平方数”到底怎样才算证明？总不能试无穷多次吧。</span></div>
+    <div class="l"><i class="j">舅</i><span>不用试无穷多次。只要推倒第一块骨牌，再说明“每一块倒了都会推倒下一块”。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用多米诺骨牌讲清楚数学归纳法的两步。</li>
+      <li><span class="lg lg1">一</span>给一个简单的循环找出“每一圈都成立”的那句话，用它说明循环是对的。</li>
+      <li><span class="lg lg2">二</span>写规范的归纳证明（普通、强归纳、结构归纳），证明二叉树的结点数关系。</li>
+      <li><span class="lg lg2">二</span>用“初始化、保持、终止”三步证明循环正确，用一个递减的量证明循环会停。</li>
+      <li><span class="lg lg3">三</span>说出霍尔逻辑、最弱前置条件和现代验证工具的基本思路，认出错误的归纳。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c3-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第二章的第一层，小蟒的循环</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>多米诺骨牌</h3>
+      <p>一长排骨牌，怎样保证<b>每一块</b>都会倒？不用一块一块去看，只要两件事：</p>
+      <ol class="plain">
+        <li><b>第一块会倒</b>：你去推它。</li>
+        <li><b>每一块倒了，都会推倒下一块</b>：骨牌之间的距离摆得合适。</li>
+      </ol>
+      <p>有了这两件事，第一块倒，推倒第二块；第二块倒，推倒第三块……不管排多长，每一块都会倒。这就是<b>数学归纳法</b>：先说明第 1 个对，再说明“第 <i>n</i> 个对，第 <i>n</i> + 1 个也对”。</p>
+
+      <h3>奇数拼正方形</h3>
+      <p>来证明“前 <i>n</i> 个奇数加起来等于 <i>n</i> × <i>n</i>”。</p>
+      <ul class="plain">
+        <li><b>第一块</b>：<i>n</i> = 1 时，只有一个奇数 1，1 = 1 × 1。对。</li>
+        <li><b>推下一块</b>：假设前 <i>n</i> 个奇数拼成了一个 <i>n</i> × <i>n</i> 的正方形。下一个奇数是 2<i>n</i> + 1。把它摆成一个“L”形：右边一列 <i>n</i> 个，下面一行 <i>n</i> 个，角上 1 个，正好包住原来的正方形，变成 (<i>n</i> + 1) × (<i>n</i> + 1)。对。</li>
+      </ul>
+      <p>两步都说明了，所以对所有的 <i>n</i> 都对。下面的装置把每一层 L 涂上不同的颜色。</p>
+      <div class="fig" id="oddFig">
+        <div class="fig-label">装置 · 第三章 · 一</div>
+        <h4>奇数拼正方形</h4>
+        <p class="how">拖滑块，一层一层加上 L 形。每一层的方块数是下一个奇数：1、3、5、7……</p>
+        <label class="lab">层数 <i>n</i>：<b id="odNO"></b></label><input type="range" id="odN" min="1" max="12" step="1" value="4">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 300" role="img" aria-label="奇数一层一层拼成正方形"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《链与树》第七章的汉诺塔：搬 1 个盘子要 1 步；会搬 <i>n</i> 个，就能搬 <i>n</i> + 1 个（先搬上面 <i>n</i> 个，再搬最大的，再把 <i>n</i> 个搬回来）。那里算出要 2<sup><i>n</i></sup> − 1 步，用的就是归纳法的想法。递归和归纳是一对兄弟：递归是“把大问题交给小一号的自己”，归纳是“小一号的对了，大一号的就对”。</p>
+      </div>
+
+      <h3>循环的守门员</h3>
+      <p>写程序时，循环转一圈就像推倒一块骨牌。怎样确定循环算得对？找一句<b>每转一圈都还成立的话</b>，叫<b>循环不变式</b>。它像一个守门员，每一圈都站在那儿检查。</p>
+      <p>比如“找出一排数里最大的那个”：</p>
+<pre class="code">best = xs[0]
+for i in range(1, len(xs)):
+    # 守门员：best 是前 i 个数里最大的
+    if xs[i] > best:
+        best = xs[i]</pre>
+      <p>开始时 best 是第一个数，“前 1 个里最大的”当然是它，守门员满意；每转一圈，新来的数如果更大就换掉 best，所以 best 还是“目前为止最大的”；转完了，“前 len(xs) 个里最大的”就是全部里最大的。三句话，循环就证明完了。</p>
+      <div class="fig" id="guardFig">
+        <div class="fig-label">装置 · 第三章 · 二</div>
+        <h4>循环的守门员</h4>
+        <p class="how">点“走一圈”，看循环一圈一圈地跑，守门员每一圈检查“best 是不是前 i 个里最大的”。然后换成“有错的写法”：把 best 一开始设成 0。在有负数的一排里，守门员会在第一圈就喊出来。</p>
+        <div class="row" data-k="mode"></div>
+        <div class="row"><button class="btn pri" data-x="step">走一圈</button><button class="btn" data-x="reset">从头</button><button class="btn" data-x="new">换一排数</button></div>
+        <div class="cells" data-k="xs"></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>邮票：一次退四步</h3>
+      <p>只有 4 分和 5 分的邮票，12 分以上的邮资都凑得出来吗？12 = 4 + 4 + 4，13 = 4 + 4 + 5，14 = 4 + 5 + 5，15 = 5 + 5 + 5。那 16 呢？在 12 分的基础上再加一张 4 分。17？在 13 分上加一张 4 分。每一个数都可以“退四步”找到一个已经凑好的数，再加一张 4 分。这叫<b>强归纳</b>：推倒下一块骨牌时，可以靠前面<b>任何一块</b>，不一定是紧挨着的那块。</p>
+      <div class="task" data-id="math-t3a">
+        <div class="th"><b>拼一拼，找守门员</b></div>
+        <div class="tb"><p>用积木或者方格纸，拼出 1 + 3 + 5 + 7 = 16 的正方形。再看这段小蟒：<code>s = 0</code>，<code>for i in range(1, n + 1): s = s + i</code>。它的守门员是哪一句话？（提示：转完第 i 圈时，s 等于什么？）</p></div>
+      </div>
+      <div class="pass" data-id="math-q3a">
+        <div class="qq" data-a="1"><p>数学归纳法要说明哪两件事？</p><ol><li>第一个对，最后一个也对</li><li>第一个对；第 n 个对，第 n + 1 个也对</li><li>试十个都对</li></ol><p class="ex">推倒第一块，每一块推倒下一块。</p></div>
+        <div class="qq" data-in="25"><p>1 + 3 + 5 + 7 + 9 等于多少？</p><p class="ex">前 5 个奇数，5 × 5 = 25。</p></div>
+        <div class="qq" data-in="11"><p>前 5 个奇数拼成 5 × 5 的正方形，再加一层 L 变成 6 × 6，这一层有几个方块？</p><p class="ex">2 × 5 + 1 = 11，就是第 6 个奇数。</p></div>
+        <div class="qq" data-a="0"><p>循环不变式是什么？</p><ol><li>每转一圈都还成立的一句话</li><li>循环里不会变的那个变量</li><li>循环转的圈数</li></ol><p class="ex">像守门员，每一圈都检查。</p></div>
+        <div class="qq" data-a="2"><p>“找最大数”的程序把 best 一开始设成 0，什么时候会出错？</p><ol><li>数都很大时</li><li>数有小数时</li><li>数全是负数时</li></ol><p class="ex">全是负数时，0 比谁都大，可 0 不在这排数里。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c3-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照离散数学 · 归纳法；数据结构 · 算法正确性</span><span class="tm">约 60 分钟</span><span class="sum">归纳法的格式；强归纳和良序原理；对二叉树的结构归纳（n₀ = n₂ + 1）；循环不变式的初始化、保持、终止；用递减的量证明会停；快速幂和二分查找的证明；错误的归纳。</span></div>
+    <div class="lyb">
+      <h3>格式</h3>
+      <p>要证对所有整数 <i>n</i> ≥ <i>n</i>₀ 有 <i>P</i>(<i>n</i>)：</p>
+      <ol class="plain">
+        <li><b>基础</b>：证明 <i>P</i>(<i>n</i>₀)。</li>
+        <li><b>归纳步</b>：任取 <i>k</i> ≥ <i>n</i>₀，<b>假设</b> <i>P</i>(<i>k</i>)（归纳假设），证明 <i>P</i>(<i>k</i> + 1)。</li>
+      </ol>
+      <p><b>强归纳</b>：归纳步改成“假设 <i>P</i>(<i>n</i>₀), …, <i>P</i>(<i>k</i>) 都成立，证明 <i>P</i>(<i>k</i> + 1)”。两者等价，但强归纳在“<i>k</i> + 1 要靠前面某个不相邻的数”时好写（邮票、每个大于 1 的整数都能分解成质数的乘积）。<b>良序原理</b>“自然数的每个非空子集都有最小元”和归纳法等价，常用来写反证：若有反例，取最小的反例，推出比它更小的反例，矛盾。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 公版经典</div>
+        <p>证明 1² + 2² + … + <i>n</i>² = <i>n</i>(<i>n</i> + 1)(2<i>n</i> + 1)/6。</p>
+        <details><summary>看解答</summary><div>
+          <p>基础：<i>n</i> = 1，左边 1，右边 1 × 2 × 3 / 6 = 1。</p>
+          <p>归纳步：设对 <i>k</i> 成立。左边加上 (<i>k</i> + 1)²：<i>k</i>(<i>k</i> + 1)(2<i>k</i> + 1)/6 + (<i>k</i> + 1)² = (<i>k</i> + 1)[<i>k</i>(2<i>k</i> + 1) + 6(<i>k</i> + 1)]/6 = (<i>k</i> + 1)(2<i>k</i>² + 7<i>k</i> + 6)/6 = (<i>k</i> + 1)(<i>k</i> + 2)(2<i>k</i> + 3)/6，正是 <i>n</i> = <i>k</i> + 1 时的右边。</p>
+          <p>写归纳证明的诀窍：先把 <i>P</i>(<i>k</i> + 1) 的目标写出来，再从 <i>P</i>(<i>k</i>) 往目标凑。</p>
+        </div></details>
+      </div>
+
+      <h3>结构归纳：对树归纳</h3>
+      <p>数据结构里的东西常常是“递归定义”的：二叉树要么是空树，要么是一个根加上左、右两棵二叉树。对这种东西做归纳，基础是“最小的那种”，归纳步是“假设各个部分满足，证明拼起来也满足”。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>非空二叉树中，度为 0、1、2 的结点数分别是 <i>n</i>₀、<i>n</i>₁、<i>n</i>₂。用结构归纳证明 <i>n</i>₀ = <i>n</i>₂ + 1；再据此求：一棵有 100 个叶子的二叉树，度为 2 的结点有几个？</p>
+        <details><summary>看解答</summary><div>
+          <p>基础：只有一个根，<i>n</i>₀ = 1，<i>n</i>₂ = 0，成立。</p>
+          <p>归纳步：设树 <i>T</i> 的根有子树。若根只有一棵非空子树 <i>L</i>：根的度是 1，<i>T</i> 的 <i>n</i>₀、<i>n</i>₂ 和 <i>L</i> 的相同，由归纳假设成立。若根有两棵非空子树 <i>L</i>、<i>R</i>：根的度是 2，<i>n</i>₀(<i>T</i>) = <i>n</i>₀(<i>L</i>) + <i>n</i>₀(<i>R</i>) = (<i>n</i>₂(<i>L</i>) + 1) + (<i>n</i>₂(<i>R</i>) + 1) = <i>n</i>₂(<i>T</i>) − 1 + 2 = <i>n</i>₂(<i>T</i>) + 1。</p>
+          <p>100 个叶子，度为 2 的结点 99 个（《链与树》<a href="../tree/two.html#c8">第八章</a>用“数边”的办法证过同一个结论：边数 = 结点数 − 1 = <i>n</i>₁ + 2<i>n</i>₂）。</p>
+        </div></details>
+      </div>
+
+      <h3>循环不变式的三步</h3>
+      <ol class="plain">
+        <li><b>初始化</b>：第一次进入循环前，不变式成立。</li>
+        <li><b>保持</b>：若某一圈开始时成立，这一圈结束时仍成立。</li>
+        <li><b>终止</b>：循环结束时，不变式加上“循环条件为假”，推出我们要的结论。</li>
+      </ol>
+      <p>前两步就是归纳法（对“转了几圈”归纳）；第三步是归纳法没有的，它要求不变式选得“够强”。另外还要单独证明循环<b>会停</b>：找一个整数量，每圈严格减小、又不会无限减小（有下界），叫<b>变式</b>（也叫变量函数）。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>证明下面的快速幂返回 <i>a<sup>n</sup></i>（<i>n</i> ≥ 0），并证明它会停、只转 ⌊log₂ <i>n</i>⌋ + 1 圈（<i>n</i> ≥ 1）：</p>
+<pre class="code">r, b, e = 1, a, n
+while e > 0:
+    if e % 2 == 1: r = r * b
+    b = b * b
+    e = e // 2
+return r</pre>
+        <details><summary>看解答</summary><div>
+          <p>不变式：<i>r</i> · <i>b<sup>e</sup></i> = <i>a<sup>n</sup></i>。初始化：1 · <i>a<sup>n</sup></i>。保持：若 <i>e</i> 为偶数 2<i>m</i>，新的 <i>r</i>′ · <i>b</i>′<sup><i>e</i>′</sup> = <i>r</i> · (<i>b</i>²)<sup><i>m</i></sup> = <i>r</i> · <i>b<sup>e</sup></i>；若 <i>e</i> = 2<i>m</i> + 1，<i>r</i>′ · <i>b</i>′<sup><i>e</i>′</sup> = <i>rb</i> · (<i>b</i>²)<sup><i>m</i></sup> = <i>r</i> · <i>b</i><sup>2<i>m</i>+1</sup>。终止：<i>e</i> = 0，<i>r</i> = <i>a<sup>n</sup></i>。</p>
+          <p>会停：变式 <i>e</i> 是非负整数，每圈至少减半（<i>e</i> ≥ 1 时 ⌊<i>e</i>/2⌋ &lt; <i>e</i>）。圈数就是 <i>n</i> 的二进制位数 ⌊log₂ <i>n</i>⌋ + 1。主线第 3 步把这个不变式写成了 <code>assert</code>。</p>
+        </div></details>
+      </div>
+      <p>二分查找（主线第 3 步）的不变式是“如果目标在数组里，它一定在下标 [lo, hi) 里”，变式是 hi − lo。写二分时搞错边界，多半是心里没有一个清楚的不变式：<code>hi</code> 到底是“最后一个可能的位置”还是“它的下一个”？选定一种，三步都按它检查。</p>
+
+      <h3>错误的归纳</h3>
+      <div class="exam iv">
+        <div class="eh">面试题 · 公版经典</div>
+        <p>“所有的马都是同一种颜色”的“证明”：一匹马当然同色；设任意 <i>k</i> 匹马同色，对 <i>k</i> + 1 匹马，去掉第一匹，剩下 <i>k</i> 匹同色；去掉最后一匹，剩下 <i>k</i> 匹也同色；两组有重叠，所以全部同色。错在哪里？</p>
+        <details><summary>看要点</summary><div><p>归纳步对 <i>k</i> = 1 → 2 不成立：两匹马去掉第一匹剩 {2}，去掉最后一匹剩 {1}，两组<b>没有重叠</b>，推不出同色。归纳步必须对每一个 <i>k</i> ≥ 基础值都成立。检查归纳证明，先拿最小的几个 <i>k</i> 代进去走一遍。</p></div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：把不变式写成 assert</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+          <p>下载主线第 3 步的完整文件，把 <code>power</code> 里的 <code>base *= base</code> 和 <code>e //= 2</code> 两行放到 <code>if</code> 前面（这是一个真实常见的错误），运行，看 assert 在哪儿报错。再用 <code>python3 -O suan.py</code> 运行：<code>-O</code> 会跳过所有 assert，错误的结果就悄悄地印出来了。所以 assert 适合在开发时检查“我的推理对不对”，不适合检查用户的输入。</p>
+        </div>
+      </div>
+      <div class="pass" data-id="math-q3b">
+        <div class="qq" data-a="1"><p>归纳步里“假设 P(k) 成立”这个假设叫？</p><ol><li>基础</li><li>归纳假设</li><li>反证假设</li></ol><p class="ex">归纳假设。</p></div>
+        <div class="qq" data-in="49"><p>一棵二叉树有 50 个叶子，度为 2 的结点有几个？</p><p class="ex">n₂ = n₀ − 1 = 49。</p></div>
+        <div class="qq" data-a="2"><p>循环不变式三步里，归纳法本身没有的那一步是？</p><ol><li>初始化</li><li>保持</li><li>终止</li></ol><p class="ex">终止要推出最终结论，要求不变式够强。</p></div>
+        <div class="qq" data-a="0"><p>证明 <code>while e &gt; 0: e //= 2</code> 会停，用的变式是？</p><ol><li>e（非负整数，每圈严格减小）</li><li>圈数</li><li>r</li></ol><p class="ex">非负整数不能无限减小。</p></div>
+        <div class="qq" data-in="4"><p>快速幂计算 a¹⁰ 要转几圈？</p><p class="ex">10 = 1010₂，4 位，⌊log₂10⌋ + 1 = 4。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c3-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">皮亚诺、霍尔逻辑、最弱前置条件</span><span class="tm">约 20 分钟</span><span class="sum">归纳法是自然数公理的一部分；弗洛伊德和霍尔把程序写成三元组；迪杰斯特拉的最弱前置条件；Dafny 这类工具怎样替你检查不变式。</span></div>
+    <div class="lyb">
+      <h3>归纳法从哪来</h3>
+      <p>为什么能用归纳法？因为自然数就是这样定义的。皮亚诺在 1889 年写下的自然数公理里，最后一条就是归纳公理：如果一个集合含 0，并且含 <i>n</i> 就含 <i>n</i> 的后继，那它含所有自然数。换句话说，自然数就是“从 0 出发，一个接一个能数到的那些数”，没有别的。归纳法不是从别的道理推出来的，它是我们对“自然数是什么”的约定。</p>
+      <h3>程序的三元组</h3>
+      <p>1967 年弗洛伊德提出给流程图的每条边标上断言；1969 年霍尔把它写成一种逻辑：</p>
+      <div class="eq">{P} S {Q}：如果执行 S 之前 P 成立，并且 S 会停，那么执行之后 Q 成立</div>
+      <p>赋值、顺序、条件各有一条规则，循环的规则是：若 {<i>I</i> ∧ <i>B</i>} <i>S</i> {<i>I</i>}，则 {<i>I</i>} <code>while B: S</code> {<i>I</i> ∧ ¬<i>B</i>}。这里的 <i>I</i> 就是循环不变式，这条规则就是“保持”和“终止”两步。1975 年迪杰斯特拉提出<b>最弱前置条件</b> wp(<i>S</i>, <i>Q</i>)：为了让 <i>S</i> 之后 <i>Q</i> 成立，执行前最少要满足什么。例如 wp(<code>x = x + 1</code>, <i>x</i> &gt; 0) = <i>x</i> + 1 &gt; 0 = <i>x</i> ≥ 0（整数）。从结论往回推，程序的每一行都能算出它要求什么。</p>
+      <div class="story"><h5>机器替你检查不变式</h5><p>Dafny（微软研究院开发的一种语言）让你在代码里写前置条件、后置条件和循环不变式，再把它们翻译成逻辑公式，交给 SMT 求解器（第一章 SAT 求解器的加强版）自动检查。不变式写弱了，它会告诉你“这一圈之后不能保证”；循环可能不停，它也会指出来。亚马逊、微软等公司在一部分关键代码上用过这类工具。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>G. Peano, <i>Arithmetices principia</i>, 1889。</li>
+          <li>R. W. Floyd, “Assigning Meanings to Programs”, 1967；C. A. R. Hoare, “An Axiomatic Basis for Computer Programming”, <i>CACM</i>, 1969。</li>
+          <li>E. W. Dijkstra, “Guarded Commands, Nondeterminacy and Formal Derivation of Programs”, <i>CACM</i>, 1975；D. Gries,《程序设计科学》。</li>
+          <li>T. H. Cormen 等,《算法导论》第 2 章（循环不变式的三步写法）。</li>
+          <li>K. R. M. Leino, <i>Program Proofs</i>, MIT Press, 2023（用 Dafny 讲程序证明）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q3c">
+        <div class="qq" data-a="1"><p>霍尔三元组 {P} S {Q} 的意思是？</p><ol><li>P 和 Q 都是 S 的变量</li><li>S 之前 P 成立且 S 停下，则之后 Q 成立</li><li>S 一定会停</li></ol><p class="ex">部分正确性，停不停要另外证。</p></div>
+        <div class="qq" data-a="0"><p>wp(<code>x = 2 * x</code>, x &gt; 10) 是？（x 为整数）</p><ol><li>x &gt; 5</li><li>x &gt; 20</li><li>x &gt; 10</li></ol><p class="ex">2x &gt; 10，即 x &gt; 5。</p></div>
+        <div class="qq" data-a="2"><p>归纳公理出现在哪里？</p><ol><li>欧几里得的《几何原本》</li><li>布尔的代数</li><li>皮亚诺的自然数公理</li></ol><p class="ex">1889 年。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="3">
+    <div class="mh"><b>主线 · 第 3 步</b><span>不变式</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>用 assert 看着的循环、归纳法的电脑验证、强归纳的邮票</i></p>
+      <p>求和、快速幂、二分查找、广度优先的循环里都写了一句 <code>assert</code>：每转一圈都还成立的话（循环不变式）。开始时成立、每圈之后还成立，结束时它就是答案。让电脑把三个归纳法证明过的式子从 1 验证到 1000；再看 n² + n + 41 骗了你 40 次：试过很多次不等于证明。邮票问题用强归纳：凑出 n − 4，再加一张 4 分。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 suan.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>给快速幂写一个“不变式被破坏”的错误版本（比如把 <code>base *= base</code> 和 <code>e //= 2</code> 的顺序搞错），看 assert 在第几圈喊；用 <code>python3 -O</code> 运行，assert 全被跳过了，想一想为什么正式程序里检查输入不能只靠 assert；写出插入排序的循环不变式并用 assert 看着。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>数学归纳法 <span class="en" data-say="mathematical induction">induction</span></b>第一个对，每一个对就推出下一个对。</div>
+    <div data-l="1"><b>循环不变式 <span class="en" data-say="loop invariant">loop invariant</span></b>每转一圈都还成立的一句话。</div>
+    <div data-l="1"><b>强归纳 <span class="en" data-say="strong induction">strong induction</span></b>推下一块时可以靠前面任何一块。</div>
+    <div data-l="2"><b>归纳假设 <span class="en" data-say="inductive hypothesis">inductive hypothesis</span></b>归纳步里假设成立的 P(k)。</div>
+    <div data-l="2"><b>结构归纳 <span class="en" data-say="structural induction">structural induction</span></b>对递归定义的东西（树、表达式）做归纳。</div>
+    <div data-l="2"><b>变式 <span class="en" data-say="variant">variant</span></b>每圈严格减小又有下界的量，证明循环会停。</div>
+    <div data-l="3"><b>前置条件 <span class="en" data-say="precondition">precondition</span></b>执行前要满足的条件。</div>
+    <div data-l="3"><b>最弱前置条件 <span class="en" data-say="weakest precondition">wp</span></b>保证结论成立的最宽松的前置条件。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>推倒第一块，每一块推倒下一块，所有骨牌都倒。循环里找一个守门员：开始时对，每圈之后还对，转完就是答案。</div>
+    <div><i>第二层带走</i>基础 + 归纳步；强归纳可以靠前面任何一个；对树做结构归纳；不变式三步：初始化、保持、终止，再用变式证明会停。</div>
+    <div><i>第三层带走</i>归纳法是自然数的定义本身；霍尔三元组的循环规则就是不变式；最弱前置条件从结论往回推，机器可以替你检查。</div>
+  </div>
+</section>

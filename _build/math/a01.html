@@ -1,0 +1,225 @@
+<section class="chap" id="c0" data-vol="序 · 筹">
+  <div class="vol-h">
+    <div class="k">序</div>
+    <h2>一纵十横</h2>
+    <p>电脑会做判断、会数数、会掷骰子、会把画面转个角度。这些本事背后各有一种数学。这一章先摆一摆算筹，看看“数”和“写数的办法”有什么不同，再把这本书要讲的四种数学摊开看一眼。</p>
+  </div>
+  <div class="chead">
+    <div class="big">筹</div>
+    <div>
+      <div class="no">序 · 第零章</div>
+      <h2>计算机里的数学</h2>
+      <dl><dt>讲什么</dt><dd>算筹和位值制；数和数字；进位制和位权；计算机要哪四种数学；求和符号和几个常用记号；“试一试”和“证明”的区别；方格岛的数学引擎第 0 步</dd><dt>装置</dt><dd>换一种进位制；这道题用哪种数学</dd></dl>
+      <div class="crs" data-c="离散 概率 线代"></div>
+      <div class="lvs"><a data-l="1" href="#c0-1">第一层 · 30 分钟</a><a data-l="2" href="#c0-2">第二层 · 45 分钟</a><a data-l="3" href="#c0-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>舅舅，写程序为什么要学数学？我又不用手算。</span></div>
+    <div class="l"><i class="j">舅</i><span>电脑替你算，可是“算什么”“怎样算得又对又快”，得你来想。想这些用的就是数学。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用算筹摆出一个数，说出“一纵十横”是什么意思。</li>
+      <li><span class="lg lg1">一</span>说出“数”和“数字”的区别，把一个数写成二进制、十进制、十六进制。</li>
+      <li><span class="lg lg1">一</span>说出这本书四部各讲什么，各举一个电脑里用到它的例子。</li>
+      <li><span class="lg lg2">二</span>熟练使用求和、连乘、取整、取模、对数这些记号，会算等差、等比和错位相减的和。</li>
+      <li><span class="lg lg3">三</span>说出位值制、零和二进制的来历，以及“证明”在数学和计算机里为什么重要。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c0-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：乘法、除法，《地基》第一层的第一章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>竹棍摆的数</h3>
+      <p>很久以前，中国人算账不用纸笔，用一把小竹棍，叫<b>算筹</b>。要表示 3，就摆三根；要表示 7，就摆一根当“五”，再摆两根。</p>
+      <p>那 36 怎么摆？先摆 3，再摆 6。可如果两个数字都竖着摆，三根加一根挤在一起，就分不清是 36、还是 9 了。古人想了个办法：<b>个位竖着摆，十位横着摆，百位又竖着，千位又横着</b>。一竖一横，一眼就看出哪根属于哪一位。古书里说：“一纵十横，百立千僵。”</p>
+      <p>封面上的装置可以摆着玩。你会发现：同样是三根棍，放在个位是 3，放在十位就是 30。<b>位置不同，意思就不同</b>，这叫位值制。我们写的 1、2、3 也是这样：2026 里的两个 2，一个是两千，一个是二十。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《一块一块》里，小格用红石灯数过二进制：一排灯，最右边那盏是 1，往左是 2、4、8……灯还是那些灯，位置一变，代表的大小就翻倍。算筹、我们写的数字、二进制，用的都是“位值”这个主意，只是每一位能装的东西不一样多。</p>
+      </div>
+
+      <h3>数和数字</h3>
+      <p>你有七颗糖。“七颗”这么多，就是一个<b>数</b>。它可以写成 7，写成“七”，摆成算筹，写成二进制 111，用手指比出来。这些写法叫<b>数字</b>（或者叫记数法）。</p>
+      <p>数只有一个，写法有很多种。电脑里所有的数都用二进制存着，可是它算出来的 7 和你算出来的 7 是同一个数。下面的装置把一个数换成各种进位制，每一位下面写着它“值多少”。</p>
+      <div class="fig" id="baseFig">
+        <div class="fig-label">装置 · 第零章 · 一</div>
+        <h4>换一种进位制</h4>
+        <p class="how">拖上面的滑块选一个数，拖下面的滑块选“几进制”。每一格是一位，格子下面的小字是这一位的“位权”：二进制是 1、2、4、8……十进制是 1、10、100……把每一位乘上它的位权，加起来，就回到原来那个数。</p>
+        <label class="lab">数：<b id="bsNO"></b></label><input type="range" id="bsN" min="0" max="300" step="1" value="36">
+        <label class="lab">进位制：<b id="bsBO"></b></label><input type="range" id="bsB" min="2" max="16" step="1" value="2">
+        <div class="cells" data-k="cells"></div>
+        <div class="eq" data-k="eq"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>电脑要哪四种数学</h3>
+      <p>这本书分四部，每一部讲一种。先用你见过的东西各举一个例子：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>部</th><th>讲什么</th><th>电脑里的例子</th></tr>
+          <tr><td><b>理</b></td><td>真和假、所有和存在、一堆东西和它们之间的关系</td><td>程序里的 <code>if</code>：“是草或沙，而且没有团团，就能走”</td></tr>
+          <tr><td><b>数</b></td><td>有多少种、怎样一步一步推出来、整数的秘密</td><td>密码有多少种可能；网上的加密为什么别人解不开</td></tr>
+          <tr><td><b>率</b></td><td>碰运气的事有多大可能；从一堆数据里猜真相</td><td>游戏里挖树掉苹果的机会；垃圾邮件是怎样被认出来的</td></tr>
+          <tr><td><b>阵</b></td><td>一排数、一张数表，用它们转动和拉伸</td><td>我的世界里转动视角时，画面上每个方块该画在哪儿</td></tr>
+        </table>
+      </div>
+      <div class="fig" id="whichFig">
+        <div class="fig-label">装置 · 第零章 · 二</div>
+        <h4>这道题用哪种数学</h4>
+        <p class="how">每一题点一个你觉得最合适的部。答完一题出下一题。有的题不止用到一种，按最主要的那种算。</p>
+        <div class="say" data-k="q" style="font-size:16px"></div>
+        <div class="row" data-k="ops"></div>
+        <div class="kv"></div>
+      </div>
+
+      <h3>试一试，还是证明</h3>
+      <p>1 + 3 = 4，1 + 3 + 5 = 9，1 + 3 + 5 + 7 = 16……前几个奇数加起来，总是一个数乘它自己。你试了十次都对，能不能说“永远对”？</p>
+      <p>数学家说：不能。试一万次都对，第一万零一次也可能错。第三章会看到一个例子：一个式子连着 40 次给出质数，第 41 次就不是了。要说“永远对”，得有一个<b>证明</b>：一步一步讲出道理，让人挑不出毛病。</p>
+      <p>写程序也一样。程序跑了几次都对，不等于它永远对。这本书里，你会看到怎样<b>既让电脑去试，又自己讲出道理</b>。</p>
+      <div class="bridge" data-k="数学"><h5>怎样读算式</h5><p>这本书里的算式，和你在学校见过的一样，只多几个记号：<code>×</code> 有时写成 <code>·</code> 或者干脆不写（2<i>n</i> 就是 2 × <i>n</i>）；<i>n</i>² 是 <i>n</i> × <i>n</i>，2<sup>10</sup> 是十个 2 乘起来；字母 <i>n</i>、<i>x</i> 代表“随便哪个数”。遇到初中、高中才学的东西，会再开一个这样的框，先慢慢讲。</p></div>
+      <div class="task" data-id="math-t0a">
+        <div class="th"><b>摆一摆，写一写</b></div>
+        <div class="tb"><p>找十几根牙签（或者铅笔），按“一纵十横”摆出你的生日（比如 0315 摆成 315）和今年的年份。然后在纸上把你的年龄写成二进制，用封面装置或者本章装置核对。</p></div>
+      </div>
+      <div class="pass" data-id="math-q0a">
+        <div class="qq" data-a="1"><p>算筹为什么个位竖着摆、十位横着摆？</p><ol><li>竖着摆比较好看</li><li>一竖一横，分得清哪根是哪一位的</li><li>十位的棍子比较长</li></ol><p class="ex">两位都竖着，棍子挤在一起就分不清了。</p></div>
+        <div class="qq" data-a="2"><p>2026 里的两个 2，大小一样吗？</p><ol><li>一样，都是 2</li><li>前面那个小</li><li>不一样：一个是两千，一个是二十</li></ol><p class="ex">位值制：位置不同，代表的大小就不同。</p></div>
+        <div class="qq" data-in="111"><p>七写成二进制是多少？</p><p class="ex">4 + 2 + 1 = 7，三位都是 1：111。</p></div>
+        <div class="qq" data-a="0"><p>“七颗糖”和“7”“七”“111（二进制）”的关系是？</p><ol><li>同一个数，几种不同的写法</li><li>四个不同的数</li><li>只有 7 是数，别的不是</li></ol><p class="ex">数只有一个，数字（写法）有很多种。</p></div>
+        <div class="qq" data-a="1"><p>一个式子试了一百次都对，能说它永远对吗？</p><ol><li>能，一百次够多了</li><li>不能，要有证明</li><li>试一千次就能</li></ol><p class="ex">试再多次，下一次也可能错；要讲出道理才算证明。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c0-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照离散数学的预备知识、考研数学的记号</span><span class="tm">约 45 分钟</span><span class="sum">本书和几门课的对照；求和、连乘、取整、取模、对数这些记号；等差、等比、错位相减和裂项；用 Python 的 Fraction 精确验证。</span></div>
+    <div class="lyb">
+      <h3>这本书和几门课</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>部</th><th>对应的大学课程</th><th>前几本里用到它的地方</th></tr>
+          <tr><td>理（第一—七章）</td><td>离散数学：数理逻辑、集合论、关系、函数；形式语言与自动机的入门</td><td>《地基》的布尔代数和位运算；《链与树》的并查集、拓扑排序、循环不变式；《芯》的状态机</td></tr>
+          <tr><td>数（第八—十四章）</td><td>离散数学：组合计数、递推关系、图论、初等数论</td><td>《链与树》的复杂度、递归树、卡特兰数、图算法；《包》的 CRC 和 RSA</td></tr>
+          <tr><td>率（第十五—二十一章）</td><td>概率论与数理统计（考研数学一、三的一门）；随机过程入门</td><td>《链与树》的随机快排和散列；《调度》的指数平均；《包》的退避和 ALOHA</td></tr>
+          <tr><td>阵（第二十二—二十七章）</td><td>线性代数（考研数学一、二、三都考）</td><td>《芯》的阵列乘法器；《包》的码分多址（码片向量的内积）</td></tr>
+        </table>
+      </div>
+      <p>408 本身不单独考数学，可是四门课里处处是数学：复杂度和递推式（数据结构）、补码和浮点、Cache 映射的位数计算（组成原理）、页表和多级页表的位数、银行家算法（操作系统）、香农公式、CRC、滑动窗口的序号位数（网络）。这些地方本书每章都会点出来。</p>
+
+      <h3>几个记号</h3>
+      <ul class="plain">
+        <li><b>求和</b>：∑<sub><i>i</i>=1</sub><sup><i>n</i></sup> <i>a<sub>i</sub></i> = <i>a</i>₁ + <i>a</i>₂ + … + <i>a<sub>n</sub></i>。下标 <i>i</i> 只是个“循环变量”，换成 <i>k</i> 意思不变。写成 Python 就是 <code>sum(a(i) for i in range(1, n + 1))</code>。<b>连乘</b> ∏ 同理，<i>n</i>! = ∏<sub><i>i</i>=1</sub><sup><i>n</i></sup> <i>i</i>。</li>
+        <li><b>取整</b>：⌊<i>x</i>⌋ 是不超过 <i>x</i> 的最大整数（向下取整，Python 的 <code>math.floor</code>，正数时等于 <code>//</code>），⌈<i>x</i>⌉ 是向上取整。⌈<i>a</i>/<i>b</i>⌉ = ⌊(<i>a</i> + <i>b</i> − 1)/<i>b</i>⌋（<i>a</i>, <i>b</i> 是正整数），写代码时常用这个技巧避开浮点。</li>
+        <li><b>取模</b>：<i>a</i> mod <i>n</i> 是 <i>a</i> 除以 <i>n</i> 的余数，取值 0 到 <i>n</i> − 1。注意 C 的 <code>%</code> 对负数会给出负余数（−7 % 3 = −1），Python 的 <code>%</code> 给出 2，和数学的约定一致。第十三章细讲。</li>
+        <li><b>对数</b>：log<sub>2</sub> <i>n</i> 是“2 的几次方等于 <i>n</i>”，也就是 <i>n</i> 写成二进制大约有几位、二分查找要几步。计算机里不写底数的 log 一般指 log<sub>2</sub>，数学书里常指 ln（以 e 为底）；渐近分析里底数无所谓，因为 log<sub><i>a</i></sub> <i>n</i> = log<sub><i>b</i></sub> <i>n</i> / log<sub><i>b</i></sub> <i>a</i> 只差一个常数倍。记住 2<sup>10</sup> = 1024 ≈ 10³，就能心算 log<sub>2</sub> 10⁶ ≈ 20、log<sub>2</sub> 10⁹ ≈ 30。</li>
+      </ul>
+
+      <h3>四种求和</h3>
+      <ul class="plain">
+        <li><b>等差</b>：1 + 2 + … + <i>n</i> = <i>n</i>(<i>n</i> + 1)/2。倒过来再加一遍，每一对都是 <i>n</i> + 1，一共 <i>n</i> 对，再除以 2。</li>
+        <li><b>等比</b>：1 + <i>r</i> + <i>r</i>² + … + <i>r</i><sup><i>n</i></sup> = (<i>r</i><sup><i>n</i>+1</sup> − 1)/(<i>r</i> − 1)（<i>r</i> ≠ 1）。设和为 <i>S</i>，<i>rS</i> − <i>S</i> 中间全消掉。特例 1 + 2 + 4 + … + 2<sup><i>n</i></sup> = 2<sup><i>n</i>+1</sup> − 1：满二叉树的结点数、<i>n</i> 位全 1 的二进制数。</li>
+        <li><b>错位相减</b>：等差乘等比，比如 ∑ <i>i</i>·2<sup><i>i</i></sup>。乘上公比再相减，变成一个等比数列。</li>
+        <li><b>裂项</b>：1/(<i>i</i>(<i>i</i> + 1)) = 1/<i>i</i> − 1/(<i>i</i> + 1)，加起来中间全部抵消，只剩头尾（望远镜求和）。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）求 <i>S</i> = ∑<sub><i>i</i>=1</sub><sup><i>n</i></sup> <i>i</i>·2<sup><i>i</i></sup>。（2）建堆的复杂度分析里会出现 ∑<sub><i>h</i>≥0</sub> <i>h</i>/2<sup><i>h</i></sup>，它等于多少？（3）∑<sub><i>i</i>=1</sub><sup><i>n</i></sup> 1/(<i>i</i>(<i>i</i> + 1)) 等于多少？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）<i>S</i> = 1·2 + 2·4 + … + <i>n</i>·2<sup><i>n</i></sup>，2<i>S</i> = 1·4 + … + (<i>n</i> − 1)·2<sup><i>n</i></sup> + <i>n</i>·2<sup><i>n</i>+1</sup>。相减：<i>S</i> − 2<i>S</i> = 2 + 4 + … + 2<sup><i>n</i></sup> − <i>n</i>·2<sup><i>n</i>+1</sup> = 2<sup><i>n</i>+1</sup> − 2 − <i>n</i>·2<sup><i>n</i>+1</sup>，所以 <i>S</i> = (<i>n</i> − 1)·2<sup><i>n</i>+1</sup> + 2。验算 <i>n</i> = 2：2 + 8 = 10，公式 1 × 8 + 2 = 10。</p>
+          <p>（2）同样错位相减（公比 1/2）：设 <i>T</i> = ∑ <i>h</i>/2<sup><i>h</i></sup>，<i>T</i> − <i>T</i>/2 = ∑<sub><i>h</i>≥1</sub> 1/2<sup><i>h</i></sup> = 1，所以 <i>T</i> = 2。这就是为什么自底向上建堆是 O(<i>n</i>)：高度为 <i>h</i> 的结点约 <i>n</i>/2<sup><i>h</i>+1</sup> 个，每个最多下沉 <i>h</i> 层，总代价 ≤ <i>n</i> · ∑ <i>h</i>/2<sup><i>h</i>+1</sup> = <i>n</i>（《链与树》<a href="../tree/two.html#c12">第十二章</a>）。</p>
+          <p>（3）裂项：(1 − 1/2) + (1/2 − 1/3) + … + (1/<i>n</i> − 1/(<i>n</i> + 1)) = 1 − 1/(<i>n</i> + 1) = <i>n</i>/(<i>n</i> + 1)。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：用分数精确地验证</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+          <p>浮点数会有舍入误差（《地基》<a href="../base/#c4">第四章</a>）。验证等式时用 Python 自带的 <code>fractions.Fraction</code>，算出来是精确的分数：</p>
+<pre class="code">from fractions import Fraction as F
+for n in range(1, 8):
+    s = sum(i * 2**i for i in range(1, n + 1))
+    t = sum(F(1, i * (i + 1)) for i in range(1, n + 1))
+    print(n, s, (n - 1) * 2**(n + 1) + 2, t, F(n, n + 1))</pre>
+<pre class="out">1 2 2 1/2 1/2
+2 10 10 2/3 2/3
+3 34 34 3/4 3/4
+…</pre>
+          <p>每一行的第二、三列相等，第四、五列相等。这不是证明，但能很快抓出公式里的笔误。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>不用计算器，估计 2<sup>32</sup>、2<sup>64</sup> 各是多大；一个 32 位的散列值，大约放多少个对象以后，就很可能出现两个相同的？</p>
+        <details><summary>看要点</summary><div><p>2<sup>10</sup> ≈ 10³，所以 2<sup>32</sup> = 4 × 2<sup>30</sup> ≈ 4 × 10⁹（准确是 4294967296），2<sup>64</sup> ≈ 16 × 10<sup>18</sup> ≈ 1.8 × 10<sup>19</sup>。第二问是生日问题（第十七章）：放到约 √(2<sup>32</sup>) = 2<sup>16</sup> ≈ 65536 个时，出现碰撞的概率就到了四成左右；所以 32 位散列只适合做散列表的下标，不适合当“唯一标识”。</p></div></details>
+      </div>
+      <div class="pass" data-id="math-q0b">
+        <div class="qq" data-in="55"><p>∑<sub><i>i</i>=1</sub><sup>10</sup> <i>i</i> 等于多少？</p><p class="ex">10 × 11 / 2 = 55。</p></div>
+        <div class="qq" data-in="1023"><p>1 + 2 + 4 + … + 512 等于多少？</p><p class="ex">2¹⁰ − 1 = 1023，十位全 1 的二进制数。</p></div>
+        <div class="qq" data-a="2"><p>Python 里 <code>-7 % 3</code> 等于？</p><ol><li>−1</li><li>1</li><li>2</li></ol><p class="ex">Python 的余数和除数同号：−7 = 3 × (−3) + 2。C 里是 −1。</p></div>
+        <div class="qq" data-a="0"><p>⌈17/5⌉ 等于？</p><ol><li>4</li><li>3</li><li>3.4</li></ol><p class="ex">3.4 向上取整是 4；也可以算 ⌊(17 + 4)/5⌋ = 4。</p></div>
+        <div class="qq" data-in="20"><p>log<sub>2</sub> 10⁶ 大约是几（取整数）？</p><p class="ex">10⁶ = (10³)² ≈ (2¹⁰)² = 2²⁰。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c0-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">位值制的来历、二进制、证明的地位</span><span class="tm">约 20 分钟</span><span class="sum">《孙子算经》里的算筹口诀；零从空位变成数字；莱布尼茨的二进制；希尔伯特的问题和图灵的回答；本书的参考书。</span></div>
+    <div class="lyb">
+      <h3>“一纵十横”</h3>
+      <p>算筹至少在战国时已经在用，一直用到明代才被算盘取代。《孙子算经》（大约成书于公元 4—5 世纪）开头讲摆法：</p>
+      <div class="eq" style="white-space:normal">凡算之法，先识其位。一从十横，百立千僵，千十相望，万百相当。</div>
+      <p>“从”通“纵”。意思是：个位竖、十位横，百位立（竖）、千位僵（倒下，横），千和十的样子一样，万和百的样子一样。这是一套完整的<b>十进位值制</b>：同一根筹，摆在不同的位上代表不同的大小。中国的算筹之所以能算开方、解方程组（《九章算术》的“方程”章，就是第二十四章的高斯消元），靠的正是位值制。</p>
+      <div class="story"><h5>零：从空位到数字</h5><p>算筹里，零就是空一格。空格不会被“写”下来，所以早期的文献里常用留空或者“空”字表示；写出来的圆圈“〇”在中国出现得较晚。印度数学家在公元 7 世纪前后把零当成一个可以参加运算的数（婆罗摩笈多写下了零的运算规则），后来经阿拉伯世界传到欧洲。“零是一个数”和“零是一个占位符”，是两个不同的想法；计算机两样都离不开。</p></div>
+      <h3>二进制</h3>
+      <p>莱布尼茨在 1703 年发表了一篇讲二进制的文章，还把它和《周易》的卦象对照（《地基》第一章讲过这段故事）。二进制在他那里是一种数学上的好奇；两百多年后，香农在 1937 年的硕士论文里指出开关电路可以实现布尔代数，二进制才成了电脑的语言。这本书第一章的命题逻辑，就是布尔代数换了一身衣服。</p>
+      <h3>证明为什么要紧</h3>
+      <p>1900 年，希尔伯特列出了一串数学难题，后来又提出一个更大的愿望：能不能找到一套机械的办法，判定任何一个数学命题是真是假？1936 年，图灵（和丘奇各自）证明了：不能。图灵为了回答这个问题，设想了一种只会读写纸带的机器，这就是今天所有电脑的数学模型。第六章会讲他用的“对角线论证”。计算机科学，是从一个关于证明的问题里长出来的。</p>
+      <p>今天，证明在计算机里有很实际的用途：编译器、操作系统内核（比如 seL4，《调度》第一章提过）、芯片的设计，都有人用机器辅助的证明来保证“一定没有某类错误”。第三章的循环不变式，就是这种证明最朴素的样子。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>《孙子算经》卷上；《九章算术》（公版古籍，有多种校注本）。</li>
+          <li>R. L. Graham, D. E. Knuth, O. Patashnik,《具体数学》（Concrete Mathematics）：求和、递推、数论、生成函数，计算机科学家写给计算机科学家的数学。</li>
+          <li>K. H. Rosen,《离散数学及其应用》：离散数学课最常用的教材之一。</li>
+          <li>E. Lehman, F. T. Leighton, A. R. Meyer, <i>Mathematics for Computer Science</i>（麻省理工学院的课程讲义，网上免费公开）。</li>
+          <li>A. M. Turing, “On Computable Numbers, with an Application to the Entscheidungsproblem”, 1936。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q0c">
+        <div class="qq" data-a="1"><p>“百立千僵”说的是？</p><ol><li>百位和千位都竖着</li><li>百位竖着，千位横着</li><li>百位和千位不用摆</li></ol><p class="ex">立是竖，僵是倒下，即横。</p></div>
+        <div class="qq" data-a="2"><p>图灵在 1936 年设想那种读写纸带的机器，是为了回答什么问题？</p><ol><li>怎样造更快的计算器</li><li>怎样破译密码</li><li>能不能机械地判定任何数学命题的真假</li></ol><p class="ex">判定问题（Entscheidungsproblem），他的回答是不能。</p></div>
+        <div class="qq" data-a="0"><p>“零是一个占位符”和“零是一个能参加运算的数”是一回事吗？</p><ol><li>不是，是两个不同的想法</li><li>是一回事</li><li>零不是数</li></ol><p class="ex">算筹的空位是占位；把零写进运算规则是后来的另一步。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="0">
+    <div class="mh"><b>主线 · 第 0 步</b><span>算筹数字和岛</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>岛的地图、数格子、算筹数字和几种进位制</i></p>
+      <p>新建 <code>suan.py</code>。<code>ISLAND</code> 是前几本书里那张 16 × 10 的方格岛；<code>tile</code> 告诉你一格是什么，<code>cells</code> 把每一格挨个交出来。<code>rods</code> 把整数摆成算筹：个位竖、十位横、百位又竖，一到五摆几根是几，六到九顶上加一根当“五”。<code>to_base</code> 一直除以 b、余数倒着读，把 2026 写成二进制 11111101010。</p>
+      <div class="who1"><b>第一层</b>新建一个文件夹，下载“到这一步的完整文件”，改名叫 suan.py，运行，和“应该看到”对一对。以后每一步都往这个文件里加一段。</div>
+      <div class="who2"><b>第二层</b>给 <code>to_base</code> 写反过来的 <code>from_base(s, b)</code>，随机测一千个数“写过去再读回来”一模一样；查一查 Unicode 里的“算筹数字”区块（U+1D360 起），在终端里打印出来，看你的字体认不认。建一个 git 仓库，每做完一步提交一次。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>算筹 <span class="en" data-say="counting rods">counting rods</span></b>古人摆在桌上算数的小竹棍。</div>
+    <div data-l="1"><b>位值制 <span class="en" data-say="place value">place value</span></b>同一个数字，放在不同的位上代表不同的大小。</div>
+    <div data-l="1"><b>进位制 <span class="en" data-say="base">base</span></b>每一位满几就进一：二进制满二进一，十进制满十进一。</div>
+    <div data-l="1"><b>证明 <span class="en" data-say="proof">proof</span></b>一步一步讲出道理，说明一件事永远对。</div>
+    <div data-l="2"><b>求和符号 <span class="en" data-say="summation">∑</span></b>把一串数加起来的简写。</div>
+    <div data-l="2"><b>向下取整 <span class="en" data-say="floor">floor</span></b>不超过它的最大整数，写作 ⌊x⌋。</div>
+    <div data-l="2"><b>对数 <span class="en" data-say="logarithm">logarithm</span></b>底数的几次方等于它。</div>
+    <div data-l="3"><b>判定问题 <span class="en" data-say="decision problem">decision problem</span></b>能不能用机械的办法判定命题真假。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>一纵十横：位置不同，意思就不同。数只有一个，写法有很多种。试一百次对，不等于永远对。</div>
+    <div><i>第二层带走</i>等差倒着加，等比乘公比相减，等差乘等比错位相减，分式裂项抵消；2¹⁰ ≈ 10³，验证公式用 Fraction。</div>
+    <div><i>第三层带走</i>位值制让算筹能解方程；零先是空位后是数；计算机科学是从“能不能机械地判定真假”这个问题里长出来的。</div>
+  </div>
+</section>

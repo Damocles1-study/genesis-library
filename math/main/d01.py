@@ -1,0 +1,206 @@
+# 第 1 步新写的代码
+# ---------- 第 1 步 · 真值表 ----------
+# 一句话要么真、要么假，这样的话叫“命题”。用 非 与 或 蕴涵 等价 把命题连起来，
+# 就能把岛上的规矩写成式子，再让电脑把每一种情况都试一遍。
+# 支持的写法：非 ¬ not ~ ；与 ∧ and & ；或 ∨ or | ；蕴涵 → -> ；等价 ↔ <->；括号。
+# 优先级从高到低：非 > 与 > 或 > 蕴涵 > 等价；蕴涵从右往左结合（p → q → r 是 p → (q → r)）。
+OPS = {'¬': '非', 'not': '非', '~': '非', '非': '非',
+       '∧': '与', 'and': '与', '&': '与', '与': '与',
+       '∨': '或', 'or': '或', '|': '或', '或': '或',
+       '→': '则', '->': '则', '⇒': '则',
+       '↔': '同', '<->': '同', '⇔': '同'}
+
+
+def tokens(s):
+    """把一行式子切成一个个记号"""
+    out, i = [], 0
+    while i < len(s):
+        c = s[i]
+        if c.isspace():
+            i += 1
+        elif s.startswith('<->', i):
+            out.append('同'); i += 3
+        elif s.startswith('->', i):
+            out.append('则'); i += 2
+        elif c in '()':
+            out.append(c); i += 1
+        elif c in OPS:
+            out.append(OPS[c]); i += 1
+        elif c.isalnum() or c == '_':
+            j = i
+            while j < len(s) and (s[j].isalnum() or s[j] == '_') and s[j] not in OPS:
+                j += 1
+            w = s[i:j]
+            out.append(OPS.get(w, w)); i = j
+        else:
+            raise SyntaxError(f'看不懂的字符：{c!r}')
+    return out
+
+
+def parse(s):
+    """把式子读成一棵树：('var', 名字) / ('非', a) / ('与', a, b) / …"""
+    t, pos = tokens(s), [0]
+
+    def peek():
+        return t[pos[0]] if pos[0] < len(t) else None
+
+    def eat(x=None):
+        tok = peek()
+        if x is not None and tok != x:
+            raise SyntaxError(f'这里应该是 {x}，却是 {tok}')
+        pos[0] += 1
+        return tok
+
+    def iff():
+        a = imp()
+        while peek() == '同':
+            eat(); a = ('同', a, imp())
+        return a
+
+    def imp():
+        a = disj()
+        if peek() == '则':
+            eat(); return ('则', a, imp())   # 右结合
+        return a
+
+    def disj():
+        a = conj()
+        while peek() == '或':
+            eat(); a = ('或', a, conj())
+        return a
+
+    def conj():
+        a = neg()
+        while peek() == '与':
+            eat(); a = ('与', a, neg())
+        return a
+
+    def neg():
+        if peek() == '非':
+            eat(); return ('非', neg())
+        if peek() == '(':
+            eat('('); a = iff(); eat(')'); return a
+        tok = eat()
+        if tok is None or tok in ('与', '或', '则', '同', ')'):
+            raise SyntaxError('少了一个命题')
+        if tok in ('真', 'T', '1'):
+            return ('const', True)
+        if tok in ('假', 'F', '0'):
+            return ('const', False)
+        return ('var', tok)
+
+    tree = iff()
+    if peek() is not None:
+        raise SyntaxError(f'多出来的：{peek()}')
+    return tree
+
+
+def names(tree, acc=None):
+    """式子里出现的命题变量，按第一次出现的顺序"""
+    acc = [] if acc is None else acc
+    if tree[0] == 'var':
+        if tree[1] not in acc:
+            acc.append(tree[1])
+    elif tree[0] != 'const':
+        for sub in tree[1:]:
+            names(sub, acc)
+    return acc
+
+
+def value(tree, env):
+    """在一种真假情况 env（名字 → True/False）下，算出整句的真假"""
+    op = tree[0]
+    if op == 'var':
+        return env[tree[1]]
+    if op == 'const':
+        return tree[1]
+    if op == '非':
+        return not value(tree[1], env)
+    a, b = value(tree[1], env), value(tree[2], env)
+    return {'与': a and b, '或': a or b, '则': (not a) or b, '同': a == b}[op]
+
+
+def rows_of(vs):
+    """所有真假组合：n 个变量就有 2ⁿ 行（先全真，像教科书那样）"""
+    for bits in itertools.product([True, False], repeat=len(vs)):
+        yield dict(zip(vs, bits))
+
+
+def truth_table(s, vs=None):
+    tree = parse(s)
+    vs = vs or names(tree)
+    return vs, [(env, value(tree, env)) for env in rows_of(vs)]
+
+
+def wid(v):
+    """在终端里占几格：汉字占两格"""
+    return sum(2 if ord(c) > 0x2E80 else 1 for c in v)
+
+
+def print_table(s):
+    vs, rows = truth_table(s)
+    ws = [max(2, wid(v)) for v in vs]
+    print('  ' + ' '.join(v + ' ' * (w - wid(v)) for v, w in zip(vs, ws)) + ' │ ' + s)
+    for env, r in rows:
+        print('  ' + ' '.join(('真' if env[v] else '假') + ' ' * (w - 2) for v, w in zip(vs, ws)) + ' │ ' + ('真' if r else '假'))
+
+
+def equivalent(s1, s2):
+    """两句话在每一种情况下真假都一样吗？不一样就给出一个反例"""
+    t1, t2 = parse(s1), parse(s2)
+    vs = names(t1, names(t2))
+    for env in rows_of(vs):
+        if value(t1, env) != value(t2, env):
+            return False, env
+    return True, None
+
+
+def tautology(s):
+    ok, env = equivalent(s, '真')
+    return ok
+
+
+def satisfy(s):
+    """可满足性（SAT）：找出所有让它为真的情况。笨办法：2ⁿ 种都试一遍"""
+    vs, rows = truth_table(s)
+    return [env for env, r in rows if r]
+
+
+def pdnf(s):
+    """主析取范式：把每一行“真”写成一个小项，再用“或”连起来"""
+    vs, rows = truth_table(s)
+    terms = ['(' + ' ∧ '.join(v if env[v] else '¬' + v for v in vs) + ')' for env, r in rows if r]
+    return ' ∨ '.join(terms) if terms else '假'
+
+
+def pcnf(s):
+    """主合取范式：每一行“假”写成一个大项（让那一行为假的“或”），再用“与”连起来"""
+    vs, rows = truth_table(s)
+    terms = ['(' + ' ∨ '.join('¬' + v if env[v] else v for v in vs) + ')' for env, r in rows if not r]
+    return ' ∧ '.join(terms) if terms else '真'
+
+
+def demo():
+    print('第 1 步 · 真值表')
+    rule = '(草 ∨ 沙) ∧ ¬团团'
+    print('\n岛规：“能走” = 这一格是草或沙，而且上面没有团团。')
+    print_table(rule)
+    print('\n几组等值（每一行都试过）：')
+    for a, b in [('¬(p ∧ q)', '¬p ∨ ¬q'), ('¬(p ∨ q)', '¬p ∧ ¬q'), ('p → q', '¬p ∨ q'),
+                 ('p → q', '¬q → ¬p'), ('p → q', 'q → p'), ('p ↔ q', '(p → q) ∧ (q → p)')]:
+        ok, env = equivalent(a, b)
+        print(f'  {a:<12} 和 {b:<20} ' + ('等值' if ok else '不等值，反例：' + '，'.join(f'{k}={"真" if v else "假"}' for k, v in env.items())))
+    print('\n永真式（重言式）吗？')
+    for s in ['p ∨ ¬p', 'p ∧ ¬p', '((p → q) ∧ p) → q', '((p → q) ∧ q) → p']:
+        print(f'  {s:<22} {"永真" if tautology(s) else "不是"}')
+    print('\n主析取范式和主合取范式：')
+    print('  p → q =', pdnf('p → q'))
+    print('  p → q =', pcnf('p → q'))
+    # 岛上三个人：每个人要么总说真话（骑士），要么总说假话（骗子）
+    # 甲说：“乙是骗子。”  乙说：“丙是骗子。”  丙说：“甲和乙都是骗子。”
+    # “甲是骑士”和“甲说的话是真的”同真同假，所以每句话写成 甲 ↔ （甲说的话）
+    puzzle = '(甲 ↔ ¬乙) ∧ (乙 ↔ ¬丙) ∧ (丙 ↔ (¬甲 ∧ ¬乙))'
+    print('\n骑士和骗子：甲说“乙是骗子”，乙说“丙是骗子”，丙说“甲和乙都是骗子”。')
+    print('  写成式子：' + puzzle)
+    for env in satisfy(puzzle):
+        print('  一种可能：' + '，'.join(f'{k}是{"骑士" if v else "骗子"}' for k, v in env.items()))

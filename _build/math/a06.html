@@ -1,0 +1,224 @@
+<section class="chap" id="c5" data-vol="卷二 · 关">
+  <div class="chead">
+    <div class="big">关</div>
+    <div>
+      <div class="no">卷二 · 第五章</div>
+      <h2>关系</h2>
+      <dl><dt>讲什么</dt><dd>两样东西之间的一条线；关系矩阵和关系图；自反、对称、传递；等价关系把东西分成一堆一堆；偏序关系给东西排先后；哈斯图；闭包和沃舍尔算法；拓扑排序</dd><dt>装置</dt><dd>关系的三样性质；合成顺序</dd></dl>
+      <div class="crs" data-c="离散 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c5-1">第一层 · 40 分钟</a><a data-l="2" href="#c5-2">第二层 · 60 分钟</a><a data-l="3" href="#c5-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>小明是我的朋友，豆子也是我的朋友，那小明和豆子是朋友吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>不一定。“是朋友”这种关系，接不起来。“比……高”就接得起来：你比豆子高，豆子比小明高，你一定比小明高。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>把一个关系画成箭头图和表格，判断它有没有自反、对称、传递三样性质。</li>
+      <li><span class="lg lg1">一</span>说出等价关系怎样分组、偏序关系怎样排先后，给合成表排出一个顺序。</li>
+      <li><span class="lg lg2">二</span>用关系矩阵求逆、复合、三种闭包；用沃舍尔算法求传递闭包。</li>
+      <li><span class="lg lg2">二</span>画哈斯图，找极大元、极小元、最大元、最小元、上确界和下确界。</li>
+      <li><span class="lg lg3">三</span>说出关系数据库、递归查询和分布式系统里的“先发生”关系。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c5-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第四章的第一层</span><span class="tm">约 40 分钟</span></div>
+    <div class="lyb">
+      <h3>两样东西之间的一条线</h3>
+      <p>“木镐要用木棍”“格子 A 挨着格子 B”“小格比豆子高”——这些话说的都是<b>两样东西之间的关系</b>。把有关系的两样东西连一条箭头，就画出了一张<b>关系图</b>；也可以画成一张表：第几行第几列打勾，表示这一行的东西和这一列的东西有关系。</p>
+      <p>注意箭头有方向：“木镐要用木棍”对，“木棍要用木镐”不对。</p>
+
+      <h3>三样性质</h3>
+      <ul class="plain">
+        <li><b>自反</b>：每样东西和<b>自己</b>都有这个关系。“和……一样高”是自反的（你和你自己一样高）；“比……高”不是。</li>
+        <li><b>对称</b>：A 和 B 有，B 和 A 就也有。“挨着”是对称的；“要用”不是。</li>
+        <li><b>传递</b>：A 和 B 有、B 和 C 有，A 和 C 就也有。“比……高”是传递的；“挨着”不是（A 挨着 B、B 挨着 C，A 和 C 可能隔着一格）。</li>
+      </ul>
+      <div class="fig" id="relFig">
+        <div class="fig-label">装置 · 第五章 · 一</div>
+        <h4>关系的三样性质</h4>
+        <p class="how">选一个现成的关系，或者自己点表格里的格子打勾、去勾。右边的箭头图跟着变，下面告诉你它有没有三样性质；没有的话，指出是哪一对坏了事。“补成传递的”会把缺的箭头一条一条补上。</p>
+        <div class="row" data-k="pre"></div>
+        <div class="grid2">
+          <div data-k="mat" class="scroll-x"></div>
+          <div><svg class="cv" viewBox="0 0 300 260" role="img" aria-label="关系图"></svg></div>
+        </div>
+        <div class="row"><button class="btn" data-x="tc">补成传递的（一次补一条）</button><button class="btn" data-x="clr">清空</button></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>三样都有：分成一堆一堆</h3>
+      <p>“和……同班”：你和你自己同班（自反）；你和豆子同班，豆子就和你同班（对称）；你和豆子同班、豆子和小明同班，你和小明也同班（传递）。三样都有的关系叫<b>等价关系</b>。它会把所有人分成一堆一堆：同一堆里的人两两有关系，不同堆的人一个也没有。这里的“堆”就是班级。</p>
+      <p>主线第 5 步用“挨着而且地形一样”造出一个等价关系（先把“挨着”一直接下去），把方格岛分成了 11 片：一片大海、一个被陆地围住的小湖、两堆石头……《链与树》第十四章的<b>并查集</b>做的是同一件事，只是快得多。</p>
+
+      <h3>排先后：合成顺序</h3>
+      <p>“要用”这个关系，如果把“间接要用”也算上（木镐要用木棍，木棍要用木板，所以木镐也要用木板），它就是传递的；又不会出现“A 要用 B、B 又要用 A”（不然谁也造不出来）。这种关系能给东西<b>排先后</b>，叫<b>偏序</b>。“偏”的意思是：有些东西之间不分先后，比如“火把”和“木镐”，谁先造都行。</p>
+      <p>把能“绕过去”的箭头都擦掉，只留最直接的那些，画出来叫<b>哈斯图</b>。按着它排出一个“每样东西都排在它要用的东西后面”的顺序，叫<b>拓扑排序</b>。</p>
+      <div class="fig" id="craftFig">
+        <div class="fig-label">装置 · 第五章 · 二</div>
+        <h4>合成顺序</h4>
+        <p class="how">点一样东西去“造”它。只有它要用的东西都造好了才能造（能造的亮着）。把九样都造出来，你点的顺序就是一个拓扑排序。打开“显示全部箭头”，看间接要用的箭头有多少条，哈斯图又省掉了几条。</p>
+        <div class="row"><button class="btn" data-x="all">显示全部箭头</button><button class="btn" data-x="reset">重来</button><button class="btn" data-x="auto">让电脑排一个</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 280" role="img" aria-label="合成表的哈斯图"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《链与树》第二十章的“合成顺序”就是拓扑排序，那里用一个队列记“现在就能做的”。这一章从关系的角度再看一次：拓扑排序存在，当且仅当“要用”关系里没有圈。</p>
+      </div>
+      <div class="task" data-id="math-t5a">
+        <div class="th"><b>三样性质</b></div>
+        <div class="tb"><p>判断这些关系有没有自反、对称、传递：“是……的妈妈”“和……同一天生日”“住在……楼上”“认识”。哪一个是等价关系？它把人分成了哪些“堆”？</p></div>
+      </div>
+      <div class="pass" data-id="math-q5a">
+        <div class="qq" data-a="0"><p>“挨着”这个关系有哪一样性质？</p><ol><li>对称</li><li>传递</li><li>自反</li></ol><p class="ex">A 挨着 B，B 就挨着 A；但不传递，自己也不挨着自己。</p></div>
+        <div class="qq" data-a="2"><p>“比……高”有哪一样性质？</p><ol><li>对称</li><li>自反</li><li>传递</li></ol><p class="ex">A 比 B 高、B 比 C 高，A 一定比 C 高。</p></div>
+        <div class="qq" data-a="1"><p>等价关系要有哪几样性质？</p><ol><li>只要对称</li><li>自反、对称、传递都要</li><li>自反和传递</li></ol><p class="ex">三样都有，才能分成一堆一堆。</p></div>
+        <div class="qq" data-a="1"><p>哈斯图里擦掉的是哪些箭头？</p><ol><li>所有的箭头</li><li>能从别的箭头“绕过去”的</li><li>从左往右的</li></ol><p class="ex">只留最直接的那些。</p></div>
+        <div class="qq" data-a="0"><p>“要用”关系里如果有一个圈（A 要用 B，B 要用 A），会怎样？</p><ol><li>排不出合成顺序</li><li>可以随便排</li><li>A 和 B 一起造出来</li></ol><p class="ex">有圈就没有拓扑排序。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c5-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照离散数学 · 二元关系</span><span class="tm">约 60 分钟</span><span class="sum">笛卡儿积和二元关系；关系矩阵上的五种性质；逆和复合；自反、对称、传递闭包；沃舍尔算法；等价类、商集和划分；偏序、哈斯图和八种特殊元素；关系的计数。</span></div>
+    <div class="lyb">
+      <h3>定义和表示</h3>
+      <p><b>笛卡儿积</b> <i>A</i> × <i>B</i> = {(<i>a</i>, <i>b</i>) | <i>a</i> ∈ <i>A</i>, <i>b</i> ∈ <i>B</i>}，|<i>A</i> × <i>B</i>| = |<i>A</i>| · |<i>B</i>|。<i>A</i> × <i>B</i> 的任何子集都叫从 <i>A</i> 到 <i>B</i> 的<b>二元关系</b>；<i>A</i> × <i>A</i> 的子集叫 <i>A</i> 上的关系。|<i>A</i>| = <i>n</i> 时 <i>A</i> 上有 2<sup><i>n</i>²</sup> 个不同的关系。</p>
+      <p>关系矩阵 <i>M</i>：<i>M<sub>ij</sub></i> = 1 当且仅当 (<i>a<sub>i</sub></i>, <i>a<sub>j</sub></i>) ∈ <i>R</i>。五种性质在矩阵上：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>性质</th><th>定义</th><th>矩阵上看</th></tr>
+          <tr><td>自反</td><td>∀<i>a</i> (<i>a</i>, <i>a</i>) ∈ <i>R</i></td><td>主对角线全 1</td></tr>
+          <tr><td>反自反</td><td>∀<i>a</i> (<i>a</i>, <i>a</i>) ∉ <i>R</i></td><td>主对角线全 0</td></tr>
+          <tr><td>对称</td><td>(<i>a</i>, <i>b</i>) ∈ <i>R</i> → (<i>b</i>, <i>a</i>) ∈ <i>R</i></td><td><i>M</i> = <i>M</i><sup>T</sup></td></tr>
+          <tr><td>反对称</td><td>(<i>a</i>, <i>b</i>) ∈ <i>R</i> ∧ (<i>b</i>, <i>a</i>) ∈ <i>R</i> → <i>a</i> = <i>b</i></td><td>对角线外，<i>M<sub>ij</sub></i> 和 <i>M<sub>ji</sub></i> 不同时为 1</td></tr>
+          <tr><td>传递</td><td>(<i>a</i>, <i>b</i>), (<i>b</i>, <i>c</i>) ∈ <i>R</i> → (<i>a</i>, <i>c</i>) ∈ <i>R</i></td><td><i>M</i>² ≤ <i>M</i>（布尔乘积里为 1 的位置，<i>M</i> 也为 1）</td></tr>
+        </table>
+      </div>
+      <p>易错：“既不自反也不反自反”的关系存在（对角线有 1 有 0）；空关系既对称又反对称，也是传递的（没有反例）。</p>
+
+      <h3>运算和闭包</h3>
+      <ul class="plain">
+        <li>逆 <i>R</i><sup>−1</sup> = {(<i>b</i>, <i>a</i>) | (<i>a</i>, <i>b</i>) ∈ <i>R</i>}，矩阵转置。</li>
+        <li>复合 <i>R</i> ∘ <i>S</i>：本书约定先 <i>R</i> 后 <i>S</i>，(<i>a</i>, <i>c</i>) ∈ <i>R</i> ∘ <i>S</i> ⇔ ∃<i>b</i> ((<i>a</i>, <i>b</i>) ∈ <i>R</i> ∧ (<i>b</i>, <i>c</i>) ∈ <i>S</i>)，矩阵是布尔乘积 <i>M<sub>R</sub></i> ⊙ <i>M<sub>S</sub></i>（有的教材顺序相反，做题时看清约定）。</li>
+        <li>闭包：包含 <i>R</i> 并具有某性质的<b>最小</b>关系。自反闭包 <i>r</i>(<i>R</i>) = <i>R</i> ∪ <i>I</i>；对称闭包 <i>s</i>(<i>R</i>) = <i>R</i> ∪ <i>R</i><sup>−1</sup>；传递闭包 <i>t</i>(<i>R</i>) = <i>R</i> ∪ <i>R</i>² ∪ … ∪ <i>R<sup>n</sup></i>（|<i>A</i>| = <i>n</i>，更长的路必然重复经过某个点，可以截短）。</li>
+      </ul>
+      <p><b>沃舍尔算法</b>（1962）：按 <i>k</i> = 1, …, <i>n</i>，凡 <i>M<sub>ik</sub></i> = 1，就把第 <i>k</i> 行“或”到第 <i>i</i> 行上。第 <i>k</i> 轮后，<i>M<sub>ij</sub></i> = 1 当且仅当存在一条只经过 1..<i>k</i> 号中转点的路。O(<i>n</i>³)，和《链与树》<a href="../tree/three.html#c18">第十八章</a>的弗洛伊德算法是同一个循环结构（<i>k</i> 必须在最外层）。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p><i>A</i> = {1, 2, 3, 4}，<i>R</i> = {(1, 2), (2, 3), (3, 1), (3, 4)}。求 <i>t</i>(<i>R</i>)，并说明 <i>t</i>(<i>s</i>(<i>R</i>)) 是什么样的关系。</p>
+        <details><summary>看解答</summary><div>
+          <p>1 → 2 → 3 → 1 是一个圈，3 → 4。从 1、2、3 出发都能到 1、2、3、4，从 4 出发哪儿也到不了。所以 <i>t</i>(<i>R</i>) = {1, 2, 3} × {1, 2, 3, 4}，共 12 对（注意 (1, 1) 等也在里面：沿着圈走回自己）。</p>
+          <p><i>s</i>(<i>R</i>) 把箭头变成无向边，四个点连通；再取传递闭包得 <i>A</i> × <i>A</i>，即全关系（16 对）。一般地，<i>t</i>(<i>s</i>(<i>r</i>(<i>R</i>))) 是包含 <i>R</i> 的最小等价关系，等价类就是无向图的连通分量。</p>
+        </div></details>
+      </div>
+
+      <h3>等价关系和划分</h3>
+      <p>等价关系 <i>R</i> 下，<i>a</i> 的<b>等价类</b> [<i>a</i>] = {<i>x</i> | (<i>a</i>, <i>x</i>) ∈ <i>R</i>}；所有等价类组成的集合叫<b>商集</b> <i>A</i>/<i>R</i>。定理：等价类两两要么相同要么不相交，并起来是 <i>A</i>，所以商集是 <i>A</i> 的一个<b>划分</b>；反过来，每个划分也决定一个等价关系。例：模 3 同余把整数分成 [0]、[1]、[2] 三类（第十三章）。<i>n</i> 元集合上等价关系的个数等于划分的个数，叫贝尔数：1, 1, 2, 5, 15, 52, …</p>
+
+      <h3>偏序</h3>
+      <p>自反、反对称、传递的关系叫<b>偏序</b>，记作 ≼，(<i>A</i>, ≼) 叫偏序集。任意两个元素都可比的叫<b>全序</b>。例：整除关系 | 是正整数上的偏序（2 和 3 不可比），≤ 是全序，集合的包含 ⊆ 是幂集上的偏序。</p>
+      <ul class="plain">
+        <li><b>哈斯图</b>：去掉自环和能由传递性推出的边，小的画在下面。</li>
+        <li>子集 <i>B</i> 的<b>极大元</b>：<i>B</i> 中没有比它大的；<b>最大元</b>：比 <i>B</i> 中所有元素都大。最大元若存在必唯一，极大元可以有好几个。极小元、最小元同理。</li>
+        <li><b>上界</b>：<i>A</i> 中比 <i>B</i> 所有元素都大的元素（可以不在 <i>B</i> 里）；最小的上界叫<b>上确界</b>（最小上界）。下界、下确界同理。</li>
+        <li>有限偏序集一定能扩展成全序（拓扑排序），扩展的方法一般不唯一。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p><i>A</i> = {2, 3, 4, 6, 8, 12}，偏序是整除。（1）画哈斯图；（2）<i>A</i> 的极大元、极小元、最大元、最小元；（3）<i>B</i> = {4, 6} 的上界、上确界、下界、下确界。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）边：2—4，2—6，3—6，4—8，4—12，6—12（2—8、2—12 等可由传递得到，不画）。</p>
+          <p>（2）极大元 8、12（没有比它们大的）；极小元 2、3；没有最大元（8 和 12 不可比），没有最小元（2 和 3 不可比）。</p>
+          <p>（3）<i>B</i> 的上界：既是 4 又是 6 的倍数的，只有 12，上确界 12。下界：同时整除 4 和 6 的，只有 2，下确界 2。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：用位运算加速沃舍尔</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+          <p>把矩阵的每一行存成一个整数（第 <i>j</i> 位是 <i>M<sub>ij</sub></i>），“把第 <i>k</i> 行或到第 <i>i</i> 行上”就是一次 <code>|</code>：</p>
+<pre class="code">def warshall_bits(rows):
+    n = len(rows); rows = rows[:]
+    for k in range(n):
+        for i in range(n):
+            if rows[i] &gt;&gt; k &amp; 1:
+                rows[i] |= rows[k]
+    return rows
+R = [0b0010, 0b0100, 0b1001, 0b0000]    # 上面那道题：第 i 行第 j 位
+print([format(r, '04b')[::-1] for r in warshall_bits(R)])</pre>
+          <p>内层的 <i>j</i> 循环变成了一条指令，复杂度从 <i>n</i>³ 降到约 <i>n</i>³/64。主线第 5 步的第二层任务让你量一量两种写法的时间。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>给一组“账户 a 和账户 b 属于同一个人”的记录（几百万条），要回答“这两个账户是不是同一个人的”。用什么数据结构？和本章的哪个概念对应？</p>
+        <details><summary>看要点</summary><div><p>“同一个人”是包含这些记录的最小等价关系（自反对称传递闭包），答案是查两个账户在不在同一个等价类。不必算出整个闭包（那要 <i>n</i>² 的空间），用并查集：每条记录做一次合并，查询比较两个根。带路径压缩和按秩合并，每次操作的均摊代价接近常数（《链与树》第十四章）。</p></div></details>
+      </div>
+      <div class="pass" data-id="math-q5b">
+        <div class="qq" data-in="512"><p>3 个元素的集合上一共有多少个不同的二元关系？</p><p class="ex">2^(3²) = 2⁹ = 512。</p></div>
+        <div class="qq" data-a="2"><p>空关系 ∅（在非空集合上）是？</p><ol><li>自反的</li><li>不传递的</li><li>对称、反对称而且传递的</li></ol><p class="ex">没有任何一对，所有“如果……就……”都没有反例。</p></div>
+        <div class="qq" data-a="0"><p>对称闭包 s(R) 等于？</p><ol><li>R ∪ R⁻¹</li><li>R ∩ R⁻¹</li><li>R ∪ I</li></ol><p class="ex">补上所有反方向的箭头。</p></div>
+        <div class="qq" data-in="5"><p>3 个元素的集合上有几个等价关系？</p><p class="ex">划分数（贝尔数）B₃ = 5：{abc}、{a}{bc}、{b}{ac}、{c}{ab}、{a}{b}{c}。</p></div>
+        <div class="qq" data-a="1"><p>偏序集里，最大元和极大元的关系是？</p><ol><li>一样</li><li>最大元若存在必是唯一的极大元，但有极大元不一定有最大元</li><li>极大元一定唯一</li></ol><p class="ex">例：8 和 12 都是极大元，但没有最大元。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c5-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">关系模型、递归查询、“先发生”</span><span class="tm">约 20 分钟</span><span class="sum">科德 1970 年把数据库建在“关系”上；SQL 的递归查询就是传递闭包；兰波特 1978 年的“先发生”关系是一个偏序，向量时钟能判断两件事可不可比。</span></div>
+    <div class="lyb">
+      <h3>关系数据库</h3>
+      <p>1970 年，IBM 的科德发表论文，提出把数据存成“关系”：一张表就是若干列的值组成的元组的集合，正是笛卡儿积的一个子集。查询变成集合和关系的运算：选择、投影、连接（复合的推广）。今天几乎所有的 SQL 数据库都建立在这个模型上（系列选修《表》会细讲）。</p>
+      <p>“查出某个员工的所有上级（上级的上级也算）”，就是求“直接上级”关系的传递闭包。SQL:1999 加入了递归的公用表表达式（<code>WITH RECURSIVE</code>），能直接写出这种查询；数据库内部做的，就是一轮一轮地复合，直到不再出现新的元组。逻辑程序设计语言 Datalog 把这件事做得更彻底。</p>
+      <h3>分布式系统里的偏序</h3>
+      <div class="story"><h5>谁先谁后</h5><p>几台电脑各有各的钟，钟总有误差，那“事件 a 在事件 b 之前”是什么意思？1978 年兰波特给出定义：同一台机器上先做的在前；发消息在收消息之前；再取传递闭包。这个“先发生”关系是一个（严格）偏序：有些事件之间<b>没有先后</b>，叫“并发”。兰波特时钟给每个事件一个数，保证先发生的数更小；后来的<b>向量时钟</b>（每台机器记一个分量）能准确判断两个事件是先后还是并发。分布式数据库判断“两个修改是不是冲突”，靠的就是这个偏序。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>E. F. Codd, “A Relational Model of Data for Large Shared Data Banks”, <i>CACM</i>, 1970。</li>
+          <li>S. Warshall, “A Theorem on Boolean Matrices”, <i>JACM</i>, 1962。</li>
+          <li>L. Lamport, “Time, Clocks, and the Ordering of Events in a Distributed System”, <i>CACM</i>, 1978。</li>
+          <li>屈婉玲、耿素云、张立昂,《离散数学》（关系一章的术语和题型）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q5c">
+        <div class="qq" data-a="1"><p>科德的关系模型里，一张表在数学上是？</p><ol><li>一个函数</li><li>若干个集合的笛卡儿积的子集</li><li>一棵树</li></ol><p class="ex">元组的集合。</p></div>
+        <div class="qq" data-a="0"><p>“查所有上级”的递归查询在算什么？</p><ol><li>传递闭包</li><li>对称闭包</li><li>逆关系</li></ol><p class="ex">一轮一轮复合到不再变。</p></div>
+        <div class="qq" data-a="2"><p>兰波特的“先发生”关系里，两个事件不可比意味着？</p><ol><li>它们同时发生</li><li>系统出错了</li><li>它们是并发的，谁也不在谁之前</li></ol><p class="ex">偏序允许不可比。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="5">
+    <div class="mh"><b>主线 · 第 5 步</b><span>关系和闭包</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>关系的四种性质、沃舍尔算法、等价类、哈斯图和拓扑排序</i></p>
+      <p>“挨着”是一组有序对：对称，但不自反也不传递。<code>warshall</code> 把每一格轮流当“中转站”，算出“走得到”：它自反、对称、传递，是等价关系，把岛分成一片一片；按地形分，160 格是 11 片，其中有一个被陆地围住的湖。“要用”关系的闭包是偏序：哈斯图去掉绕得过去的边，拓扑排序给出一种合成顺序。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>沃舍尔是三重循环 O(n³)：用 <code>time</code> 量 n = 68 和 n = 160 各要多久，看是不是约 13 倍；把它改成按行用位集合（第 4 步）做“或”，再量一遍；判断“要用”关系有没有圈：自反传递闭包里同时有 (a, b) 和 (b, a)、而且 a ≠ b。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>关系 <span class="en" data-say="relation">relation</span></b>两样东西之间的一条线（有方向）。</div>
+    <div data-l="1"><b>自反、对称、传递 <span class="en" data-say="reflexive, symmetric, transitive">reflexive, symmetric, transitive</span></b>关系的三样性质。</div>
+    <div data-l="1"><b>等价关系 <span class="en" data-say="equivalence relation">equivalence relation</span></b>三样都有，把东西分成一堆一堆。</div>
+    <div data-l="1"><b>拓扑排序 <span class="en" data-say="topological sort">topological sort</span></b>每样东西排在它要用的东西后面。</div>
+    <div data-l="2"><b>笛卡儿积 <span class="en" data-say="Cartesian product">Cartesian product</span></b>所有有序对组成的集合。</div>
+    <div data-l="2"><b>传递闭包 <span class="en" data-say="transitive closure">transitive closure</span></b>包含 R 的最小传递关系。</div>
+    <div data-l="2"><b>偏序 <span class="en" data-say="partial order">partial order</span></b>自反、反对称、传递的关系。</div>
+    <div data-l="3"><b>向量时钟 <span class="en" data-say="vector clock">vector clock</span></b>判断两个事件先后还是并发的计数器。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>关系是有方向的线。自反、对称、传递三样都有，就把东西分成一堆一堆；能排先后又没有圈，就能排出合成顺序。</div>
+    <div><i>第二层带走</i>矩阵上看性质：对角线、转置、M² ≤ M；三种闭包 R∪I、R∪R⁻¹、R∪R²∪…；沃舍尔 k 在最外层；最大元唯一，极大元可以多个。</div>
+    <div><i>第三层带走</i>数据库的表是关系，递归查询是传递闭包；分布式系统的“先发生”是偏序，向量时钟能认出并发。</div>
+  </div>
+</section>

@@ -20,6 +20,7 @@
     python3 _build/build.py chip1 chip2 chip3 chip4   # 一层一层系列 ·《芯》四部
     python3 _build/build.py sched1 sched2 sched3 sched4   # 一层一层系列 ·《调度》四部
     python3 _build/build.py net1 net2 net3 net4           # 一层一层系列 ·《包》四部
+    python3 _build/build.py math1 math2 math3 math4       # 一层一层系列 ·《算筹》四部
 """
 import os, re, sys
 
@@ -110,6 +111,11 @@ BOOKS = {
     'net2': ('net', 'net/two.html', ['top2.html', 'css.html', 'bar.html'] + ['b%02d.html' % i for i in range(9)]),
     'net3': ('net', 'net/three.html', ['top3.html', 'css.html', 'bar.html'] + ['c%02d.html' % i for i in range(9)]),
     'net4': ('net', 'net/four.html', ['top4.html', 'css.html', 'bar.html'] + ['d%02d.html' % i for i in range(8)]),
+    # 一层一层 · 第六本《算筹》（理 / 数 / 率 / 阵），脚本拆在 _build/math/js/*.js，主线代码在 _build/math/main/
+    'math1': ('math', 'math/index.html', ['top1.html', 'css.html', 'bar.html'] + ['a%02d.html' % i for i in range(10)]),
+    'math2': ('math', 'math/two.html', ['top2.html', 'css.html', 'bar.html'] + ['b%02d.html' % i for i in range(9)]),
+    'math3': ('math', 'math/three.html', ['top3.html', 'css.html', 'bar.html'] + ['c%02d.html' % i for i in range(9)]),
+    'math4': ('math', 'math/four.html', ['top4.html', 'css.html', 'bar.html'] + ['d%02d.html' % i for i in range(9)]),
 }
 DRAFT = '--draft' in sys.argv  # 写到一半时跳过缺失段落和锚点检查
 

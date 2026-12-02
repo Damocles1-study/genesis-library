@@ -1,0 +1,220 @@
+<section class="chap" id="c7" data-vol="卷二 · 机">
+  <div class="chead">
+    <div class="big">机</div>
+    <div>
+      <div class="no">卷二 · 第七章</div>
+      <h2>自动机</h2>
+      <dl><dt>讲什么</dt><dd>只有几种状态的小机器；状态转换图和转换表；确定的有限自动机；不确定的自动机和子集构造；正则表达式；有限自动机认不出什么（泵引理）；词法分析和正则引擎</dd><dt>装置</dt><dd>团团的心情；自动机试验台</dd></dl>
+      <div class="crs" data-c="离散 组成 网络"></div>
+      <div class="lvs"><a data-l="1" href="#c7-1">第一层 · 40 分钟</a><a data-l="2" href="#c7-2">第二层 · 60 分钟</a><a data-l="3" href="#c7-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>团团每次都直直朝我走，好笨。能让它天黑才出来、被打了会跑吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>给它几种“心情”，再写一张表：在什么心情下碰到什么事，换成什么心情。这就是一台状态机。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>画出一台状态机的状态和箭头，按一串事件算出它最后的状态。</li>
+      <li><span class="lg lg1">一</span>用一台小自动机检查一串字“合不合格”，看懂简单的正则表达式。</li>
+      <li><span class="lg lg2">二</span>设计确定的有限自动机，把不确定的自动机变成确定的，写出正则表达式。</li>
+      <li><span class="lg lg2">二</span>用泵引理证明一个语言不是正则的。</li>
+      <li><span class="lg lg3">三</span>说出乔姆斯基层次、汤普森构造、正则表达式引擎的两种做法和真实的事故。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c7-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第五章的第一层，小蟒的 if</span><span class="tm">约 40 分钟</span></div>
+    <div class="lyb">
+      <h3>几种心情，一张表</h3>
+      <p>团团心里只有四种<b>状态</b>：睡、逛、追、逃。它会碰到几种<b>事件</b>：天黑、天亮、看见你、看不见你、被打、跑远了。规矩写成一张表：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>现在的状态</th><th>碰到的事</th><th>换成</th></tr>
+          <tr><td>睡</td><td>天黑</td><td>逛</td></tr>
+          <tr><td>逛</td><td>看见你</td><td>追</td></tr>
+          <tr><td>逛 / 追</td><td>被打</td><td>逃</td></tr>
+          <tr><td>追</td><td>看不见你</td><td>逛</td></tr>
+          <tr><td>逃</td><td>跑远了</td><td>逛</td></tr>
+          <tr><td>逛 / 追 / 逃</td><td>天亮</td><td>睡</td></tr>
+        </table>
+      </div>
+      <p>表里没写的，就是“不理会，状态不变”：团团睡着时看见你，它照睡不误。只有几种状态、按表换状态的机器，叫<b>有限状态机</b>。</p>
+      <div class="fig" id="fsmFig">
+        <div class="fig-label">装置 · 第七章 · 一</div>
+        <h4>团团的心情</h4>
+        <p class="how">点下面的事件按钮，看团团从一个状态走到另一个状态（亮着的圈）。灰掉的按钮表示“现在碰到这件事，团团不理会”。</p>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 250" role="img" aria-label="团团的状态转换图"></svg></div>
+        <div class="row" data-k="ev"></div>
+        <div class="say"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《芯》第十一章用触发器搭过一台会认出“101”的状态机，第十八章的多周期控制器是一台二十个状态的大状态机；《包》第十六章 TCP 的连接有十一种状态。红绿灯、自动售货机、电梯，都是状态机。</p>
+      </div>
+
+      <h3>认字的机器</h3>
+      <p>把“事件”换成一个一个的字，状态机就能用来<b>检查一串字</b>。机器从“开始”状态出发，读一个字走一步；读完了，如果停在一个画了双圈的状态（叫<b>接受状态</b>），就说它“认”这串字。</p>
+      <p>一个有趣的例子：判断一个二进制数能不能被 3 整除。机器只要记住“到目前为止读到的数除以 3 余几”：余 0、余 1、余 2，三个状态。读进一位 <i>b</i>，新的数是“旧的数 × 2 + <i>b</i>”，所以新的余数是“(旧余数 × 2 + <i>b</i>) 除以 3 的余数”。不管这个数有多长，三个状态就够了。</p>
+      <div class="fig" id="dfaFig">
+        <div class="fig-label">装置 · 第七章 · 二</div>
+        <h4>自动机试验台</h4>
+        <p class="how">选一台自动机，在框里打一串字，点“一步一步”看它怎样走（读到的字变红），或者点“直接判”。双圈是接受状态。“列出它认的字”会把短的字串全试一遍。</p>
+        <div class="row" data-k="pick"></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 230" role="img" aria-label="一台有限自动机"></svg></div>
+        <div class="row"><input class="tx" type="text" data-k="in" value="1001" style="max-width:14rem" aria-label="输入一串字"><button class="btn pri" data-x="step">一步一步</button><button class="btn" data-x="run">直接判</button><button class="btn" data-x="list">列出它认的字</button></div>
+        <div class="eq" data-k="tape"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>正则表达式：描述“长什么样”</h3>
+      <p>玩家打的命令要像 <code>go n</code>、<code>dig w 3</code> 这样。怎样一句话说清楚“合格的命令长什么样”？程序员用<b>正则表达式</b>：</p>
+      <ul class="plain">
+        <li><code>go|dig|put</code>：三个词里的一个（<code>|</code> 是“或”）。</li>
+        <li><code>[0-9]</code>：一个数字；<code>[1-9][0-9]*</code>：开头不是 0、后面跟着几个数字（<code>*</code> 是“重复零次或多次”）。</li>
+        <li><code>( [1-9][0-9]*)?</code>：<code>?</code> 是“可有可无”。</li>
+      </ul>
+      <p>主线第 7 步把 <code>(go|dig|put) (n|s|e|w)( [1-9][0-9]*)?</code> 自动变成一台 46 个状态的自动机，再用它检查命令。每一个正则表达式都能变成一台有限自动机，反过来也一样。</p>
+
+      <h3>认不出来的东西</h3>
+      <p>有限自动机只有有限个状态，所以它的“记性”有限。比如检查括号配不配对：<code>((()))</code> 对，<code>(()</code> 不对。要检查，就得记住“现在多开了几个括号”，而这个数可能是 100、10000……状态不够用。有限自动机做不到，得加一个能无限往上摞的栈（《链与树》第四章）。</p>
+      <div class="task" data-id="math-t7a">
+        <div class="th"><b>画一台状态机</b></div>
+        <div class="tb"><p>画出家里一样东西的状态机：电饭煲、洗衣机、电梯或者一盏台灯。写出它有哪几种状态、哪几种事件（按按钮、时间到了……），画出箭头。哪个状态是开始的状态？</p></div>
+      </div>
+      <div class="pass" data-id="math-q7a">
+        <div class="qq" data-a="1"><p>团团在“睡”的时候看见你，按表会怎样？</p><ol><li>换成“追”</li><li>状态不变，接着睡</li><li>换成“逃”</li></ol><p class="ex">表里没有这一格，就不理会。</p></div>
+        <div class="qq" data-a="0"><p>判断二进制数能否被 3 整除的自动机，状态记的是什么？</p><ol><li>目前读到的数除以 3 的余数</li><li>目前读了几位</li><li>最后一位是几</li></ol><p class="ex">余 0、余 1、余 2 三个状态。</p></div>
+        <div class="qq" data-in="0"><p>那台自动机读完 110（就是 6），停在“余几”的状态？</p><p class="ex">1 → 余 1；11 是 3 → 余 0；110 是 6 → 余 0。</p></div>
+        <div class="qq" data-a="2"><p>正则表达式 <code>[0-9]*</code> 的意思是？</p><ol><li>恰好一个数字</li><li>一个星号</li><li>零个或多个数字</li></ol><p class="ex">星号：重复零次或多次。</p></div>
+        <div class="qq" data-a="1"><p>为什么有限自动机检查不了括号配不配对？</p><ol><li>括号太难认</li><li>它的状态有限，记不住任意多个没配上的括号</li><li>它只认数字</li></ol><p class="ex">要无限的记性，得加一个栈。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c7-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照形式语言与自动机 · 正则语言</span><span class="tm">约 60 分钟</span><span class="sum">DFA 的五元组和它认的语言；NFA、ε 转移和子集构造；正则表达式和克林定理；正则语言的封闭性；泵引理；最小化；词法分析。</span></div>
+    <div class="lyb">
+      <h3>DFA</h3>
+      <p>确定的有限自动机是五元组 <i>M</i> = (<i>Q</i>, Σ, δ, <i>q</i>₀, <i>F</i>)：有限状态集 <i>Q</i>，字母表 Σ，转移函数 δ: <i>Q</i> × Σ → <i>Q</i>（第六章意义上的函数：每个状态读每个字母恰好去一个地方），开始状态 <i>q</i>₀，接受状态集 <i>F</i> ⊆ <i>Q</i>。它认的<b>语言</b> <i>L</i>(<i>M</i>) 是所有使它停在 <i>F</i> 里的字符串。能被某个 DFA 认的语言叫<b>正则语言</b>。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>设计一个 DFA，认 {0, 1} 上“0 的个数是偶数，1 的个数是奇数”的字符串。</p>
+        <details><summary>看解答</summary><div>
+          <p>状态记两个奇偶性 (0 的奇偶, 1 的奇偶)：<i>q</i>₀₀（开始）、<i>q</i>₀₁、<i>q</i>₁₀、<i>q</i>₁₁。读 0 翻第一个分量，读 1 翻第二个分量。接受状态只有 <i>q</i>₀₁（0 偶、1 奇）。四个状态是最少的：四种奇偶组合对“以后还要读到什么才能被接受”的要求各不相同。</p>
+          <p>一般的思路：<b>状态 = 为了判断以后的输入，必须记住的关于过去的最少信息</b>。</p>
+        </div></details>
+      </div>
+
+      <h3>NFA 和子集构造</h3>
+      <p>不确定的自动机（NFA）允许一个状态读同一个字母去好几个地方，也允许不读字母就走（ε 转移）。它认一个字符串，只要<b>存在一条</b>走法停在接受状态。NFA 好设计：认“以 <code>ab</code> 结尾”，只要在开始状态读什么都留下，同时猜“最后两个字母从这里开始”。</p>
+      <p><b>子集构造</b>（拉宾和斯科特，1959）把 NFA 变成 DFA：DFA 的一个状态是“NFA 此刻可能在的那些状态的集合”。开始状态是 <i>q</i>₀ 的 ε 闭包；从集合 <i>S</i> 读 <i>a</i>，去往“<i>S</i> 里每个状态读 <i>a</i> 能到的所有状态”的 ε 闭包；含有 NFA 接受状态的集合都是接受状态。所以 NFA 和 DFA 的能力一样，只是 <i>n</i> 个状态的 NFA 可能要 2<sup><i>n</i></sup> 个状态的 DFA（最坏情况确实会发生：“倒数第 <i>n</i> 个字母是 1”）。主线第 7 步的 <code>nfa_match</code> 没有真的造出 DFA，而是边读边算这个集合，叫“同时模拟”。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>NFA：状态 {0, 1, 2}，开始 0，接受 {2}；δ(0, a) = {0, 1}，δ(0, b) = {0}，δ(1, b) = {2}，其余为空。它认什么语言？用子集构造画出 DFA。</p>
+        <details><summary>看解答</summary><div>
+          <p>认 {a, b} 上以 <code>ab</code> 结尾的字符串。</p>
+          <p>DFA 状态：{0} 读 a → {0, 1}，读 b → {0}；{0, 1} 读 a → {0, 1}，读 b → {0, 2}；{0, 2} 读 a → {0, 1}，读 b → {0}。接受状态 {0, 2}。只有 3 个可达状态，远少于 2³ = 8。这就是试验台里“以 ab 结尾”那台。</p>
+        </div></details>
+      </div>
+
+      <h3>正则表达式和克林定理</h3>
+      <p>正则表达式的定义：∅、ε、单个字母是正则表达式；若 <i>r</i>、<i>s</i> 是，则 <i>r</i> | <i>s</i>（并）、<i>rs</i>（连接）、<i>r</i>*（克林闭包：零次或多次连接）也是。<b>克林定理</b>（1956）：正则表达式描述的语言恰好是有限自动机认的语言。一个方向是汤普森构造（主线第 7 步的 <code>regex_to_nfa</code>：每种运算对应一小段 NFA，用 ε 边拼起来），另一个方向是“状态消去法”。</p>
+      <p>正则语言对并、交、补、连接、闭包、反转都封闭。补集只要把 DFA 的接受和不接受对调；交集可以用两台 DFA 的“乘积自动机”（状态是一对）。</p>
+
+      <h3>泵引理</h3>
+      <p>若 <i>L</i> 是正则的，存在常数 <i>p</i>（取 DFA 的状态数），使得任何长度 ≥ <i>p</i> 的 <i>w</i> ∈ <i>L</i> 都能写成 <i>w</i> = <i>xyz</i>，满足 |<i>xy</i>| ≤ <i>p</i>，|<i>y</i>| ≥ 1，并且对所有 <i>i</i> ≥ 0 有 <i>xy<sup>i</sup>z</i> ∈ <i>L</i>。道理是鸽笼原理（第九章）：读 <i>p</i> 个字母要经过 <i>p</i> + 1 个状态，必有一个状态重复，中间那一段 <i>y</i> 是一个圈，可以绕任意多次。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 公版经典</div>
+        <p>证明 <i>L</i> = {a<sup><i>n</i></sup>b<sup><i>n</i></sup> | <i>n</i> ≥ 0} 不是正则语言。</p>
+        <details><summary>看解答</summary><div>
+          <p>反证。设 <i>L</i> 正则，泵长度 <i>p</i>。取 <i>w</i> = a<sup><i>p</i></sup>b<sup><i>p</i></sup>。任何满足 |<i>xy</i>| ≤ <i>p</i> 的分法，<i>y</i> 都只含 a，设 <i>y</i> = a<sup><i>k</i></sup>，<i>k</i> ≥ 1。取 <i>i</i> = 2：<i>xy</i>²<i>z</i> = a<sup><i>p</i>+<i>k</i></sup>b<sup><i>p</i></sup> ∉ <i>L</i>，矛盾。括号配对的语言同理不是正则的，要用下推自动机（有限自动机加一个栈）。</p>
+          <p>注意：泵引理只能用来证明“不是正则”；一个语言满足泵引理的条件，并不能说明它是正则的。</p>
+        </div></details>
+      </div>
+
+      <h3>最小化和词法分析</h3>
+      <p>两个状态如果对所有后续输入的“接受与否”都一样，就可以合并。反复把“对某个输入反应不同”的状态分开（霍普克罗夫特算法 O(<i>n</i> log <i>n</i>)），得到状态最少的 DFA，它在改名意义下唯一（迈希尔-内罗德定理）。编译器的第一步“词法分析”把源代码切成一个个记号（关键字、标识符、数字……）：每种记号写一个正则表达式，合起来变成 NFA、再变 DFA、再最小化，lex、flex 这些工具就是这样生成词法分析器的。系列选修《翻译》会细讲。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：Python 的 re</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">import re, time
+CMD = r'(go|dig|put) (n|s|e|w)( [1-9][0-9]*)?'
+for c in ['go n', 'dig w 3', 'go n 0']:
+    print(c, bool(re.fullmatch(CMD, c)))
+for n in (18, 20, 22, 24):                 # 灾难性的回溯
+    t = time.time(); re.fullmatch(r'(a|a)*b', 'a' * n)
+    print(n, round(time.time() - t, 3), '秒')</pre>
+          <p>第二段每多两个 a，时间大约翻四倍：Python 的 <code>re</code> 用的是“回溯”，<code>(a|a)*</code> 让它把 2<sup><i>n</i></sup> 种走法都试一遍才发现配不上。主线第 7 步的“同时模拟”不会这样，它一次只多走一步。第三层讲这种区别惹过的大祸。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>实现一个只支持 <code>.</code>（任意一个字符）和 <code>*</code>（前一个字符重复零次或多次）的正则匹配函数。</p>
+        <details><summary>看要点</summary><div><p>动态规划：<code>dp[i][j]</code> 表示 <code>s[:i]</code> 和 <code>p[:j]</code> 是否匹配。<code>p[j-1]</code> 是普通字符或 <code>.</code> 时，<code>dp[i][j] = dp[i-1][j-1] and 字符匹配</code>；是 <code>*</code> 时，<code>dp[i][j] = dp[i][j-2]</code>（重复零次）<code>or (dp[i-1][j] and s[i-1] 和 p[j-2] 匹配)</code>（多吃一个字符）。O(|s|·|p|)。顺便说出递归回溯写法在最坏情况下是指数的，这正是第三层事故的根源。</p></div></details>
+      </div>
+      <div class="pass" data-id="math-q7b">
+        <div class="qq" data-a="1"><p>DFA 的转移 δ: Q × Σ → Q 要求？</p><ol><li>每个状态读每个字母可以去好几个地方</li><li>每个状态读每个字母恰好去一个地方</li><li>可以不读字母就走</li></ol><p class="ex">“确定”的意思。</p></div>
+        <div class="qq" data-in="8"><p>一个 3 个状态的 NFA，用子集构造得到的 DFA 最多有几个状态？</p><p class="ex">2³ = 8（包括空集）。</p></div>
+        <div class="qq" data-a="2"><p>正则语言对下面哪个运算<b>不一定</b>封闭？</p><ol><li>补</li><li>交</li><li>都封闭</li></ol><p class="ex">并、交、补、连接、闭包、反转都封闭。</p></div>
+        <div class="qq" data-a="0"><p>{aⁿbⁿ} 为什么不是正则的？</p><ol><li>要记住任意多个 a，有限状态做不到</li><li>它太短</li><li>它含有两种字母</li></ol><p class="ex">泵引理：泵 a 的那一段，个数就对不上了。</p></div>
+        <div class="qq" data-in="4"><p>认“0 的个数偶、1 的个数奇”的最小 DFA 有几个状态？</p><p class="ex">两个奇偶性的四种组合。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c7-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">乔姆斯基层次、正则引擎、两次事故</span><span class="tm">约 20 分钟</span><span class="sum">从有限自动机到图灵机的四层；汤普森 1968 年在编辑器里实现正则搜索；回溯和自动机两种引擎；2016 年和 2019 年两次因为正则表达式引起的大故障；保证线性时间的 RE2。</span></div>
+    <div class="lyb">
+      <h3>四层机器</h3>
+      <p>1956 年前后，乔姆斯基按“文法”的限制把语言分成四层：正则语言（有限自动机）⊂ 上下文无关语言（下推自动机：加一个栈，能认括号配对、编程语言的语法）⊂ 上下文有关语言（线性有界自动机）⊂ 递归可枚举语言（图灵机）。每往上一层，机器的记性更大，能认的语言更多，能判定的问题更少：到了图灵机这一层，就遇上了第六章的停机问题。</p>
+      <h3>两种正则引擎</h3>
+      <p>1968 年，汤普森在 QED 编辑器里实现了正则表达式搜索：把表达式编译成 NFA，同时模拟（今天叫汤普森构造）。后来 Unix 的 <code>grep</code>、<code>awk</code> 沿用了自动机的做法。而 Perl 等语言为了支持“反向引用”（<code>(a+)\1</code>，这已经超出了正则语言）选择了<b>回溯</b>：一条路走不通就退回来换一条。回溯实现简单、功能强，但最坏情况是指数时间。Python、Java、JavaScript 的内置正则大多是回溯式的。</p>
+      <div class="story"><h5>两次故障</h5><p>2016 年 7 月，一个问答网站宕机约半小时：一个用来去掉行尾空白的正则表达式，碰上一段有两万个连续空格的帖子，回溯了上亿次。2019 年 7 月 2 日，一家大型网络服务公司的防火墙规则里新加了一个正则表达式，它在部分输入上灾难性地回溯，让全球的服务器 CPU 占满，很多网站中断了约半小时。两家公司事后都发表了详细的复盘。</p></div>
+      <p>2010 年前后，拉斯·考克斯写了一系列文章，介绍谷歌的 RE2：只支持真正的正则语言（不支持反向引用），用自动机（必要时边跑边构造 DFA）保证匹配时间和输入长度成线性。Go 语言的 <code>regexp</code> 包和 Rust 的 <code>regex</code> 库也走这条路。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>S. C. Kleene, “Representation of Events in Nerve Nets and Finite Automata”, 1956；M. O. Rabin, D. Scott, “Finite Automata and Their Decision Problems”, 1959。</li>
+          <li>K. Thompson, “Regular Expression Search Algorithm”, <i>CACM</i>, 1968。</li>
+          <li>R. Cox, “Regular Expression Matching Can Be Simple And Fast”, 2007（及后续的 RE2 系列文章）。</li>
+          <li>J. E. Hopcroft, R. Motwani, J. D. Ullman,《自动机理论、语言和计算导论》。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q7c">
+        <div class="qq" data-a="1"><p>能认括号配对的最弱的机器是？</p><ol><li>有限自动机</li><li>下推自动机（有限自动机加一个栈）</li><li>一定要图灵机</li></ol><p class="ex">上下文无关语言。</p></div>
+        <div class="qq" data-a="2"><p>回溯式正则引擎最坏情况的时间是？</p><ol><li>线性</li><li>平方</li><li>指数</li></ol><p class="ex">(a|a)*b 这类表达式。</p></div>
+        <div class="qq" data-a="0"><p>RE2 为什么能保证线性时间？</p><ol><li>只支持真正的正则语言，用自动机匹配</li><li>它用了更快的电脑</li><li>它只匹配很短的字符串</li></ol><p class="ex">放弃反向引用，换来线性。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="7">
+    <div class="mh"><b>主线 · 第 7 步</b><span>团团的状态机</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>有限状态机、认得“被 3 整除”的自动机、正则表达式变自动机</i></p>
+      <p>团团只有睡、逛、追、逃四种状态，一张表写着“在什么状态听到什么事，换到哪儿”。三个状态的自动机能认出被 3 整除的二进制数：状态就是余数。<code>regex_to_nfa</code> 用汤普森的办法把命令的正则表达式拼成一台不确定的自动机，<code>nfa_match</code> 同时站在好几个状态上往前走，检查 <code>dig w 3</code> 合格、<code>go n 0</code> 不合格，和 Python 的 <code>re</code> 一致。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>写子集构造：把不确定的自动机变成确定的，数一数有多少个状态；再做最小化（把“以后的反应都一样”的状态并起来）；构造一个正则表达式，让 Python 的 <code>re</code> 回溯到很慢（比如 <code>(a|a)*b</code> 配一长串 a），而 <code>nfa_match</code> 仍然很快，解释为什么。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>状态机 <span class="en" data-say="state machine">state machine</span></b>只有几种状态、按表换状态的机器。</div>
+    <div data-l="1"><b>状态 <span class="en" data-say="state">state</span></b>机器此刻的“心情”。</div>
+    <div data-l="1"><b>接受状态 <span class="en" data-say="accepting state">accepting state</span></b>读完停在这里就“认”这串字（画双圈）。</div>
+    <div data-l="1"><b>正则表达式 <span class="en" data-say="regular expression">regex</span></b>描述“一串字长什么样”的写法。</div>
+    <div data-l="2"><b>确定的有限自动机 <span class="en" data-say="deterministic finite automaton">DFA</span></b>每读一个字恰好去一个地方。</div>
+    <div data-l="2"><b>子集构造 <span class="en" data-say="subset construction">subset construction</span></b>把 NFA 变成 DFA。</div>
+    <div data-l="2"><b>泵引理 <span class="en" data-say="pumping lemma">pumping lemma</span></b>用来证明一个语言不是正则的。</div>
+    <div data-l="3"><b>回溯 <span class="en" data-say="backtracking">backtracking</span></b>走不通就退回来换一条路。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>几种状态加一张表，就是一台状态机；读字走步、停在双圈就认。正则表达式说“长什么样”，它总能变成一台自动机。记性有限，数不清任意多的括号。</div>
+    <div><i>第二层带走</i>状态 = 必须记住的最少信息；NFA 用子集构造变 DFA，最坏 2ⁿ；克林定理：正则表达式 = 有限自动机；泵引理证非正则，aⁿbⁿ 是标准例子。</div>
+    <div><i>第三层带走</i>乔姆斯基四层，越往上记性越大；回溯引擎最坏指数时间，惹过真实的大故障；RE2 用自动机保证线性。</div>
+  </div>
+</section>

@@ -1,0 +1,218 @@
+<section class="chap" id="c20" data-vol="卷六 · 估">
+  <div class="chead">
+    <div class="big">估</div>
+    <div>
+      <div class="no">卷六 · 第二十章</div>
+      <h2>估计和检验</h2>
+      <dl><dt>讲什么</dt><dd>尝一口汤知道咸淡（抽样）；从样本估计整体；捉了放、放了捉估计鱼的数量；最大似然；置信区间；这枚硬币公平吗（假设检验）；两种错误和 p 值；A/B 测试和它的陷阱</dd><dt>装置</dt><dd>这枚硬币公平吗；池塘里有多少鱼</dd></dl>
+      <div class="crs" data-c="概率"></div>
+      <div class="lvs"><a data-l="1" href="#c20-1">第一层 · 40 分钟</a><a data-l="2" href="#c20-2">第二层 · 70 分钟</a><a data-l="3" href="#c20-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>豆子说他的骰子是“幸运骰子”，六点特别多。我扔了 12 次，出了 4 次六点。是真的吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>普通的骰子扔 12 次出 4 个六点，也不算太稀奇。要问的是：如果骰子是公平的，这么多六点有多大可能碰巧出现？</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出怎样从一小部分（样本）猜整体，用“捉了放、放了捉”估计鱼的数量。</li>
+      <li><span class="lg lg1">一</span>用“如果是巧合，有多大可能”判断一个结果是不是巧合，说出会犯哪两种错。</li>
+      <li><span class="lg lg2">二</span>求矩估计和最大似然估计，判断无偏性；写出正态均值和比例的置信区间。</li>
+      <li><span class="lg lg2">二</span>写出假设检验的步骤，算 z 检验和卡方拟合检验，说出 p 值的正确含义。</li>
+      <li><span class="lg lg3">三</span>说出费希尔、奈曼和皮尔逊、“学生”的故事，德国坦克问题，以及可重复性危机。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c20-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十九章的第一层</span><span class="tm">约 40 分钟</span></div>
+    <div class="lyb">
+      <h3>尝一口汤</h3>
+      <p>想知道一锅汤咸不咸，不用把整锅喝完，搅匀了尝一勺就行。想知道全国小学生平均睡几个小时，也不用问遍所有人，随便挑几千个问一问。被问到的那一部分叫<b>样本</b>，全体叫<b>总体</b>。关键是“搅匀了”和“随便挑”：如果只问早睡的那个班，结果就偏了。</p>
+      <h3>捉了放，放了捉</h3>
+      <p>池塘里有多少条鱼？总不能全捞上来数。生物学家这样做：先捞 50 条，做上记号，放回去；过几天鱼游匀了，再捞 100 条，发现其中 10 条有记号。有记号的占 1/10，那么 50 条有记号的鱼大约占全塘的 1/10，全塘约 500 条。</p>
+      <div class="fig" id="fishFig">
+        <div class="fig-label">装置 · 第二十章 · 一</div>
+        <h4>池塘里有多少鱼</h4>
+        <p class="how">池塘里的鱼数是电脑偷偷定的。第一次捞 <i>m</i> 条做记号放回，第二次捞 <i>n</i> 条，数有记号的 <i>k</i> 条，估计全塘约 <i>m</i> × <i>n</i> ÷ <i>k</i> 条。多捞几次，看估计有多准；再“揭晓”真实的数。</p>
+        <label class="lab">第一次捞几条做记号：<b id="fsMO"></b></label><input type="range" id="fsM" min="10" max="200" step="10" value="50">
+        <label class="lab">第二次捞几条：<b id="fsNO"></b></label><input type="range" id="fsN" min="10" max="200" step="10" value="100">
+        <div class="row"><button class="btn pri" data-x="go">捞一次</button><button class="btn" data-x="show">揭晓</button><button class="btn" data-x="new">换一个池塘</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 200" role="img" aria-label="池塘"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>是不是巧合</h3>
+      <p>豆子的骰子扔 12 次出了 4 个六点。怎样判断它是不是“幸运骰子”？科学家的办法有点绕：</p>
+      <ol class="plain">
+        <li>先<b>假装</b>它是普通的公平骰子。</li>
+        <li>算一算：普通骰子扔 12 次，出 4 个或更多六点的可能性有多大？答案约 13%。</li>
+        <li>13% 不算小：八次里就会碰上一次。所以这点证据<b>不够</b>说它特殊。</li>
+      </ol>
+      <p>如果扔 120 次出了 40 个六点（普通骰子平均 20 个），碰巧出现的可能性就小到十几万分之一，那我们就有理由说：它多半不是普通骰子。“假装是巧合时，碰到这么极端的结果的可能性”，叫 <b>p 值</b>。p 值很小（常用的线是 5%），才说“不像巧合”。这种判断方法叫<b>假设检验</b>。</p>
+      <div class="fig" id="coinFig">
+        <div class="fig-label">装置 · 第二十章 · 二</div>
+        <h4>这枚硬币公平吗</h4>
+        <p class="how">电脑手里有一枚硬币，正面的真实可能性你可以设，但“检验”的人不知道。扔 <i>n</i> 次，算 p 值，判断“公平吗”。点“检验一千次”看看：硬币公平时，会冤枉它几次？硬币不公平时，又能抓住它几次？</p>
+        <label class="lab">硬币正面的真实可能性：<b id="cnPO"></b></label><input type="range" id="cnP" min="30" max="70" step="1" value="50">
+        <label class="lab">每次扔几次：<b id="cnNO"></b></label><input type="range" id="cnN" min="10" max="1000" step="10" value="100">
+        <div class="row"><button class="btn pri" data-x="one">扔一轮，检验</button><button class="btn" data-x="many">检验一千次</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 210" role="img" aria-label="正面次数的分布"></svg></div>
+        <div class="say"></div>
+      </div>
+      <h3>两种错误</h3>
+      <ul class="plain">
+        <li><b>冤枉好人</b>（第一类错误）：硬币其实是公平的，碰巧扔得很偏，被你判成“不公平”。p 值的线定在 5%，就意味着公平的硬币有约 5% 的时候会被冤枉。</li>
+        <li><b>放过坏人</b>（第二类错误）：硬币其实不公平，可扔的次数太少，看不出来，被你判成“没证据说不公平”。扔得越多，越不容易放过。</li>
+      </ul>
+      <p>这和法庭很像：“没有足够证据定罪”不等于“证明了无辜”。检验没有发现差别，也不等于证明了没有差别。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>主线第 20 步检验了“更凶的团团是不是真让你更难赢”：各玩 50 局，结果甚至反了过来，p 值很大，看不出来；各玩 400 局，p 值 0.013，才敢下结论。它还用“卡方检验”检查了第 13 步的随机数够不够均匀。</p>
+      </div>
+      <div class="task" data-id="math-t20a">
+        <div class="th"><b>检验一枚硬币</b></div>
+        <div class="tb"><p>拿一枚硬币扔 50 次，数正面。用装置（把真实可能性设成 50%、每次扔 50 次）看看：公平的硬币扔 50 次，正面次数一般在多少到多少之间？你的结果在不在这个范围里？</p></div>
+      </div>
+      <div class="pass" data-id="math-q20a">
+        <div class="qq" data-a="1"><p>为什么调查只问一部分人也能知道整体的情况？</p><ol><li>因为人都一样</li><li>只要是随便挑的（像搅匀的汤），样本就能代表总体</li><li>问多少人都一样准</li></ol><p class="ex">关键在随机抽样。</p></div>
+        <div class="qq" data-in="500"><p>先捞 50 条做记号，再捞 100 条里有 10 条有记号，全塘约几条？</p><p class="ex">50 × 100 ÷ 10。</p></div>
+        <div class="qq" data-a="2"><p>p 值的意思是？</p><ol><li>硬币是公平的可能性</li><li>结果对的可能性</li><li>假装是巧合时，碰到这么极端（或更极端）结果的可能性</li></ol><p class="ex">它不是“假设为真的概率”。</p></div>
+        <div class="qq" data-a="0"><p>公平的硬币被判成“不公平”，叫？</p><ol><li>冤枉好人（第一类错误）</li><li>放过坏人（第二类错误）</li><li>没有错</li></ol><p class="ex">线定在 5%，约 5% 的时候会冤枉。</p></div>
+        <div class="qq" data-a="1"><p>检验没发现差别，能说“证明了没有差别”吗？</p><ol><li>能</li><li>不能，可能只是次数太少看不出来</li></ol><p class="ex">没有证据定罪 ≠ 证明无辜。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c20-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照考研数学一 · 数理统计 参数估计、假设检验</span><span class="tm">约 70 分钟</span><span class="sum">样本、统计量和三大抽样分布；矩估计和最大似然估计的套路；无偏、有效、一致；样本方差为什么除以 n − 1；正态均值和比例的置信区间；假设检验的五步、两类错误、p 值；卡方拟合检验；A/B 测试的陷阱。</span></div>
+    <div class="lyb">
+      <h3>样本和统计量</h3>
+      <p>从总体中独立地抽 <i>X</i>₁, …, <i>X<sub>n</sub></i>（简单随机样本：独立同分布），不含未知参数的函数叫<b>统计量</b>：样本均值 <i>X̄</i>、样本方差 <i>S</i>² = ∑(<i>X<sub>i</sub></i> − <i>X̄</i>)²/(<i>n</i> − 1)。正态总体下有三大抽样分布：χ²(<i>n</i>)（<i>n</i> 个标准正态的平方和）、<i>t</i>(<i>n</i>)、<i>F</i>(<i>m</i>, <i>n</i>)。考研常考的结论：<i>X̄</i> ~ N(μ, σ²/<i>n</i>)；(<i>n</i> − 1)<i>S</i>²/σ² ~ χ²(<i>n</i> − 1)，且与 <i>X̄</i> 独立；(<i>X̄</i> − μ)/(<i>S</i>/√<i>n</i>) ~ <i>t</i>(<i>n</i> − 1)。</p>
+      <h3>点估计</h3>
+      <ul class="plain">
+        <li><b>矩估计</b>：令样本矩等于总体矩，解出参数。例：<i>U</i>(0, θ) 的期望 θ/2，令 <i>X̄</i> = θ/2，θ̂ = 2<i>X̄</i>。</li>
+        <li><b>最大似然估计</b>：似然函数 <i>L</i>(θ) = ∏ <i>f</i>(<i>x<sub>i</sub></i>; θ)，取使它最大的 θ。一般取对数求导令为 0；导数为 0 解不出（或似然单调）时，要直接看单调性。例：伯努利 θ̂ = <i>k</i>/<i>n</i>（主线第 20 步一个个试 θ 也找到了它）；指数分布 λ̂ = 1/<i>X̄</i>；<i>U</i>(0, θ) 的似然 θ<sup>−<i>n</i></sup>（θ ≥ max <i>x<sub>i</sub></i>）随 θ 递减，所以 θ̂ = max <i>X<sub>i</sub></i>。最大似然估计有不变性：<i>g</i>(θ) 的最大似然估计是 <i>g</i>(θ̂)。</li>
+        <li>评价：<b>无偏</b> <i>E</i>(θ̂) = θ；<b>有效</b>（无偏里方差更小）；<b>一致</b>（<i>n</i> → ∞ 时依概率收敛到 θ）。<i>S</i>² 是 σ² 的无偏估计；除以 <i>n</i> 的那个偏小，因为 <i>X̄</i> 是从同一批数据算的，数据离 <i>X̄</i> 比离真正的 μ 近，“用掉了一个自由度”。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>总体密度 <i>f</i>(<i>x</i>; θ) = θ<i>x</i><sup>θ−1</sup>（0 &lt; <i>x</i> &lt; 1，θ &gt; 0），样本 <i>x</i>₁, …, <i>x<sub>n</sub></i>。求 θ 的矩估计和最大似然估计。</p>
+        <details><summary>看解答</summary><div>
+          <p>矩估计：<i>EX</i> = ∫₀¹ θ<i>x</i><sup>θ</sup> d<i>x</i> = θ/(θ + 1)。令 θ/(θ + 1) = <i>X̄</i>，θ̂ = <i>X̄</i>/(1 − <i>X̄</i>)。</p>
+          <p>最大似然：ln <i>L</i> = <i>n</i> ln θ + (θ − 1)∑ ln <i>x<sub>i</sub></i>，求导 <i>n</i>/θ + ∑ ln <i>x<sub>i</sub></i> = 0，θ̂ = −<i>n</i>/∑ ln <i>x<sub>i</sub></i>。两种方法给出的估计一般不同。</p>
+        </div></details>
+      </div>
+      <h3>区间估计</h3>
+      <p>置信水平 1 − α 的置信区间：一个由样本算出的区间，“用这种方法造区间，有 1 − α 的比例能套住真值”（真值是固定的，随机的是区间）。</p>
+      <ul class="plain">
+        <li>正态总体、σ 已知：<i>X̄</i> ± <i>z</i><sub>α/2</sub> σ/√<i>n</i>（95% 时 <i>z</i> = 1.96）。σ 未知：<i>X̄</i> ± <i>t</i><sub>α/2</sub>(<i>n</i> − 1) <i>S</i>/√<i>n</i>。</li>
+        <li>比例（大样本）：<i>p̂</i> ± <i>z</i><sub>α/2</sub>√(<i>p̂</i>(1 − <i>p̂</i>)/<i>n</i>)（主线第 19、20 步）。</li>
+      </ul>
+      <h3>假设检验</h3>
+      <ol class="plain">
+        <li>提出原假设 <i>H</i>₀（通常是“没有差别”）和备择假设 <i>H</i>₁。</li>
+        <li>选检验统计量，写出 <i>H</i>₀ 成立时它的分布。</li>
+        <li>定显著性水平 α（常用 0.05），定拒绝域。</li>
+        <li>算统计量的值（或 p 值）。</li>
+        <li>落在拒绝域（p ≤ α）就拒绝 <i>H</i>₀，否则不能拒绝。</li>
+      </ol>
+      <p>α = <i>P</i>(拒绝 <i>H</i>₀ | <i>H</i>₀ 真)（第一类错误）；β = <i>P</i>(不拒绝 | <i>H</i>₁ 真)（第二类错误），1 − β 叫功效。样本量固定时 α 和 β 此消彼长，只有加大样本量才能两者都降。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）某批灯泡寿命 ~ N(μ, 100²)，厂家称 μ = 1000 小时。抽 25 只，平均 960 小时。在 α = 0.05 下检验 <i>H</i>₀: μ = 1000 对 <i>H</i>₁: μ &lt; 1000。（2）扔骰子 600 次，各点数出现 90、110、95、105、88、112 次，用卡方检验判断是否均匀（5 个自由度、0.05 的临界值 11.07）。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）<i>z</i> = (960 − 1000)/(100/5) = −2。单侧拒绝域 <i>z</i> &lt; −1.645，−2 落在里面，拒绝 <i>H</i>₀：有证据说平均寿命不到 1000 小时。p 值 = Φ(−2) ≈ 0.023。</p>
+          <p>（2）期望每个 100。χ² = (100 + 100 + 25 + 25 + 144 + 144)/100 = 5.38 &lt; 11.07，不能拒绝“均匀”。</p>
+        </div></details>
+      </div>
+      <h3>p 值的误用</h3>
+      <ul class="plain">
+        <li>p 值<b>不是</b>“原假设为真的概率”，也不是“结果是巧合的概率”。它是“假如原假设为真，看到这么极端或更极端数据的概率”（第十六章检察官谬误的同类）。</li>
+        <li><b>多重比较</b>：同时检验 20 个毫无作用的改动，平均有一个会“显著”（20 × 5%）。要么修正（比如邦费罗尼：每个用 α/20），要么事先只定一个主要指标。</li>
+        <li><b>偷看停止</b>：A/B 测试每天看一次，一显著就停，第一类错误会远大于 5%。要事先定好样本量（第十九章的面试题），或者用专门的序贯检验。</li>
+        <li><b>显著不等于重要</b>：样本足够大时，微不足道的差别也会显著。要同时报告效应有多大（置信区间）。</li>
+      </ul>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：偷看停止有多危险</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">import random, math
+from statistics import NormalDist
+r, Z = random.Random(1), NormalDist()
+false_alarm = 0
+for exp in range(1000):                  # 一千次实验，两组其实完全一样
+    a = b = n = 0
+    for day in range(30):                # 每天每组来 100 人，每天看一次结果
+        a += sum(r.random() &lt; .1 for _ in range(100)); b += sum(r.random() &lt; .1 for _ in range(100)); n += 100
+        p = (a + b) / (2 * n); se = math.sqrt(2 * p * (1 - p) / n)
+        if se and 2 * (1 - Z.cdf(abs(a - b) / n / se)) &lt; 0.05:
+            false_alarm += 1; break
+print(false_alarm / 1000)</pre>
+          <p>跑一两分钟。两组明明一样，“一显著就停”却有两三成的实验报了“显著”，远超 5%。</p>
+        </div>
+      </div>
+      <div class="pass" data-id="math-q20b">
+        <div class="qq" data-a="2"><p>U(0, θ) 的最大似然估计是？</p><ol><li>2X̄</li><li>X̄</li><li>max Xᵢ</li></ol><p class="ex">似然 θ⁻ⁿ 递减，θ 取能取的最小值。</p></div>
+        <div class="qq" data-a="1"><p>样本方差为什么除以 n − 1？</p><ol><li>习惯</li><li>为了无偏：X̄ 由同一批数据算出，离差平方和偏小</li><li>为了算得快</li></ol><p class="ex">E(S²) = σ²。</p></div>
+        <div class="qq" data-in="-2"><p>灯泡题的 z 统计量是？</p><p class="ex">(960 − 1000)/(100/√25)。</p></div>
+        <div class="qq" data-a="0"><p>样本量固定时，减小 α 会？</p><ol><li>增大 β</li><li>减小 β</li><li>不影响 β</li></ol><p class="ex">此消彼长，只有加大样本量能同时降。</p></div>
+        <div class="qq" data-a="2"><p>同时检验 20 个无效的改动（α = 0.05），平均有几个会“显著”？</p><ol><li>0 个</li><li>5 个</li><li>1 个</li></ol><p class="ex">多重比较：20 × 0.05。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c20-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">费希尔、奈曼-皮尔逊、德国坦克、可重复性危机</span><span class="tm">约 20 分钟</span><span class="sum">一位女士尝茶；啤酒厂里的“学生”；两种检验思想的争论；用缴获坦克的编号估计产量；p 值滥用和 2016 年美国统计学会的声明。</span></div>
+    <div class="lyb">
+      <h3>尝茶的女士</h3>
+      <p>据费希尔自己的回忆，一位女士声称能尝出一杯奶茶是先倒茶还是先倒奶。怎样检验？准备 8 杯，4 杯先茶、4 杯先奶，随机排好让她尝。如果她只是乱猜，全部说对的概率是 1/C(8, 4) = 1/70。费希尔在 1935 年的《实验设计》里用这个例子讲了随机化、原假设和显著性。他更早在 1925 年的书里推广了“p &lt; 0.05”作为方便的参考线，但他本人并不主张把它当成机械的规则。</p>
+      <p>1908 年，都柏林一家啤酒厂的化学家戈塞特研究小样本（几桶大麦）的统计推断，推出了 <i>t</i> 分布；公司不许员工以真名发表，他署名“学生”，所以叫“学生 <i>t</i> 分布”。1933 年奈曼和皮尔逊提出了另一套框架：事先定 α、比较两个假设、控制两类错误。今天教科书里的“假设检验”其实是费希尔和奈曼-皮尔逊两种思想的混合，两派当年争论得很激烈。</p>
+      <div class="story"><h5>德国坦克问题</h5><p>二战时，盟军想知道德国每月生产多少辆坦克。情报估计每月一千多辆。统计学家换了个办法：缴获的坦克零件上有连续编号。如果编号从 1 到 <i>N</i>，看到的 <i>k</i> 个编号里最大的是 <i>m</i>，<i>N</i> 的一个好的估计是 <i>m</i> + <i>m</i>/<i>k</i> − 1（最大编号加上“编号之间的平均间隔”）。统计估计每月两百多辆。战后查到德国的档案，统计的估计和真实产量非常接近，比情报准得多。这和上面 <i>U</i>(0, θ) 的最大似然估计 max <i>X<sub>i</sub></i> 是一家人，只是做了无偏修正。</p></div>
+      <h3>可重复性危机</h3>
+      <p>2010 年代，心理学、医学等领域的大规模复现项目发现，相当一部分发表过的“显著”结果重复实验时做不出来。原因包括样本小、多重比较、偷看停止、只发表显著的结果。2016 年美国统计学会发表声明，强调 p 值不衡量假设为真的概率，也不衡量效应的大小，科学结论不应只看 p 值是否越过某条线。软件公司做 A/B 测试也会掉进同样的坑。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>R. A. Fisher, <i>Statistical Methods for Research Workers</i>, 1925；<i>The Design of Experiments</i>, 1935。</li>
+          <li>“Student”（W. S. Gosset）, “The Probable Error of a Mean”, <i>Biometrika</i>, 1908。</li>
+          <li>J. Neyman, E. S. Pearson, “On the Problem of the Most Efficient Tests of Statistical Hypotheses”, 1933。</li>
+          <li>R. Ruggles, H. Brodie, “An Empirical Approach to Economic Intelligence in World War II”, <i>JASA</i>, 1947。</li>
+          <li>R. L. Wasserstein, N. A. Lazar, “The ASA Statement on p-Values”, <i>The American Statistician</i>, 2016。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q20c">
+        <div class="qq" data-in="1/70"><p>尝茶的女士如果乱猜，8 杯全部说对的概率是？（写成分数）</p><p class="ex">1/C(8, 4)。</p></div>
+        <div class="qq" data-a="1"><p>“学生 t 分布”为什么叫“学生”？</p><ol><li>它是给学生学的</li><li>作者戈塞特在啤酒厂工作，用了笔名“学生”</li><li>因为它很简单</li></ol><p class="ex">1908 年。</p></div>
+        <div class="qq" data-a="0"><p>德国坦克问题用的是什么数据？</p><ol><li>缴获坦克上的编号</li><li>间谍的报告</li><li>工厂的电报</li></ol><p class="ex">统计的估计比情报准得多。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="20">
+    <div class="mh"><b>主线 · 第 20 步</b><span>哪种策略更好</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>两个比例的 z 检验、p 值、最大似然、卡方拟合检验</i></p>
+      <p>团团更凶（每步 0.6 的机会朝你走）你就更难赢吗？各玩 50 局，差别甚至反了过来，p 值 0.69：看不出来。各玩 400 局，p 值 0.013：可以下结论了。从 300 次挖树的记录里，把 p 一个个试，让记录出现的可能性最大的就是 k/n：最大似然。卡方检验说第 13 步的线性同余生成器“看不出不均匀”，一个故意弄坏的生成器 χ² 高达 1770。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 suan.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>反复做“各玩 50 局再检验”一千次，数一数有几次 p &lt; 0.05（检验的功效），再换成 400 局；在两种团团其实一样（都是 0.5）时做同样的事，数一数“冤枉”了几次，应该接近 5%（第一类错误）；用公式推导伯努利分布的最大似然估计。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>样本 <span class="en" data-say="sample">sample</span></b>从总体里挑出来观察的那一部分。</div>
+    <div data-l="1"><b>估计 <span class="en" data-say="estimate">estimate</span></b>从样本猜总体的数。</div>
+    <div data-l="1"><b>假设检验 <span class="en" data-say="hypothesis test">hypothesis test</span></b>判断“是不是巧合”的方法。</div>
+    <div data-l="1"><b>p 值 <span class="en" data-say="p-value">p-value</span></b>假装是巧合时，碰到这么极端结果的可能性。</div>
+    <div data-l="2"><b>最大似然估计 <span class="en" data-say="maximum likelihood estimate">MLE</span></b>让数据出现的可能性最大的参数。</div>
+    <div data-l="2"><b>无偏 <span class="en" data-say="unbiased">unbiased</span></b>估计量的期望等于真值。</div>
+    <div data-l="2"><b>置信区间 <span class="en" data-say="confidence interval">confidence interval</span></b>有一定把握套住真值的区间。</div>
+    <div data-l="2"><b>第一类错误 <span class="en" data-say="type I error">type I error</span></b>原假设真却拒绝了它。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>搅匀了尝一勺：随机的样本能代表总体。判断巧合：先假装是巧合，算碰上这么极端的可能性。会冤枉好人，也会放过坏人；没发现差别不等于没有差别。</div>
+    <div><i>第二层带走</i>矩估计令样本矩等于总体矩，最大似然取对数求导（或看单调）；S² 除以 n − 1 才无偏；X̄ ± 1.96σ/√n；检验五步，α 和 β 此消彼长；p 值不是假设为真的概率，警惕多重比较和偷看停止。</div>
+    <div><i>第三层带走</i>尝茶的女士、啤酒厂的“学生”、两派的争论；坦克编号胜过情报；可重复性危机让人们重新审视 p 值。</div>
+  </div>
+</section>

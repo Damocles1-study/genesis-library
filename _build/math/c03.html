@@ -1,0 +1,207 @@
+<section class="chap" id="c17" data-vol="卷五 · 期">
+  <div class="chead">
+    <div class="big">期</div>
+    <div>
+      <div class="no">卷五 · 第十七章</div>
+      <h2>随机变量和期望</h2>
+      <dl><dt>讲什么</dt><dd>一个随机的数；平均能得多少（期望）；忽高忽低有多厉害（方差）；二项分布：挖 20 棵树掉几个苹果；几何分布：要等多久；泊松分布；期望可以直接加；集齐五种掉落；生日问题和散列撞车</dd><dt>装置</dt><dd>挖树掉苹果；生日问题</dd></dl>
+      <div class="crs" data-c="概率 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c17-1">第一层 · 40 分钟</a><a data-l="2" href="#c17-2">第二层 · 65 分钟</a><a data-l="3" href="#c17-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我想集齐五种掉落：苹果、树苗、木棍、羽毛、种子。每挖一次随便掉一种。我挖了八次，还差一种！</span></div>
+    <div class="l"><i class="j">舅</i><span>五种都集齐，平均要挖十一次多。最后那一种最难等：前面一挖就是新的，最后一种五次里才中一次。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>算一个小游戏“平均能得几分”，说出期望和“最常见的结果”不一样。</li>
+      <li><span class="lg lg1">一</span>说出挖树掉苹果、等第一个苹果、集齐五种掉落大约要多少次，说出 23 个人里为什么常有人同一天生日。</li>
+      <li><span class="lg lg2">二</span>写出分布律，求期望和方差，熟记 0-1、二项、几何、泊松、超几何分布的期望和方差。</li>
+      <li><span class="lg lg2">二</span>用示性变量和期望的线性性算随机快排的比较次数、散列表的冲突。</li>
+      <li><span class="lg lg3">三</span>说出圣彼得堡悖论、普鲁士骑兵被马踢死的数据和布隆过滤器。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c17-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十五章的第一层，平均数</span><span class="tm">约 40 分钟</span></div>
+    <div class="lyb">
+      <h3>一个随机的数</h3>
+      <p>扔一个骰子得到的点数、挖 20 棵树掉的苹果数、等第一个苹果要挖的次数：这些都是“还没发生时说不准是几”的数，叫<b>随机变量</b>。我们关心两件事：它最可能是几，它<b>平均</b>是几。</p>
+      <h3>平均能得几分</h3>
+      <p>一个游戏：扔一个骰子，扔出 6 得 10 分，扔出别的得 1 分。玩很多次，平均一次得几分？玩 600 次，大约 100 次得 10 分，500 次得 1 分，一共约 1000 + 500 = 1500 分，平均每次 2.5 分。直接算：</p>
+      <div class="eq">平均 = 10 × 1/6 + 1 × 5/6 = 15/6 = 2.5</div>
+      <p>每个可能的结果，乘上它的可能性，再加起来：这叫<b>期望</b>。注意：你一次也得不到 2.5 分（只能得 1 分或 10 分）。期望不是“最可能得几分”，而是“玩很多次的平均”。</p>
+      <p>如果这个游戏每玩一次要交 3 分，你愿意玩吗？期望 2.5 &lt; 3，玩得越多亏得越多。彩票和赌场的游戏，期望都是让你亏的。</p>
+
+      <h3>挖 20 棵树掉几个苹果</h3>
+      <p>每棵树十次里大约掉一次苹果（可能性 0.1）。挖 20 棵，平均掉 20 × 0.1 = 2 个。可每次真挖起来，可能掉 0 个，也可能掉 5 个。下面的装置把“掉几个”的可能性都画出来。</p>
+      <div class="fig" id="dropFig">
+        <div class="fig-label">装置 · 第十七章 · 一</div>
+        <h4>挖树掉苹果</h4>
+        <p class="how">改挖几棵、掉苹果的机会。横线是公式算出的可能性（二项分布），柱子是“挖一千遍”的结果。红色竖线是期望（平均）。再看“要等多久”：挖到第一个苹果要挖几棵（几何分布）。</p>
+        <div class="row" data-k="mode"></div>
+        <label class="lab">挖几棵 <i>n</i>：<b id="drNO"></b></label><input type="range" id="drN" min="1" max="40" step="1" value="20">
+        <label class="lab">每棵掉苹果的机会 <i>p</i>：<b id="drPO"></b></label><input type="range" id="drP" min="1" max="60" step="1" value="10">
+        <div class="row"><button class="btn" data-x="sim">挖一千遍</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 230" role="img" aria-label="掉苹果个数的分布"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>要等多久，集齐要多久</h3>
+      <ul class="plain">
+        <li><b>等第一个苹果</b>：每次机会 1/10，平均要挖 10 次。机会是 1/<i>k</i>，平均就要等 <i>k</i> 次。</li>
+        <li><b>集齐五种掉落</b>：第一次挖一定是新的（1 次）；第二种，五种里有四种是新的，平均要 5/4 次；第三种 5/3 次；第四种 5/2 次；最后一种 5/1 = 5 次。加起来 1 + 1.25 + 1.67 + 2.5 + 5 ≈ 11.4 次。最后一种最难等！</li>
+      </ul>
+      <p>这里用了一个很方便的事实：<b>平均可以一段一段地加</b>。整个过程分成几段，每段的平均加起来，就是全部的平均。</p>
+
+      <h3>23 个人</h3>
+      <p>一个班 23 个人，有两个人同一天过生日的机会有多大？很多人猜很小，因为一年有 365 天。其实超过一半！因为要比的不是“和我同一天”，而是“任意两个人”：23 个人能配成 23 × 22 ÷ 2 = 253 对，每一对都有机会撞上。</p>
+      <div class="fig" id="bdayFig">
+        <div class="fig-label">装置 · 第十七章 · 二</div>
+        <h4>生日问题</h4>
+        <p class="how">拖滑块改班上的人数，曲线上的点就是“至少两人同一天生日”的可能性。点“随便来一个班”，电脑给每个人随便安排一个生日，看看有没有撞上的（撞上的标红）。</p>
+        <label class="lab">人数：<b id="bdNO"></b></label><input type="range" id="bdN" min="2" max="80" step="1" value="23">
+        <div class="row"><button class="btn" data-x="class">随便来一个班</button><button class="btn" data-x="many">来一千个班</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 220" role="img" aria-label="生日问题的曲线"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《链与树》第二十三章的散列表：东西按名字算出一个抽屉号放进去。生日问题说明，抽屉再多，东西放到“抽屉数的平方根”那么多时，就很可能撞车了。所以散列表一定要会处理冲突。第零章的面试题里，32 位的散列值放到约六万多个就常撞，就是这个道理（主线第 17 步算出来过半要 77164 个）。</p>
+      </div>
+      <div class="task" data-id="math-t17a">
+        <div class="th"><b>问一问，算一算</b></div>
+        <div class="tb"><p>（1）问一问班上同学的生日（只问月和日），看看有没有两人同一天。（2）设计一个扔骰子的小游戏，让它的期望正好是 0（比如扔出几点得多少分、交多少分），和家人玩二十次，记下最后的总分。</p></div>
+      </div>
+      <div class="pass" data-id="math-q17a">
+        <div class="qq" data-in="2.5"><p>扔骰子：6 点得 10 分，其他得 1 分。期望是几分？</p><p class="ex">10 × 1/6 + 1 × 5/6 = 2.5。</p></div>
+        <div class="qq" data-a="1"><p>期望 2.5 分的意思是？</p><ol><li>每次都得 2.5 分</li><li>玩很多次，平均每次 2.5 分</li><li>最常得 2.5 分</li></ol><p class="ex">一次也得不到 2.5 分。</p></div>
+        <div class="qq" data-in="2"><p>挖 20 棵树，每棵掉苹果的机会 0.1，平均掉几个？</p><p class="ex">20 × 0.1 = 2。</p></div>
+        <div class="qq" data-in="10"><p>每次机会 1/10，平均要挖几次才得到第一个苹果？</p><p class="ex">机会 1/k，平均等 k 次。</p></div>
+        <div class="qq" data-a="2"><p>23 个人里至少两人同一天生日的机会大约是？</p><ol><li>6%</li><li>23%</li><li>超过 50%</li></ol><p class="ex">253 对人，每对都可能撞上。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c17-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照考研数学 · 概率论第二、四章 离散型随机变量、数字特征</span><span class="tm">约 65 分钟</span><span class="sum">分布律和分布函数；期望和方差的定义与性质；五种常见离散分布表；泊松近似；示性变量和线性性；随机快排的期望比较次数；散列表的期望链长；生日界。</span></div>
+    <div class="lyb">
+      <h3>定义</h3>
+      <p>离散型随机变量 <i>X</i> 的<b>分布律</b> <i>P</i>(<i>X</i> = <i>x<sub>k</sub></i>) = <i>p<sub>k</sub></i>，∑<i>p<sub>k</sub></i> = 1；<b>分布函数</b> <i>F</i>(<i>x</i>) = <i>P</i>(<i>X</i> ≤ <i>x</i>)，单调不减、右连续。</p>
+      <ul class="plain">
+        <li><b>期望</b> <i>E</i>(<i>X</i>) = ∑ <i>x<sub>k</sub>p<sub>k</sub></i>；函数的期望 <i>E</i>(<i>g</i>(<i>X</i>)) = ∑ <i>g</i>(<i>x<sub>k</sub></i>)<i>p<sub>k</sub></i>（不必先求 <i>g</i>(<i>X</i>) 的分布）。</li>
+        <li><b>方差</b> <i>D</i>(<i>X</i>) = <i>E</i>[(<i>X</i> − <i>EX</i>)²] = <i>E</i>(<i>X</i>²) − (<i>EX</i>)²，标准差是它的平方根。</li>
+        <li>性质：<i>E</i>(<i>aX</i> + <i>b</i>) = <i>aEX</i> + <i>b</i>；<i>E</i>(<i>X</i> + <i>Y</i>) = <i>EX</i> + <i>EY</i>（<b>永远成立</b>，不要求独立）；<i>D</i>(<i>aX</i> + <i>b</i>) = <i>a</i>²<i>DX</i>；<i>X</i>、<i>Y</i> 独立时 <i>D</i>(<i>X</i> + <i>Y</i>) = <i>DX</i> + <i>DY</i>、<i>E</i>(<i>XY</i>) = <i>EX</i> · <i>EY</i>。</li>
+      </ul>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>分布</th><th>分布律</th><th>期望</th><th>方差</th><th>例子</th></tr>
+          <tr><td>0-1 分布 B(1, <i>p</i>)</td><td><i>P</i>(1) = <i>p</i></td><td><i>p</i></td><td><i>p</i>(1 − <i>p</i>)</td><td>挖一棵树掉不掉</td></tr>
+          <tr><td>二项 B(<i>n</i>, <i>p</i>)</td><td>C(<i>n</i>, <i>k</i>)<i>p<sup>k</sup></i>(1 − <i>p</i>)<sup><i>n</i>−<i>k</i></sup></td><td><i>np</i></td><td><i>np</i>(1 − <i>p</i>)</td><td>挖 <i>n</i> 棵掉几个</td></tr>
+          <tr><td>几何 G(<i>p</i>)</td><td>(1 − <i>p</i>)<sup><i>k</i>−1</sup><i>p</i>，<i>k</i> ≥ 1</td><td>1/<i>p</i></td><td>(1 − <i>p</i>)/<i>p</i>²</td><td>第几次才成功</td></tr>
+          <tr><td>泊松 P(λ)</td><td>λ<sup><i>k</i></sup>e<sup>−λ</sup>/<i>k</i>!</td><td>λ</td><td>λ</td><td>一小时来几个请求</td></tr>
+          <tr><td>超几何 H(<i>N</i>, <i>M</i>, <i>n</i>)</td><td>C(<i>M</i>, <i>k</i>)C(<i>N</i> − <i>M</i>, <i>n</i> − <i>k</i>)/C(<i>N</i>, <i>n</i>)</td><td><i>nM</i>/<i>N</i></td><td>（较繁，略）</td><td>不放回地抽次品</td></tr>
+        </table>
+      </div>
+      <p><b>泊松近似</b>：<i>n</i> 大、<i>p</i> 小、<i>np</i> = λ 适中时，B(<i>n</i>, <i>p</i>) ≈ P(λ)。几何分布有<b>无记忆性</b>：<i>P</i>(<i>X</i> &gt; <i>m</i> + <i>n</i> | <i>X</i> &gt; <i>m</i>) = <i>P</i>(<i>X</i> &gt; <i>n</i>)，硬币不记得前面失败了几次（封面装置的道理）。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）<i>X</i> ~ B(10, 0.3)，求 <i>E</i>(2<i>X</i> + 1)、<i>D</i>(2<i>X</i> + 1)。（2）连续扔一枚公平的硬币，直到连着出现两次正面为止，平均要扔几次？（3）集齐 <i>n</i> 种卡片平均要抽几张？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）<i>EX</i> = 3，<i>DX</i> = 2.1；<i>E</i>(2<i>X</i> + 1) = 7，<i>D</i>(2<i>X</i> + 1) = 4 × 2.1 = 8.4。</p>
+          <p>（2）设从头开始平均要 <i>a</i> 次，刚出了一次正面时平均还要 <i>b</i> 次。<i>a</i> = 1 + <i>b</i>/2 + <i>a</i>/2，<i>b</i> = 1 + 0/2 + <i>a</i>/2。解得 <i>a</i> = 6。这种“按第一步分情况列方程”的办法，就是第二十一章马尔可夫链的首达时间。</p>
+          <p>（3）已有 <i>i</i> 种时，抽到新卡的概率 (<i>n</i> − <i>i</i>)/<i>n</i>，等待次数是几何分布，期望 <i>n</i>/(<i>n</i> − <i>i</i>)。由线性性，总期望 <i>n</i>(1 + 1/2 + … + 1/<i>n</i>) = <i>nH<sub>n</sub></i> ≈ <i>n</i> ln <i>n</i>。<i>n</i> = 5 时 11.42（主线第 17 步）。</p>
+        </div></details>
+      </div>
+      <h3>示性变量：把复杂的数拆成很多个 0 和 1</h3>
+      <p>要求一个“数个数”的随机变量的期望，把它写成很多个示性变量 <i>I<sub>j</sub></i>（事件发生为 1，不发生为 0）之和，<i>E</i>(<i>I<sub>j</sub></i>) = <i>P</i>(事件)，再相加。不需要独立！</p>
+      <ul class="plain">
+        <li><b>随便打乱 <i>n</i> 个人，平均几个人站回原位</b>：<i>I<sub>j</sub></i> = 第 <i>j</i> 人在原位，<i>P</i> = 1/<i>n</i>，加起来恰好 1，和 <i>n</i> 无关。</li>
+        <li><b>散列表</b>：<i>n</i> 个关键字均匀地散进 <i>m</i> 个槽，查一个不存在的关键字，平均要比较的链长是 <i>n</i>/<i>m</i> = α（装填因子）。</li>
+        <li><b>随机快排</b>：排好序后第 <i>i</i> 小和第 <i>j</i> 小的元素被比较过，当且仅当它们之间的 <i>j</i> − <i>i</i> + 1 个元素里第一个被选作枢轴的是它俩之一，概率 2/(<i>j</i> − <i>i</i> + 1)。期望比较次数 ∑<sub><i>i</i>&lt;<i>j</i></sub> 2/(<i>j</i> − <i>i</i> + 1) ≈ 2<i>n</i> ln <i>n</i> ≈ 1.39 <i>n</i> log₂ <i>n</i>（《链与树》<a href="../tree/four.html#c26">第二十六章</a>）。</li>
+      </ul>
+      <h3>生日界</h3>
+      <p><i>n</i> 个东西放进 <i>N</i> 个格子，都不撞的概率 ∏(1 − <i>k</i>/<i>N</i>) ≈ e<sup>−<i>n</i>²/(2<i>N</i>)</sup>。所以撞车概率过半大约在 <i>n</i> ≈ 1.18√<i>N</i>。密码学里的“生日攻击”：一个 <i>b</i> 位的散列函数，找两个散列值相同的输入只要试约 2<sup><i>b</i>/2</sup> 次，所以要 128 位的安全强度，散列值至少要 256 位。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：math.comb 算分布，random 验证</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">import math, random
+n, p = 20, 0.1
+pmf = [math.comb(n, k) * p**k * (1 - p)**(n - k) for k in range(n + 1)]
+print(sum(k * q for k, q in enumerate(pmf)), sum(k * k * q for k, q in enumerate(pmf)) - 2**2)
+lam = n * p
+print([round(math.comb(n, k) * p**k * (1-p)**(n-k), 3) for k in range(5)])
+print([round(lam**k * math.exp(-lam) / math.factorial(k), 3) for k in range(5)])</pre>
+          <p>第一行打印期望 2 和方差 1.8；后两行比较二项分布和泊松近似：<i>p</i> = 0.1 时已经相当接近，<i>p</i> 越小越像。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>一个数据流很长，长度事先不知道，只能扫一遍、只能存一个元素，怎样从中等概率地随机选出一个？</p>
+        <details><summary>看要点</summary><div><p>蓄水池抽样：读到第 <i>i</i> 个元素时，以 1/<i>i</i> 的概率用它替换手里的那个。证明：第 <i>i</i> 个元素最后留下的概率 = 它被选中的 1/<i>i</i> × 之后每一步都不被替换的 ∏<sub><i>j</i>&gt;<i>i</i></sub> (1 − 1/<i>j</i>) = 1/<i>i</i> × <i>i</i>/<i>n</i> = 1/<i>n</i>。推广到选 <i>k</i> 个：第 <i>i</i> 个（<i>i</i> &gt; <i>k</i>）以 <i>k</i>/<i>i</i> 的概率进来，随机替换一个。</p></div></details>
+      </div>
+      <div class="pass" data-id="math-q17b">
+        <div class="qq" data-in="8.4"><p>X ~ B(10, 0.3)，D(2X + 1) = ？</p><p class="ex">4 × 10 × 0.3 × 0.7。</p></div>
+        <div class="qq" data-in="6"><p>扔公平硬币直到连着两次正面，平均扔几次？</p><p class="ex">a = 1 + b/2 + a/2，b = 1 + a/2。</p></div>
+        <div class="qq" data-a="0"><p>E(X + Y) = EX + EY 需要 X、Y 独立吗？</p><ol><li>不需要</li><li>需要</li></ol><p class="ex">线性性永远成立；方差的加法才要独立（不相关）。</p></div>
+        <div class="qq" data-a="2"><p>泊松分布 P(λ) 的方差是？</p><ol><li>λ²</li><li>√λ</li><li>λ</li></ol><p class="ex">期望和方差都是 λ。</p></div>
+        <div class="qq" data-a="1"><p>随机快排的期望比较次数大约是？</p><ol><li>n²/2</li><li>2n ln n</li><li>n</li></ol><p class="ex">示性变量相加。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c17-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">圣彼得堡、马踢死的骑兵、布隆过滤器</span><span class="tm">约 20 分钟</span><span class="sum">期望无穷大的赌局，为什么没人愿意付很多钱；鲍特凯维奇的普鲁士骑兵数据让泊松分布出名；布隆过滤器的假阳性率 (1 − e^(−kn/m))^k；随机化算法。</span></div>
+    <div class="lyb">
+      <h3>圣彼得堡悖论</h3>
+      <p>一个赌局：扔硬币直到出现正面，第 <i>k</i> 次才出现就得 2<sup><i>k</i></sup> 元。期望 = ∑ 2<sup><i>k</i></sup>/2<sup><i>k</i></sup> = 1 + 1 + 1 + … = 无穷大。可几乎没人愿意花一百元玩一次。丹尼尔·伯努利 1738 年在圣彼得堡发表的论文里提出：人在乎的不是钱本身，而是钱带来的“效用”，多出来的钱越多，效用增加得越慢。这成了经济学里“效用”的起点；另一种解释是：真实的庄家不可能付得起天文数字。</p>
+      <div class="story"><h5>被马踢死的骑兵</h5><p>泊松在 1837 年推导出这个分布，但很少有人注意。1898 年，统计学家鲍特凯维奇整理了普鲁士 14 个骑兵军团 20 年里每年被马踢死的人数：大多数年份是 0 个，有时 1 个，偶尔 2 个以上，和泊松分布吻合得很好。它从此成了“稀有事件计数”的标准模型：一分钟里到达服务器的请求数、一页书里的错别字数、一块芯片上的缺陷数。《调度》和《包》里的排队模型，常常假设到达是泊松的。</p></div>
+      <h3>用概率换空间：布隆过滤器</h3>
+      <p>想快速判断“这个网址是不是坏网址”，坏网址有十亿个，存不下。布隆过滤器（1970）用一个 <i>m</i> 位的位向量和 <i>k</i> 个散列函数：加入一个元素就把 <i>k</i> 个位置 1；查询时 <i>k</i> 个位都是 1 才说“可能在”。它从不漏报，但会误报：放了 <i>n</i> 个元素后，某一位还是 0 的概率约 e<sup>−<i>kn</i>/<i>m</i></sup>，误报率约 (1 − e<sup>−<i>kn</i>/<i>m</i></sup>)<sup><i>k</i></sup>，取 <i>k</i> = (<i>m</i>/<i>n</i>) ln 2 时最小。每个元素只用约 10 位，误报率就能压到 1% 左右。这是“用一点出错的可能，换大量的空间和时间”的典型，随机化算法（随机快排、跳表、米勒-拉宾）都是这个思路。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>D. Bernoulli, “Specimen Theoriae Novae de Mensura Sortis”, 1738。</li>
+          <li>L. von Bortkiewicz, <i>Das Gesetz der kleinen Zahlen</i>, 1898。</li>
+          <li>B. H. Bloom, “Space/Time Trade-offs in Hash Coding with Allowable Errors”, <i>CACM</i>, 1970。</li>
+          <li>R. Motwani, P. Raghavan,《随机化算法》；M. Mitzenmacher, E. Upfal,《概率与计算》。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q17c">
+        <div class="qq" data-a="1"><p>伯努利怎样解释圣彼得堡悖论？</p><ol><li>期望算错了</li><li>人在乎的是钱的效用，钱越多效用涨得越慢</li><li>硬币不公平</li></ol><p class="ex">效用的起点。</p></div>
+        <div class="qq" data-a="0"><p>布隆过滤器会出哪种错？</p><ol><li>只会误报（说在，其实不在）</li><li>只会漏报</li><li>两种都会</li></ol><p class="ex">位都是 1 可能是别人置的。</p></div>
+        <div class="qq" data-a="2"><p>鲍特凯维奇用什么数据展示了泊松分布？</p><ol><li>彩票中奖</li><li>出生人数</li><li>普鲁士骑兵被马踢死的人数</li></ol><p class="ex">1898 年。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="17">
+    <div class="mh"><b>主线 · 第 17 步</b><span>掉落和期望</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>二项分布、几何分布、期望和方差、集卡问题、期望的线性性、生日问题</i></p>
+      <p>挖 20 棵树、每棵十分之一的机会掉苹果：掉几个是二项分布，期望 2、方差 1.8，两万次模拟和公式对得上。挖到第一个苹果平均要挖 10 棵（几何分布）。五种掉落集齐平均 11.42 次。打乱 10 个人，平均正好 1 个人站回原位：每人 1/10，期望可以直接加。23 个人里两人同一天生日的机会过半；32 位散列值放到 77164 个就很可能撞车。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 suan.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>推导几何分布的期望 1/p（用错位相减或“第一次成功后重新开始”的递推）；推导集卡问题的期望 nHₙ，再算它的方差；把生日问题的近似 1 − e^(−n²/2N) 和精确值放在一张表里比较。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>随机变量 <span class="en" data-say="random variable">random variable</span></b>还没发生时说不准是几的数。</div>
+    <div data-l="1"><b>期望 <span class="en" data-say="expected value">expected value</span></b>每个结果乘上它的可能性再加起来；很多次的平均。</div>
+    <div data-l="1"><b>二项分布 <span class="en" data-say="binomial distribution">binomial</span></b>做 n 次、每次机会 p，成功几次。</div>
+    <div data-l="1"><b>生日问题 <span class="en" data-say="birthday problem">birthday problem</span></b>人不多时就很可能有人同一天生日。</div>
+    <div data-l="2"><b>方差 <span class="en" data-say="variance">variance</span></b>离期望有多远的平方的平均。</div>
+    <div data-l="2"><b>几何分布 <span class="en" data-say="geometric distribution">geometric</span></b>第几次才第一次成功。</div>
+    <div data-l="2"><b>泊松分布 <span class="en" data-say="Poisson distribution">Poisson</span></b>稀有事件发生的次数。</div>
+    <div data-l="2"><b>示性变量 <span class="en" data-say="indicator variable">indicator</span></b>事件发生为 1，不发生为 0。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>期望 = 结果乘可能性再加起来，是很多次的平均，不是最可能的那个。机会 1/k 平均等 k 次；集齐五种约 11 次；23 个人就常有人同一天生日。</div>
+    <div><i>第二层带走</i>E 线性永远成立，D 相加要独立；二项 np、np(1−p)，几何 1/p，泊松 λ、λ；示性变量拆开算：快排 2n ln n、散列链长 α；生日界 1.18√N。</div>
+    <div><i>第三层带走</i>期望无穷大的赌局没人愿意多付钱：效用；泊松分布从马踢死骑兵的数据出名；布隆过滤器用一点误报换大量空间。</div>
+  </div>
+</section>

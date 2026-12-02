@@ -1,0 +1,202 @@
+<section class="chap" id="c21" data-vol="卷六 · 链">
+  <div class="chead">
+    <div class="big">链</div>
+    <div>
+      <div class="no">卷六 · 第二十一章</div>
+      <h2>马尔可夫链</h2>
+      <dl><dt>讲什么</dt><dd>下一步只看现在；状态和转移表；走很久以后的比例会稳定（平稳分布）；为什么有时稳定不下来；走到终点要几步；赌徒破产；网页排名；用马尔可夫链写“像样的”句子</dd><dt>装置</dt><dd>明天的天气；团团最爱待在哪儿</dd></dl>
+      <div class="crs" data-c="概率 线代 网络"></div>
+      <div class="lvs"><a data-l="1" href="#c21-1">第一层 · 35 分钟</a><a data-l="2" href="#c21-2">第二层 · 65 分钟</a><a data-l="3" href="#c21-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>团团每一步都随便走。那它会不会有“最喜欢待的地方”？</span></div>
+    <div class="l"><i class="j">舅</i><span>会。让它走上很久，数一数它在每一格待了多少时间：比例会稳定下来，而且能算出来。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用一张转移表描述“下一步只看现在”的随机过程，算出两天后的天气可能性。</li>
+      <li><span class="lg lg1">一</span>说出“走很久以后的比例”为什么会稳定，网页排名大概是怎样算的。</li>
+      <li><span class="lg lg2">二</span>写转移矩阵，用 Pⁿ 求 n 步转移，解 πP = π 求平稳分布，判断不可约和周期性。</li>
+      <li><span class="lg lg2">二</span>用“按第一步分情况”的方程求吸收概率和期望步数，写出网页排名的公式。</li>
+      <li><span class="lg lg3">三</span>说出马尔可夫数字母的故事、MCMC、网页排名的论文和 n 元语言模型。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c21-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十六章的第一层</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>下一步只看现在</h3>
+      <p>团团在一格上，下一步从能走的邻居里随便挑一个。它不记得自己以前走过哪儿，下一步<b>只看现在在哪儿</b>。这种随机过程叫<b>马尔可夫链</b>。很多事情都可以近似地这样看：明天的天气大致只看今天，下一个词大致只看前一个词，下一次点哪个网页只看现在在哪个网页。</p>
+      <h3>一张转移表</h3>
+      <p>假设：今天晴，明天 8 成晴、2 成雨；今天雨，明天 4 成晴、6 成雨。写成一张表：</p>
+      <div class="tbl">
+        <table class="t c">
+          <tr><th>今天 \ 明天</th><th>晴</th><th>雨</th></tr>
+          <tr><td>晴</td><td>0.8</td><td>0.2</td></tr>
+          <tr><td>雨</td><td>0.4</td><td>0.6</td></tr>
+        </table>
+      </div>
+      <p>今天晴，后天晴的可能性是多少？分两种情况（第十六章的“分情况再加起来”）：明天晴、后天晴：0.8 × 0.8 = 0.64；明天雨、后天晴：0.2 × 0.4 = 0.08。合起来 0.72。</p>
+      <div class="fig" id="weatherFig">
+        <div class="fig-label">装置 · 第二十一章 · 一</div>
+        <h4>明天的天气</h4>
+        <p class="how">拖滑块改转移表。上图是“第几天是晴天的可能性”：不管第一天是晴是雨，几天以后都会稳定到同一个数。下面是电脑按这张表随便“过”100 天的天气。</p>
+        <label class="lab">今天晴，明天还晴的可能性：<b id="wtAO"></b></label><input type="range" id="wtA" min="0" max="100" step="5" value="80">
+        <label class="lab">今天雨，明天转晴的可能性：<b id="wtBO"></b></label><input type="range" id="wtB" min="0" max="100" step="5" value="40">
+        <div class="row"><button class="btn" data-x="sim">再过 100 天</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 230" role="img" aria-label="晴天的可能性随天数的变化"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>走很久以后</h3>
+      <p>上面的装置里，第一天不管晴雨，过了一周左右，“晴天的可能性”就稳定在 2/3。这个稳定下来的样子叫<b>平稳分布</b>：如果今天晴的可能性是 2/3，明天也还是 2/3，后天也是。它也是“过很多很多天，晴天占的比例”。</p>
+      <p>团团在岛上随便走，也有一个平稳分布。主线第 21 步发现了一个漂亮的答案：团团待在某一格的时间比例，正好和这一格的<b>邻居数</b>成正比。邻居多的格子（四面都能走），它路过得多。</p>
+      <div class="fig" id="hauntFig">
+        <div class="fig-label">装置 · 第二十一章 · 二</div>
+        <h4>团团最爱待在哪儿</h4>
+        <p class="how">团团从窝里出发随便走。格子越红，它到目前为止在那儿待得越久。点“走一万步”，再打开“显示邻居数”对照：最红的格子，是不是邻居最多的？</p>
+        <div class="row"><button class="btn pri" data-x="walk">走一万步</button><button class="btn" data-x="nb">显示邻居数</button><button class="btn" data-x="reset">重来</button></div>
+        <div data-k="map"></div>
+        <div class="say"></div>
+      </div>
+      <h3>稳定不下来的时候</h3>
+      <p>岛上的格子像国际象棋盘一样分黑白两色（第十一章的二分图），团团每走一步都换一种颜色。所以如果只看“第 100 步在哪儿”，它一定在和出发点同色的格子上；第 101 步一定在另一种颜色上：分布在两种样子之间来回跳，永远稳定不下来。让团团每步有一半机会原地发呆，跳的毛病就治好了。（数“待过的时间”不受这个影响，所以上面的装置照样能看出规律。）</p>
+
+      <h3>网页排名</h3>
+      <p>一个人在网上随便点链接，从一个网页跳到它链接的某个网页，偶尔厌烦了就随便打开一个网页。走很久以后，他停留在各个网页的时间比例，就是这个网页的“重要程度”：被很多网页链接、尤其是被重要的网页链接的网页，会被访问得更多。这就是搜索引擎早年的网页排名算法的想法。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>第七章团团的状态机：睡、逛、追、逃，碰到事件就换状态。如果事件是随机发生的（比如每一回合有一成机会天黑），状态机就变成了马尔可夫链。《调度》里的多级反馈队列、《包》里的退避，也都可以用马尔可夫链来分析。</p>
+      </div>
+      <div class="task" data-id="math-t21a">
+        <div class="th"><b>记天气</b></div>
+        <div class="tb"><p>连续记两周的天气（只记晴或不晴）。数一数“今天晴、明天也晴”有几次，“今天晴、明天不晴”有几次……自己做一张转移表，填进装置里，看看平稳分布是多少，和你记的晴天比例差得多不多。</p></div>
+      </div>
+      <div class="pass" data-id="math-q21a">
+        <div class="qq" data-a="1"><p>马尔可夫链的“下一步”取决于？</p><ol><li>以前走过的所有地方</li><li>只看现在在哪儿</li><li>完全随机，和现在无关</li></ol><p class="ex">没有更早的记性。</p></div>
+        <div class="qq" data-in="0.72"><p>晴转晴 0.8、晴转雨 0.2、雨转晴 0.4。今天晴，后天晴的可能性？</p><p class="ex">0.8 × 0.8 + 0.2 × 0.4。</p></div>
+        <div class="qq" data-a="0"><p>平稳分布的意思是？</p><ol><li>今天是这个分布，明天还是这个分布</li><li>天气不再变化</li><li>每天都晴</li></ol><p class="ex">分布不变，天气照样在变。</p></div>
+        <div class="qq" data-a="2"><p>团团在哪种格子待得最多？</p><ol><li>离窝最近的</li><li>沙子上</li><li>邻居最多的</li></ol><p class="ex">时间比例和邻居数成正比。</p></div>
+        <div class="qq" data-a="1"><p>网页排名高的网页通常是？</p><ol><li>字最多的</li><li>被很多网页（尤其是重要的网页）链接的</li><li>最新的</li></ol><p class="ex">随便点链接的人常常到那儿。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c21-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照随机过程入门；线性代数预告</span><span class="tm">约 65 分钟</span><span class="sum">马尔可夫性和转移矩阵；n 步转移 Pⁿ；不可约、周期、吸收态；平稳分布 πP = π 和收敛定理；无向图随机走的平稳分布；吸收概率和期望步数；赌徒破产；网页排名的公式。</span></div>
+    <div class="lyb">
+      <h3>转移矩阵</h3>
+      <p>马尔可夫性：<i>P</i>(<i>X</i><sub><i>n</i>+1</sub> = <i>j</i> | <i>X<sub>n</sub></i> = <i>i</i>, <i>X</i><sub><i>n</i>−1</sub>, …) = <i>P</i>(<i>X</i><sub><i>n</i>+1</sub> = <i>j</i> | <i>X<sub>n</sub></i> = <i>i</i>) = <i>p<sub>ij</sub></i>（时齐时与 <i>n</i> 无关）。转移矩阵 <i>P</i> = (<i>p<sub>ij</sub></i>)，每一行和为 1。若第 <i>n</i> 步的分布是行向量 μ<sub><i>n</i></sub>，则 μ<sub><i>n</i>+1</sub> = μ<sub><i>n</i></sub><i>P</i>，μ<sub><i>n</i></sub> = μ₀<i>P<sup>n</sup></i>；<i>n</i> 步转移概率就是 <i>P<sup>n</sup></i> 的元素（切普曼-柯尔莫哥洛夫方程：<i>P</i><sup><i>m</i>+<i>n</i></sup> = <i>P<sup>m</sup>P<sup>n</sup></i>）。矩阵乘法在第二十三章细讲；这里只要知道“分布乘一次 <i>P</i> 就是走一步”。</p>
+      <h3>平稳分布和收敛</h3>
+      <ul class="plain">
+        <li><b>平稳分布</b>：满足 π<i>P</i> = π、∑π<sub><i>i</i></sub> = 1 的概率向量（第二十六章会看到：它是 <i>P</i> 的转置对应特征值 1 的特征向量）。</li>
+        <li><b>不可约</b>：任意两个状态互相可达。有限、不可约的链有唯一的平稳分布，而且 π<sub><i>i</i></sub> = 1/（从 <i>i</i> 出发第一次回到 <i>i</i> 的平均步数）。</li>
+        <li><b>周期</b>：从 <i>i</i> 回到 <i>i</i> 可能的步数的最大公约数（第十二章！）。周期为 1 叫非周期。二分图上的随机走周期为 2。</li>
+        <li><b>收敛定理</b>：有限、不可约、非周期的链，不论从哪里出发，μ<sub><i>n</i></sub> → π。周期链不收敛，但时间平均仍收敛到 π（遍历定理），这是主线第 21 步“数待过的时间”能对上的原因。</li>
+        <li><b>无向图上的随机走</b>：π<sub><i>v</i></sub> = deg(<i>v</i>)/(2|<i>E</i>|)。验证：(π<i>P</i>)<sub><i>v</i></sub> = ∑<sub><i>u</i>~<i>v</i></sub> (deg(<i>u</i>)/2|<i>E</i>|)(1/deg(<i>u</i>)) = deg(<i>v</i>)/2|<i>E</i>|。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>两状态链 <i>P</i> = [[1 − <i>a</i>, <i>a</i>], [<i>b</i>, 1 − <i>b</i>]]（0 &lt; <i>a</i>, <i>b</i> &lt; 1）。（1）求平稳分布。（2）晴雨例子里 <i>a</i> = 0.2、<i>b</i> = 0.4，晴天的长期比例？</p>
+        <details><summary>看解答</summary><div><p>（1）π₁(1 − <i>a</i>) + π₂<i>b</i> = π₁ ⇒ π₁<i>a</i> = π₂<i>b</i>（“流出 = 流入”），加上 π₁ + π₂ = 1，π = (<i>b</i>/(<i>a</i> + <i>b</i>), <i>a</i>/(<i>a</i> + <i>b</i>))。（2）0.4/0.6 = 2/3。收敛的速度由 |1 − <i>a</i> − <i>b</i>| = 0.4 决定：每过一天，离平稳分布的差距乘 0.4（第二十六章：它是 <i>P</i> 的第二个特征值）。</p></div></details>
+      </div>
+      <h3>吸收链：要多久，到哪儿</h3>
+      <p>有的状态一进去就出不来（吸收态）。要问“从 <i>i</i> 出发，最后被哪个吸收态吸收的概率”“平均几步被吸收”，就<b>按第一步分情况</b>列方程：</p>
+      <div class="eq">h(i) = 1 + ∑ⱼ pᵢⱼ h(j)（i 不是目标），h(目标) = 0</div>
+      <p>主线第 21 步用反复代入解这组方程：团团从窝里随便走，平均 187 步才第一次走到你那一格，模拟 186 步。<b>赌徒破产</b>：手里有 <i>k</i> 元，每局赢 1 元或输 1 元（各一半），到 0 元或 <i>N</i> 元就停。到 <i>N</i> 的概率 <i>a<sub>k</sub></i> 满足 <i>a<sub>k</sub></i> = (<i>a</i><sub><i>k</i>−1</sub> + <i>a</i><sub><i>k</i>+1</sub>)/2，<i>a</i>₀ = 0，<i>a<sub>N</sub></i> = 1，解得 <i>a<sub>k</sub></i> = <i>k</i>/<i>N</i>；平均局数 <i>k</i>(<i>N</i> − <i>k</i>)。和庄家（<i>N</i> 很大）公平地赌下去，你几乎一定会输光。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>一只团团在一条 0 到 4 的小路上随便走（每步左右各一半），走到 0 或 4 就停。从 1 出发，平均走几步停下？停在 4 的概率？</p>
+        <details><summary>看解答</summary><div><p>赌徒破产 <i>N</i> = 4、<i>k</i> = 1：停在 4 的概率 1/4，平均步数 1 × 3 = 3。验证方程：<i>h</i>(1) = 1 + (<i>h</i>(0) + <i>h</i>(2))/2，<i>h</i>(2) = 1 + (<i>h</i>(1) + <i>h</i>(3))/2，对称 <i>h</i>(3) = <i>h</i>(1)，得 <i>h</i>(2) = 1 + <i>h</i>(1)，<i>h</i>(1) = 1 + (1 + <i>h</i>(1))/2 ⇒ <i>h</i>(1) = 3。</p></div></details>
+      </div>
+      <h3>网页排名</h3>
+      <p>网页 <i>i</i> 有 <i>L<sub>i</sub></i> 个出链。随机冲浪者以概率 <i>d</i>（常取 0.85）沿链接走、以 1 − <i>d</i> 随便跳到任一网页：</p>
+      <div class="eq">PR(j) = (1 − d)/N + d ∑ᵢ→ⱼ PR(i)/Lᵢ</div>
+      <p>随便跳的那一部分让链不可约且非周期，保证平稳分布唯一、迭代收敛；没有出链的“悬挂网页”要特别处理（比如当作链向所有网页）。用“分布乘矩阵”反复迭代（幂迭代，第二十六章）几十次就收敛。主线第 21 步算了路网的排名：树林和湖边最高。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：两种算平稳分布</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">P = [[0.8, 0.2], [0.4, 0.6]]
+mu = [0.0, 1.0]                          # 第一天下雨
+for day in range(1, 11):
+    mu = [mu[0] * P[0][0] + mu[1] * P[1][0], mu[0] * P[0][1] + mu[1] * P[1][1]]
+    print(day, [round(x, 4) for x in mu])
+import random
+r, s, sunny = random.Random(1), 1, 0
+for _ in range(100000):
+    s = 0 if r.random() &lt; P[s][0] else 1; sunny += s == 0
+print(sunny / 100000)</pre>
+          <p>上面一段是“分布乘矩阵”，每天离 2/3 的差距乘 0.4；下面一段是一条链走十万步数晴天的比例。两种都得到约 0.667。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>在数轴上从 0 出发，每步等可能地 +1 或 −1，平均几步第一次到达 +1？</p>
+        <details><summary>看要点</summary><div><p>一定会到达（概率 1，一维对称随机走是常返的），可是平均步数是<b>无穷大</b>。设 <i>h</i> 是平均步数，第一步往右就到了，往左则要先回到 0 再到 +1，<i>h</i> = 1 + (1/2)(0) + (1/2)(2<i>h</i>)，即 <i>h</i> = 1 + <i>h</i>，没有有限解。“几乎一定会发生”和“平均要等多久”是两回事。顺带：二维也常返，三维随机走有正的概率永远回不到原点（波利亚定理）。</p></div></details>
+      </div>
+      <div class="pass" data-id="math-q21b">
+        <div class="qq" data-in="2/3"><p>P = [[0.8, 0.2], [0.4, 0.6]] 的平稳分布里第一个分量是？（写成分数）</p><p class="ex">b/(a + b) = 0.4/0.6。</p></div>
+        <div class="qq" data-a="0"><p>转移矩阵每一行的和是？</p><ol><li>1</li><li>0</li><li>状态数</li></ol><p class="ex">从 i 出发总要去某个地方。</p></div>
+        <div class="qq" data-a="2"><p>二分图上的随机走，μₙ 为什么不收敛？</p><ol><li>不可约</li><li>有吸收态</li><li>周期为 2</li></ol><p class="ex">加一点“原地不动”就非周期了。</p></div>
+        <div class="qq" data-in="1/4"><p>0 到 4 的小路，从 1 出发，停在 4 的概率？（写成分数）</p><p class="ex">k/N。</p></div>
+        <div class="qq" data-a="1"><p>网页排名公式里的阻尼因子 d 起什么作用之一？</p><ol><li>让网页更快加载</li><li>以 1 − d 随便跳，让链不可约、非周期，平稳分布唯一</li><li>减少网页数量</li></ol><p class="ex">也处理了没有出链的网页。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c21-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">数字母、MCMC、网页排名、语言模型</span><span class="tm">约 20 分钟</span><span class="sum">马尔可夫数了两万个字母反驳一个哲学论断；1953 年的梅特罗波利斯算法；1998 年的网页排名论文；香农用马尔可夫链“写”英文；从 n 元模型到今天的语言模型。</span></div>
+    <div class="lyb">
+      <h3>两万个字母</h3>
+      <p>20 世纪初，有人认为大数定律只适用于独立的事件。俄国数学家马尔可夫在 1906 年起的论文里证明，彼此相关的随机变量（后一个依赖前一个）也能满足大数定律，于是有了“马尔可夫链”。1913 年，他统计了普希金长诗《叶甫盖尼·奥涅金》开头两万个字母里元音和辅音的交替：元音后面跟元音、跟辅音的频率，用一个两状态的链描述，这是马尔可夫链第一次用于真实数据。</p>
+      <div class="story"><h5>用随机走去算</h5><p>1953 年，梅特罗波利斯、罗森布鲁斯夫妇、特勒夫妇发表了一种方法：要从一个复杂的分布里抽样（比如几百个分子所有可能的位置），就设计一条马尔可夫链，让它的平稳分布恰好是想要的那个分布，然后让链走很久，按它停留的时间去统计。这叫马尔可夫链蒙特卡洛（MCMC）。后来黑斯廷斯推广了它，它成了物理、统计、贝叶斯推断里最重要的计算方法之一。</p></div>
+      <h3>网页排名和语言模型</h3>
+      <p>1998 年，斯坦福大学的研究生布林和佩奇发表论文，描述了他们的搜索引擎原型和网页排名算法，后来成了一家大公司的起点。在它之前，搜索引擎主要看网页里的关键词，很容易被堆砌关键词的网页骗；网页排名看的是“别人怎样链接你”，难骗得多。</p>
+      <p>1948 年，香农在《通信的数学理论》里用马尔可夫链“写”英文：按真实文本统计“这个字母（或单词）后面跟哪个的频率”，再随机生成。只看前一个词的，读起来是一串碎片；看前两三个词的，局部已经像样了。这种 <i>n</i> 元模型在语音识别、输入法里用了几十年。今天的大语言模型也是“根据前面的内容预测下一个词的概率”，但它看的“前面”长得多，预测靠的是神经网络而不是一张频率表，严格说已经不是有限状态的马尔可夫链了（书房里《计算机创世记》下卷讲了它的来历）。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>A. A. Markov, 1906 年与 1913 年的论文；B. Hayes, “First Links in the Markov Chain”, <i>American Scientist</i>, 2013（讲这段故事）。</li>
+          <li>N. Metropolis 等, “Equation of State Calculations by Fast Computing Machines”, 1953。</li>
+          <li>S. Brin, L. Page, “The Anatomy of a Large-Scale Hypertextual Web Search Engine”, 1998。</li>
+          <li>C. E. Shannon, “A Mathematical Theory of Communication”, 1948；J. R. Norris,《马尔可夫链》。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q21c">
+        <div class="qq" data-a="1"><p>马尔可夫 1913 年统计了什么？</p><ol><li>天气</li><li>一首长诗里元音和辅音的交替</li><li>股票价格</li></ol><p class="ex">《叶甫盖尼·奥涅金》。</p></div>
+        <div class="qq" data-a="0"><p>MCMC 的核心想法是？</p><ol><li>设计一条平稳分布正好是目标分布的链，让它走很久</li><li>把所有可能挨个算</li><li>只抽一个样本</li></ol><p class="ex">梅特罗波利斯 1953。</p></div>
+        <div class="qq" data-a="2"><p>网页排名比只看关键词好在哪里？</p><ol><li>算得更快</li><li>网页更少</li><li>看别人怎样链接你，更难被堆砌关键词骗</li></ol><p class="ex">1998 年的论文。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="21">
+    <div class="mh"><b>主线 · 第 21 步</b><span>团团的习惯</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>随机走的转移、平稳分布、周期性和懒惰版、首达时间、网页排名</i></p>
+      <p>团团的下一步只看现在在哪儿：马尔可夫链。把“在每格的可能性”一步一步往前推：普通版永远在两种分布之间跳，因为岛的格子是二分图；一半机会原地不动的懒惰版稳定下来，稳定在“邻居数 / 邻居数之和”。20 万步的模拟和公式最多差 0.004。<code>hitting_time</code> 反复代入 h = 1 + 邻居的平均，算出从窝走到你那儿平均要 187 步。路网的网页排名：树林和湖边最“重要”。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>用第 24 步学的高斯消元直接解首达时间的线性方程组，和反复代入的结果比较；证明无向图上随机走的平稳分布是 deg(v)/2|E|（代入 πP = π 验证）；给网页排名加上“悬挂结点”（没有出路的地方），看看会出什么问题、阻尼因子怎样解决。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>马尔可夫链 <span class="en" data-say="Markov chain">Markov chain</span></b>下一步只看现在的随机过程。</div>
+    <div data-l="1"><b>状态 <span class="en" data-say="state">state</span></b>链此刻所处的情况。</div>
+    <div data-l="1"><b>平稳分布 <span class="en" data-say="stationary distribution">stationary distribution</span></b>走一步以后不变的分布；长期的时间比例。</div>
+    <div data-l="1"><b>网页排名 <span class="en" data-say="PageRank">PageRank</span></b>随便点链接的人停留在各网页的比例。</div>
+    <div data-l="2"><b>转移矩阵 <span class="en" data-say="transition matrix">transition matrix</span></b>每行和为 1 的概率表。</div>
+    <div data-l="2"><b>不可约 <span class="en" data-say="irreducible">irreducible</span></b>任意两个状态互相可达。</div>
+    <div data-l="2"><b>吸收态 <span class="en" data-say="absorbing state">absorbing state</span></b>进去就出不来的状态。</div>
+    <div data-l="3"><b>马尔可夫链蒙特卡洛 <span class="en" data-say="Markov chain Monte Carlo">MCMC</span></b>用一条链从复杂分布里抽样。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>下一步只看现在；一张转移表，分情况再加起来就能往后推。走很久，比例会稳定：团团爱待在邻居多的格子。网页排名就是随便点链接的人停在哪儿。</div>
+    <div><i>第二层带走</i>μₙ = μ₀Pⁿ；πP = π，两状态 π = (b, a)/(a + b)；不可约非周期才收敛，图上随机走 π ∝ deg；按第一步列方程求吸收概率和期望步数，赌徒破产 k/N、k(N − k)。</div>
+    <div><i>第三层带走</i>马尔可夫用一首诗的字母打了个赌；MCMC 用随机走去算；网页排名和 n 元模型都是马尔可夫链的大用场。</div>
+  </div>
+</section>

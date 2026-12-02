@@ -885,6 +885,12 @@ svg.dp .ct.on{stroke:var(--ter);stroke-width:2.2}
 .isle i.k1{background:color-mix(in srgb,var(--ter) 60%,var(--card))}
 .isle i.k2{background:color-mix(in srgb,var(--l2) 60%,var(--card))}
 .isle i.k3{background:color-mix(in srgb,var(--gold) 60%,var(--card))}
+.isle i.f0{background:color-mix(in srgb,var(--red) 0%,var(--card))}
+.isle i.f1{background:color-mix(in srgb,var(--red) 17%,var(--card))}
+.isle i.f2{background:color-mix(in srgb,var(--red) 34%,var(--card))}
+.isle i.f3{background:color-mix(in srgb,var(--red) 51%,var(--card))}
+.isle i.f4{background:color-mix(in srgb,var(--red) 68%,var(--card))}
+.isle i.f5{background:color-mix(in srgb,var(--red) 85%,var(--card))}
 </style>
 </head>
 <body>
@@ -2460,7 +2466,7 @@ const grp = (s, k) => s.replace(new RegExp('(.{' + (k || 4) + '})(?=.)', 'g'), '
 const BOOK = 'math';   // 系列共用的本机记录里，id 前缀是 math-
 const PFILE = ['index', 'two', 'three', 'four'];
 const PAGE = (() => { const m = location.pathname.match(/\/(two|three|four)\.html/); return m ? PFILE.indexOf(m[1]) + 1 : 1; })();
-const READY = 2; // 已经写好的部数
+const READY = 3; // 已经写好的部数
 const PURL = {}; PFILE.forEach((f, i) => PURL[i + 1] = i ? f + '.html' : './');
 const PARTS = [
   {k: '理', s: '命题逻辑、谓词和证明、归纳、集合、关系、函数和无穷、自动机 · 七章'},
@@ -2818,6 +2824,33 @@ dev('#growFig', fig => {
   });
 });
 
+/* ---------- 第三部封面：你能假装随机吗 ---------- */
+function runStats(s){ let longest = s.length ? 1 : 0, cur = 1, sw = 0; for (let i = 1; i < s.length; i++) { if (s[i] === s[i - 1]) { cur++; longest = Math.max(longest, cur); } else { cur = 1; sw++; } } return {longest, sw, heads: s.filter(x => x).length}; }
+dev('#fakeFig', fig => {
+  const meB = $('[data-k="me"]', fig), pcB = $('[data-k="pc"]', fig), kvb = $('.kv', fig), say = $('.say', fig);
+  const N = 50; let me = [], pc = null;
+  const show = s => s.map(x => x ? '<b style="color:var(--main)">正</b>' : '<span style="color:var(--ter)">反</span>').join('');
+  function draw(){
+    meB.innerHTML = '你编的（' + me.length + ' / ' + N + '）：' + (show(me) || '……');
+    if (me.length < N) { pcB.innerHTML = '电脑真扔的：点满 50 次以后出现'; kv(kvb, []); say.innerHTML = ''; return; }
+    if (!pc) pc = Array.from({length: N}, () => Math.random() < .5 ? 1 : 0);
+    pcB.innerHTML = '电脑真扔的：' + show(pc);
+    const a = runStats(me), b = runStats(pc);
+    kv(kvb, [['你：最长连着一样', a.longest + ' 次'], ['电脑：最长连着一样', b.longest + ' 次'], ['你：换面', a.sw + ' 次'], ['电脑：换面', b.sw + ' 次'], ['你：正面', a.heads], ['电脑：正面', b.heads]]);
+    say.innerHTML = '真扔 50 次，最长的“连着一样”平均约 6 次（连到 5 次以上的机会约八成），换面的次数平均约 24.5 次。' + (a.longest <= 3 ? '你最长只连了 ' + a.longest + ' 次：太“匀”了，一看就是人编的。' : a.sw > 30 ? '你换面 ' + a.sw + ' 次，换得太勤了。' : '你编得挺像！') + ' 人总觉得“刚出了三次正面，该出反面了”，其实硬币不记得上一次。';
+  }
+  fig.addEventListener('click', e => {
+    const b = e.target.closest('[data-x]'); if (!b) return;
+    const x = b.dataset.x;
+    if (x === 'reset') { me = []; pc = null; }
+    else if (x === 'undo') { me.pop(); pc = null; }
+    else if (x === 'auto') { while (me.length < N) { const last = me[me.length - 1]; me.push(me.length && Math.random() < .68 ? 1 - last : (Math.random() < .5 ? 1 : 0)); } }
+    else if (me.length < N) me.push(+x);
+    draw();
+  });
+  draw();
+});
+
 /* ---------- 主线：方格岛的数学引擎，一章一步 ----------
    每章末尾的 <div class="main" data-step="N"> 由 _build/math/main/boxes.py 插入；
    分步代码由 _build/math/main/make.py 生成到 math/main/：sNN.py（第 0—N 步的完整文件）、dNN.py（第 N 步新写的）、oNN.txt（运行结果）。
@@ -2828,7 +2861,7 @@ const MAIN_PART = ['算筹数字', '真值表', '检查岛规', '不变式', '�
   '随机走和蒙特卡洛', '迷雾里的团团', '掉落和期望', '地形的高度', '跑一千局', '哪种策略更好', '团团的习惯',
   '视线', '转动地图', '集市的账', '点回地图', '幂迭代', '拟合和压缩', '数学引擎'];
 const MAIN_SKIP = [];                 // 小学生可以先跳过的章（写到时再填）
-const MAIN_ADULT = [3, 6, 7];         // 第一层要大人陪着多一点的章
+const MAIN_ADULT = [3, 6, 7, 16, 20];         // 第一层要大人陪着多一点的章
 const MAIN_RAMP = [];                 // 第二层开头有“入门版”的章（这本书没有）
 const mainDone = n => !!G.d.flag['math-m' + n];
 const mPad = n => (n < 10 ? '0' : '') + n;
@@ -3922,6 +3955,398 @@ dev('#rsaFig', fig => {
     }
   });
   keygen();
+});
+
+/* ---------- 第十五章：扔骰子、扔豆子算 π ---------- */
+/* 画一组频率柱和概率横线：labels、freq（0—1）、prob（0—1）*/
+function barsVsProb(svg, labels, freq, prob, o){
+  o = o || {}; const n = labels.length, W = 600, X0 = 30, bw = W / n, top = Math.max(...prob, ...freq, 0.01) * 1.15, H = 170, Y0 = 190;
+  let h = '<line x1="' + X0 + '" y1="' + Y0 + '" x2="' + (X0 + W) + '" y2="' + Y0 + '" stroke="var(--rule)"/>';
+  labels.forEach((l, i) => {
+    const x = X0 + i * bw, fh = freq[i] / top * H, ph = prob[i] / top * H;
+    h += '<rect x="' + (x + bw * .18).toFixed(1) + '" y="' + (Y0 - fh).toFixed(1) + '" width="' + (bw * .64).toFixed(1) + '" height="' + fh.toFixed(1) + '" rx="2" fill="var(--ter)" opacity=".75"/>';
+    h += '<line x1="' + (x + bw * .08).toFixed(1) + '" x2="' + (x + bw * .92).toFixed(1) + '" y1="' + (Y0 - ph).toFixed(1) + '" y2="' + (Y0 - ph).toFixed(1) + '" stroke="var(--main)" stroke-width="2.5"/>';
+    h += txt(x + bw / 2, Y0 + 16, l, {s: 12});
+  });
+  if (o.legend !== false) h += '<rect x="' + (X0 + 4) + '" y="6" width="12" height="10" fill="var(--ter)" opacity=".75"/>' + txt(X0 + 22, 15, '扔出来的频率', {a: 'start', s: 11}) + '<line x1="' + (X0 + 110) + '" x2="' + (X0 + 130) + '" y1="11" y2="11" stroke="var(--main)" stroke-width="2.5"/>' + txt(X0 + 136, 15, '算出来的概率', {a: 'start', s: 11});
+  svg.innerHTML = h;
+}
+dev('#diceFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  let two = false, cnt = {}, total = 0;
+  const lab = () => two ? Array.from({length: 11}, (_, i) => i + 2) : [1, 2, 3, 4, 5, 6];
+  const prob = s => two ? (6 - Math.abs(s - 7)) / 36 : 1 / 6;
+  function draw(){
+    const L = lab();
+    barsVsProb(svg, L, L.map(s => total ? (cnt[s] || 0) / total : 0), L.map(prob));
+    if (!total) { say.innerHTML = '还没扔。'; return; }
+    const worst = L.reduce((m, s) => Math.max(m, Math.abs((cnt[s] || 0) / total - prob(s))), 0);
+    say.innerHTML = '扔了 ' + total.toLocaleString() + ' 次。' + (two ? '和是 7 的频率 ' + ((cnt[7] || 0) / total).toFixed(3) + '（概率 1/6 ≈ 0.167），和是 2 的频率 ' + ((cnt[2] || 0) / total).toFixed(3) + '（概率 1/36 ≈ 0.028）。' : '出 6 的频率 ' + ((cnt[6] || 0) / total).toFixed(3) + '（概率 ≈ 0.167）。') + '频率和概率最多差 ' + worst.toFixed(3) + '。';
+  }
+  btnRow($('[data-k="mode"]', fig), ['一个骰子', '两个骰子（看点数和）'], 0, i => { two = i === 1; cnt = {}; total = 0; draw(); });
+  fig.addEventListener('click', e => {
+    const b = e.target.closest('[data-n]'); if (!b) return;
+    const n = +b.dataset.n;
+    if (!n) { cnt = {}; total = 0; draw(); return; }
+    for (let k = 0; k < n; k++) { const s = (1 + Math.floor(Math.random() * 6)) + (two ? 1 + Math.floor(Math.random() * 6) : 0); cnt[s] = (cnt[s] || 0) + 1; }
+    total += n; draw();
+  });
+  draw();
+});
+dev('#piFig', fig => {
+  const svg = $('svg', fig), kvb = $('.kv', fig), say = $('.say', fig);
+  let pts = [], hit = 0, total = 0, hist = [];
+  const S = 270, X0 = 10, Y0 = 10;
+  function draw(){
+    let h = '<rect x="' + X0 + '" y="' + Y0 + '" width="' + S + '" height="' + S + '" fill="var(--card)" stroke="var(--ink-2)"/><path d="M' + X0 + ' ' + Y0 + ' A' + S + ' ' + S + ' 0 0 1 ' + (X0 + S) + ' ' + (Y0 + S) + '" fill="none" stroke="var(--main)" stroke-width="1.5"/>';
+    h += '<path d="M' + X0 + ' ' + (Y0 + S) + ' L' + X0 + ' ' + Y0 + ' A' + S + ' ' + S + ' 0 0 1 ' + (X0 + S) + ' ' + (Y0 + S) + ' Z" fill="color-mix(in srgb,var(--main) 10%,transparent)"/>';
+    pts.slice(-3000).forEach(([x, y]) => { const inn = x * x + y * y <= 1; h += '<circle cx="' + (X0 + x * S).toFixed(1) + '" cy="' + (Y0 + S - y * S).toFixed(1) + '" r="1.6" fill="' + (inn ? 'var(--red)' : 'var(--ter)') + '"/>'; });
+    const GX = 310, GW = 320, GY = 20, GH = 250;
+    h += '<line x1="' + GX + '" y1="' + (GY + GH / 2) + '" x2="' + (GX + GW) + '" y2="' + (GY + GH / 2) + '" stroke="var(--main)" stroke-dasharray="4 3"/>' + txt(GX + GW, GY + GH / 2 - 5, 'π = 3.14159…', {a: 'end', s: 11, c: 'var(--main)'});
+    if (hist.length > 1) { const maxN = Math.log10(hist[hist.length - 1][0]); h += '<polyline fill="none" stroke="var(--ink-2)" stroke-width="1.5" points="' + hist.map(([n, e]) => (GX + Math.log10(n) / Math.max(1, maxN) * GW).toFixed(1) + ',' + (GY + GH / 2 - Math.max(-1, Math.min(1, (e - Math.PI) / .5)) * GH / 2).toFixed(1)).join(' ') + '"/>'; }
+    h += txt(GX, GY + GH + 14, '扔的个数（对数刻度）→', {a: 'start', s: 11, c: 'var(--ink-3)'}) + txt(GX, GY - 6, '估计值（上下各 0.5）', {a: 'start', s: 11, c: 'var(--ink-3)'});
+    svg.innerHTML = h;
+    const est = total ? 4 * hit / total : 0;
+    kv(kvb, [['扔了', total.toLocaleString() + ' 颗'], ['落在圆里', hit.toLocaleString() + ' 颗'], ['估计的 π', total ? est.toFixed(4) : '—'], ['误差', total ? Math.abs(est - Math.PI).toFixed(4) : '—']]);
+    say.innerHTML = total ? '4 × ' + hit + ' ÷ ' + total + ' = ' + est.toFixed(4) + '。' + (total >= 10000 ? '扔了一万多颗，也只准到小数点后两位左右：误差大约按 1 ÷ √扔的个数 缩小。' : '多扔一些。') : '还没扔。';
+  }
+  fig.addEventListener('click', e => {
+    const b = e.target.closest('[data-n]'); if (!b) return;
+    const n = +b.dataset.n;
+    if (!n) { pts = []; hit = total = 0; hist = []; draw(); return; }
+    for (let k = 0; k < n; k++) { const x = Math.random(), y = Math.random(); pts.push([x, y]); if (x * x + y * y <= 1) hit++; total++; if ((total & (total - 1)) === 0 || total % 500 === 0) hist.push([total, 4 * hit / total]); }
+    if (pts.length > 3000) pts = pts.slice(-3000);
+    draw();
+  });
+  draw();
+});
+
+/* ---------- 第十六章：一千个人、迷雾里的团团 ---------- */
+dev('#crowdFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  let P = 10, S = 99, F = 5;
+  function draw(){
+    const sick = P, healthy = 1000 - P, tp = Math.round(sick * S / 100), fp = Math.round(healthy * F / 100);
+    let h = '';
+    for (let i = 0; i < 1000; i++) {
+      const x = 8 + (i % 50) * 12.5, y = 8 + Math.floor(i / 50) * 12;
+      let c = 'var(--paper-2)';
+      if (i < sick) c = i < tp ? 'var(--red)' : 'color-mix(in srgb,var(--red) 35%,var(--card))';
+      else if (i - sick < fp) c = 'var(--gold)';
+      h += '<rect x="' + x.toFixed(1) + '" y="' + y + '" width="10" height="10" rx="2" fill="' + c + '"/>';
+    }
+    h += '<rect x="10" y="250" width="10" height="10" fill="var(--red)"/>' + txt(24, 259, '得病、查出阳性', {a: 'start', s: 11}) + '<rect x="140" y="250" width="10" height="10" fill="color-mix(in srgb,var(--red) 35%,var(--card))"/>' + txt(154, 259, '得病、没查出', {a: 'start', s: 11}) + '<rect x="260" y="250" width="10" height="10" fill="var(--gold)"/>' + txt(274, 259, '没病、被误报阳性', {a: 'start', s: 11}) + '<rect x="400" y="250" width="10" height="10" fill="var(--paper-2)"/>' + txt(414, 259, '没病、阴性', {a: 'start', s: 11});
+    svg.setAttribute('viewBox', '0 0 640 266');
+    svg.innerHTML = h;
+    const pos = tp + fp, exact = (P / 1000 * S / 100) / (P / 1000 * S / 100 + (1 - P / 1000) * F / 100);
+    say.innerHTML = '查出阳性的一共约 <b>' + pos + '</b> 人，其中真得病的 <b>' + tp + '</b> 人。所以查出阳性以后真得病的可能性约 ' + (pos ? (tp / pos * 100).toFixed(1) : '—') + '%（贝叶斯公式精确算是 ' + (exact * 100).toFixed(1) + '%）。' + (exact < .5 ? '阳性里大多数是误报：没病的人太多了。' : '');
+  }
+  slider('cwP', v => v + ' 人（' + (v / 10).toFixed(1) + '%）', v => { P = v; draw(); });
+  slider('cwS', v => v + '%', v => { S = v; draw(); });
+  slider('cwF', v => v + '%', v => { F = v; draw(); });
+});
+dev('#fogFig', fig => {
+  const map = $('[data-k="map"]', fig), say = $('.say', fig), grid = isleGrid(ISLAND);
+  const W8 = []; for (let y = 0; y < 10; y++) for (let x = 0; x < 16; x++) if ('.:'.includes(isleT(x, y))) W8.push(x + ',' + y);
+  const NBW = {}; W8.forEach(k => { const [x, y] = k.split(',').map(Number); NBW[k] = NB4(x, y).map(c => c + '').filter(c => W8.includes(c)); });
+  const me = ME + '', dd = (a, b) => { const [x1, y1] = a.split(',').map(Number), [x2, y2] = b.split(',').map(Number); return Math.abs(x1 - x2) + Math.abs(y1 - y2); };
+  let bel, tuan, t, reveal, log;
+  function reset(){ bel = {}; W8.forEach(k => bel[k] = 1 / W8.length); tuan = '12,6'; t = 0; reveal = false; log = []; draw(); say.innerHTML = '一开始什么都不知道：每一格的可能性都一样（1/' + W8.length + '）。'; }
+  function turn(){
+    tuan = NBW[tuan][Math.floor(Math.random() * NBW[tuan].length)];
+    const nb = {}; W8.forEach(k => nb[k] = 0); W8.forEach(k => NBW[k].forEach(n => nb[n] += bel[k] / NBW[k].length)); bel = nb;
+    const near = dd(tuan, me) <= 3, heard = Math.random() < (near ? .9 : .2);
+    let z = 0; W8.forEach(k => { const nr = dd(k, me) <= 3, like = heard ? (nr ? .9 : .2) : (nr ? .1 : .8); bel[k] *= like; z += bel[k]; }); W8.forEach(k => bel[k] /= z);
+    t++; log.push(heard ? '听到' : '没听到');
+  }
+  function draw(){
+    const mx = Math.max(...Object.values(bel));
+    const [tx, ty] = tuan.split(',').map(Number);
+    isleDraw(map, grid, {px: ME[0], py: ME[1], mobs: reveal ? [[tx, ty]] : [], mark: (x, y) => { const k = x + ',' + y; if (!(k in bel) || k === me || (reveal && k === tuan)) return ''; const lv = Math.min(5, Math.floor(bel[k] / mx * 5.99)); return 'f' + lv; }});
+  }
+  fig.addEventListener('click', e => {
+    const b = e.target.closest('[data-x]'); if (!b) return;
+    if (b.dataset.x === 'reset') { reset(); return; }
+    if (b.dataset.x === 'show') { reveal = !reveal; draw(); }
+    else { for (let i = 0; i < (b.dataset.x === 'five' ? 5 : 1); i++) turn(); draw(); }
+    const near = W8.filter(k => dd(k, me) <= 3).reduce((s, k) => s + bel[k], 0), best = W8.reduce((a, k) => bel[k] > bel[a] ? k : a, W8[0]);
+    say.innerHTML = '第 ' + t + ' 回合。最近几次：' + log.slice(-6).join('、') + '。团团在你 3 步以内的可能性 <b>' + (near * 100).toFixed(0) + '%</b>；最可能在 (' + best + ')，' + (bel[best] * 100).toFixed(1) + '%。' + (reveal ? ' 迷雾揭开了：团团其实在 (' + tuan + ')，那一格的可能性是 ' + (bel[tuan] * 100).toFixed(1) + '%。' : '');
+  });
+  reset();
+});
+
+/* ---------- 第十七章：挖树掉苹果、生日问题 ---------- */
+function combJ(n, k){ if (k < 0 || k > n) return 0; let r = 1; for (let i = 1; i <= k; i++) r = r * (n - k + i) / i; return r; }
+dev('#dropFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  let geo = false, n = 20, p = .1, sim = null;
+  btnRow($('[data-k="mode"]', fig), ['挖 n 棵掉几个（二项）', '第几棵才掉第一个（几何）'], 0, i => { geo = i === 1; sim = null; draw(); });
+  function pmf(){ if (geo) { const K = Math.min(60, Math.ceil(4.6 / p)), a = []; for (let k = 1; k <= K; k++) a.push([k, Math.pow(1 - p, k - 1) * p]); return a; } return Array.from({length: n + 1}, (_, k) => [k, combJ(n, k) * Math.pow(p, k) * Math.pow(1 - p, n - k)]); }
+  function draw(){
+    const P = pmf(), L = P.map(x => x[0]), mean = geo ? 1 / p : n * p, sd = geo ? Math.sqrt(1 - p) / p : Math.sqrt(n * p * (1 - p));
+    const freq = sim ? L.map(k => (sim[k] || 0) / 1000) : L.map(() => 0);
+    barsVsProb(svg, L.map(k => L.length > 25 && k % 5 ? '' : k), freq, P.map(x => x[1]));
+    const X0 = 30, bw = 600 / L.length, mx = X0 + (mean - L[0] + .5) * bw;
+    svg.insertAdjacentHTML('beforeend', '<line x1="' + mx.toFixed(1) + '" x2="' + mx.toFixed(1) + '" y1="20" y2="190" stroke="var(--red)" stroke-width="2" stroke-dasharray="5 3"/>' + txt(mx + 4, 32, '期望 ' + (Math.round(mean * 100) / 100), {a: 'start', s: 12, c: 'var(--red)'}));
+    const mode = P.reduce((a, b) => b[1] > a[1] ? b : a)[0];
+    say.innerHTML = geo ? '每棵掉苹果的机会 ' + p + '：平均要挖 1/p = <b>' + mean.toFixed(1) + '</b> 棵。最常见的却是“第 1 棵就掉”！分布拖着一条长尾巴：挖了 ' + Math.ceil(2 / p) + ' 棵还没掉的机会还有 ' + (Math.pow(1 - p, Math.ceil(2 / p)) * 100).toFixed(1) + '%。' :
+      '挖 ' + n + ' 棵、每棵机会 ' + p + '：平均 np = <b>' + mean.toFixed(2) + '</b> 个，最可能是 ' + mode + ' 个，标准差 ' + sd.toFixed(2) + '。' + (sim ? ' 挖一千遍的平均：' + (Object.entries(sim).reduce((s, [k, c]) => s + k * c, 0) / 1000).toFixed(2) + '。' : '');
+  }
+  slider('drN', null, v => { n = v; sim = null; draw(); });
+  slider('drP', v => (v / 100).toFixed(2), v => { p = v / 100; sim = null; draw(); });
+  $('[data-x="sim"]', fig).addEventListener('click', () => {
+    sim = {};
+    for (let t = 0; t < 1000; t++) { let k = 0; if (geo) { k = 1; while (Math.random() >= p) k++; } else for (let i = 0; i < n; i++) if (Math.random() < p) k++; sim[k] = (sim[k] || 0) + 1; }
+    draw();
+  });
+});
+dev('#bdayFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  let n = 23, cls = null, many = null;
+  const prob = k => { let q = 1; for (let i = 0; i < k; i++) q *= (365 - i) / 365; return 1 - q; };
+  const X = k => 40 + (k - 2) / 78 * 580, Y = v => 190 - v * 170;
+  function draw(){
+    let h = '<line x1="40" y1="190" x2="620" y2="190" stroke="var(--rule)"/><line x1="40" y1="20" x2="40" y2="190" stroke="var(--rule)"/><line x1="40" x2="620" y1="' + Y(.5) + '" y2="' + Y(.5) + '" stroke="var(--rule)" stroke-dasharray="4 3"/>' + txt(36, Y(.5) + 4, '50%', {a: 'end', s: 11}) + txt(36, Y(1) + 4, '100%', {a: 'end', s: 11});
+    let d = ''; for (let k = 2; k <= 80; k++) d += (k === 2 ? 'M' : 'L') + X(k).toFixed(1) + ' ' + Y(prob(k)).toFixed(1);
+    h += '<path d="' + d + '" fill="none" stroke="var(--main)" stroke-width="2.5"/>';
+    for (let k = 10; k <= 80; k += 10) h += txt(X(k), 206, k, {s: 11});
+    h += '<circle cx="' + X(n) + '" cy="' + Y(prob(n)) + '" r="6" fill="var(--red)"/>' + txt(X(n) + 8, Y(prob(n)) - 8, (prob(n) * 100).toFixed(1) + '%', {a: 'start', s: 13, w: true});
+    svg.innerHTML = h;
+    let msg = '<b>' + n + '</b> 个人里至少两人同一天生日：<b>' + (prob(n) * 100).toFixed(1) + '%</b>（' + n + ' 个人能配成 ' + n * (n - 1) / 2 + ' 对）。';
+    if (cls) { const c = {}; cls.forEach(d => c[d] = (c[d] || 0) + 1); const dup = Object.keys(c).filter(d => c[d] > 1); const md = d => { const m = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]; let i = 0; while (d >= m[i]) d -= m[i++]; return (i + 1) + '月' + (d + 1) + '日'; }; msg += ' 这个班：' + (dup.length ? '<span style="color:var(--red)">' + dup.map(d => md(+d) + '（' + c[d] + ' 人）').join('、') + '</span> 撞上了。' : '没有撞上。'); }
+    if (many !== null) msg += ' 一千个班里有 ' + many + ' 个班撞上了：' + (many / 10).toFixed(1) + '%。';
+    say.innerHTML = msg;
+  }
+  slider('bdN', null, v => { n = v; cls = null; many = null; draw(); });
+  fig.addEventListener('click', e => {
+    const b = e.target.closest('[data-x]'); if (!b) return;
+    const one = () => Array.from({length: n}, () => Math.floor(Math.random() * 365));
+    if (b.dataset.x === 'class') { cls = one(); many = null; }
+    else { many = 0; for (let t = 0; t < 1000; t++) { const s = new Set(one()); if (s.size < n) many++; } cls = null; }
+    draw();
+  });
+});
+
+/* ---------- 第十八章：直方图变细、高尔顿板 ---------- */
+function normPdf(x, m, s){ return Math.exp(-((x - m) ** 2) / (2 * s * s)) / (Math.sqrt(2 * Math.PI) * s); }
+function normCdf(x){ /* 阿布拉莫维茨-斯特根的近似，误差 < 1e-7 */ const t = 1 / (1 + .2316419 * Math.abs(x)), d = .3989423 * Math.exp(-x * x / 2); const p = d * t * (.3193815 + t * (-.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; }
+dev('#histFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  const R = rng(18), M = 140, S = 7, data = [];
+  for (let i = 0; i < 2000; i++) { const u = 1 - R(), v = R(); data.push(M + S * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)); }
+  let B = 5, lo = 133, hi = 147;
+  const X0 = 30, X1 = 620, A = 110, Z = 170, xs = v => X0 + (v - A) / (Z - A) * (X1 - X0);
+  function draw(){
+    const a = Math.min(lo, hi), b = Math.max(lo, hi), bins = {};
+    data.forEach(v => { const k = Math.floor((v - A) / B); bins[k] = (bins[k] || 0) + 1; });
+    const peak = normPdf(M, M, S), Ymax = 200, sc = 180 / (peak * 1.15);
+    let h = '<rect x="' + xs(a).toFixed(1) + '" y="10" width="' + (xs(b) - xs(a)).toFixed(1) + '" height="190" fill="var(--hl)"/>';
+    Object.keys(bins).forEach(k => { const d = bins[k] / 2000 / B, x = xs(A + k * B), w = xs(A + (+k + 1) * B) - x; if (x < X0 - 1 || x > X1) return; h += '<rect x="' + x.toFixed(1) + '" y="' + (Ymax - d * sc).toFixed(1) + '" width="' + Math.max(1, w - 1).toFixed(1) + '" height="' + (d * sc).toFixed(1) + '" fill="var(--ter)" opacity=".7"/>'; });
+    let p = ''; for (let v = A; v <= Z; v += .5) p += (v === A ? 'M' : 'L') + xs(v).toFixed(1) + ' ' + (Ymax - normPdf(v, M, S) * sc).toFixed(1);
+    h += '<path d="' + p + '" fill="none" stroke="var(--red)" stroke-width="2"/><line x1="' + X0 + '" x2="' + X1 + '" y1="' + Ymax + '" y2="' + Ymax + '" stroke="var(--rule)"/>';
+    for (let v = 110; v <= 170; v += 10) h += txt(xs(v), 216, v, {s: 11});
+    h += txt(X1, 232, '身高（厘米）', {a: 'end', s: 11, c: 'var(--ink-3)'});
+    svg.innerHTML = h;
+    const inside = data.filter(v => v >= a && v <= b).length / 2000, area = normCdf((b - M) / S) - normCdf((a - M) / S);
+    say.innerHTML = a + ' 到 ' + b + ' 厘米之间：两千人里有 <b>' + (inside * 100).toFixed(1) + '%</b>，曲线下的面积是 ' + (area * 100).toFixed(1) + '%。' + (a === 133 && b === 147 ? '这正是平均 140 ± 1 个标准差（7 厘米），约 68%。' : a === 126 && b === 154 ? '平均 ± 2 个标准差，约 95%。' : '') + ' 每段 ' + B + ' 厘米：段越细，柱子越像曲线，但每段的人也越少、越参差。';
+  }
+  slider('hsB', v => v + ' 厘米', v => { B = v; draw(); });
+  slider('hsL', v => v + ' 厘米', v => { lo = v; draw(); });
+  slider('hsR', v => v + ' 厘米', v => { hi = v; draw(); });
+});
+dev('#galtonFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  let N = 10, bins = [], total = 0, last = null;
+  function draw(){
+    const W = 600, X0 = 20, dx = W / (N + 1), rowH = 150 / N;
+    let h = '';
+    for (let r = 0; r < N; r++) for (let k = 0; k <= r; k++) { const x = X0 + W / 2 + (k - r / 2) * dx; h += '<circle cx="' + x.toFixed(1) + '" cy="' + (14 + r * rowH).toFixed(1) + '" r="3" fill="var(--ink-3)"/>'; }
+    if (last) { let x = X0 + W / 2, pts = [[x, 4]]; last.forEach((s, r) => { x += (s ? .5 : -.5) * dx; pts.push([x, 14 + (r + .5) * rowH]); }); h += '<polyline points="' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ') + '" fill="none" stroke="var(--main)" stroke-width="2"/>'; }
+    const mx = Math.max(1, ...bins), base = 290, H = 110;
+    for (let k = 0; k <= N; k++) {
+      const x = X0 + W / 2 + (k - N / 2) * dx, hgt = (bins[k] || 0) / mx * H;
+      h += '<rect x="' + (x - dx * .42).toFixed(1) + '" y="' + (base - hgt).toFixed(1) + '" width="' + (dx * .84).toFixed(1) + '" height="' + hgt.toFixed(1) + '" fill="var(--ter)" opacity=".8"/>';
+      if (total) { let c = 1; for (let i = 1; i <= k; i++) c = c * (N - k + i) / i; const e = c / 2 ** N * total / mx * H; h += '<line x1="' + (x - dx * .45).toFixed(1) + '" x2="' + (x + dx * .45).toFixed(1) + '" y1="' + (base - e).toFixed(1) + '" y2="' + (base - e).toFixed(1) + '" stroke="var(--red)" stroke-width="2"/>'; }
+    }
+    svg.innerHTML = h;
+    say.innerHTML = total ? '放了 ' + total + ' 个球。红线是算出来的（二项分布 B(' + N + ', 1/2)，中间那格的机会 C(' + N + ', ' + Math.floor(N / 2) + ')/2^' + N + ' 最大）。走到最边上要每次都往同一边弹，只有一条走法；走到中间的走法最多。' : '还没放球。';
+  }
+  slider('gtN', null, v => { N = v; bins = []; total = 0; last = null; draw(); });
+  fig.addEventListener('click', e => {
+    const b = e.target.closest('[data-x]'); if (!b) return;
+    const n = +b.dataset.x;
+    if (!n) { bins = []; total = 0; last = null; draw(); return; }
+    for (let t = 0; t < n; t++) { const s = Array.from({length: N}, () => Math.random() < .5 ? 1 : 0), k = s.reduce((a, c) => a + c, 0); bins[k] = (bins[k] || 0) + 1; total++; last = s; }
+    draw();
+  });
+});
+
+/* ---------- 第十九章：跑很多局、平均的分布 ---------- */
+dev('#lawFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  let p = .5, runs = null;
+  const N = 2000, X0 = 40, W = 580, xs = i => X0 + i / N * W;
+  function draw(){
+    let h = '<line x1="' + X0 + '" x2="' + (X0 + W) + '" y1="200" y2="200" stroke="var(--rule)"/><line x1="' + X0 + '" x2="' + X0 + '" y1="10" y2="200" stroke="var(--rule)"/>';
+    h += '<line x1="' + X0 + '" x2="' + (X0 + W) + '" y1="' + (200 - p * 190) + '" y2="' + (200 - p * 190) + '" stroke="var(--ink-2)" stroke-dasharray="5 4"/>' + txt(X0 - 4, 200 - p * 190 + 4, p, {a: 'end', s: 11});
+    h += txt(X0 - 4, 14, '1', {a: 'end', s: 11}) + txt(X0 - 4, 204, '0', {a: 'end', s: 11}) + txt(X0 + W, 216, N + ' 次', {a: 'end', s: 11, c: 'var(--ink-3)'});
+    h += '<line x1="' + X0 + '" x2="' + (X0 + W) + '" y1="275" y2="275" stroke="var(--rule)"/>' + txt(X0 - 4, 279, '0', {a: 'end', s: 11}) + txt(X0, 234, '正面比“应有的”多几次', {a: 'start', s: 11, c: 'var(--ink-3)'});
+    if (runs) {
+      const maxd = Math.max(10, ...runs.map(r => Math.max(...r.d.map(Math.abs))));
+      runs.forEach((r, k) => {
+        const c = PAL[k % PAL.length];
+        let a = '', b = '';
+        for (let i = 1; i <= N; i += (i < 100 ? 1 : 5)) { a += (i === 1 ? 'M' : 'L') + xs(i).toFixed(1) + ' ' + (200 - r.f[i] * 190).toFixed(1); b += (i === 1 ? 'M' : 'L') + xs(i).toFixed(1) + ' ' + (275 - r.d[i] / maxd * 40).toFixed(1); }
+        h += '<path d="' + a + '" fill="none" stroke="' + c + '" stroke-width="1.4"/><path d="' + b + '" fill="none" stroke="' + c + '" stroke-width="1.2"/>';
+      });
+      h += txt(X0 - 4, 239, '+' + Math.round(maxd), {a: 'end', s: 10}) + txt(X0 - 4, 318, '−' + Math.round(maxd), {a: 'end', s: 10});
+    }
+    svg.innerHTML = h;
+    if (runs) { const f10 = runs.map(r => r.f[10].toFixed(1)), fN = runs.map(r => r.f[N].toFixed(3)), dN = runs.map(r => Math.round(r.d[N])); say.innerHTML = '扔 10 次时五个人的比例：' + f10.join('、') + '；扔 ' + N + ' 次时：' + fN.join('、') + '，都挤到了 ' + p + ' 附近。可是“多出来的次数”是 ' + dN.join('、') + '：并没有回到 0。'; }
+    else say.innerHTML = '点按钮开始。';
+  }
+  slider('lwP', v => (v / 100).toFixed(2), v => { p = v / 100; runs = null; draw(); });
+  $('[data-x="run"]', fig).addEventListener('click', () => {
+    runs = Array.from({length: 5}, () => { const f = [0], d = [0]; let h = 0; for (let i = 1; i <= N; i++) { if (Math.random() < p) h++; f[i] = h / i; d[i] = h - p * i; } return {f, d}; });
+    draw();
+  });
+  draw();
+});
+dev('#cltFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  const D = [
+    {t: '骰子（平的）', g: () => 1 + Math.floor(Math.random() * 6), m: 3.5, s: Math.sqrt(35 / 12), lo: 1, hi: 6},
+    {t: '很歪的（指数）', g: () => -Math.log(1 - Math.random()), m: 1, s: 1, lo: 0, hi: 5},
+    {t: '只有 0 和 1（掉苹果，0.1）', g: () => Math.random() < .1 ? 1 : 0, m: .1, s: Math.sqrt(.09), lo: 0, hi: 1},
+    {t: '两头多', g: () => Math.random() < .5 ? Math.random() * .2 : .8 + Math.random() * .2, m: .5, s: Math.sqrt(.25 * .64 + .04 / 12 * 0 + 0.0033), lo: 0, hi: 1}
+  ];
+  let k = 0, n = 1;
+  btnRow($('[data-k="dist"]', fig), D.map(d => d.t), 0, i => { k = i; draw(); });
+  function draw(){
+    const d = D[k], reps = 5000, avg = [];
+    for (let t = 0; t < reps; t++) { let s = 0; for (let i = 0; i < n; i++) s += d.g(); avg.push(s / n); }
+    const B = 40, lo = d.lo, hi = d.hi, bins = Array(B).fill(0);
+    avg.forEach(v => { const b = Math.min(B - 1, Math.max(0, Math.floor((v - lo) / (hi - lo) * B))); bins[b]++; });
+    const X0 = 30, W = 590, bw = W / B, sd = d.s / Math.sqrt(n), dens = bins.map(c => c / reps / ((hi - lo) / B));
+    const peak = Math.max(...dens, normPdf(d.m, d.m, sd)), sc = 170 / peak;
+    let h = '';
+    dens.forEach((v, i) => { h += '<rect x="' + (X0 + i * bw).toFixed(1) + '" y="' + (190 - v * sc).toFixed(1) + '" width="' + (bw - 1).toFixed(1) + '" height="' + (v * sc).toFixed(1) + '" fill="var(--ter)" opacity=".75"/>'; });
+    if (n > 1 || k === 0) { let p = ''; for (let i = 0; i <= 200; i++) { const x = lo + (hi - lo) * i / 200; p += (i ? 'L' : 'M') + (X0 + (x - lo) / (hi - lo) * W).toFixed(1) + ' ' + (190 - normPdf(x, d.m, sd) * sc).toFixed(1); } h += '<path d="' + p + '" fill="none" stroke="var(--red)" stroke-width="2"/>'; }
+    h += '<line x1="' + X0 + '" x2="' + (X0 + W) + '" y1="190" y2="190" stroke="var(--rule)"/>' + txt(X0, 206, lo, {s: 11}) + txt(X0 + W, 206, hi, {s: 11});
+    svg.innerHTML = h;
+    const m = avg.reduce((a, b) => a + b, 0) / reps, s = Math.sqrt(avg.reduce((a, b) => a + (b - m) ** 2, 0) / reps);
+    say.innerHTML = '每次平均 ' + n + ' 个数，重复五千次：这些平均数的平均 ' + m.toFixed(3) + '（原来的期望 ' + d.m + '），标准差 ' + s.toFixed(3) + '（理论 σ/√n = ' + sd.toFixed(3) + '）。' + (n === 1 ? '现在就是原来的分布。把滑块往右拖。' : n >= 30 ? '已经很像钟形了：不管原来多歪。' : '');
+  }
+  slider('ctN', null, v => { n = v; draw(); });
+});
+
+/* ---------- 第二十章：池塘里有多少鱼、这枚硬币公平吗 ---------- */
+dev('#fishFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  let N = 0, m = 50, n = 100, tries = [], shown = false, fish = [];
+  const newPond = () => { N = 300 + Math.floor(Math.random() * 900); tries = []; shown = false; fish = Array.from({length: Math.min(N, 600)}, () => [10 + Math.random() * 620, 10 + Math.random() * 120]); };
+  function draw(last){
+    let h = '<rect x="4" y="4" width="632" height="132" rx="40" fill="color-mix(in srgb,var(--l2) 18%,var(--card))" stroke="var(--rule)"/>';
+    const markFrac = Math.min(1, m / N);
+    fish.forEach(([x, y], i) => { const marked = i < fish.length * markFrac; h += '<ellipse cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" rx="4" ry="2" fill="' + (marked && tries.length ? 'var(--red)' : 'var(--ink-3)') + '" opacity=".75"/>'; });
+    const ests = tries.filter(t => t.k > 0).map(t => m * n / t.k);
+    if (ests.length) { const lo = 0, hi = 2400; h += '<line x1="20" x2="620" y1="170" y2="170" stroke="var(--rule)"/>'; ests.forEach(e => { const x = 20 + Math.min(1, e / hi) * 600; h += '<circle cx="' + x.toFixed(1) + '" cy="170" r="5" fill="var(--ter)" opacity=".7"/>'; }); [0, 600, 1200, 1800, 2400].forEach(v => h += txt(20 + v / hi * 600, 192, v, {s: 10})); if (shown) h += '<line x1="' + (20 + N / hi * 600).toFixed(1) + '" x2="' + (20 + N / hi * 600).toFixed(1) + '" y1="155" y2="185" stroke="var(--red)" stroke-width="2.5"/>'; }
+    svg.innerHTML = h;
+    let msg = '';
+    if (last) msg = '第二次捞了 ' + n + ' 条，有记号的 ' + last.k + ' 条。估计：' + m + ' × ' + n + ' ÷ ' + last.k + ' ≈ <b>' + (last.k ? Math.round(m * n / last.k) : '没法算（一条有记号的都没捞到）') + '</b> 条。';
+    if (ests.length > 1) { const avg = ests.reduce((a, b) => a + b, 0) / ests.length; msg += ' 捞了 ' + tries.length + ' 次，估计在 ' + Math.round(Math.min(...ests)) + ' 到 ' + Math.round(Math.max(...ests)) + ' 之间（下面的青点），平均 ' + Math.round(avg) + '。'; }
+    if (shown) msg += ' 真实是 <b>' + N + '</b> 条（红线）。做记号的鱼和第二次捞的鱼越多，估计越准。';
+    say.innerHTML = msg || '池塘里的鱼数是电脑偷偷定的（300 到 1200 之间）。点“捞一次”。';
+  }
+  slider('fsM', null, v => { m = v; tries = []; draw(); });
+  slider('fsN', null, v => { n = v; tries = []; draw(); });
+  fig.addEventListener('click', e => {
+    const b = e.target.closest('[data-x]'); if (!b) return;
+    if (b.dataset.x === 'new') { newPond(); draw(); return; }
+    if (b.dataset.x === 'show') { shown = true; draw(); return; }
+    let k = 0, marked = Math.min(m, N), left = N; for (let i = 0; i < Math.min(n, N); i++) { if (Math.random() < marked / left) { k++; marked--; } left--; }
+    const t = {k}; tries.push(t); draw(t);
+  });
+  newPond(); draw();
+});
+dev('#coinFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  let p = .5, n = 100, last = null, rate = null;
+  const pval = h => { const z = Math.abs(h - n / 2) / Math.sqrt(n / 4); return 2 * (1 - normCdf(z)); };
+  function draw(){
+    const X0 = 30, W = 590, mu = n / 2, sd = Math.sqrt(n / 4), lo = Math.max(0, mu - 4.5 * sd), hi = Math.min(n, mu + 4.5 * sd), xs = v => X0 + (v - lo) / (hi - lo) * W, sc = 160 / normPdf(mu, mu, sd);
+    const c = 1.96 * sd;
+    let h = '<rect x="' + xs(lo).toFixed(1) + '" y="20" width="' + (xs(mu - c) - xs(lo)).toFixed(1) + '" height="170" fill="color-mix(in srgb,var(--red) 12%,transparent)"/><rect x="' + xs(mu + c).toFixed(1) + '" y="20" width="' + (xs(hi) - xs(mu + c)).toFixed(1) + '" height="170" fill="color-mix(in srgb,var(--red) 12%,transparent)"/>';
+    let d = ''; for (let i = 0; i <= 200; i++) { const v = lo + (hi - lo) * i / 200; d += (i ? 'L' : 'M') + xs(v).toFixed(1) + ' ' + (190 - normPdf(v, mu, sd) * sc).toFixed(1); }
+    h += '<path d="' + d + '" fill="none" stroke="var(--ink-2)" stroke-width="2"/><line x1="' + X0 + '" x2="' + (X0 + W) + '" y1="190" y2="190" stroke="var(--rule)"/>';
+    h += txt(xs(mu), 205, Math.round(mu), {s: 11}) + txt(xs(mu - c), 205, Math.round(mu - c), {s: 11, c: 'var(--red)'}) + txt(xs(mu + c), 205, Math.round(mu + c), {s: 11, c: 'var(--red)'});
+    h += txt(xs(mu), 14, '假如硬币公平，正面次数的分布', {s: 11, c: 'var(--ink-3)'});
+    if (last !== null) h += '<line x1="' + xs(Math.max(lo, Math.min(hi, last))).toFixed(1) + '" x2="' + xs(Math.max(lo, Math.min(hi, last))).toFixed(1) + '" y1="24" y2="190" stroke="var(--main)" stroke-width="3"/>';
+    svg.innerHTML = h;
+    let msg = '';
+    if (last !== null) { const pv = pval(last); msg = '扔 ' + n + ' 次，正面 <b>' + last + '</b> 次。p 值 ≈ ' + pv.toFixed(3) + '：' + (pv < .05 ? '落在红色区域，<b>不像巧合</b>，判断“不公平”。' : '在中间，<b>可能只是巧合</b>，没有证据说不公平。') + (p === .5 ? (pv < .05 ? '（其实硬币是公平的：这次冤枉了它。）' : '（其实硬币就是公平的。）') : (pv < .05 ? '（其实硬币确实不公平：抓住了。）' : '（其实硬币不公平：这次放过了它。）')); }
+    if (rate !== null) msg += ' 检验一千次，判成“不公平”的有 ' + rate + ' 次（' + (rate / 10).toFixed(1) + '%）。' + (p === .5 ? '硬币公平时，这就是冤枉的比例，应该接近 5%。' : '硬币不公平时，这是抓住它的比例（功效）。扔的次数越多、偏得越厉害，越容易抓住。');
+    say.innerHTML = msg || '红色区域是“离一半太远、不像巧合”的地方（各占 2.5%）。';
+  }
+  slider('cnP', v => (v / 100).toFixed(2), v => { p = v / 100; last = null; rate = null; draw(); });
+  slider('cnN', null, v => { n = v; last = null; rate = null; draw(); });
+  fig.addEventListener('click', e => {
+    const b = e.target.closest('[data-x]'); if (!b) return;
+    const flip = () => { let h = 0; for (let i = 0; i < n; i++) if (Math.random() < p) h++; return h; };
+    if (b.dataset.x === 'one') { last = flip(); rate = null; }
+    else { rate = 0; for (let t = 0; t < 1000; t++) if (pval(flip()) < .05) rate++; last = flip(); }
+    draw();
+  });
+});
+
+/* ---------- 第二十一章：明天的天气、团团最爱待在哪儿 ---------- */
+dev('#weatherFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  let a = .8, b = .4, days = null;
+  function sim(){ days = []; let s = 0; for (let i = 0; i < 100; i++) { days.push(s); s = Math.random() < (s === 0 ? a : b) ? 0 : 1; } }
+  function draw(){
+    const X0 = 40, W = 580, D = 15, xs = d => X0 + d / D * W, ys = v => 150 - v * 130;
+    let h = '<line x1="' + X0 + '" x2="' + (X0 + W) + '" y1="150" y2="150" stroke="var(--rule)"/><line x1="' + X0 + '" x2="' + X0 + '" y1="20" y2="150" stroke="var(--rule)"/>' + txt(X0 - 4, 24, '1', {a: 'end', s: 11}) + txt(X0 - 4, 154, '0', {a: 'end', s: 11});
+    const pi = (a + b - 1 === 1 || (1 - a + b) === 0) ? .5 : b / (1 - a + b);
+    h += '<line x1="' + X0 + '" x2="' + (X0 + W) + '" y1="' + ys(pi) + '" y2="' + ys(pi) + '" stroke="var(--ink-3)" stroke-dasharray="5 4"/>';
+    [[1, 'var(--gold)', '第一天晴'], [0, 'var(--l2)', '第一天雨']].forEach(([p0, c, lab], k) => {
+      let p = p0, d = 'M' + xs(0) + ' ' + ys(p);
+      for (let i = 1; i <= D; i++) { p = p * a + (1 - p) * b; d += ' L' + xs(i).toFixed(1) + ' ' + ys(p).toFixed(1); }
+      h += '<path d="' + d + '" fill="none" stroke="' + c + '" stroke-width="2.5"/>' + txt(X0 + 8 + k * 90, 14, '— ' + lab, {a: 'start', s: 11, c: c});
+    });
+    for (let i = 0; i <= D; i += 5) h += txt(xs(i), 166, '第 ' + (i + 1) + ' 天', {s: 10});
+    if (days) days.forEach((s, i) => { h += '<rect x="' + (X0 + i * 5.8).toFixed(1) + '" y="186" width="5" height="16" fill="' + (s === 0 ? 'var(--gold)' : 'var(--l2)') + '"/>'; });
+    svg.innerHTML = h;
+    const sunny = days ? days.filter(s => s === 0).length : 0;
+    say.innerHTML = '黄线和蓝线最后都停在 <b>' + (pi * 100).toFixed(1) + '%</b>（虚线）：这就是平稳分布里晴天的可能性，算法是“今天晴转雨的流量 = 今天雨转晴的流量”。' + (days ? ' 随便过的 100 天里（下面一排，黄是晴）有 ' + sunny + ' 个晴天。' : '') + (Math.abs(a - b) > .9 ? ' 两个数差得太大时，天气很“粘”，要过很多天才稳定。' : '');
+  }
+  slider('wtA', v => (v / 100).toFixed(2), v => { a = v / 100; draw(); });
+  slider('wtB', v => (v / 100).toFixed(2), v => { b = v / 100; draw(); });
+  $('[data-x="sim"]', fig).addEventListener('click', () => { sim(); draw(); });
+});
+dev('#hauntFig', fig => {
+  const map = $('[data-k="map"]', fig), say = $('.say', fig), grid = isleGrid(ISLAND);
+  const W8 = []; for (let y = 0; y < 10; y++) for (let x = 0; x < 16; x++) if ('.:'.includes(isleT(x, y))) W8.push([x, y]);
+  const key = c => c[0] + ',' + c[1], NBW = {};
+  W8.forEach(c => NBW[key(c)] = NB4(c[0], c[1]).filter(n => '.:'.includes(isleT(n[0], n[1]))));
+  const E2 = W8.reduce((s, c) => s + NBW[key(c)].length, 0);
+  let cur, cnt, steps, showNb = false;
+  function reset(){ cur = [3, 7]; cnt = {}; steps = 0; draw(); say.innerHTML = '团团在窝里 (3, 7)。'; }
+  function draw(){
+    const mx = Math.max(1, ...Object.values(cnt));
+    isleDraw(map, grid, {mobs: [cur], mark: (x, y) => { const k = x + ',' + y; if (!(k in NBW) || (x === cur[0] && y === cur[1])) return ''; return 'f' + Math.min(5, Math.floor((cnt[k] || 0) / mx * 5.99)); }, label: (x, y) => showNb && NBW[x + ',' + y] && !(x === cur[0] && y === cur[1]) ? NBW[x + ',' + y].length : ''});
+  }
+  fig.addEventListener('click', e => {
+    const b = e.target.closest('[data-x]'); if (!b) return;
+    if (b.dataset.x === 'reset') { reset(); return; }
+    if (b.dataset.x === 'nb') { showNb = !showNb; b.classList.toggle('on', showNb); draw(); return; }
+    for (let i = 0; i < 10000; i++) { const ns = NBW[key(cur)]; cur = ns[Math.floor(Math.random() * ns.length)]; cnt[key(cur)] = (cnt[key(cur)] || 0) + 1; }
+    steps += 10000; draw();
+    const best = Object.keys(cnt).reduce((a, k) => cnt[k] > cnt[a] ? k : a);
+    let err = 0; W8.forEach(c => { err = Math.max(err, Math.abs((cnt[key(c)] || 0) / steps - NBW[key(c)].length / E2)); });
+    say.innerHTML = '走了 ' + steps.toLocaleString() + ' 步。待得最久的是 (' + best + ')，它有 ' + NBW[best].length + ' 个邻居。公式说：在一格的时间比例 = 邻居数 ÷ ' + E2 + '；和数出来的比例最多差 ' + err.toFixed(4) + '，走得越多差得越少。';
+  });
+  reset();
 });
 
 /* ===== 书房瘦身（_build/slim.js；build.py 自动插进每一本分部的书，别在各书里复制）=====

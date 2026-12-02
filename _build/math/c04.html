@@ -1,0 +1,206 @@
+<section class="chap" id="c18" data-vol="卷五 · 正">
+  <div class="chead">
+    <div class="big">正</div>
+    <div>
+      <div class="no">卷五 · 第十八章</div>
+      <h2>连续分布和正态</h2>
+      <dl><dt>讲什么</dt><dd>身高和时间不能一个一个数；直方图越分越细变成曲线；面积就是概率；钟形曲线（正态分布）和高尔顿板；68-95-99.7；等待时间和无记忆性；密度和分布函数；二维随机变量、协方差和相关系数</dd><dt>装置</dt><dd>高尔顿板；直方图变细</dd></dl>
+      <div class="crs" data-c="概率"></div>
+      <div class="lvs"><a data-l="1" href="#c18-1">第一层 · 35 分钟</a><a data-l="2" href="#c18-2">第二层 · 70 分钟</a><a data-l="3" href="#c18-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>体检的时候，医生说我的身高“在正常范围里”。什么叫正常范围？</span></div>
+    <div class="l"><i class="j">舅</i><span>把很多同龄孩子的身高画成柱子，会是一座中间高、两边低的小山。正常范围就是山中间那一大块。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>读懂直方图，说出为什么连续的量要看“一段”的可能性，面积代表可能性。</li>
+      <li><span class="lg lg1">一</span>认出钟形曲线，用 68-95-99.7 估计一个数在平均附近的可能性。</li>
+      <li><span class="lg lg2">二</span>用密度和分布函数算概率，熟记均匀、指数、正态分布的期望和方差，会标准化查表。</li>
+      <li><span class="lg lg2">二</span>求联合分布的边缘分布、协方差和相关系数，分清不相关和独立。</li>
+      <li><span class="lg lg3">三</span>说出正态分布的来历、回归均值、“肥尾”的危险和电脑怎样生成正态随机数。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c18-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十七章的第一层，《一块一块》第八部的统计图</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>不能一个一个数的东西</h3>
+      <p>骰子的点数只有 1 到 6，可以一个一个列出来。可身高呢？一个人可能是 140 厘米，也可能是 140.3 厘米、140.31 厘米……中间的数无穷多。问“正好 140.000… 厘米的可能性”没有意义（几乎是 0）。我们只问<b>一段</b>：“在 138 到 142 厘米之间的可能性”。</p>
+      <h3>直方图越分越细</h3>
+      <p>量一千个孩子的身高，每 5 厘米分一段，数每段有几个人，画成柱子：这叫<b>直方图</b>。段分得越细、人越多，柱子顶上就连成一条平滑的曲线。曲线下面某一段的<b>面积</b>，就是落在那一段的可能性；整条曲线下面的面积是 1。</p>
+      <div class="fig" id="histFig">
+        <div class="fig-label">装置 · 第十八章 · 一</div>
+        <h4>直方图变细</h4>
+        <p class="how">这是两千个孩子身高的直方图（数据是电脑按钟形曲线编的）。拖第一个滑块把段分细，看柱子怎样贴近红色的曲线。拖下面两个滑块选一段，看这一段里的人占多少，和曲线下的面积比一比。</p>
+        <label class="lab">每段宽：<b id="hsBO"></b></label><input type="range" id="hsB" min="1" max="10" step="1" value="5">
+        <label class="lab">从：<b id="hsLO"></b></label><input type="range" id="hsL" min="110" max="170" step="1" value="133">
+        <label class="lab">到：<b id="hsRO"></b></label><input type="range" id="hsR" min="110" max="170" step="1" value="147">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 240" role="img" aria-label="身高的直方图"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>钟形曲线</h3>
+      <p>身高、考试分数、零件的尺寸、测量的误差，画出来常常是同一种形状：中间高、两边对称地低下去，像一口钟。它叫<b>正态分布</b>。为什么这么常见？因为这些量往往是<b>很多个小的随机因素加在一起</b>的结果（第十九章讲这个道理）。一块小板上钉满钉子，让小球从顶上落下，每碰一个钉子随便往左或往右弹一下：落到底下，小球就堆成一座钟形的山。这叫<b>高尔顿板</b>。</p>
+      <div class="fig" id="galtonFig">
+        <div class="fig-label">装置 · 第十八章 · 二</div>
+        <h4>高尔顿板</h4>
+        <p class="how">点按钮放小球。每个球碰到一个钉子，一半机会往左、一半往右。看底下的格子怎样堆出钟形。把钉子的层数改多一点、少一点试试。</p>
+        <label class="lab">钉子层数：<b id="gtNO"></b></label><input type="range" id="gtN" min="4" max="16" step="1" value="10">
+        <div class="row"><button class="btn" data-x="1">放 1 个</button><button class="btn" data-x="50">放 50 个</button><button class="btn" data-x="1000">放 1000 个</button><button class="btn" data-x="0">清空</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 300" role="img" aria-label="高尔顿板"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>68、95、99.7</h3>
+      <p>钟形曲线有两个数决定它：<b>平均</b>（钟的中心在哪儿）和<b>标准差</b>（钟有多胖）。一个好记的规律：</p>
+      <ul class="plain">
+        <li>约 68% 落在“平均 ± 1 个标准差”里；</li>
+        <li>约 95% 落在“平均 ± 2 个标准差”里；</li>
+        <li>约 99.7% 落在“平均 ± 3 个标准差”里。</li>
+      </ul>
+      <p>比如十岁孩子的身高平均约 140 厘米、标准差约 7 厘米（装置里的数据），那约 95% 的孩子在 126 到 154 厘米之间。医生说的“正常范围”，常常就是这样定的。</p>
+
+      <h3>等了很久，就快来了吗</h3>
+      <p>团团平均每 20 个回合冒出来一只。已经等了 30 个回合还没来，是不是“该来了”？不是！如果团团出现是随机的、不记得过去，那再等 20 回合内来的可能性，和你刚开始等时一模一样。这种等待时间叫<b>指数分布</b>，它没有记性（主线第 18 步模拟过：两个可能性都是 0.63）。公交车按时刻表开就不是这样，等得越久，车越快来。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《一块一块》第八部画过三种统计图，求过平均数、中位数、众数。钟形曲线左右对称，三个数正好都在中间；如果数据一边拖着长尾巴（比如零花钱：大多数人不多，个别人很多），平均数就会被拉过去，比中位数大。</p>
+      </div>
+      <div class="task" data-id="math-t18a">
+        <div class="th"><b>量一量，画一画</b></div>
+        <div class="tb"><p>量全家人（或者班上同学）的身高，每 5 厘米一段画一张直方图。再找一样“很多次测量”的东西画直方图：比如用秒表测你从 1 数到 10 用的时间，测 20 次。它像钟形吗？</p></div>
+      </div>
+      <div class="pass" data-id="math-q18a">
+        <div class="qq" data-a="1"><p>身高“正好 140.000… 厘米”的可能性是？</p><ol><li>很大</li><li>几乎是 0，要问一段</li><li>1/2</li></ol><p class="ex">连续的量看一段。</p></div>
+        <div class="qq" data-a="0"><p>直方图（曲线）下面某一段的面积代表？</p><ol><li>落在这一段的可能性</li><li>这一段有多宽</li><li>平均数</li></ol><p class="ex">整条曲线下的面积是 1。</p></div>
+        <div class="qq" data-in="95"><p>钟形曲线里，平均 ± 2 个标准差之间大约占百分之几？</p><p class="ex">68、95、99.7。</p></div>
+        <div class="qq" data-a="2"><p>高尔顿板的小球为什么堆成钟形？</p><ol><li>中间的格子大</li><li>小球喜欢中间</li><li>很多次随机的左右加在一起，左右差不多抵消的走法最多</li></ol><p class="ex">往中间去的走法最多。</p></div>
+        <div class="qq" data-a="1"><p>团团出现没有记性，已经等了很久，接下来来的可能性？</p><ol><li>变大</li><li>不变</li><li>变小</li></ol><p class="ex">无记忆性。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c18-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照考研数学 · 概率论第二至四章 连续型、二维随机变量</span><span class="tm">约 70 分钟</span><span class="sum">过渡：积分是面积；密度和分布函数；均匀、指数、正态；标准化和查表；随机变量的函数和逆变换采样；联合分布、边缘分布、独立；协方差和相关系数；不相关不等于独立。</span></div>
+    <div class="lyb">
+      <div class="bridge" data-k="微积分"><h5>积分：曲线下的面积</h5><p>函数 <i>f</i>(<i>x</i>) ≥ 0 的曲线、<i>x</i> 轴、<i>x</i> = <i>a</i> 和 <i>x</i> = <i>b</i> 围成的面积，写作 ∫<sub><i>a</i></sub><sup><i>b</i></sup> <i>f</i>(<i>x</i>) d<i>x</i>。可以把它想成“很多很窄的柱子面积之和”在柱子无限变窄时的极限，正是装置里直方图变细的样子。常用的几个：∫<sub>0</sub><sup><i>b</i></sup> 1 d<i>x</i> = <i>b</i>；∫<sub>0</sub><sup><i>b</i></sup> <i>x</i> d<i>x</i> = <i>b</i>²/2；∫<sub>0</sub><sup>∞</sup> λe<sup>−λ<i>x</i></sup> d<i>x</i> = 1；求导和积分互为反运算（<i>F</i>′ = <i>f</i>）。正态分布的积分没有初等的原函数，只能查表或用电脑算。</p></div>
+      <h3>密度和分布函数</h3>
+      <p>连续型随机变量 <i>X</i> 有<b>概率密度</b> <i>f</i>(<i>x</i>) ≥ 0，∫ <i>f</i> = 1，<i>P</i>(<i>a</i> &lt; <i>X</i> ≤ <i>b</i>) = ∫<sub><i>a</i></sub><sup><i>b</i></sup> <i>f</i>(<i>x</i>) d<i>x</i>；分布函数 <i>F</i>(<i>x</i>) = ∫<sub>−∞</sub><sup><i>x</i></sup> <i>f</i>，<i>F</i>′ = <i>f</i>。单点概率为 0，所以端点开闭无所谓。密度可以大于 1（它不是概率）。<i>E</i>(<i>X</i>) = ∫ <i>x f</i>(<i>x</i>) d<i>x</i>，<i>E</i>(<i>g</i>(<i>X</i>)) = ∫ <i>g</i>(<i>x</i>) <i>f</i>(<i>x</i>) d<i>x</i>，方差的定义和性质同离散。</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>分布</th><th>密度</th><th>期望</th><th>方差</th></tr>
+          <tr><td>均匀 U(<i>a</i>, <i>b</i>)</td><td>1/(<i>b</i> − <i>a</i>)，<i>a</i> &lt; <i>x</i> &lt; <i>b</i></td><td>(<i>a</i> + <i>b</i>)/2</td><td>(<i>b</i> − <i>a</i>)²/12</td></tr>
+          <tr><td>指数 E(λ)</td><td>λe<sup>−λ<i>x</i></sup>，<i>x</i> &gt; 0</td><td>1/λ</td><td>1/λ²</td></tr>
+          <tr><td>正态 N(μ, σ²)</td><td>e<sup>−(<i>x</i>−μ)²/(2σ²)</sup>/(√(2π) σ)</td><td>μ</td><td>σ²</td></tr>
+        </table>
+      </div>
+      <ul class="plain">
+        <li>指数分布无记忆：<i>P</i>(<i>X</i> &gt; <i>s</i> + <i>t</i> | <i>X</i> &gt; <i>s</i>) = e<sup>−λ(<i>s</i>+<i>t</i>)</sup>/e<sup>−λ<i>s</i></sup> = <i>P</i>(<i>X</i> &gt; <i>t</i>)；连续分布里只有它有这个性质（离散里是几何分布）。泊松过程里相邻两次事件的间隔是指数分布。</li>
+        <li>正态<b>标准化</b>：<i>X</i> ~ N(μ, σ²) ⇒ (<i>X</i> − μ)/σ ~ N(0, 1)，<i>P</i>(<i>X</i> ≤ <i>x</i>) = Φ((<i>x</i> − μ)/σ)，Φ(−<i>x</i>) = 1 − Φ(<i>x</i>)。Φ(1) ≈ 0.8413，Φ(1.96) ≈ 0.975，Φ(2) ≈ 0.9772，Φ(3) ≈ 0.9987。独立正态之和仍是正态，均值、方差相加。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）<i>X</i> ~ N(2, 9)，求 <i>P</i>(−1 &lt; <i>X</i> &lt; 5) 和 <i>P</i>(<i>X</i> &gt; 8)。（2）<i>U</i> ~ U(0, 1)，求 <i>Y</i> = −ln(<i>U</i>)/λ 的分布。（3）某服务器的请求间隔服从均值 50 毫秒的指数分布，已经 100 毫秒没有请求，再过 50 毫秒内来请求的概率？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）σ = 3。<i>P</i> = Φ(1) − Φ(−1) = 2Φ(1) − 1 ≈ 0.6826；<i>P</i>(<i>X</i> &gt; 8) = 1 − Φ(2) ≈ 0.0228。</p>
+          <p>（2）分布函数法：<i>P</i>(<i>Y</i> ≤ <i>y</i>) = <i>P</i>(<i>U</i> ≥ e<sup>−λ<i>y</i></sup>) = 1 − e<sup>−λ<i>y</i></sup>（<i>y</i> &gt; 0），所以 <i>Y</i> ~ E(λ)。这就是<b>逆变换采样</b>：<i>F</i><sup>−1</sup>(<i>U</i>) 服从分布 <i>F</i>，电脑用均匀随机数生成各种分布的随机数都靠它。</p>
+          <p>（3）无记忆：1 − e<sup>−50/50</sup> = 1 − e<sup>−1</sup> ≈ 0.632。</p>
+        </div></details>
+      </div>
+      <h3>二维随机变量</h3>
+      <p>离散的 (<i>X</i>, <i>Y</i>) 用联合分布律 <i>p<sub>ij</sub></i> = <i>P</i>(<i>X</i> = <i>x<sub>i</sub></i>, <i>Y</i> = <i>y<sub>j</sub></i>)，按行、按列求和得<b>边缘分布</b>；连续的用联合密度 <i>f</i>(<i>x</i>, <i>y</i>)，边缘密度 <i>f<sub>X</sub></i>(<i>x</i>) = ∫ <i>f</i>(<i>x</i>, <i>y</i>) d<i>y</i>。独立 ⇔ <i>p<sub>ij</sub></i> = <i>p<sub>i·</sub>p<sub>·j</sub></i>（或 <i>f</i> = <i>f<sub>X</sub>f<sub>Y</sub></i>）对一切成立。</p>
+      <ul class="plain">
+        <li><b>协方差</b> Cov(<i>X</i>, <i>Y</i>) = <i>E</i>(<i>XY</i>) − <i>EX</i> · <i>EY</i>；<i>D</i>(<i>X</i> + <i>Y</i>) = <i>DX</i> + <i>DY</i> + 2Cov(<i>X</i>, <i>Y</i>)。</li>
+        <li><b>相关系数</b> ρ = Cov/(σ<sub><i>X</i></sub>σ<sub><i>Y</i></sub>)，|ρ| ≤ 1；|ρ| = 1 ⇔ <i>Y</i> = <i>aX</i> + <i>b</i>（几乎必然）。它只量<b>线性</b>关系的强弱（第二十二章：它就是两个“去掉平均后的向量”夹角的余弦）。</li>
+        <li><b>不相关不等于独立</b>：<i>X</i> ~ N(0, 1)，<i>Y</i> = <i>X</i>²，Cov = <i>E</i>(<i>X</i>³) − 0 = 0，可 <i>Y</i> 完全由 <i>X</i> 决定。（二维正态时，不相关和独立等价。）</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>(<i>X</i>, <i>Y</i>) 的联合分布律：<i>P</i>(0, 0) = 0.3，<i>P</i>(0, 1) = 0.2，<i>P</i>(1, 0) = 0.1，<i>P</i>(1, 1) = 0.4。求 Cov(<i>X</i>, <i>Y</i>)，判断是否独立。</p>
+        <details><summary>看解答</summary><div><p><i>EX</i> = 0.5，<i>EY</i> = 0.6，<i>E</i>(<i>XY</i>) = 0.4，Cov = 0.4 − 0.3 = 0.1 ≠ 0，所以相关，一定不独立（也可直接看 <i>P</i>(0, 0) = 0.3 ≠ <i>P</i>(<i>X</i> = 0)<i>P</i>(<i>Y</i> = 0) = 0.5 × 0.4 = 0.2）。</p></div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：statistics.NormalDist</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">from statistics import NormalDist
+import random, math
+X = NormalDist(2, 3)
+print(X.cdf(5) - X.cdf(-1), 1 - X.cdf(8), NormalDist().inv_cdf(0.975))
+r = random.Random(1)
+ys = [-math.log(1 - r.random()) / 0.02 for _ in range(100000)]   # 逆变换采样：均值 50 的指数分布
+print(sum(ys) / len(ys))</pre>
+          <p><code>NormalDist</code> 在 Python 3.8 以后可用：<code>cdf</code> 查表、<code>inv_cdf</code> 反查（0.975 对应 1.96）。用 <code>1 − r.random()</code> 是为了避开 ln 0。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>只有均匀随机数，怎样生成标准正态随机数？说出两种方法。</p>
+        <details><summary>看要点</summary><div><p>①博克斯-马勒变换：<i>U</i>₁、<i>U</i>₂ 独立均匀，<i>Z</i> = √(−2 ln <i>U</i>₁) cos(2π<i>U</i>₂) 是标准正态（一次得两个，另一个用 sin）。②中心极限近似：12 个均匀数之和减 6（主线第 18 步），均值 0、方差 12 × 1/12 = 1，近似正态但尾部偏轻（绝对值永远不超过 6）。③逆变换：<i>Z</i> = Φ<sup>−1</sup>(<i>U</i>)，要数值算 Φ<sup>−1</sup>。工程里还有更快的金字塔（ziggurat）算法。</p></div></details>
+      </div>
+      <div class="pass" data-id="math-q18b">
+        <div class="qq" data-a="1"><p>X ~ N(2, 9)，P(−1 &lt; X &lt; 5) 约为？</p><ol><li>0.954</li><li>0.683</li><li>0.5</li></ol><p class="ex">±1σ，σ = 3。</p></div>
+        <div class="qq" data-in="1/12"><p>U(0, 1) 的方差是？（写成分数）</p><p class="ex">(b − a)²/12。</p></div>
+        <div class="qq" data-a="2"><p>密度函数 f(x) 能大于 1 吗？</p><ol><li>不能，它是概率</li><li>只有正态能</li><li>能，它不是概率，面积才是</li></ol><p class="ex">例如 U(0, 0.5) 的密度是 2。</p></div>
+        <div class="qq" data-a="0"><p>X ~ N(0, 1)，Y = X²，X 和 Y？</p><ol><li>不相关但不独立</li><li>独立</li><li>正相关</li></ol><p class="ex">相关系数只量线性关系。</p></div>
+        <div class="qq" data-in="0.1"><p>上面那道联合分布律的题，Cov(X, Y) = ？</p><p class="ex">0.4 − 0.5 × 0.6。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c18-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">棣莫弗、高斯、高尔顿、肥尾</span><span class="tm">约 20 分钟</span><span class="sum">钟形曲线最早用来近似二项分布；高斯用它描述测量误差；高尔顿的钉板和“回归均值”；不是所有东西都是正态的：财富、城市大小和金融市场的肥尾。</span></div>
+    <div class="lyb">
+      <h3>一条曲线的三位主人</h3>
+      <p>棣莫弗在 1733 年发现：扔很多次硬币，正面次数的分布可以用一条钟形曲线近似（第十九章的中心极限定理的最早版本）。1809 年高斯在研究天体轨道时，用它描述测量误差，并由此推出最小二乘法（第二十七章），所以它也叫“高斯分布”。“正态”这个名字是 19 世纪后期流行起来的。</p>
+      <div class="story"><h5>高尔顿的钉板和回归均值</h5><p>高尔顿在 1889 年的书里描述了那块钉板（他叫它“梅花形板”）。他研究父母和孩子的身高时发现：很高的父母，孩子往往也高，但平均没有父母那么高；很矮的父母，孩子平均没那么矮。他称之为“向平均回归”。这不是什么神秘力量，而是因为身高一部分来自遗传、一部分来自随机因素：父母特别高，多半是“遗传 + 好运气”，孩子只继承了遗传那一部分。体育里“封面魔咒”、考试里“第一次考得特别好的人第二次往往退步”，很多都是回归均值。“回归”这个统计学名词就是这样来的。</p></div>
+      <h3>肥尾</h3>
+      <p>正态分布的尾巴掉得极快：偏离平均 5 个标准差的事，几百万次才一次。可很多重要的量不是正态的：财富、城市人口、网站访问量、地震的大小，常常服从幂律，尾巴“肥”得多。1987 年 10 月 19 日美国股市一天跌了二成多，如果按正态分布去算，这样大的跌幅几乎不可能发生。把肥尾当成正态，会严重低估极端风险：这是 2008 年金融危机以后很多人反思的一点。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>A. de Moivre,《机会论》（The Doctrine of Chances），1738 年第二版收录 1733 年的结果。</li>
+          <li>C. F. Gauss, <i>Theoria motus corporum coelestium</i>, 1809。</li>
+          <li>F. Galton, <i>Natural Inheritance</i>, 1889。</li>
+          <li>S. M. Stigler,《统计学史》（The History of Statistics）；N. N. Taleb,《黑天鹅》。</li>
+          <li>G. Marsaglia, W. W. Tsang, “The Ziggurat Method for Generating Random Variables”, 2000。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q18c">
+        <div class="qq" data-a="0"><p>棣莫弗最早用钟形曲线近似什么？</p><ol><li>扔很多次硬币正面次数的分布</li><li>测量误差</li><li>身高</li></ol><p class="ex">1733 年。</p></div>
+        <div class="qq" data-a="2"><p>“特别高的父母，孩子平均没那么高”是因为？</p><ol><li>遗传变弱了</li><li>测量错了</li><li>回归均值：父母的高有一部分是随机的好运气</li></ol><p class="ex">高尔顿 1889。</p></div>
+        <div class="qq" data-a="1"><p>把肥尾的数据当成正态分布，会？</p><ol><li>高估极端事件</li><li>低估极端事件</li><li>没有影响</li></ol><p class="ex">正态的尾巴掉得太快。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="18">
+    <div class="mh"><b>主线 · 第 18 步</b><span>地形的高度</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>均匀加起来变正态、68-95-99.7、平滑的随机地形、指数分布和无记忆性</i></p>
+      <p>12 个 0 到 1 的随机数加起来减 6，分布成了钟形：平均 0、标准差 1，落在一、二、三个标准差以内的比例和 <code>statistics.NormalDist</code> 算的 68%、95%、99.7% 一致。<code>heights</code> 给每格一个随机数，和邻居平均几次，造出起伏的地形。团团冒出来的间隔是指数分布：等了 30 回合还没来，接下来 20 回合内来的机会，和从头算一样，这叫无记忆性。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 suan.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>用 <code>random.gauss</code> 和“12 个均匀数相加”各生成十万个数，比较尾部（|x| &gt; 3）的比例，说出后者为什么尾部偏少；推导指数分布的无记忆性 P(T &gt; s + t | T &gt; s) = P(T &gt; t)；把地形平滑的次数从 3 改成 0 和 10，看看“高度”的样子怎样变。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>直方图 <span class="en" data-say="histogram">histogram</span></b>分段数个数画成的柱子。</div>
+    <div data-l="1"><b>正态分布 <span class="en" data-say="normal distribution">normal distribution</span></b>钟形曲线。</div>
+    <div data-l="1"><b>标准差 <span class="en" data-say="standard deviation">standard deviation</span></b>数据离平均有多散。</div>
+    <div data-l="1"><b>指数分布 <span class="en" data-say="exponential distribution">exponential</span></b>没有记性的等待时间。</div>
+    <div data-l="2"><b>概率密度 <span class="en" data-say="probability density">density</span></b>曲线的高度，面积才是概率。</div>
+    <div data-l="2"><b>分布函数 <span class="en" data-say="cumulative distribution function">CDF</span></b>F(x) = P(X ≤ x)。</div>
+    <div data-l="2"><b>相关系数 <span class="en" data-say="correlation coefficient">correlation</span></b>线性关系强弱，−1 到 1。</div>
+    <div data-l="3"><b>回归均值 <span class="en" data-say="regression to the mean">regression to the mean</span></b>极端的值下次往往没那么极端。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>连续的量问一段，面积就是可能性。很多小的随机加起来成钟形：68、95、99.7。没有记性的等待，等得再久也不会“该来了”。</div>
+    <div><i>第二层带走</i>P = ∫f，F′ = f；均匀 (a+b)/2、(b−a)²/12，指数 1/λ、1/λ²，正态标准化查 Φ；逆变换采样 F⁻¹(U)；Cov = E(XY) − EXEY，不相关不等于独立。</div>
+    <div><i>第三层带走</i>钟形曲线从二项近似、测量误差走到遗传；回归均值不神秘；肥尾的世界里，正态会让人低估风险。</div>
+  </div>
+</section>

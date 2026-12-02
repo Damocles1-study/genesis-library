@@ -1566,6 +1566,400 @@ def demo():
     print(f'  有人把通关时间改成 9 秒：{verify(cheat, sig, pub)}（签名对不上，改过的存档被发现了）')
 
 
+#>> 15
+# ---------- 第 15 步 · 随机走和蒙特卡洛 ----------
+# 团团不再直直地走：每一步从能走的邻居里随便挑一个。它会走到哪儿？算不清的时候，就让电脑“试很多次”。
+import statistics
+
+
+def walkable(x, y):
+    return tile(x, y) in '.:'
+
+
+WALK = [c for c in cells() if walkable(*c)]
+NB = {c: [n for n in nbrs(*c) if walkable(*n)] for c in WALK}
+TUAN0 = (3, 7)                                     # 团团的窝
+
+
+def random_walk(start, steps, rng):
+    path = [start]
+    for _ in range(steps):
+        path.append(rng.choice(NB[path[-1]]))
+    return path
+
+
+def heat(counts, total):
+    """把访问次数画成 0—9 的“热度”"""
+    top = max(counts.values())
+    return lambda x, y: str(min(9, counts[(x, y)] * 10 // (top + 1))) if (x, y) in counts else None
+
+
+def dice_exact():
+    """两个骰子点数之和：36 种等可能的情况，一个一个数"""
+    c = Counter(a + b for a in range(1, 7) for b in range(1, 7))
+    return {s: Fraction(c[s], 36) for s in range(2, 13)}
+
+
+def estimate_pi(n, rng):
+    """往一个 1 × 1 的正方形里随便扔 n 个点，落在四分之一圆里的比例 ≈ π/4"""
+    hit = sum(1 for _ in range(n) if rng.random() ** 2 + rng.random() ** 2 <= 1)
+    return 4 * hit / n
+
+
+def demo():
+    print('第 15 步 · 随机走和蒙特卡洛')
+    rng = random.Random(15)
+    ex = dice_exact()
+    sim = Counter(rng.randint(1, 6) + rng.randint(1, 6) for _ in range(36000))
+    print('\n两个骰子的点数和：古典概型（数等可能的情况）和扔 36000 次的频率')
+    for s in range(2, 13):
+        print(f'  {s:>2}：{str(ex[s]):>5} = {float(ex[s]):.3f}　扔出来 {sim[s] / 36000:.3f}  ' + '█' * (sim[s] // 300))
+    path = random_walk(TUAN0, 2000, rng)
+    cnt = Counter(path)
+    print(f'\n团团从窝 {TUAN0} 出发随便走 2000 步，去过 {len(cnt)} / {len(WALK)} 格；每格的“热度”（0—9）：')
+    show(heat(cnt, len(path)))
+    print('\n蒙特卡洛：扔点估计 π')
+    for n in (100, 1000, 10000, 100000):
+        e = estimate_pi(n, rng)
+        print(f'  扔 {n:>6} 个点：π ≈ {e:.4f}，误差 {abs(e - math.pi):.4f}')
+    me, trials, hit = start(), 2000, 0
+    for _ in range(trials):
+        if me in random_walk(TUAN0, 30, rng):
+            hit += 1
+    print(f'\n团团 30 步之内碰巧走到你那一格的机会：试 {trials} 次，{hit} 次碰到，约 {hit / trials:.1%}')
+
+
+#>> 16
+# ---------- 第 16 步 · 迷雾里的团团 ----------
+# 起了雾，看不见团团。每一回合你能“听”一下：它离你近（3 步以内）的时候，十次有九次能听到动静；
+# 离得远的时候，也有两成的时候会听错。贝叶斯公式告诉我们：听到（或没听到）以后，团团在每一格的可能性该怎样改。
+P_HEAR_NEAR, P_HEAR_FAR = 0.9, 0.2
+
+
+def bayes_disease(prior, sens, false_pos):
+    """经典的例子：先验 prior，查对的概率 sens，误报的概率 false_pos；查出阳性以后真有病的概率"""
+    p_pos = prior * sens + (1 - prior) * false_pos            # 全概率公式
+    return prior * sens / p_pos
+
+
+def predict(belief):
+    """团团随便走了一步：每一格的可能性平均分给它的邻居（全概率公式）"""
+    nb = {c: 0.0 for c in WALK}
+    for c, p in belief.items():
+        for n in NB[c]:
+            nb[n] += p / len(NB[c])
+    return nb
+
+
+def update(belief, heard, me):
+    """听到动静（或没听到）以后，用贝叶斯公式改：新的 ∝ 旧的 × 似然"""
+    post = {}
+    for c, p in belief.items():
+        near = dist(c, me) <= 3
+        like = (P_HEAR_NEAR if near else P_HEAR_FAR) if heard else (1 - P_HEAR_NEAR if near else 1 - P_HEAR_FAR)
+        post[c] = p * like
+    z = sum(post.values())
+    return {c: v / z for c, v in post.items()}
+
+
+def demo():
+    print('第 16 步 · 迷雾里的团团')
+    print('\n先算一个经典的：一千人里有一人得病，检查查得出 99% 的病人，可也会把 5% 的健康人误报成阳性。')
+    print(f'  查出阳性，真得病的概率 = {bayes_disease(0.001, 0.99, 0.05):.3%}（大多数阳性是误报！）')
+    print(f'  再查一次又是阳性：{bayes_disease(bayes_disease(0.001, 0.99, 0.05), 0.99, 0.05):.1%}')
+    rng = random.Random(16)
+    me = start()
+    belief = {c: 1 / len(WALK) for c in WALK}            # 一开始什么都不知道：每格一样
+    tuan = (12, 6)
+    print(f'\n迷雾里：团团真正在 {tuan}（你不知道）。你站在 {me}，每回合听一次。')
+    for t in range(1, 9):
+        tuan = rng.choice(NB[tuan])
+        belief = predict(belief)
+        near = dist(tuan, me) <= 3
+        heard = rng.random() < (P_HEAR_NEAR if near else P_HEAR_FAR)
+        belief = update(belief, heard, me)
+        best = max(belief, key=belief.get)
+        p_near = sum(p for c, p in belief.items() if dist(c, me) <= 3)
+        print(f'  第 {t} 回合：{"听到了" if heard else "没听到"}；团团在 3 步以内的可能性 {p_near:.0%}；'
+              f'最可能在 {best}（{belief[best]:.1%}）；它其实在 {tuan}')
+    show(lambda x, y: ('团' if (x, y) == tuan else '你' if (x, y) == me else str(min(9, int(belief[(x, y)] * 200)))) if (x, y) in belief else None,
+         '  最后的“相信程度”（每格的可能性 × 200，取整，最多 9）：')
+
+
+#>> 17
+# ---------- 第 17 步 · 掉落和期望 ----------
+# 挖一棵树，十次里大约掉一次苹果。挖 20 棵掉几个？要挖多少棵才掉第一个？五种东西都集齐平均要挖多少次？
+def binom_pmf(n, p, k):
+    return comb(n, k) * p ** k * (1 - p) ** (n - k)
+
+
+def mean_var(xs):
+    m = sum(xs) / len(xs)
+    return m, sum((x - m) ** 2 for x in xs) / len(xs)
+
+
+def coupon_exact(n):
+    """集齐 n 种（每种机会一样）平均要抽 n × (1 + 1/2 + … + 1/n) 次"""
+    return n * sum(Fraction(1, k) for k in range(1, n + 1))
+
+
+def birthday(n, days=365):
+    """n 个人里至少两人同一天生日的概率：1 − 都不同的概率"""
+    p = 1.0
+    for k in range(n):
+        p *= (days - k) / days
+    return 1 - p
+
+
+def demo():
+    print('第 17 步 · 掉落和期望')
+    rng = random.Random(17)
+    n, p = 20, 0.1
+    sims = [sum(rng.random() < p for _ in range(n)) for _ in range(20000)]
+    sc = Counter(sims)
+    print(f'\n挖 {n} 棵树，每棵掉苹果的机会 {p}：掉几个？（二项分布）')
+    for k in range(0, 7):
+        print(f'  {k} 个：公式 {binom_pmf(n, p, k):.3f}　模拟 {sc[k] / len(sims):.3f}  ' + '█' * int(binom_pmf(n, p, k) * 60))
+    m, v = mean_var(sims)
+    print(f'  期望 np = {n * p}，方差 np(1 − p) = {n * p * (1 - p):.2f}；模拟的平均 {m:.3f}、方差 {v:.3f}')
+    waits = []
+    for _ in range(20000):
+        k = 1
+        while rng.random() >= p:
+            k += 1
+        waits.append(k)
+    print(f'\n挖到第一个苹果要挖几棵？（几何分布）期望 1/p = {1 / p:.0f}，模拟平均 {sum(waits) / len(waits):.2f}；挖 30 棵还没掉的机会 (0.9)³⁰ = {0.9 ** 30:.3f}')
+    kinds = ['苹果', '树苗', '木棍', '羽毛', '种子']
+    runs = []
+    for _ in range(20000):
+        got, k = set(), 0
+        while len(got) < len(kinds):
+            got.add(rng.choice(kinds)); k += 1
+        runs.append(k)
+    print(f'集齐五种掉落（每种机会一样）：期望 5 × (1 + 1/2 + … + 1/5) = {float(coupon_exact(5)):.2f} 次，模拟平均 {sum(runs) / len(runs):.2f} 次')
+    fixed = [sum(1 for i, x in enumerate(rng.sample(range(10), 10)) if i == x) for _ in range(20000)]
+    print(f'期望的线性性：10 个人打乱站位，平均有几个人站回原位？每人 1/10，加起来 = 1；模拟平均 {sum(fixed) / len(fixed):.3f}')
+    print('\n生日问题：')
+    for k in (10, 23, 40, 57):
+        print(f'  {k} 个人里有两人同一天生日：{birthday(k):.1%}')
+    q, need = 1.0, 0                                   # 一个一个加人，“都不同”的概率每次乘上 (N − k)/N
+    while 1 - q < 0.5:
+        q *= (2 ** 32 - need) / 2 ** 32
+        need += 1
+    print(f'  32 位的散列值，放到 {need} 个东西时，撞车的机会就过半了（约 √(2³²) 的 1.18 倍）')
+
+
+#>> 18
+# ---------- 第 18 步 · 地形的高度 ----------
+# 给岛上每一格一个“高度”。很多小的随机数加起来，会变成钟形（正态分布）；团团多久冒出来一次，是指数分布。
+def heights(rng):
+    """每格先给一个 0—1 的随机数，再和邻居平均几次，让地形平滑；最后标准化"""
+    h = {c: rng.random() for c in cells()}
+    for _ in range(3):
+        h = {c: (h[c] + sum(h.get(n, h[c]) for n in nbrs(*c))) / 5 for c in cells()}
+    vals = list(h.values())
+    m, s = statistics.mean(vals), statistics.pstdev(vals)
+    return {c: (v - m) / s for c, v in h.items()}
+
+
+def hist(xs, lo, hi, bins, width=50):
+    out = Counter(min(bins - 1, max(0, int((x - lo) / (hi - lo) * bins))) for x in xs)
+    top = max(out.values())
+    for b in range(bins):
+        a = lo + (hi - lo) * b / bins
+        print(f'  {a:+.1f} ' + '█' * (out[b] * width // top))
+
+
+def demo():
+    print('第 18 步 · 地形的高度')
+    rng = random.Random(18)
+    sums = [sum(rng.random() for _ in range(12)) - 6 for _ in range(20000)]
+    print('\n12 个 0—1 的随机数加起来再减 6（每个数的分布是平的，加起来却成了钟形）：')
+    hist(sums, -3.5, 3.5, 14)
+    print(f'  平均 {statistics.mean(sums):+.3f}（理论 0），标准差 {statistics.pstdev(sums):.3f}（理论 1）')
+    N = statistics.NormalDist(0, 1)
+    for k in (1, 2, 3):
+        inside = sum(1 for x in sums if abs(x) <= k) / len(sums)
+        print(f'  落在 ±{k} 个标准差以内：模拟 {inside:.3f}，正态分布 {N.cdf(k) - N.cdf(-k):.3f}')
+    h = heights(rng)
+    print('\n岛的高度（标准化以后：0 是平均，每差 1 是一个标准差；画成 0—9）：')
+    show(lambda x, y: str(max(0, min(9, int((h[(x, y)] + 2.5) * 2)))) if tile(x, y) != '~' else None)
+    rate = 1 / 20                                      # 平均每 20 回合冒出来一只
+    gaps = [rng.expovariate(rate) for _ in range(20000)]
+    print(f'\n团团冒出来的间隔（指数分布，平均每 20 回合一只）：模拟平均 {statistics.mean(gaps):.1f} 回合')
+    long = [g for g in gaps if g > 30]
+    print(f'  等了 30 回合还没来，再等 20 回合以内来的机会：{sum(1 for g in long if g <= 50) / len(long):.3f}；'
+          f'从头等 20 回合以内来的机会：{sum(1 for g in gaps if g <= 20) / len(gaps):.3f}（无记忆性：一样！理论 1 − e⁻¹ = {1 - math.exp(-1):.3f}）')
+
+
+#>> 19
+# ---------- 第 19 步 · 跑一千局 ----------
+# 一局小游戏：你从家出发，沿最短路走到树旁边去挖树；团团从东南角 (13, 7) 出来，每一步有 q 的机会朝你走，否则随便走。
+# 它走到你旁边（或你身上）就算你被抓住。赢的机会是多少？跑一千局，看平均怎样越来越稳。
+def bfs_next(src, dst):
+    """从 src 往 dst 走最短路，下一步该走哪一格（走不到就原地不动）"""
+    prev, q = {src: None}, deque([src])
+    while q:
+        c = q.popleft()
+        if c == dst:
+            break
+        for n in NB[c]:
+            if n not in prev:
+                prev[n] = c; q.append(n)
+    if dst not in prev or dst == src:
+        return src
+    c = dst
+    while prev[c] != src:
+        c = prev[c]
+    return c
+
+
+GOAL = (11, 5)
+ROUTE = [start()]
+while ROUTE[-1] != GOAL:
+    ROUTE.append(bfs_next(ROUTE[-1], GOAL))
+
+
+GAME_T = (13, 7)                                   # 这一局团团从东南角出来
+
+
+def play(q, rng, tuan_start=GAME_T):
+    """玩一局：赢了返回 1，被抓住返回 0"""
+    tuan = tuan_start
+    for me in ROUTE[1:]:
+        tuan = bfs_next(tuan, me) if rng.random() < q else rng.choice(NB[tuan])
+        if dist(tuan, me) <= 1:
+            return 0
+    return 1
+
+
+def demo():
+    print('第 19 步 · 跑一千局')
+    rng = random.Random(19)
+    q = 0.5
+    print(f'\n你的路线（{len(ROUTE) - 1} 步）：{" → ".join(map(str, ROUTE))}')
+    wins, marks = 0, {10, 100, 1000, 10000}
+    print(f'团团每步有 {q} 的机会朝你走。赢的比例随着局数增加：')
+    for n in range(1, 10001):
+        wins += play(q, rng)
+        if n in marks:
+            p = wins / n
+            half = 1.96 * math.sqrt(p * (1 - p) / n)
+            print(f'  {n:>5} 局：赢 {wins:>5}，比例 {p:.3f}，大约在 {max(0, p - half):.3f} 到 {min(1, p + half):.3f} 之间（95% 置信区间）' + ('（局数太少，这个估计很粗）' if n < 30 else ''))
+    p = wins / 10000
+    print(f'\n大数定律：局数越多，比例越稳。切比雪夫不等式保证：100 局的比例偏离真值超过 0.1 的机会不超过 p(1−p)/(100 × 0.1²) = {p * (1 - p) / 1:.2f}')
+    means = [sum(play(q, rng) for _ in range(50)) / 50 for _ in range(1000)]
+    print(f'\n中心极限定理：每 50 局算一个赢的比例，算 1000 次，这 1000 个比例的分布（钟形）：')
+    hist(means, 0.0, 1.0, 20, 40)
+    print(f'  平均 {statistics.mean(means):.3f}，标准差 {statistics.pstdev(means):.3f}；理论标准差 √(p(1−p)/50) = {math.sqrt(p * (1 - p) / 50):.3f}')
+
+
+#>> 20
+# ---------- 第 20 步 · 哪种策略更好 ----------
+# 给团团换一种更凶的走法（每步 0.6 的机会朝你走），你赢的机会真的变小了吗？还是只是运气？
+# 假设检验回答“这个差别是不是巧合”；最大似然从记录里估出看不见的参数。
+def two_prop_z(w1, n1, w2, n2):
+    """两个比例的差别，换算成“标准差的倍数” z，再算双侧 p 值"""
+    p1, p2, p = w1 / n1, w2 / n2, (w1 + w2) / (n1 + n2)
+    se = math.sqrt(p * (1 - p) * (1 / n1 + 1 / n2))
+    z = (p1 - p2) / se
+    return z, 2 * (1 - statistics.NormalDist().cdf(abs(z)))
+
+
+def chi_square_uniform(xs, bins):
+    """卡方检验：落在每个箱子里的个数和“均匀时应有的个数”差多少"""
+    c = Counter(min(bins - 1, int(x * bins)) for x in xs)
+    e = len(xs) / bins
+    return sum((c[b] - e) ** 2 / e for b in range(bins))
+
+
+def demo():
+    print('第 20 步 · 哪种策略更好')
+    rng = random.Random(20)
+    for n in (50, 400):
+        a = sum(play(0.5, rng) for _ in range(n))
+        b = sum(play(0.6, rng) for _ in range(n))
+        z, pv = two_prop_z(a, n, b, n)
+        print(f'\n各玩 {n} 局：团团 0.5 时你赢 {a}（{a / n:.1%}），0.6 时你赢 {b}（{b / n:.1%}）')
+        print(f'  z = {z:.2f}，p 值 = {pv:.3f}：' + ('差别不大可能是巧合（p < 0.05），可以说更凶的团团让你更难赢。' if pv < 0.05 else '差别可能只是运气（p ≥ 0.05），局数太少，还不能下结论。'))
+    log = [1 if rng.random() < 0.13 else 0 for _ in range(300)]
+    k = sum(log)
+    print(f'\n最大似然：记录了 300 次挖树，掉了 {k} 个苹果。让“这份记录出现的可能性”最大的 p 是多少？')
+    best = max((i / 1000 for i in range(1, 1000)), key=lambda p: k * math.log(p) + (300 - k) * math.log(1 - p))
+    print(f'  一个个试 p，似然最大的是 {best:.3f}；公式 k / n = {k / 300:.3f}')
+    half = 1.96 * math.sqrt(best * (1 - best) / 300)
+    print(f'  95% 置信区间：{best - half:.3f} 到 {best + half:.3f}（真实的 p 是 0.13，我们假装不知道）')
+    lcg = LCG(2026)
+    xs = [lcg.rand() for _ in range(10000)]
+    bad = [(x * 7) % 1 if x < 0.5 else x for x in xs]
+    crit = 16.92                                       # 9 个自由度、0.05 水平的临界值
+    print(f'\n卡方检验第 13 步的随机数够不够均匀（10 个箱子，临界值 {crit}）：')
+    print(f'  LCG：χ² = {chi_square_uniform(xs, 10):.2f} → ' + ('看不出不均匀' if chi_square_uniform(xs, 10) < crit else '不均匀'))
+    print(f'  一个故意弄坏的生成器：χ² = {chi_square_uniform(bad, 10):.2f} → ' + ('看不出不均匀' if chi_square_uniform(bad, 10) < crit else '不均匀'))
+
+
+#>> 21
+# ---------- 第 21 步 · 团团的习惯 ----------
+# 团团随便走：下一步只看现在在哪儿，不管以前走过哪儿。这叫马尔可夫链。走了很久以后，它在每一格的时间比例会稳定下来。
+def step_dist(d, lazy):
+    """分布走一步：lazy 时有一半机会原地不动"""
+    nd = {c: (d[c] * 0.5 if lazy else 0.0) for c in WALK}
+    for c, p in d.items():
+        share = p * (0.5 if lazy else 1.0) / len(NB[c])
+        for n in NB[c]:
+            nd[n] += share
+    return nd
+
+
+def hitting_time(target, iters=3000):
+    """从每一格出发，随便走，平均要几步第一次到 target：h(c) = 1 + 平均(h(邻居))，反复代入直到不变"""
+    h = {c: 0.0 for c in WALK}
+    for _ in range(iters):
+        h = {c: 0.0 if c == target else 1 + sum(h[n] for n in NB[c]) / len(NB[c]) for c in WALK}
+    return h
+
+
+def pagerank(V, E, damp=0.85, iters=100):
+    out = {v: [b for a, b in E if a == v] + [a for a, b in E if b == v] for v in V}
+    r = {v: 1 / len(V) for v in V}
+    for _ in range(iters):
+        r = {v: (1 - damp) / len(V) + damp * sum(r[u] / len(out[u]) for u in V if v in out[u]) for v in V}
+    return r
+
+
+def demo():
+    print('第 21 步 · 团团的习惯')
+    d0 = {c: 1.0 if c == TUAN0 else 0.0 for c in WALK}
+    E2 = sum(len(NB[c]) for c in WALK)
+    pi = {c: len(NB[c]) / E2 for c in WALK}
+    for lazy in (False, True):
+        d = d0
+        for t in range(1, 401):
+            d = step_dist(d, lazy)
+            if t in (399, 400):
+                gap = sum(abs(d[c] - pi[c]) for c in WALK) / 2
+                print(f'  {"懒惰版（一半机会不动）" if lazy else "普通版"}走 {t} 步后，和“度数 / 总度数”的差距 {gap:.4f}')
+    print('  普通版一直在两种分布之间跳：岛上的格子是二分图（第 11 步），奇数步和偶数步待在不同颜色的格子上。懒惰版就稳定了。')
+    rng = random.Random(21)
+    cnt = Counter(random_walk(TUAN0, 200000, rng))
+    worst = max(WALK, key=lambda c: abs(cnt[c] / 200001 - pi[c]))
+    print(f'\n平稳分布：团团待在某一格的时间比例 = 这格的邻居数 / 所有格子的邻居数之和（{E2}）')
+    print(f'  走 20 万步数出来的比例和公式最多差 {abs(cnt[worst] / 200001 - pi[worst]):.4f}（在 {worst}）')
+    show(lambda x, y: str(len(NB[(x, y)])) if (x, y) in pi else None, '  每格的邻居数（团团最爱待在 4 的地方）：')
+    h = hitting_time(start())
+    sims = []
+    for _ in range(2000):
+        c, k = TUAN0, 0
+        while c != start():
+            c = rng.choice(NB[c]); k += 1
+        sims.append(k)
+    print(f'\n从窝里随便走，平均要 {h[TUAN0]:.0f} 步才第一次走到你那一格（解方程）；模拟 2000 次平均 {statistics.mean(sims):.0f} 步')
+    r = pagerank(PLACES, ROADS)
+    print('\n第 11 步那张路网的“网页排名”（随便走，85% 的时候沿路走，15% 的时候随便跳到一个地方）：')
+    for v in sorted(PLACES, key=r.get, reverse=True):
+        print(f'  {v}：{r[v]:.3f}  ' + '█' * int(r[v] * 100))
+
+
 #>> 0
 if __name__ == '__main__':
     demo()

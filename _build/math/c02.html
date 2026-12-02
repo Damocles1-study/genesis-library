@@ -1,0 +1,202 @@
+<section class="chap" id="c16" data-vol="卷五 · 条">
+  <div class="chead">
+    <div class="big">条</div>
+    <div>
+      <div class="no">卷五 · 第十六章</div>
+      <h2>条件概率和贝叶斯</h2>
+      <dl><dt>讲什么</dt><dd>知道了一点消息以后，可能性怎样变；独立；树状图和乘法公式；全概率公式；贝叶斯公式；为什么大多数阳性是误报；迷雾里猜团团；垃圾邮件过滤；三扇门问题</dd><dt>装置</dt><dd>一千个人；迷雾里的团团</dd></dl>
+      <div class="crs" data-c="概率"></div>
+      <div class="lvs"><a data-l="1" href="#c16-1">第一层 · 40 分钟</a><a data-l="2" href="#c16-2">第二层 · 60 分钟</a><a data-l="3" href="#c16-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>起雾了，我看不见团团。可我刚才好像听到左边有动静。</span></div>
+    <div class="l"><i class="j">舅</i><span>那它在左边的可能性就变大了一点，但不是一定在左边：你也可能听错。“听到了以后可能性该变多少”，有一个公式。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用“一千个人”的办法算出“查出阳性以后真得病”的可能性，明白为什么它常常很小。</li>
+      <li><span class="lg lg1">一</span>说出什么是“知道一点消息以后的可能性”，什么是两件事“互不影响”。</li>
+      <li><span class="lg lg2">二</span>熟练使用条件概率、乘法公式、全概率公式和贝叶斯公式，判断事件独立。</li>
+      <li><span class="lg lg2">二</span>用朴素贝叶斯给邮件分类，用“预测—更新”跟踪一个看不见的东西。</li>
+      <li><span class="lg lg3">三</span>说出贝叶斯定理的来历、基础比率谬误、检察官谬误和三扇门问题的争论。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c16-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十五章的第一层</span><span class="tm">约 40 分钟</span></div>
+    <div class="lyb">
+      <h3>知道了一点以后</h3>
+      <p>扔一个骰子，扔出 6 的可能性是 1/6。如果有人偷看了一眼，告诉你“是偶数”，那现在是 6 的可能性是多少？可能的结果只剩 2、4、6 三种，是 6 的占一种：1/3。消息改变了可能性。这叫<b>条件概率</b>：“已知 B 发生了，A 的可能性”，写作 P(A | B)。</p>
+      <p>办法很简单：<b>只看 B 发生的那些情况，数其中 A 也发生的占多少。</b></p>
+
+      <h3>互不影响</h3>
+      <p>先扔一个硬币、再扔一个骰子。知道硬币是正面，对骰子扔出 6 的可能性有影响吗？没有，还是 1/6。两件事互不影响，叫<b>独立</b>。独立的两件事都发生的可能性，等于各自的可能性相乘：硬币正面而且骰子 6，是 1/2 × 1/6 = 1/12。</p>
+      <p>不独立的例子：“今天阴天”和“今天下雨”。知道阴天，下雨的可能性就变大了。</p>
+
+      <h3>一千个人</h3>
+      <p>一种病，一千个人里只有一个人得。有一种检查，得病的人去查，99% 会查出阳性；可没病的人去查，也有 5% 会被误报成阳性。小明查出了阳性。他真得病的可能性有多大？</p>
+      <p>很多人会说“99%”。我们用一千个人来数一数（为了好数，想象有十万个人）：</p>
+      <ul class="plain">
+        <li>十万人里，得病的约 100 人，其中 99 人查出阳性。</li>
+        <li>没病的约 99900 人，其中 5% 约 4995 人被误报成阳性。</li>
+        <li>查出阳性的一共约 99 + 4995 = 5094 人，真得病的只有 99 人：99 ÷ 5094 ≈ <b>2%</b>。</li>
+      </ul>
+      <p>因为没病的人太多了，就算误报的比例很小，误报的人数也远远超过真病人。所以医生常常要你“再查一次”：两次都阳性，可能性就大多了。</p>
+      <div class="fig" id="crowdFig">
+        <div class="fig-label">装置 · 第十六章 · 一</div>
+        <h4>一千个人</h4>
+        <p class="how">一千个小方块是一千个人。改一改“多少人得病”“查得出的比例”“误报的比例”，看查出阳性的人里，真病人（红）和被误报的（黄）各有多少。</p>
+        <label class="lab">一千人里有几个人得病：<b id="cwPO"></b></label><input type="range" id="cwP" min="1" max="300" step="1" value="10">
+        <label class="lab">得病的人查出阳性的比例：<b id="cwSO"></b></label><input type="range" id="cwS" min="50" max="100" step="1" value="99">
+        <label class="lab">没病的人被误报的比例：<b id="cwFO"></b></label><input type="range" id="cwF" min="0" max="30" step="1" value="5">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 260" role="img" aria-label="一千个人里的阳性"></svg></div>
+        <div class="say"></div>
+      </div>
+      <p>这里用到的就是著名的<b>贝叶斯公式</b>：新的可能性 = 原来的可能性 × 这个消息在这种情况下出现的可能性，再除以这个消息总的出现可能性。用“数人头”的办法算，最不容易错。</p>
+
+      <h3>迷雾里猜团团</h3>
+      <p>主线第 16 步把它用在方格岛上：起了雾，团团在哪一格都有可能；你每回合“听”一下，它在 3 步以内时十次有九次能听到，离得远时也有两成会听错。每听一次，就按贝叶斯公式改一遍每一格的可能性；团团走了一步，可能性也跟着“摊开”一点。下面你来试试。</p>
+      <div class="fig" id="fogFig">
+        <div class="fig-label">装置 · 第十六章 · 二</div>
+        <h4>迷雾里的团团</h4>
+        <p class="how">格子越红，团团在那儿的可能性越大（你看不见团团）。每点一次“过一回合”，团团随便走一步，你听一下，可能性按贝叶斯公式更新。几回合以后点“揭开迷雾”，看看你猜得对不对。</p>
+        <div class="row"><button class="btn pri" data-x="turn">过一回合</button><button class="btn" data-x="five">过五回合</button><button class="btn" data-x="show">揭开迷雾</button><button class="btn" data-x="reset">重来</button></div>
+        <div data-k="map"></div>
+        <div class="say"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>邮箱自动把一些邮件放进“垃圾邮件”，用的就是贝叶斯：先看这个邮箱里平时有多少垃圾邮件，再看信里的词（“中奖”“免费”在垃圾邮件里常见得多），一个词一个词地更新“这是垃圾邮件”的可能性。</p>
+      </div>
+      <div class="task" data-id="math-t16a">
+        <div class="th"><b>数人头</b></div>
+        <div class="tb"><p>学校里 1000 个学生，100 个戴眼镜。戴眼镜的人里，80 人喜欢看书；不戴眼镜的人里，300 人喜欢看书。随便找一个喜欢看书的人，他戴眼镜的可能性是多少？画一个两层的“树”，一层分戴不戴眼镜，一层分喜不喜欢看书。</p></div>
+      </div>
+      <div class="pass" data-id="math-q16a">
+        <div class="qq" data-in="1/3"><p>扔一个骰子，已知是偶数，是 6 的可能性是？（写成分数）</p><p class="ex">只剩 2、4、6，占一种。</p></div>
+        <div class="qq" data-in="1/12"><p>硬币正面而且骰子 6，可能性是？（写成分数）</p><p class="ex">独立，1/2 × 1/6。</p></div>
+        <div class="qq" data-a="1"><p>病很少见、检查有一点误报时，查出阳性的人里？</p><ol><li>大多数真得病</li><li>很多是误报的</li><li>一定全是病人</li></ol><p class="ex">没病的人多，误报的人数就多。</p></div>
+        <div class="qq" data-a="0"><p>“今天阴天”和“今天下雨”是独立的吗？</p><ol><li>不是，知道阴天会让下雨更可能</li><li>是</li></ol><p class="ex">一个影响另一个。</p></div>
+        <div class="qq" data-a="2"><p>迷雾里没听到动静，团团在附近的可能性会？</p><ol><li>不变</li><li>变大</li><li>变小</li></ol><p class="ex">没听到也是消息。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c16-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照考研数学 · 概率论第一章 条件概率、独立性</span><span class="tm">约 60 分钟</span><span class="sum">条件概率和乘法公式；全概率公式和贝叶斯公式的典型题；两两独立和相互独立；三扇门问题；朴素贝叶斯分类；预测—更新的贝叶斯滤波。</span></div>
+    <div class="lyb">
+      <h3>四个公式</h3>
+      <ul class="plain">
+        <li><b>条件概率</b>：<i>P</i>(<i>A</i> | <i>B</i>) = <i>P</i>(<i>AB</i>)/<i>P</i>(<i>B</i>)（<i>P</i>(<i>B</i>) &gt; 0）。它本身也满足三条公理，所以对立、加法公式照样能用：<i>P</i>(<i>Ā</i> | <i>B</i>) = 1 − <i>P</i>(<i>A</i> | <i>B</i>)。</li>
+        <li><b>乘法公式</b>：<i>P</i>(<i>AB</i>) = <i>P</i>(<i>B</i>)<i>P</i>(<i>A</i> | <i>B</i>)；推广 <i>P</i>(<i>A</i>₁…<i>A<sub>n</sub></i>) = <i>P</i>(<i>A</i>₁)<i>P</i>(<i>A</i>₂ | <i>A</i>₁)…<i>P</i>(<i>A<sub>n</sub></i> | <i>A</i>₁…<i>A</i><sub><i>n</i>−1</sub>)。“不放回地取”的题都这样一步一步乘。</li>
+        <li><b>全概率公式</b>：<i>B</i>₁, …, <i>B<sub>n</sub></i> 是 Ω 的一个划分（两两互斥、并起来是 Ω），则 <i>P</i>(<i>A</i>) = ∑ <i>P</i>(<i>B<sub>i</sub></i>)<i>P</i>(<i>A</i> | <i>B<sub>i</sub></i>)。“由因求果”：分情况算。</li>
+        <li><b>贝叶斯公式</b>：<i>P</i>(<i>B<sub>j</sub></i> | <i>A</i>) = <i>P</i>(<i>B<sub>j</sub></i>)<i>P</i>(<i>A</i> | <i>B<sub>j</sub></i>) / ∑ <i>P</i>(<i>B<sub>i</sub></i>)<i>P</i>(<i>A</i> | <i>B<sub>i</sub></i>)。“执果索因”：看到结果，反推是哪个原因。<i>P</i>(<i>B<sub>j</sub></i>) 叫先验，<i>P</i>(<i>B<sub>j</sub></i> | <i>A</i>) 叫后验，<i>P</i>(<i>A</i> | <i>B<sub>j</sub></i>) 叫似然。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某零件由三条生产线制造，产量占比 50%、30%、20%，次品率分别为 1%、2%、4%。（1）随机抽一个零件，是次品的概率？（2）抽到次品，它来自第三条线的概率？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）全概率：0.5 × 0.01 + 0.3 × 0.02 + 0.2 × 0.04 = 0.005 + 0.006 + 0.008 = 0.019。</p>
+          <p>（2）贝叶斯：0.008 / 0.019 ≈ 0.421。第三条线只生产两成，却占了四成多的次品。</p>
+        </div></details>
+      </div>
+      <h3>独立</h3>
+      <p><i>A</i>、<i>B</i> 独立 ⇔ <i>P</i>(<i>AB</i>) = <i>P</i>(<i>A</i>)<i>P</i>(<i>B</i>)（<i>P</i>(<i>B</i>) &gt; 0 时等价于 <i>P</i>(<i>A</i> | <i>B</i>) = <i>P</i>(<i>A</i>)）。独立时 <i>A</i> 与 <i>B̄</i>、<i>Ā</i> 与 <i>B̄</i> 也独立。三个事件<b>相互独立</b>要求两两独立<b>而且</b> <i>P</i>(<i>ABC</i>) = <i>P</i>(<i>A</i>)<i>P</i>(<i>B</i>)<i>P</i>(<i>C</i>)；两两独立推不出相互独立（经典例子：扔两枚硬币，<i>A</i> = 第一枚正，<i>B</i> = 第二枚正，<i>C</i> = 两枚相同）。易错：互斥和独立是两回事，<i>P</i>(<i>A</i>)、<i>P</i>(<i>B</i>) 都大于 0 时，互斥一定<b>不</b>独立。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 公版经典（三扇门问题）</div>
+        <p>三扇门后面一扇有车、两扇有羊。你选了 1 号门，知道答案的主持人打开另外两扇中的一扇羊门（如果两扇都是羊，就随便开一扇），比如开了 3 号门。换成 2 号门，赢车的概率是多少？</p>
+        <details><summary>看解答</summary><div>
+          <p>设 <i>C<sub>i</sub></i> = 车在 <i>i</i> 号门，先验各 1/3。<i>O</i> = 主持人开 3 号门。似然：<i>P</i>(<i>O</i> | <i>C</i>₁) = 1/2，<i>P</i>(<i>O</i> | <i>C</i>₂) = 1（他只能开 3），<i>P</i>(<i>O</i> | <i>C</i>₃) = 0。贝叶斯：<i>P</i>(<i>C</i>₂ | <i>O</i>) = (1/3 × 1)/(1/3 × 1/2 + 1/3 × 1) = 2/3。换门赢的概率 2/3，不换只有 1/3。关键在“主持人知道答案并且一定开羊门”：这个规则让他的动作带来了信息。</p>
+        </div></details>
+      </div>
+      <h3>朴素贝叶斯和贝叶斯滤波</h3>
+      <p><b>朴素贝叶斯分类</b>：判断邮件是不是垃圾，<i>P</i>(垃圾 | 词₁, …, 词<sub><i>k</i></sub>) ∝ <i>P</i>(垃圾) ∏ <i>P</i>(词<sub><i>i</i></sub> | 垃圾)。“朴素”在于假设各个词在给定类别时条件独立，这显然不完全对，但效果常常不错。实现时取对数把连乘变成连加，避免下溢；没见过的词要做平滑（每个计数加 1），否则一个零会让整个乘积变零。</p>
+      <p><b>贝叶斯滤波</b>（主线第 16 步）：要跟踪一个看不见的、在动的东西，交替做两步。预测：<i>P</i>(<i>x<sub>t</sub></i>) = ∑ <i>P</i>(<i>x<sub>t</sub></i> | <i>x</i><sub><i>t</i>−1</sub>)<i>P</i>(<i>x</i><sub><i>t</i>−1</sub>)（全概率公式）；更新：<i>P</i>(<i>x<sub>t</sub></i> | 观测) ∝ <i>P</i>(观测 | <i>x<sub>t</sub></i>)<i>P</i>(<i>x<sub>t</sub></i>)（贝叶斯公式）。机器人定位、卡尔曼滤波（状态是正态分布时的特例）、语音识别里的隐马尔可夫模型，都是这个结构。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：三扇门，模拟一万次</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">import random
+r = random.Random(1); stay = swap = 0
+for _ in range(10000):
+    car, pick = r.randrange(3), r.randrange(3)
+    opened = r.choice([d for d in range(3) if d != pick and d != car])
+    other = next(d for d in range(3) if d != pick and d != opened)
+    stay += pick == car; swap += other == car
+print(stay / 10000, swap / 10000)</pre>
+          <p>不换约 0.33，换约 0.67。把 <code>opened</code> 改成“主持人随便开一扇，可能开到车，开到车就作废重来”，再模拟：换和不换就一样了。规则不同，消息带来的信息不同。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>一个家庭有两个孩子，已知至少有一个是男孩，两个都是男孩的概率是多少？如果已知“老大是男孩”呢？</p>
+        <details><summary>看要点</summary><div><p>四种等可能：男男、男女、女男、女女。“至少一个男孩”排除女女，剩 3 种，两个都是男孩占 1 种：1/3。“老大是男孩”只剩男男、男女：1/2。条件不同，答案不同；回答时先把条件对应的样本空间写清楚。（这题的结论还依赖“这个消息是怎样得到的”，和三扇门同理。）</p></div></details>
+      </div>
+      <div class="pass" data-id="math-q16b">
+        <div class="qq" data-in="0.019"><p>三条线产量 50%、30%、20%，次品率 1%、2%、4%，次品率总共是多少（小数）？</p><p class="ex">全概率公式。</p></div>
+        <div class="qq" data-in="2/3"><p>三扇门问题里，换门赢车的概率是？（写成分数）</p><p class="ex">贝叶斯：(1/3 × 1)/(1/3 × 1/2 + 1/3 × 1)。</p></div>
+        <div class="qq" data-a="1"><p>P(A) = 0.3，P(B) = 0.5，A、B 独立，P(A ∪ B) = ？</p><ol><li>0.8</li><li>0.65</li><li>0.15</li></ol><p class="ex">0.3 + 0.5 − 0.15。</p></div>
+        <div class="qq" data-a="2"><p>P(A)、P(B) 都大于 0 时，A、B 互斥能推出？</p><ol><li>独立</li><li>A = B</li><li>一定不独立</li></ol><p class="ex">P(AB) = 0 ≠ P(A)P(B)。</p></div>
+        <div class="qq" data-a="0"><p>朴素贝叶斯里没见过的词为什么要平滑？</p><ol><li>否则一个零概率让整个乘积变成零</li><li>为了算得快</li><li>为了让词更多</li></ol><p class="ex">每个计数加 1（拉普拉斯平滑）。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c16-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">贝叶斯和普赖斯、两种谬误、垃圾邮件</span><span class="tm">约 20 分钟</span><span class="sum">一篇死后发表的论文；拉普拉斯把它用到天文和人口；基础比率谬误和检察官谬误；2002 年《对付垃圾邮件的一个计划》；三扇门问题引起的大争论。</span></div>
+    <div class="lyb">
+      <h3>一篇死后发表的论文</h3>
+      <p>英国牧师贝叶斯去世后，他的朋友普赖斯在他的遗稿里发现了一篇讨论“由结果反推原因”的论文，整理后于 1763 年发表。真正把这个公式发展成一套方法、并用到天文、人口统计等问题上的，是十几年后的拉普拉斯。两百年来，“先验从哪里来”一直是争论的焦点；计算机让贝叶斯方法能处理复杂的模型以后，它在机器学习、医学统计里大量使用。</p>
+      <h3>两种谬误</h3>
+      <ul class="plain">
+        <li><b>基础比率谬误</b>：只看检查的准确率，忘了病本身有多少见。卡尼曼和特沃斯基等人的实验显示，很多人（包括一些医生）会把“查出阳性真得病”的概率估得过高。用“一千个人”的自然频率来讲，误判会少很多。</li>
+        <li><b>检察官谬误</b>：把 <i>P</i>(证据 | 无辜) 当成 <i>P</i>(无辜 | 证据)。“如果他是无辜的，出现这种巧合的机会只有百万分之一”，不等于“他无辜的机会只有百万分之一”：要看人群有多大、先验是多少。法庭上出现过这类错误引起的误判。</li>
+      </ul>
+      <div class="story"><h5>对付垃圾邮件</h5><p>1990 年代末，垃圾邮件泛滥，按关键词写规则的过滤器总被绕过。2002 年，程序员格雷厄姆在网上发表文章《对付垃圾邮件的一个计划》，介绍了用贝叶斯方法从用户自己的邮件里学习每个词的“垃圾程度”，效果很好，很快被许多邮件软件采用（在他之前已有学术论文提出类似的方法）。垃圾邮件发送者随后学会了在信里塞进大量正常的词，过滤器又加入了更多特征：这场攻防一直延续到今天。</p></div>
+      <p>三扇门问题 1990 年在美国一个杂志专栏里给出“换”的答案后，据报道专栏收到上万封来信，其中不少来自有博士学位的读者，坚持答案应是 1/2。很多人是看了电脑模拟才被说服的。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>T. Bayes, R. Price, “An Essay towards Solving a Problem in the Doctrine of Chances”, 1763。</li>
+          <li>P. Graham, “A Plan for Spam”, 2002（作者网站公开）；M. Sahami 等, “A Bayesian Approach to Filtering Junk E-Mail”, 1998。</li>
+          <li>G. Gigerenzer,《风险认知》（Calculated Risks），讲自然频率怎样帮人少犯错。</li>
+          <li>S. Thrun, W. Burgard, D. Fox,《概率机器人》（贝叶斯滤波）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q16c">
+        <div class="qq" data-a="1"><p>贝叶斯的论文是怎样发表的？</p><ol><li>他自己在大学里发表</li><li>他死后由朋友普赖斯整理发表</li><li>拉普拉斯翻译</li></ol><p class="ex">1763 年。</p></div>
+        <div class="qq" data-a="0"><p>检察官谬误是把什么搞混了？</p><ol><li>P(证据 | 无辜) 和 P(无辜 | 证据)</li><li>平均数和中位数</li><li>独立和互斥</li></ol><p class="ex">条件反过来，数可以差很多。</p></div>
+        <div class="qq" data-a="2"><p>用“一千个人”这种自然频率讲概率，好处是？</p><ol><li>更精确</li><li>算得更快</li><li>人更不容易犯基础比率的错误</li></ol><p class="ex">吉仁泽等人的研究。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="16">
+    <div class="mh"><b>主线 · 第 16 步</b><span>迷雾里的团团</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>贝叶斯公式、全概率公式、预测和更新交替的贝叶斯滤波</i></p>
+      <p>先算经典的体检题：千分之一的病、99% 查得出、5% 误报，查出阳性真得病的概率只有约 2%。迷雾里的团团：一开始每格一样可能；团团每走一步，<code>predict</code> 把每格的可能性平均分给邻居（全概率公式）；你每听一次，<code>update</code> 用“听到的可能性”乘一遍再归一化（贝叶斯公式）。几回合以后，“相信程度”集中到团团真正在的那一片。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>把“听”的准确度改成 0.99 和 0.01，再改成 0.6 和 0.4，比较几回合能找到团团；把 <code>update</code> 的“似然”画成表，说出为什么没听到也有信息；查一查隐马尔可夫模型的前向算法，对照这一步的两个函数。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>条件概率 <span class="en" data-say="conditional probability">conditional probability</span></b>已知 B 发生，A 的可能性。</div>
+    <div data-l="1"><b>独立 <span class="en" data-say="independent">independent</span></b>两件事互不影响。</div>
+    <div data-l="1"><b>贝叶斯公式 <span class="en" data-say="Bayes' theorem">Bayes' theorem</span></b>看到消息以后，更新可能性的公式。</div>
+    <div data-l="1"><b>误报 <span class="en" data-say="false positive">false positive</span></b>没有却报成有。</div>
+    <div data-l="2"><b>全概率公式 <span class="en" data-say="law of total probability">law of total probability</span></b>分情况算，再加起来。</div>
+    <div data-l="2"><b>先验、后验 <span class="en" data-say="prior, posterior">prior, posterior</span></b>看到消息之前、之后的概率。</div>
+    <div data-l="2"><b>似然 <span class="en" data-say="likelihood">likelihood</span></b>在某个原因下看到这个结果的概率。</div>
+    <div data-l="3"><b>基础比率 <span class="en" data-say="base rate">base rate</span></b>一件事本来有多常见。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>知道了一点消息，只看符合消息的情况再数。互不影响的两件事，可能性相乘。病很少见时，查出阳性的人大多是误报：用一千个人数一数。</div>
+    <div><i>第二层带走</i>P(A|B) = P(AB)/P(B)；全概率由因求果，贝叶斯执果索因：后验 ∝ 先验 × 似然；两两独立不等于相互独立；互斥一般不独立；滤波 = 预测 + 更新。</div>
+    <div><i>第三层带走</i>贝叶斯定理死后才发表；基础比率谬误和检察官谬误都是把条件弄反了；贝叶斯过滤器曾经扭转了垃圾邮件之战。</div>
+  </div>
+</section>

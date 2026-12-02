@@ -1,0 +1,280 @@
+<section class="chap" id="c20" data-vol="卷七 · 编程">
+  <div class="vol-h">
+    <div class="k">卷七 · 编程</div>
+    <h2>自己写网络程序</h2>
+    <p>前面六章，TCP 和 UDP 都是内核替你做的。程序要用它们，只要向内核要一个“套接字”，然后说“连谁”“发这些”“收一点”。这一卷在你的 Mac 上用真的套接字写程序：先是一问一答的回声服务器，再是几个人一起说话的聊天室。</p>
+  </div>
+  <div class="chead">
+    <div class="big">套</div>
+    <div>
+      <div class="no">卷七 · 第二十章</div>
+      <h2>套接字编程</h2>
+      <dl><dt>讲什么</dt><dd>套接字像一部电话；服务器：买电话、要号码、插线、等铃响、接起来；客户：拨号；收发和挂断；用 Python 和 C 在 Mac 上写回声服务器；哪些调用会卡住；同时接很多客人</dd><dt>装置</dt><dd>套接字的一生；哪一句会卡住</dd></dl>
+      <div class="crs" data-c="网络"></div>
+      <div class="lvs"><a data-l="1" href="#c20-1">第一层 · 35 分钟</a><a data-l="2" href="#c20-2">第二层 · 60 分钟</a><a data-l="3" href="#c20-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>前面那些握手、窗口、重传，我写程序的时候都要自己写吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>不用，内核全包了。你只要会“打电话”：拿起听筒、拨号、说话、挂断。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用“打电话”说出服务器和客户各要做哪几步。</li>
+      <li><span class="lg lg1">一</span>在 Mac 上运行一个 Python 回声服务器，用 nc 连上去说话。</li>
+      <li><span class="lg lg2">二</span>写出 TCP 和 UDP 套接字的调用顺序；说出哪些调用会阻塞、accept 返回的是什么、recv 返回 0 是什么意思。</li>
+      <li><span class="lg lg2">二</span>用 C 写一个回声服务器并编译运行；说出几种并发服务器的办法。</li>
+      <li><span class="lg lg3">三</span>说出 select、kqueue、epoll 的区别和“万级并发”问题。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c20-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十五、十六章；《一块一块》第十部的小蟒</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>套接字像一部电话</h3>
+      <p>程序想用网络，先向电脑要一个<b>套接字</b>。它像一部电话：有了它，才能打出去、接进来。用 TCP 的时候：</p>
+      <div class="tbl"><table class="t">
+        <tr><th>接电话的一方（服务器）</th><th>打电话的一方（客户）</th></tr>
+        <tr><td>1. 买一部电话：<code>socket()</code></td><td>1. 买一部电话：<code>socket()</code></td></tr>
+        <tr><td>2. 要一个号码：<code>bind(地址, 端口)</code></td><td></td></tr>
+        <tr><td>3. 插上电话线，等铃响：<code>listen()</code></td><td></td></tr>
+        <tr><td>4. 铃响了，接起来：<code>accept()</code></td><td>2. 拨号：<code>connect(地址, 端口)</code>（三次握手就在这一步）</td></tr>
+        <tr><td>5. 听和说：<code>recv()</code>、<code>sendall()</code></td><td>3. 说和听：<code>sendall()</code>、<code>recv()</code></td></tr>
+        <tr><td>6. 挂断：<code>close()</code></td><td>4. 挂断：<code>close()</code>（四次挥手）</td></tr>
+      </table></div>
+      <p>客户为什么不用“要号码”？因为别人不用主动找它，电脑会随手给它一个临时端口（第十五章）。</p>
+
+      <div class="fig" id="sockFig">
+        <div class="fig-label">装置 · 第二十章 · 一</div>
+        <h4>套接字的一生</h4>
+        <p class="how">左边是服务器的程序，右边是客户的程序，中间是网上真正走过的报文段。点“下一步”，看每一句代码让什么发生了，哪一句会停下来等。换一个剧本：服务器还没开就去连。</p>
+        <div class="row"><button class="btn on" data-s="0">正常的一次</button><button class="btn" data-s="1">服务器还没开</button></div>
+        <div class="row"><button class="btn" data-x="step">下一步</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 330" role="img" aria-label="服务器和客户的套接字调用，以及网上的报文段"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>在 Mac 上写一个回声服务器</h3>
+      <div class="try">
+        <div class="th"><b>动手：回声服务器</b><span class="tm">15 分钟 · 大人陪着</span></div>
+        <div class="tb">
+          <ol class="steps">
+            <li>打开 IDLE（《一块一块》第二十六章装过 Python），点“File → New File”，输入下面的程序，存成 <code>echo_server.py</code>。</li>
+          </ol>
+<pre class="code">import socket
+
+s = socket.socket()               # 买一部电话（默认就是 TCP）
+s.bind(('127.0.0.1', 5000))       # 要一个号码：这台电脑的 5000 号端口
+s.listen()                        # 插上电话线，等人打来
+print('等电话……')
+c, addr = s.accept()              # 有人打来了，接起来
+print('接通了：', addr)
+while True:
+    data = c.recv(1024)           # 听对方说（一次最多 1024 个字节）
+    if not data:                  # 什么都没听到：对方挂了
+        break
+    print('听到：', data.decode())
+    c.sendall(b'echo ' + data)    # 照着说回去
+c.close()
+s.close()
+print('挂了')</pre>
+          <ol class="steps" start="2">
+            <li>按 F5 运行，IDLE 里出现“等电话……”。它停在 <code>accept()</code> 那一行，等人打来。</li>
+            <li>打开“终端”，输入下面这行，回车：</li>
+          </ol>
+<pre class="sh">% nc 127.0.0.1 5000</pre>
+          <ol class="steps" start="4">
+            <li>IDLE 里出现“接通了：('127.0.0.1', 5xxxx)”，后面那个大数就是 nc 的临时端口。</li>
+            <li>在终端里打 <code>hello</code> 回车，终端里会出现 <code>echo hello</code>。</li>
+            <li>按 control + C 结束 nc，IDLE 里出现“挂了”。</li>
+          </ol>
+          <p><b>出错了怎么办</b>：要是出现 <code>Address already in use</code>，是刚才那次的连接还在 TIME_WAIT（第十六章），等半分钟再运行，或者把 5000 改成 5001（nc 那边也改）。macOS 第一次运行时可能弹窗问“是否允许接入网络连接”，这里只连自己，点哪个都行。</p>
+        </div>
+      </div>
+
+      <h3>主线：第 20 步</h3>
+      <p>主线的模拟器里，程序 <code>yield ('connect', …)</code> 就是在“敲内核的门”。这一步把它和真的 Python 套接字一一对上，然后真的在你的 Mac 上开一个 TCP 回声服务器和一个 UDP 服务器，自己连自己：</p>
+<pre class="out">模拟器里的系统调用，和真的 Python socket：
+  yield ('socket'               …)   ↔   socket.socket(AF_INET, SOCK_STREAM 或 SOCK_DGRAM)
+  yield ('bind'                 …)   ↔   s.bind((地址, 端口))
+  yield ('listen'               …)   ↔   s.listen()
+  yield ('accept'               …)   ↔   c, addr = s.accept()
+  yield ('connect'              …)   ↔   s.connect((地址, 端口))
+  ……
+真的 TCP：服务器在 127.0.0.1:50892，客户端从 127.0.0.1:50893 连过去，收到 ['echo 你好', 'echo 小芯']
+真的 UDP： b'pong ping'</pre>
+      <p>你的端口号会和这里不一样：它们是系统临时给的。</p>
+      <div class="task" data-id="net-t20a">
+        <div class="th"><b>改一改回声服务器</b></div>
+        <div class="tb"><p>把回声服务器改成“大写机”：收到什么，就把英文字母都变成大写再回去（提示：<code>data.upper()</code>）。再试试改成“计数器”：每收到一行，回“这是第几行”。运行，用 nc 连上去试。</p></div>
+      </div>
+      <div class="pass" data-id="net-q20a">
+        <div class="qq" data-a="2"><p>服务器“插上电话线，等人打来”是哪个调用？</p><ol><li>connect()</li><li>bind()</li><li>listen()</li></ol><p class="ex">listen 以后才会接受连接。</p></div>
+        <div class="qq" data-a="1"><p>三次握手发生在哪一步？</p><ol><li>socket()</li><li>客户的 connect()</li><li>close()</li></ol><p class="ex">connect 返回时，连接已经建好了。</p></div>
+        <div class="qq" data-a="0"><p>客户为什么一般不用 bind()？</p><ol><li>没人主动找它，系统随手给一个临时端口就行</li><li>客户没有端口</li><li>客户不能用 bind</li></ol><p class="ex">服务器要固定的号码，别人才找得到。</p></div>
+        <div class="qq" data-a="1"><p>回声服务器里，<code>recv</code> 什么都没收到（空的）说明什么？</p><ol><li>网断了</li><li>对方挂了（关闭了连接）</li><li>对方在想</li></ol><p class="ex">对方的 FIN 到了。</p></div>
+        <div class="qq" data-in="127.0.0.1|localhost"><p>表示“这台电脑自己”的 IPv4 地址是？</p><p class="ex">127.0.0.1（名字是 localhost）。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c20-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第五章 · 传输层的应用；考研复试和面试常问的套接字编程</span><span class="tm">约 60 分钟</span><span class="sum">TCP 和 UDP 的调用顺序；监听套接字和连接套接字；阻塞的调用；send、sendall 和短读；recv 返回 0；字节序；C 版回声服务器；常见错误码；四种并发服务器。</span></div>
+    <div class="lyb">
+      <h3>调用顺序</h3>
+      <div class="tbl"><table class="t">
+        <tr><th></th><th>服务器</th><th>客户</th></tr>
+        <tr><td>TCP</td><td>socket → bind → listen → accept（得到新套接字）→ recv / send → close</td><td>socket → connect → send / recv → close</td></tr>
+        <tr><td>UDP</td><td>socket → bind → recvfrom / sendto → close</td><td>socket → sendto / recvfrom → close</td></tr>
+      </table></div>
+      <ul class="plain">
+        <li><b>监听套接字和连接套接字</b>：<code>listen</code> 把套接字变成被动的监听套接字，它只负责接新连接；<code>accept</code> 每次返回一个<b>新的</b>套接字，代表一条已建立的连接（用四元组区分），收发都用这个新的。监听套接字可以一直接下去。</li>
+        <li><b>backlog</b>：<code>listen(n)</code> 的参数是“已完成握手、还没被 accept 拿走”的连接队列长度的提示。握手是内核完成的，程序还没 accept 时客户的 connect 就可能已经返回了。</li>
+        <li><b>UDP 也能 connect</b>：只是在本地记下默认的目的地址，以后可以用 send、recv，并且能收到“端口不可达”的报错；不发任何报文段。</li>
+      </ul>
+      <h3>哪些调用会卡住</h3>
+      <p>默认的套接字是<b>阻塞</b>的：<code>accept</code> 在没有新连接时等；<code>connect</code> 等到握手完成或失败；<code>recv</code> 在接收缓存为空时等（有一点数据就返回，不一定等满）；<code>send</code> 在发送缓存满时等（对方窗口为 0 时就会这样，第十八章）。</p>
+      <div class="fig" id="blockFig">
+        <div class="fig-label">装置 · 第二十章 · 二</div>
+        <h4>哪一句会卡住</h4>
+        <p class="how">每一种情况，判断这一句调用是“会卡住（阻塞）”还是“马上返回”。点按钮看解释。</p>
+        <div class="qz"></div>
+        <div class="say"></div>
+      </div>
+      <h3>send、sendall 和短读</h3>
+      <ul class="plain">
+        <li><code>send</code> 返回实际放进发送缓存的字节数，可能比你给的少（非阻塞时尤其常见），要自己循环；Python 的 <code>sendall</code> 替你循环到全发完。</li>
+        <li><code>recv(n)</code> 返回<b>最多</b> n 个字节，可能更少：TCP 是字节流，对方一次写的，可能分几次收到；对方写了几次，也可能一次收到（第二十一章）。</li>
+        <li><code>recv</code> 返回 0 字节（Python 是 <code>b''</code>）表示对方关闭了写的方向（收到了 FIN），不会再有数据了。</li>
+        <li>端口号和 IP 地址在套接字地址结构里要用<b>网络字节序</b>（大端），C 里用 <code>htons</code>、<code>htonl</code> 转换（《地基》第二章）；Python 替你转了。</li>
+      </ul>
+      <h3>C 版回声服务器</h3>
+<pre class="code">/* echo.c：编译 clang -Wall -o echo echo.c，运行 ./echo，另开窗口 nc 127.0.0.1 5000 */
+#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+#include &lt;unistd.h&gt;
+#include &lt;arpa/inet.h&gt;
+#include &lt;sys/socket.h&gt;
+
+int main(void) {
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    int on = 1;
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &amp;on, sizeof on);   /* 有 TIME_WAIT 也能绑 */
+    struct sockaddr_in a;
+    memset(&amp;a, 0, sizeof a);
+    a.sin_family = AF_INET;
+    a.sin_port = htons(5000);                  /* 端口转成网络字节序 */
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK); /* 127.0.0.1 */
+    if (bind(s, (struct sockaddr *)&amp;a, sizeof a) &lt; 0) { perror("bind"); return 1; }
+    listen(s, 16);
+    for (;;) {                                 /* 一个一个地接（循环服务器）*/
+        struct sockaddr_in p; socklen_t n = sizeof p;
+        int c = accept(s, (struct sockaddr *)&amp;p, &amp;n);
+        printf("来自 %s:%d\n", inet_ntoa(p.sin_addr), ntohs(p.sin_port));
+        char buf[1024]; ssize_t k;
+        while ((k = read(c, buf, sizeof buf)) &gt; 0)   /* 0 表示对方关了 */
+            write(c, buf, k);                        /* 简化：没处理写不完的情况 */
+        close(c);
+    }
+}</pre>
+      <p>这是<b>循环服务器</b>：一次只服务一个客户，第二个客户连上了（握手由内核完成）也只能等第一个走了才被 accept。同时服务很多客户有四种常见办法：</p>
+      <div class="tbl"><table class="t">
+        <tr><th>办法</th><th>做法</th><th>优缺点</th></tr>
+        <tr><td>每个连接一个进程</td><td>accept 后 <code>fork()</code>，子进程服务，父进程接着 accept</td><td>简单、互相隔离；进程开销大（《调度》第三、十八章）</td></tr>
+        <tr><td>每个连接一个线程</td><td>accept 后开一个线程</td><td>比进程轻；几万个线程时内存和切换受不了</td></tr>
+        <tr><td>I/O 多路复用</td><td>一个线程用 select / poll / kqueue / epoll 同时等很多套接字，谁就绪处理谁</td><td>省资源，高并发的主流；代码要写成“事件驱动”（下一章）</td></tr>
+        <tr><td>多个事件循环</td><td>几个线程（或进程），每个跑一个多路复用的事件循环</td><td>用上多核；Nginx 就是几个工作进程各跑一个事件循环</td></tr>
+      </table></div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：C 服务器和一个现成的 Web 服务器</b><span class="tm">20 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% clang -Wall -o echo echo.c
+% ./echo
+% nc 127.0.0.1 5000
+% lsof -nP -iTCP:5000</pre>
+          <p>前两条在一个窗口，第三条在另一个窗口。再开第三个窗口也 <code>nc</code> 上去：它能连上（<code>lsof</code> 里能看到 ESTABLISHED），可是说话没有回音，直到第一个 nc 退出。这就是循环服务器。</p>
+<pre class="sh">% python3 -m http.server 8000
+% curl -v http://127.0.0.1:8000/</pre>
+          <p>Python 自带一个小 Web 服务器，<code>curl -v</code> 会把它发出的请求和收到的回答都打印出来，每一行开头的 <code>&gt;</code> 和 <code>&lt;</code> 是发出和收到的。第四部第二十三章自己写一个。</p>
+        </div>
+      </div>
+      <div class="os"><b>Windows / Linux</b>Windows 的套接字叫 Winsock：C 程序要 <code>#include &lt;winsock2.h&gt;</code>、先调 <code>WSAStartup</code>、用 <code>closesocket</code> 和 <code>recv</code>/<code>send</code>（不能用 read/write）；Python 代码不用改。Linux 上 C 代码基本不用改，用 <code>gcc</code> 编译即可。</div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）TCP 服务器调用 accept 成功返回后，服务器进程里有几个与端口 5000 有关的套接字？（2）客户在服务器调用 listen 之前就调用 connect，会怎样？（3）服务器调用 listen 之后、accept 之前，客户调用 connect，会怎样？（4）服务器在 recv 上阻塞时，客户进程崩溃了（操作系统还在），服务器的 recv 会返回什么？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）两个：监听套接字（还在 LISTEN）和 accept 返回的连接套接字（ESTABLISHED），本地端口都是 5000，靠四元组区分。</p>
+          <p>（2）服务器的内核收到 SYN，发现没有监听的套接字，回 RST；客户的 connect 失败，错误是“连接被拒绝”（ECONNREFUSED）。</p>
+          <p>（3）内核完成三次握手，连接放进已完成队列，客户的 connect 成功返回，客户甚至可以先发数据（存在服务器的接收缓存里）；等服务器调用 accept 才拿到这个连接。</p>
+          <p>（4）进程崩溃时操作系统会关闭它的所有套接字，发出 FIN（若接收缓存里还有未读数据则发 RST）。服务器的 recv 返回 0（或报“连接被重置” ECONNRESET）。要是客户整台电脑断电，什么都不会发，服务器会一直等，除非开了 TCP 保活或应用自己的超时。</p>
+        </div></details>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>常见的套接字错误码 ECONNREFUSED、ETIMEDOUT、ECONNRESET、EADDRINUSE、EPIPE 分别是什么情况？</p>
+        <details><summary>看要点</summary><div><p>ECONNREFUSED：对方回了 RST，端口没人听。ETIMEDOUT：SYN 重发了好几次都没回音，常见于防火墙悄悄丢包或对方不在线。ECONNRESET：连接被对方用 RST 重置，比如对方进程崩溃时还有未读数据，或中间设备掐断。EADDRINUSE：bind 的地址端口已被占用（或有 TIME_WAIT，没设 SO_REUSEADDR）。EPIPE：往一个对方已经关闭（已收到 RST）的连接写数据；Unix 上默认还会收到 SIGPIPE 信号把进程杀掉，服务器要忽略它（macOS 上可以给套接字设 SO_NOSIGPIPE）。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q20b">
+        <div class="qq" data-a="1"><p>UDP 服务器的典型调用顺序是？</p><ol><li>socket → listen → accept → recv</li><li>socket → bind → recvfrom → sendto</li><li>socket → connect → send</li></ol><p class="ex">UDP 没有 listen 和 accept。</p></div>
+        <div class="qq" data-a="0"><p>accept 返回的是？</p><ol><li>一个新的、代表这条连接的套接字</li><li>监听套接字本身</li><li>对方的 IP 地址字符串</li></ol><p class="ex">同时还返回对方的地址。</p></div>
+        <div class="qq" data-a="2"><p>recv(1024) 一定返回 1024 个字节吗？</p><ol><li>一定</li><li>只有 UDP 一定</li><li>不一定，最多 1024 个</li></ol><p class="ex">有多少给多少。</p></div>
+        <div class="qq" data-in="htons"><p>C 里把 16 位端口号从主机字节序转成网络字节序的函数是？</p><p class="ex">host to network short。</p></div>
+        <div class="qq" data-a="1"><p>循环服务器的问题是？</p><ol><li>收不到数据</li><li>一次只能服务一个客户</li><li>不能用 TCP</li></ol><p class="ex">要并发就用进程、线程或多路复用。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c20-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">一台机器接一万个客人</span><span class="tm">约 15 分钟</span><span class="sum">伯克利套接字的来历；“万级并发”问题；select 的毛病；kqueue 和 epoll；io_uring；快乐眼球。</span></div>
+    <div class="lyb">
+      <h3>伯克利套接字</h3>
+      <p>套接字接口出自 1983 年的 4.2BSD（加州大学伯克利分校的 Unix 版本），后来几乎原样进了 POSIX 和 Windows（Winsock）。它把网络连接也做成了“文件描述符”，所以可以用 read、write、close，这正是 Unix “一切皆文件”的味道（《调度》第二十二章）。</p>
+      <h3>万级并发</h3>
+      <p>1999 年，凯格尔（D. Kegel）写了一篇文章，问一台服务器怎样同时服务一万个客户（C10K 问题）。每个客户一个线程，内存和切换先撑不住；用 <code>select</code>，每次都要把全部描述符的位图交给内核，内核一个一个查，返回后程序再一个一个找谁就绪了，还有 1024 个的上限，客户越多越慢。于是各家系统做了新接口：FreeBSD 的 <b>kqueue</b>（2000 年，macOS 也用它）、Linux 的 <b>epoll</b>（2002 年左右）：程序先把关心的描述符登记一次，以后每次只拿回“就绪了的那些”，代价和就绪的个数有关，和总数无关。后来又有 Linux 的 io_uring（2019 年），程序和内核通过两个共享的环形队列交换请求和结果，连系统调用都省了大半。</p>
+      <h3>快乐眼球</h3>
+      <p>一个名字同时有 IPv6 和 IPv4 地址时，先连哪个？要是先连的 IPv6 那条路坏了，用户要白等好几秒。<b>快乐眼球</b>（Happy Eyeballs，RFC 8305）：先发起 IPv6 连接，几百毫秒内没成功就同时发起 IPv4，谁先连上用谁。macOS 和 iOS 的系统网络框架默认就这样做。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>W. R. Stevens 等,《UNIX 网络编程 卷 1：套接字联网 API》；Beej's Guide to Network Programming（免费网上教程）。</li>
+          <li>D. Kegel, “The C10K problem”（1999 年起的网页）；J. Lemon, “Kqueue: A generic and scalable event notification facility”（2001）；RFC 8305。</li>
+          <li>Python 官方文档的 <code>socket</code>、<code>selectors</code>、<code>asyncio</code> 三节。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q20c">
+        <div class="qq" data-a="1"><p>select 在描述符很多时慢的主要原因？</p><ol><li>它不支持 TCP</li><li>每次都要把全部描述符交给内核、一个一个查</li><li>它会丢数据</li></ol><p class="ex">kqueue / epoll 只返回就绪的那些。</p></div>
+        <div class="qq" data-a="0"><p>macOS 上对应 Linux epoll 的接口是？</p><ol><li>kqueue</li><li>io_uring</li><li>poll</li></ol><p class="ex">来自 FreeBSD。</p></div>
+        <div class="qq" data-a="2"><p>快乐眼球解决什么问题？</p><ol><li>TCP 握手太慢</li><li>DNS 太慢</li><li>IPv6 那条路坏了时用户要白等</li></ol><p class="ex">两条路赛跑，谁先连上用谁。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="20">
+    <div class="mh"><b>主线 · 第 20 步</b><span>套接字</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>模拟器的系统调用和真的 Python socket 一一对应</i></p>
+      <p>一张对照表：模拟器里的 <code>('socket')</code> <code>('bind')</code> <code>('listen')</code> <code>('accept')</code> <code>('connect')</code> <code>('send')</code> <code>('recv')</code> <code>('close')</code>，就是真的 <code>socket</code> 模块里的同名函数。然后在你的 Mac 上开一个真的 TCP 回声服务器（127.0.0.1），一个真的 UDP 服务器，自己连自己；最后在模拟器里写一个并发服务器：一个进程接客，每来一个客人就开一个服务员进程。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 net.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>用 C 写同一个回声服务器（<code>socket</code> <code>bind</code> <code>listen</code> <code>accept</code> <code>read</code> <code>write</code>），在 Mac 上 <code>clang -Wall</code> 编译；用 <code>lsof -iTCP -sTCP:LISTEN</code> 看到它在听；用 <code>nc 127.0.0.1 端口</code> 连上去。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>套接字 <span class="en" data-say="socket">socket</span></b>程序用网络的“电话”。</div>
+    <div data-l="1"><b>服务器和客户 <span class="en" data-say="server, client">server / client</span></b>等别人来的一方，和主动去连的一方。</div>
+    <div data-l="1"><b>监听 <span class="en" data-say="listen">listen</span></b>插上电话线，等人打来。</div>
+    <div data-l="1"><b>本机 <span class="en" data-say="localhost">localhost</span></b>127.0.0.1，这台电脑自己。</div>
+    <div data-l="2"><b>阻塞 <span class="en" data-say="blocking">blocking</span></b>调用停下来等，事情办完才返回。</div>
+    <div data-l="2"><b>字节序 <span class="en" data-say="byte order">byte order</span></b>网络上一律大端；htons、htonl。</div>
+    <div data-l="2"><b>多路复用 <span class="en" data-say="I/O multiplexing">I/O multiplexing</span></b>一个线程同时等很多套接字。</div>
+    <div data-l="3"><b>万级并发问题 <span class="en" data-say="C10K problem">C10K</span></b>一台机器怎样同时服务一万个客户。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>服务器：买电话、要号码、插线、接起来；客户：买电话、拨号。然后说、听、挂断。握手和挥手在拨号和挂断里，内核全包了。</div>
+    <div><i>第二层带走</i>TCP：socket–bind–listen–accept / socket–connect；accept 返回新套接字；accept、connect、recv、send 都可能阻塞；recv 最多 n 字节，0 表示对方关了；端口用网络字节序；并发：进程、线程、多路复用。</div>
+    <div><i>第三层带走</i>套接字来自 4.2BSD，是一种文件描述符；select 撑不住一万个连接，于是有 kqueue、epoll、io_uring；双栈连接用快乐眼球赛跑。</div>
+  </div>
+</section>

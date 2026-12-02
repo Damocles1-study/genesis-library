@@ -1,0 +1,259 @@
+<section class="chap" id="c16">
+  <div class="chead">
+    <div class="big">握</div>
+    <div>
+      <div class="no">卷五 · 第十六章</div>
+      <h2>TCP 的连接</h2>
+      <dl><dt>讲什么</dt><dd>TCP 像打电话；每个字节都有编号；三次握手；四次挥手；TIME_WAIT 为什么要等；连一个没人听的端口；TCP 首部的每一格；状态机；SYN 洪泛</dd><dt>装置</dt><dd>握手和挥手；TCP 首部里的旗子</dd></dl>
+      <div class="crs" data-c="网络"></div>
+      <div class="lvs"><a data-l="1" href="#c16-1">第一层 · 30 分钟</a><a data-l="2" href="#c16-2">第二层 · 55 分钟</a><a data-l="3" href="#c16-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>打电话的时候，我先说“喂”，对方说“喂，听得见”，我再说“好，我听得见你”。这算三次吧？</span></div>
+    <div class="l"><i class="j">舅</i><span>TCP 就是这么接通的。挂电话更啰嗦：“我说完了。”“好。……我也说完了。”“好，拜拜。”</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用打电话讲清楚三次握手和四次挥手；说出 TCP 给每个字节编号。</li>
+      <li><span class="lg lg1">一</span>说出连一个没人听的端口会怎样。</li>
+      <li><span class="lg lg2">二</span>读懂 TCP 首部的每个字段和六个旗子；算出握手、传数据、挥手时每个报文段的序号和确认号。</li>
+      <li><span class="lg lg2">二</span>画出连接两边的状态变化；说出 TIME_WAIT 等 2MSL 的两个理由，以及为什么不能两次握手。</li>
+      <li><span class="lg lg3">三</span>说出 SYN 洪泛和 SYN cookie、初始序号为什么要随机。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c16-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十五章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>TCP 像打电话</h3>
+      <p>UDP 是明信片，TCP（传输控制协议）是打电话：先接通，再说话，说完挂断。接通以后，你说的每一句对方都会听到，而且顺序不乱；要是有一句没听清，会让你再说一遍（下一章讲怎么做到）。下载文件、打开网页、发邮件，一个字都不能错，用的都是 TCP。</p>
+      <h3>每个字节都有编号</h3>
+      <p>TCP 把要发的东西看成一长串字节，<b>给每个字节编一个号</b>，叫<b>序号</b>。编号不从 0 开始，而是从一个随手挑的数开始（为什么要随手挑，第三层讲）。比如从 1001 开始，发“你好”6 个字节（一个汉字 3 个字节），这一段的序号就是 1001，下一段从 1007 开始。</p>
+      <p>收的一方回一个<b>确认号</b>，意思是“我下一个想要第几号”。收到 1001～1006，就回“确认号 1007”。</p>
+
+      <h3>三次握手</h3>
+      <p>接通电话要三步，因为<b>两边都要确认“我能说、你能听”和“你能说、我能听”</b>：</p>
+      <ol class="plain">
+        <li>乙对甲说：“我想跟你连，我从 1000 号开始编。”（这一段叫 <b>SYN</b>，同步）</li>
+        <li>甲回：“好，你的 1000 我收到了，下一个要 1001；我从 6000 号开始编。”（<b>SYN + ACK</b>）</li>
+        <li>乙回：“你的 6000 我也收到了，下一个要 6001。”（<b>ACK</b>，确认）</li>
+      </ol>
+      <p>第一步只说明乙能说；第二步说明甲能听也能说；可甲还不知道乙能不能听到它，要等第三步。</p>
+      <h3>四次挥手</h3>
+      <p>挂断要四步，因为两个方向是分开关的：乙说完了，甲可能还有话没说完。</p>
+      <ol class="plain">
+        <li>乙：“我说完了。”（<b>FIN</b>，结束）</li>
+        <li>甲：“知道了。”（ACK）——甲还可以接着说。</li>
+        <li>甲说完以后：“我也说完了。”（FIN）</li>
+        <li>乙：“知道了，拜拜。”（ACK）</li>
+      </ol>
+      <p>最后那句“拜拜”说完，乙不马上走，还要再等一小会儿：万一这句“拜拜”丢了，甲会再说一遍“我也说完了”，乙得还在，才能再回一次。这段等待叫 <b>TIME_WAIT</b>。</p>
+
+      <div class="fig" id="hsFig">
+        <div class="fig-label">装置 · 第十六章 · 一</div>
+        <h4>握手和挥手</h4>
+        <p class="how">左边是乙（打电话的人），右边是甲（接电话的人），数字是主线第 16 步里的序号。点“下一步”一段一段地看。换一个剧本，看路上丢了一段时 TCP 怎么办。</p>
+        <div class="row"><button class="btn on" data-s="0">一切顺利</button><button class="btn" data-s="1">第二次握手丢了</button><button class="btn" data-s="2">最后的“拜拜”丢了</button><button class="btn" data-s="3">没人在听</button></div>
+        <div class="row"><button class="btn" data-x="step">下一步</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 400" role="img" aria-label="TCP 握手和挥手的时序图"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>没人在听</h3>
+      <p>要是乙去连甲的一个没人在听的端口，甲会马上回一个 <b>RST</b>（重置），意思是“这里没有这个人，别打了”。乙的程序会收到“连接被拒绝”。</p>
+
+      <h3>主线：第 16 步</h3>
+      <p>这一步写了 TCP 的连接：记住状态和两个数（我下一个要发的序号、我下一个想收的序号）。下面是乙连上甲、发一句话、再挂断的全过程（中间那几行 ARP，是乙先问甲的 MAC 地址）：</p>
+<pre class="out">     0.10 微秒  乙：CLOSED → SYN_SENT
+     0.10 微秒  乙 → 10.0.0.1  SYN      seq=1000 ack=- 数据 0 字节
+   630.82 微秒  甲：CLOSED → SYN_RCVD
+   630.82 微秒  甲 → 10.0.0.2  SYN+ACK  seq=6000 ack=1001 数据 0 字节
+   841.06 微秒  乙 → 10.0.0.1  ACK      seq=1001 ack=6001 数据 0 字节
+   841.06 微秒  乙：SYN_SENT → ESTABLISHED
+   841.16 微秒  乙 → 10.0.0.1  ACK      seq=1001 ack=6001 数据 27 字节
+   841.26 微秒  乙 → 10.0.0.1  FIN+ACK  seq=1028 ack=6001 数据 0 字节
+   ……
+  1070.02 微秒  甲：81 号端口没人在听，回 RST
+  1285.48 微秒  乙：连 81 号端口的结果：refused
+  5280.26 微秒  乙：TIME_WAIT → CLOSED
+甲收到： 你好，甲！我是乙。</pre>
+      <div class="task" data-id="net-t16a">
+        <div class="th"><b>用 TCP 打一个“电话”</b></div>
+        <div class="tb"><p>请大人打开两个终端窗口。第一个输入 <code>nc -l 5000</code>（在 5000 号端口等电话），第二个输入 <code>nc 127.0.0.1 5000</code>（打过去）。两个窗口都能打字，对方都能看到。再开第三个窗口输入 <code>netstat -an -p tcp | grep 5000</code>，找找 <code>ESTABLISHED</code>（已接通）。在第二个窗口按 control + C 挂断，马上再查一次，看有没有 <code>TIME_WAIT</code>。</p></div>
+      </div>
+      <div class="pass" data-id="net-q16a">
+        <div class="qq" data-a="1"><p>TCP 的序号是给什么编号？</p><ol><li>每个报文段</li><li>每个字节</li><li>每次连接</li></ol><p class="ex">一段的序号是这段第一个字节的编号。</p></div>
+        <div class="qq" data-in="3|三"><p>建立 TCP 连接要几次握手？</p><p class="ex">三次。</p></div>
+        <div class="qq" data-a="0"><p>为什么挂断要四次？</p><ol><li>两个方向分开关，一方说完了另一方可能还没说完</li><li>为了多确认几遍</li><li>因为挂断比接通重要</li></ol><p class="ex">中间两步有时可以合成一步，那就是三次。</p></div>
+        <div class="qq" data-a="2"><p>收到序号 1001～1006 这 6 个字节，回的确认号是？</p><ol><li>1001</li><li>1006</li><li>1007</li></ol><p class="ex">确认号 = 下一个想要的字节编号。</p></div>
+        <div class="qq" data-in="RST|rst"><p>连一个没人在听的 TCP 端口，对方回的那一段带什么旗子？（写英文缩写）</p><p class="ex">RST，重置。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c16-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第五章 · 传输层：TCP 段、TCP 连接管理</span><span class="tm">约 55 分钟</span><span class="sum">TCP 的特点；首部 20 字节的每一格和六个控制位；SYN 和 FIN 各占一个序号；三次握手和四次挥手的序号、确认号和状态；为什么不是两次；TIME_WAIT 和 2MSL；状态机。</span></div>
+    <div class="lyb">
+      <h3>TCP 的特点</h3>
+      <p>面向连接；每条连接只有两个端点（点对点）；可靠交付；<b>全双工</b>，两个方向各有一个发送缓存和接收缓存；<b>面向字节流</b>：应用交下来的数据只是一串字节，TCP 按自己的意思切成报文段，不保留应用写入的边界（第二十一章会因为这一点吃苦头）。TCP 连接的端点是套接字，一条连接由两端的套接字（四元组）唯一确定。</p>
+      <h3>TCP 首部</h3>
+      <div class="tbl"><table class="t">
+        <tr><th>字段</th><th>位数</th><th>说明</th></tr>
+        <tr><td>源端口、目的端口</td><td>16 + 16</td><td></td></tr>
+        <tr><td>序号 seq</td><td>32</td><td>本段数据第一个字节的编号；到 2³² − 1 后回到 0</td></tr>
+        <tr><td>确认号 ack</td><td>32</td><td>期望收到对方下一个字节的编号；ACK = 1 时才有效</td></tr>
+        <tr><td>数据偏移</td><td>4</td><td>首部长度，单位 4 字节：最小 5（20 字节），最大 15（60 字节）</td></tr>
+        <tr><td>保留</td><td>4～6</td><td>现在一部分位给了拥塞通知（CWR、ECE）</td></tr>
+        <tr><td>控制位</td><td>6</td><td>URG 紧急指针有效；ACK 确认号有效（握手后都为 1）；PSH 尽快交给应用；RST 重置连接；SYN 同步（建立连接）；FIN 结束</td></tr>
+        <tr><td>窗口</td><td>16</td><td>接收方还能收多少字节（第十八章）</td></tr>
+        <tr><td>校验和</td><td>16</td><td>首部 + 数据 + 伪首部（协议号 6），算法同 UDP，<b>必须</b>算</td></tr>
+        <tr><td>紧急指针</td><td>16</td><td>URG = 1 时，紧急数据的末尾位置</td></tr>
+        <tr><td>选项</td><td>可变</td><td>最大报文段长度 MSS、窗口扩大、时间戳、SACK 等；填充到 4 字节整数倍</td></tr>
+      </table></div>
+      <div class="fig" id="tcpHdrFig">
+        <div class="fig-label">装置 · 第十六章 · 二</div>
+        <h4>TCP 首部里的旗子</h4>
+        <p class="how">一个 20 字节的 TCP 首部。点下面的旗子把它竖起来或放下，看第 14 个字节怎样变，以及这种组合在什么时候出现。</p>
+        <div class="row" id="thFlags"></div>
+        <div class="bytes" id="thBytes"></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="pit"><h5>SYN 和 FIN 各占一个序号，纯 ACK 不占</h5><p>SYN 报文段不能带数据，但要“消耗”一个序号；FIN 报文段即使不带数据也消耗一个序号。只带确认、不带数据的报文段不消耗序号，所以它的下一个报文段序号不变。</p></div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某 TCP 报文段首部的前 16 字节（十六进制）是 <code>C3 50 00 50 00 00 07 D0 00 00 00 00 A0 02 FF FF</code>。（1）源端口、目的端口？（2）序号、确认号？（3）首部多长？有没有选项？（4）它是连接过程中的哪一段？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）源端口 0xC350 = 50000（临时端口），目的端口 0x0050 = 80（HTTP）。</p>
+          <p>（2）序号 0x000007D0 = 2000；确认号为 0（ACK 位没竖，确认号无意义）。</p>
+          <p>（3）第 13 字节 A0 的高 4 位是 0xA = 10，首部 10 × 4 = 40 字节，有 20 字节选项（握手时常带 MSS、窗口扩大、时间戳、SACK 允许）。</p>
+          <p>（4）第 14 字节 02 = 000010：只有 SYN。是客户发起连接的第一次握手；窗口 0xFFFF = 65535。</p>
+        </div></details>
+      </div>
+
+      <h3>三次握手</h3>
+      <ol class="plain">
+        <li>客户发 SYN = 1，seq = x（不带数据），进入 <b>SYN_SENT</b>。</li>
+        <li>服务器（原来在 <b>LISTEN</b>）回 SYN = 1、ACK = 1，seq = y，ack = x + 1，进入 <b>SYN_RCVD</b>，为这个连接分配资源。</li>
+        <li>客户回 ACK = 1，seq = x + 1，ack = y + 1，进入 <b>ESTABLISHED</b>；服务器收到后也进入 ESTABLISHED。第三个报文段<b>可以</b>带数据，不带数据就不消耗序号。</li>
+      </ol>
+      <p><b>为什么不是两次？</b>假如两次就算建立：客户很早以前发的一个 SYN 在网里滞留，客户早已放弃并关闭，这个旧 SYN 突然到了服务器。服务器回 SYN + ACK 就以为连上了，一直等着收数据，白白占着资源。三次握手里，客户不会确认它没发过的连接，服务器收不到第三次握手，就不会建立。另一个理由：双方的初始序号都要被对方确认，两次只确认了一个。</p>
+      <h3>四次挥手</h3>
+      <ol class="plain">
+        <li>客户发 FIN = 1，seq = u（u 是它已发数据最后一个字节的序号 + 1），进入 <b>FIN_WAIT_1</b>。</li>
+        <li>服务器回 ACK = 1，ack = u + 1，进入 <b>CLOSE_WAIT</b>；客户收到后进入 <b>FIN_WAIT_2</b>。这时连接<b>半关闭</b>：客户不再发数据，服务器还可以发。</li>
+        <li>服务器发完数据，发 FIN = 1、ACK = 1，seq = w，ack = u + 1，进入 <b>LAST_ACK</b>。</li>
+        <li>客户回 ACK = 1，seq = u + 1，ack = w + 1，进入 <b>TIME_WAIT</b>，等 2MSL 后进入 CLOSED；服务器收到这个 ACK 就进入 CLOSED。</li>
+      </ol>
+      <p><b>MSL</b>（最长报文段寿命）是一个报文段在网里最多能活多久。RFC 793 建议 2 分钟，实际系统常用 30 秒到 1 分钟。等 <b>2MSL</b> 有两个理由：（1）保证最后一个 ACK 能到：它要是丢了，服务器会重发 FIN，客户还在 TIME_WAIT，就能再回一次 ACK；（2）让这条连接里所有迟到的旧报文段都在网里消失，免得混进下一条用同样四元组的新连接。<b>主动关闭的一方</b>才进 TIME_WAIT，不一定是客户。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>主机 A 向主机 B 发起 TCP 连接，A 的初始序号 2000，B 的初始序号 5000。连接建立后 A 先后发两个报文段，分别带 300 和 200 字节数据；B 只回一个确认。随后 A 主动关闭连接，B 没有数据要发。（1）A 第二个数据报文段的序号？（2）B 那个确认的确认号？（3）A 的 FIN 的序号，B 对它的确认号？（4）B 的 FIN 的序号和确认号，A 最后一个 ACK 的确认号？（5）A 收到 B 对 FIN 的确认后、收到 B 的 FIN 后，各处于什么状态？</p>
+        <details><summary>看解答</summary><div>
+          <p>握手：A 的 SYN seq = 2000；B 的 SYN + ACK seq = 5000、ack = 2001；A 的 ACK seq = 2001、ack = 5001（不带数据，不消耗序号）。</p>
+          <p>（1）第一个数据段 seq = 2001，占 2001～2300；第二个 seq = <b>2301</b>，占 2301～2500。</p>
+          <p>（2）累积确认，ack = <b>2501</b>。</p>
+          <p>（3）A 的 FIN seq = <b>2501</b>；B 确认 ack = <b>2502</b>（FIN 占一个序号）。</p>
+          <p>（4）B 没发过数据，SYN 用掉了 5000，所以它的 FIN seq = <b>5001</b>、ack = 2502；A 最后的 ACK：seq = 2502，ack = <b>5002</b>。</p>
+          <p>（5）收到对 FIN 的确认后：FIN_WAIT_2；收到 B 的 FIN 并回 ACK 后：TIME_WAIT，等 2MSL 才 CLOSED。</p>
+        </div></details>
+      </div>
+
+      <h3>状态机</h3>
+      <div class="tbl"><table class="t">
+        <tr><th>状态</th><th>谁会进入</th><th>什么时候</th></tr>
+        <tr><td>CLOSED</td><td>两边</td><td>没有连接</td></tr>
+        <tr><td>LISTEN</td><td>服务器</td><td>调用 listen 以后，等 SYN</td></tr>
+        <tr><td>SYN_SENT</td><td>客户</td><td>发出 SYN</td></tr>
+        <tr><td>SYN_RCVD</td><td>服务器</td><td>收到 SYN、发出 SYN + ACK</td></tr>
+        <tr><td>ESTABLISHED</td><td>两边</td><td>握手完成，传数据</td></tr>
+        <tr><td>FIN_WAIT_1</td><td>主动关闭方</td><td>发出 FIN</td></tr>
+        <tr><td>FIN_WAIT_2</td><td>主动关闭方</td><td>FIN 被确认，等对方的 FIN</td></tr>
+        <tr><td>CLOSE_WAIT</td><td>被动关闭方</td><td>收到 FIN，等自己的应用调用 close</td></tr>
+        <tr><td>LAST_ACK</td><td>被动关闭方</td><td>发出 FIN，等最后的 ACK</td></tr>
+        <tr><td>TIME_WAIT</td><td>主动关闭方</td><td>收到对方 FIN 并确认，等 2MSL</td></tr>
+        <tr><td>CLOSING</td><td>两边</td><td>两边同时发 FIN（少见）</td></tr>
+      </table></div>
+      <div class="pit"><h5>服务器上一大堆 CLOSE_WAIT，多半是程序的错</h5><p>CLOSE_WAIT 是“对方已经关了，我的程序还没调用 close”。这不是网络问题，是应用忘了关套接字（比如出错的分支里漏了 close）。TIME_WAIT 多则是因为服务器在主动关闭大量短连接，是正常现象，可以用连接复用（第四部的持久连接）减少。</p></div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：抓一次握手和挥手</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% sudo tcpdump -n -i lo0 tcp port 5000
+% nc -l 5000
+% nc 127.0.0.1 5000</pre>
+          <p>分别在三个窗口里运行（第一条要输入开机密码）。在第三个窗口打一行字回车，再按 control + C。tcpdump 里的 <code>Flags [S]</code> 是 SYN，<code>[S.]</code> 是 SYN + ACK（点表示 ACK），<code>[.]</code> 是纯 ACK，<code>[P.]</code> 是带数据（PSH），<code>[F.]</code> 是 FIN。默认显示的是相对序号（从 0 算起），加 <code>-S</code> 显示真实的 32 位序号。</p>
+<pre class="sh">% netstat -an -p tcp | grep 5000
+% sysctl net.inet.tcp.msl</pre>
+          <p>第一条看两端的状态；第二条看这台 Mac 设的 MSL（单位毫秒）。</p>
+        </div>
+      </div>
+      <div class="os"><b>Windows / Linux</b>Windows：<code>netstat -ano | findstr 5000</code>，抓包用 Wireshark（回环接口要装 Npcap）。Linux：<code>ss -tan state time-wait</code>，<code>sudo tcpdump -n -i lo tcp port 5000</code>；Linux 的 TIME_WAIT 固定为 60 秒。</div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>服务器重启后，程序报错“Address already in use”，端口绑不上，过一分钟又好了。为什么？怎样解决？</p>
+        <details><summary>看要点</summary><div><p>服务器主动关闭了连接，那些连接还处在 TIME_WAIT，占着这个本地端口。绑定前给监听套接字设 <code>SO_REUSEADDR</code>，允许在有 TIME_WAIT 连接时绑定同一个端口（四元组不同，不会混淆）。不要为了这个去改小系统的 MSL。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q16b">
+        <div class="qq" data-a="1"><p>第二次握手报文段中，哪两个控制位为 1？</p><ol><li>SYN 和 FIN</li><li>SYN 和 ACK</li><li>ACK 和 PSH</li></ol><p class="ex">同步自己的序号，同时确认对方的。</p></div>
+        <div class="qq" data-in="1001"><p>客户 SYN 的 seq = 1000，第三次握手（不带数据）的 seq 是多少？</p><p class="ex">SYN 消耗一个序号。</p></div>
+        <div class="qq" data-a="2"><p>TCP 首部数据偏移字段为 8，首部长度是？</p><ol><li>8 字节</li><li>16 字节</li><li>32 字节</li></ol><p class="ex">单位 4 字节。</p></div>
+        <div class="qq" data-a="0"><p>四次挥手中，被动关闭方收到 FIN 后进入什么状态？</p><ol><li>CLOSE_WAIT</li><li>TIME_WAIT</li><li>FIN_WAIT_2</li></ol><p class="ex">等自己的应用关。</p></div>
+        <div class="qq" data-a="1"><p>TIME_WAIT 等待的时间是？</p><ol><li>一个往返时间</li><li>2MSL</li><li>一个超时重传时间</li></ol><p class="ex">两个最长报文段寿命。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c16-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">握手的攻防</span><span class="tm">约 15 分钟</span><span class="sum">SYN 洪泛和 SYN cookie；初始序号为什么要随机：1994 年的序号预测攻击；RST 攻击；TCP 快速打开；同时打开；RFC 9293。</span></div>
+    <div class="lyb">
+      <h3>SYN 洪泛和 SYN cookie</h3>
+      <p>服务器收到 SYN 就进入 SYN_RCVD，为这个“半开连接”记一笔、等第三次握手。攻击者用伪造的源地址发海量 SYN，从不完成握手，半开连接的队列很快排满，正常用户就连不上了，这叫 <b>SYN 洪泛</b>。1996 年伯恩斯坦（D. J. Bernstein）等人提出 <b>SYN cookie</b>：服务器收到 SYN 先不记账，而是把连接信息（四元组、时间、MSS）加上一个秘密，算一个散列，当作自己的初始序号 y 发出去；客户的第三次握手带回 ack = y + 1，服务器再算一遍核对，对上了才建立连接。这样，没完成握手的 SYN 不占任何内存。</p>
+      <h3>初始序号为什么要随机</h3>
+      <p>早期有些系统的初始序号按固定规律增长。1994 年圣诞节，有人利用这一点攻击了一台研究机构的电脑：先让被信任的那台机器“说不出话”，再冒充它的地址发 SYN，猜出对方回的初始序号，盲发第三次握手和命令，骗过了“只看来源地址”的信任机制。现在的标准（RFC 6528）要求初始序号用“时钟 + 四元组和秘密的散列”生成，外人猜不到。猜不到序号，也就很难伪造 RST 把别人的连接掐断（RST 攻击）。</p>
+      <h3>更快地握手</h3>
+      <p>三次握手让每个新连接都要先花一个往返才能发数据。<b>TCP 快速打开</b>（RFC 7413）让客户第二次连同一台服务器时，在 SYN 里就带上数据和上次拿到的“通行证”。第四部的 TLS 1.3 和 QUIC 也在拼命省往返。</p>
+      <div class="story"><h5>同时打开</h5><p>两边同时向对方发 SYN，标准也允许：两边都从 SYN_SENT 进入 SYN_RCVD，各自回 SYN + ACK，最后都进入 ESTABLISHED，一共四个报文段。“打洞”穿过两个 NAT（第十一章）时会用到这种情形。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>RFC 793（1981，最初的 TCP）；RFC 9293（2022，把四十年来的修订合成一份新的 TCP 标准）；RFC 4987（SYN 洪泛与对策）；RFC 6528（初始序号）；RFC 7413（快速打开）；RFC 5961（防 RST 和 SYN 伪造）。</li>
+          <li>W. R. Stevens,《TCP/IP 详解 卷 1》第 13 章（连接管理，含状态图）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q16c">
+        <div class="qq" data-a="1"><p>SYN cookie 把连接信息藏在哪里？</p><ol><li>服务器的内存里</li><li>服务器发出的初始序号里</li><li>客户的 IP 地址里</li></ol><p class="ex">第三次握手的确认号会把它带回来。</p></div>
+        <div class="qq" data-a="0"><p>初始序号按固定规律增长，会招来什么？</p><ol><li>外人能猜出序号，伪造连接或 RST</li><li>序号用完得太快</li><li>握手要多一次</li></ol><p class="ex">1994 年的序号预测攻击。</p></div>
+        <div class="qq" data-a="2"><p>TCP 快速打开省掉了什么？</p><ol><li>四次挥手</li><li>校验和</li><li>新连接发数据前要等的那个往返</li></ol><p class="ex">SYN 里就带数据。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="16">
+    <div class="mh"><b>主线 · 第 16 步</b><span>TCP 握手</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>序号、确认号、三次握手、四次挥手、TIME_WAIT 和 RST</i></p>
+      <p><code>Conn</code> 记着连接的状态和两个数：我下一个要发的序号、我下一个想收的序号。乙 SYN（seq=1000），甲 SYN+ACK（seq=6000，ack=1001），乙 ACK，连接建立；乙发 27 字节再 FIN，甲 ACK 再 FIN，乙进 TIME_WAIT 等两个 MSL 才真正关。连一个没人听的 81 号端口，对方回 RST，连接被拒。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 net.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>把每个报文段的状态变化画成状态图（十一种状态），和 RFC 9293 的图对一对；故意让第三次握手的 ACK 丢掉，看甲怎样重发 SYN+ACK；让两边同时 FIN，看“同时关闭”走哪条路。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>传输控制协议 <span class="en" data-say="TCP">TCP</span></b>像打电话：先接通，可靠地说，再挂断。</div>
+    <div data-l="1"><b>序号和确认号 <span class="en" data-say="sequence number, acknowledgment number">seq / ack</span></b>给字节编的号；“我下一个想要第几号”。</div>
+    <div data-l="1"><b>三次握手 <span class="en" data-say="three-way handshake">three-way handshake</span></b>SYN、SYN + ACK、ACK。</div>
+    <div data-l="1"><b>重置 <span class="en" data-say="reset">RST</span></b>“这里没有这个连接”。</div>
+    <div data-l="2"><b>半关闭 <span class="en" data-say="half-close">half-close</span></b>一个方向关了，另一个方向还能发。</div>
+    <div data-l="2"><b>最长报文段寿命 <span class="en" data-say="maximum segment lifetime">MSL</span></b>报文段在网里最多活多久；TIME_WAIT 等它的两倍。</div>
+    <div data-l="3"><b>SYN 洪泛 <span class="en" data-say="SYN flood">SYN flood</span></b>用半开连接塞满服务器的队列。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>TCP 像打电话：三次握手接通，两边都确认“能说能听”；四次挥手是因为两个方向分开关；最后等一会儿，防止“拜拜”丢了。每个字节都有编号，确认号是“下一个想要的”。</div>
+    <div><i>第二层带走</i>首部 20～60 字节；SYN、FIN 各占一个序号，纯 ACK 不占；握手 x → (y, x+1) → (x+1, y+1)；挥手后主动关闭方 TIME_WAIT 等 2MSL，两个理由；不能两次握手是怕旧 SYN。</div>
+    <div><i>第三层带走</i>SYN cookie 把状态藏进序号；初始序号必须猜不到；握手的往返能省就省：快速打开、TLS 1.3、QUIC。</div>
+  </div>
+</section>

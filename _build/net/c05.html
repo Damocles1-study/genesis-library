@@ -1,0 +1,212 @@
+<section class="chap" id="c19">
+  <div class="chead">
+    <div class="big">堵</div>
+    <div>
+      <div class="no">卷六 · 第十九章</div>
+      <h2>拥塞控制</h2>
+      <dl><dt>讲什么</dt><dd>路上堵了没人告诉你；丢包就是信号；慢开始；拥塞避免；三个重复确认减半、超时回到 1；加法增大乘法减小；两条连接怎样分一条路；1986 年的拥塞崩溃；CUBIC 和 BBR</dd><dt>装置</dt><dd>拥塞窗口一轮一轮；两条连接靠到一起</dd></dl>
+      <div class="crs" data-c="网络"></div>
+      <div class="lvs"><a data-l="1" href="#c19-1">第一层 · 30 分钟</a><a data-l="2" href="#c19-2">第二层 · 60 分钟</a><a data-l="3" href="#c19-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>流量控制管住了我别把豆子撑着。可要是我们俩都很快，中间的路很窄呢？</span></div>
+    <div class="l"><i class="j">舅</i><span>那就没人告诉你了。路由器只会默默地排队，排满了就扔。你只能从“东西丢了”猜出路上堵了。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出拥塞是什么，发送方怎样从丢包猜出路上堵了。</li>
+      <li><span class="lg lg1">一</span>说出慢开始、拥塞避免、减半的意思；说出为什么大家一起这样做，路就能分得公平。</li>
+      <li><span class="lg lg2">二</span>按 408 的约定，一轮一轮写出拥塞窗口和门限的变化（含超时和三个重复确认），算出每轮发了多少。</li>
+      <li><span class="lg lg2">二</span>区分流量控制和拥塞控制；用发送窗口 = min(rwnd, cwnd) 解题；估算 AIMD 的平均吞吐量。</li>
+      <li><span class="lg lg3">三</span>说出 1986 年的拥塞崩溃、CUBIC 和 BBR 的思路，以及缓冲膨胀。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c19-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十七、十八章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>路上堵了</h3>
+      <p>想象很多条小路汇到一座桥上，桥一次只能过那么多车。车来得比桥能过的多，桥头就排起队；队排到太长，后来的车只好掉头回去（被扔掉）。网上也一样：路由器的出口就是那座桥，排队的地方叫<b>缓冲区</b>，排满了就把新来的分组扔掉。这叫<b>拥塞</b>。</p>
+      <p>麻烦的是，路由器不会给你打电话说“我这儿堵了”。小格只知道两件事：回执来得越来越慢（在排队），然后有的段没回执（被扔了）。TCP 就把<b>丢包当成堵了的信号</b>。</p>
+      <h3>先慢后快，堵了就让</h3>
+      <p>TCP 在发送方多设一个数，叫<b>拥塞窗口</b>：一个往返里最多发多少段。它和上一章的接收窗口谁小听谁的。拥塞窗口怎样变：</p>
+      <ol class="plain">
+        <li><b>慢开始</b>：刚连上，不知道路有多宽，先只发 1 段。每收到一个回执就多发 1 段，结果是<b>每个往返翻一倍</b>：1、2、4、8……名字叫“慢”，其实涨得很快，“慢”指的是起点低。</li>
+        <li><b>拥塞避免</b>：涨到一个“门限”以后，改成每个往返只多发 1 段：17、18、19……小心地往上试。</li>
+        <li><b>收到三个重复确认</b>：丢了一段，可后面的还在到，说明路只是有点挤。把门限设成现在的一半，窗口也减到一半，接着慢慢涨。</li>
+        <li><b>计时器到点</b>：连回执都没了，说明堵得很厉害。门限设成一半，窗口<b>回到 1</b>，重新慢开始。</li>
+      </ol>
+      <p>平时一个往返加 1，堵了就砍一半。这叫<b>加法增大，乘法减小</b>。画出来，窗口的线像一把锯子的齿。</p>
+
+      <div class="fig" id="cwndFig">
+        <div class="fig-label">装置 · 第十九章 · 一</div>
+        <h4>拥塞窗口一轮一轮</h4>
+        <p class="how">每点一次“下一个往返”，就过了一轮。你来当那条路：在任何一轮点“这一轮超时了”或“这一轮收到三个重复确认”，看窗口（实线）和门限（虚线）怎样变。数字单位是“段”。点“408 例题”直接放出下面第二层那道题的剧本。</p>
+        <label class="lab">一开始的门限：<b id="cwTO"></b></label><input type="range" id="cwT" min="4" max="32" step="2" value="16">
+        <div class="row"><button class="btn" data-x="next">下一个往返</button><button class="btn" data-x="to">这一轮超时了</button><button class="btn" data-x="dup">这一轮收到三个重复确认</button></div>
+        <div class="row"><button class="btn" data-x="ex">408 例题</button><button class="btn" data-x="tahoe">旧算法（三个重复确认也回到 1）</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 240" role="img" aria-label="拥塞窗口和门限随轮次的变化"></svg></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>大家一起让，路就公平了</h3>
+      <p>要是两条连接挤一座桥：一条窗口大，一条窗口小。路一堵，两条都砍一半：大的砍掉的多，小的砍掉的少；然后两条都一轮加 1，涨得一样快。一来一回，两条的差距越来越小，最后差不多一人一半。这是“加法增大，乘法减小”最妙的地方：<b>不用谁来指挥，大家各自守规矩，就分得公平</b>。</p>
+
+      <h3>主线：第 19 步</h3>
+      <p>这一步在甲和乙之间加了一台路由器，出口只有 10 Mbps、最多排 20 个分组，排满就扔：</p>
+<pre class="out">送 1.5 MB 过 10 Mbps 的瓶颈：用时 1.289 秒，平均 9.31 Mbps；路由器扔了 5 个分组；快重传 5 次、超时 0 次；一字不差吗？True
+拥塞窗口随时间（每格一段时间，越高越大）：
+  ▁▆▆▆▆▇▇▇████▅▅▅▆▆▆▇▇▇▇████▅▅▅▆▆▆▇▇▇█████▅▅▆▆▆▇▇▇▇████▅▅▅▆▆▆▇▇▇▇████▅▅▆▆▆▇
+  第一次丢包前窗口涨到 26000 字节左右，门限减半成 13000；之后锯齿形地涨涨跌跌（加法增大，乘法减小）
+两条连接挤同一个瓶颈（乙晚开始 0.1 秒），之后每半秒两人各送了多少：
+  0.1—0.6 秒：甲  410000 字节，乙  175000 字节，甲占 70%；合起来 9.36 Mbps
+  0.6—1.1 秒：甲  322000 字节，乙  264000 字节，甲占 55%；合起来 9.38 Mbps
+  1.1—1.6 秒：甲  221000 字节，乙  378000 字节，甲占 37%；合起来 9.58 Mbps
+  1.6—2.1 秒：甲  269000 字节，乙  310000 字节，甲占 46%；合起来 9.26 Mbps</pre>
+      <p>看那条锯齿：一开始猛涨（慢开始），之后一格一格往上爬，丢一个包就跌一截，再爬。</p>
+      <div class="task" data-id="net-t19a">
+        <div class="th"><b>画一把锯子</b></div>
+        <div class="tb"><p>在方格纸上，横着写“第几轮”1 到 20，竖着写“窗口”。门限一开始是 8。从第 1 轮窗口 1 开始，按规则画点：门限以下每轮翻倍，到了门限每轮加 1。规定第 10 轮收到三个重复确认、第 16 轮超时。把点连起来，看是不是像锯齿。画完用上面的装置核对。</p></div>
+      </div>
+      <div class="pass" data-id="net-q19a">
+        <div class="qq" data-a="1"><p>TCP 靠什么判断路上堵了？</p><ol><li>路由器发来通知</li><li>丢包（三个重复确认或超时）</li><li>对方的窗口变小</li></ol><p class="ex">对方窗口变小是流量控制。</p></div>
+        <div class="qq" data-a="0"><p>慢开始阶段，拥塞窗口每个往返怎样变？</p><ol><li>翻一倍</li><li>加 1</li><li>不变</li></ol><p class="ex">起点低，涨得快。</p></div>
+        <div class="qq" data-a="2"><p>计时器到点（超时）以后，拥塞窗口变成多少？</p><ol><li>减一半</li><li>不变</li><li>1</li></ol><p class="ex">门限设成原来窗口的一半，窗口回到 1。</p></div>
+        <div class="qq" data-a="1"><p>“加法增大，乘法减小”为什么能让几条连接分得公平？</p><ol><li>有人在中间分配</li><li>减的时候大的减得多，加的时候一样快，差距越来越小</li><li>先来的永远多分</li></ol><p class="ex">各自守规矩，不用谁指挥。</p></div>
+        <div class="qq" data-in="16"><p>门限是 32，从窗口 1 开始慢开始，第 5 轮的窗口是多少？</p><p class="ex">1、2、4、8、16。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c19-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第五章 · 传输层：TCP 拥塞控制</span><span class="tm">约 60 分钟</span><span class="sum">拥塞和流量控制的区别；cwnd 和 ssthresh；慢开始、拥塞避免、快重传、快恢复的规则和 408 的约定；一道完整的大题；发送窗口 = min(rwnd, cwnd)；AIMD 的平均吞吐量和公平性。</span></div>
+    <div class="lyb">
+      <h3>拥塞控制和流量控制</h3>
+      <p><b>拥塞</b>：对网络中某一资源（链路带宽、路由器缓存、处理能力）的需求超过了它能提供的，整个网络的性能变差。<b>拥塞控制</b>是一个全局性的过程，防止过多数据注入网络，涉及所有主机和路由器；<b>流量控制</b>是点对点的，只管发送方别发得比接收方收得快。两者都通过限制发送方的窗口来实现，所以发送窗口取两者的最小值。拥塞会让吞吐量随负载增加先上升、后下降，严重时几乎为 0（拥塞崩溃，第三层）。</p>
+      <h3>四个算法</h3>
+      <p>发送方维持两个变量：<b>拥塞窗口 cwnd</b> 和<b>慢开始门限 ssthresh</b>。408 的约定：cwnd 以最大报文段 MSS 为单位，按“传输轮次”（一个 RTT）来看；接收窗口足够大。</p>
+      <ul class="plain">
+        <li><b>慢开始</b>：开始时 cwnd = 1。每收到一个对新数据的确认，cwnd 加 1，于是每经过一个轮次 cwnd 加倍。当 cwnd &lt; ssthresh 时用慢开始。</li>
+        <li><b>拥塞避免</b>：当 cwnd ≥ ssthresh 时，每经过一个轮次 cwnd 只加 1（每收到一个确认加 1/cwnd），线性增长。</li>
+        <li><b>超时</b>：ssthresh = max(cwnd / 2, 2)，cwnd = 1，重新慢开始。</li>
+        <li><b>快重传</b>：收到三个重复确认立即重传丢失的段（第十七章）。</li>
+        <li><b>快恢复</b>：收到三个重复确认后，ssthresh = cwnd / 2，cwnd = ssthresh（新的门限），直接进入拥塞避免，不再慢开始。（真实的 Reno 在快恢复期间先把 cwnd 设成 ssthresh + 3，再收到重复确认继续加 1，退出时收回到 ssthresh；408 题目一般按“cwnd = 新门限”处理。）</li>
+      </ul>
+      <div class="pit"><h5>翻倍会越过门限怎么办</h5><p>慢开始翻倍时，若下一轮的 2 × cwnd 超过 ssthresh，多数教材和真题的做法是这一轮只涨到 ssthresh，下一轮起再按拥塞避免加 1。比如 ssthresh = 12：1、2、4、8、12、13、14……本书的装置和例题按这个约定。题目另有说明时照题目。</p></div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创（大题）</div>
+        <p>某 TCP 连接采用慢开始、拥塞避免、快重传和快恢复。ssthresh 初值为 16，第 1 轮 cwnd = 1（单位 MSS），接收窗口足够大。第 11 轮发送时出现超时；之后在 cwnd = 14 的那一轮收到三个重复确认。（1）第 6 轮、第 11 轮的 cwnd？（2）超时后 ssthresh 是多少？第 12～16 轮的 cwnd？（3）哪一轮收到三个重复确认？之后的 ssthresh 和下一轮的 cwnd？（4）第 1～5 轮一共发送了多少个报文段？（5）若第 11 轮出现的是三个重复确认而不是超时，第 12 轮的 cwnd 是多少？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）第 1～5 轮：1、2、4、8、16（第 5 轮到达门限 16）；第 6 轮起拥塞避免：17、18、19、20、21、22。第 6 轮 cwnd = <b>17</b>，第 11 轮 cwnd = <b>22</b>。</p>
+          <p>（2）ssthresh = 22 / 2 = <b>11</b>；第 12～16 轮：<b>1、2、4、8、11</b>（第 16 轮翻倍会到 16，只涨到门限 11）。</p>
+          <p>（3）之后 12、13、14：cwnd = 14 是第 <b>19</b> 轮。ssthresh = 14 / 2 = <b>7</b>，第 20 轮 cwnd = <b>7</b>，之后 8、9……</p>
+          <p>（4）1 + 2 + 4 + 8 + 16 = <b>31</b> 个。</p>
+          <p>（5）快恢复：ssthresh = 11，第 12 轮 cwnd = <b>11</b>（直接拥塞避免）。</p>
+        </div></details>
+      </div>
+      <h3>和接收窗口一起</h3>
+      <p>发送窗口 = min(rwnd, cwnd)。当 rwnd 较小时，再大的 cwnd 也没用。题目里常把单位换成字节：比如 MSS = 1 KB，cwnd = 16 KB，接收方通告窗口 10 KB，则发送方最多发 10 KB。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>甲乙之间的 TCP 连接，MSS = 1 KB，RTT = 20 ms，ssthresh = 32 KB，乙的接收缓存足够大且总是立即确认。甲从 cwnd = 1 KB 开始发送。（1）经过多长时间 cwnd 第一次达到 32 KB？（2）此后若乙通告的窗口固定为 20 KB，甲的发送窗口是多少？此时甲的平均发送速率最多约为多少？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）1 → 2 → 4 → 8 → 16 → 32，要经过 5 个 RTT，即 <b>100 ms</b>。</p>
+          <p>（2）发送窗口 = min(20, 32 或更大) = <b>20 KB</b>。每个 RTT 最多发 20 KB：20 × 1024 × 8 ÷ 0.02 ≈ <b>8.2 Mbps</b>。</p>
+        </div></details>
+      </div>
+      <h3>平均能跑多快</h3>
+      <p>稳定以后，拥塞避免的 cwnd 在 W/2 和 W 之间来回（W 是丢包时的窗口），平均约 3W/4，所以平均吞吐量约 <b>0.75 × W × MSS ÷ RTT</b>。进一步推导可得：丢包率为 p 时，吞吐量约 <b>1.22 × MSS ÷ (RTT × √p)</b>（马西斯等人 1997 年的公式）。它说明：RTT 长的连接在同一个瓶颈上分到的带宽更少；要在长距离上跑 10 Gbps，丢包率得低得不可思议，这是第三层那些新算法的动机。</p>
+      <div class="fig" id="fairFig">
+        <div class="fig-label">装置 · 第十九章 · 二</div>
+        <h4>两条连接靠到一起</h4>
+        <p class="how">横轴是连接甲的速度，竖轴是连接乙的速度，紫红斜线是瓶颈的容量（两人加起来不能超过它），绿色虚线是“一人一半”。选一种规矩，拖动起点，点“走 30 步”：没超过容量时两人都“增大”，超过了都“减小”。</p>
+        <div class="row"><button class="btn on" data-m="aimd">加法增大，乘法减小</button><button class="btn" data-m="aiad">加法增大，加法减小</button><button class="btn" data-m="mimd">乘法增大，乘法减小</button></div>
+        <label class="lab">起点（甲占多少）：<b id="faSO"></b></label><input type="range" id="faS" min="5" max="95" step="5" value="85">
+        <div class="row"><button class="btn" data-x="go">走 30 步</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 300" role="img" aria-label="两条连接速度的变化轨迹"></svg></div>
+        <div class="say"></div>
+      </div>
+      <p>这个图是丘（D. Chiu）和贾因（R. Jain）1989 年的论文里的。在四种“加或乘、增或减”的组合里，只有加法增大、乘法减小既能收敛到公平，又能收敛到充分利用。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：看看排队有多久</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% networkQuality -v
+% ping -c 20 1.1.1.1</pre>
+          <p><code>networkQuality</code>（macOS 12 起自带）会把你的网络塞满，测上下行速度，同时测“响应能力”（RPM，每分钟能完成多少次往返）。开着它的同时，在另一个窗口跑 ping，比较“空闲时”和“塞满时”的往返时间：塞满时变长了很多，多出来的就是在路由器（多半是你家的路由器或运营商的设备）里排队的时间，这就是第三层讲的缓冲膨胀。</p>
+<pre class="sh">% sysctl -a | grep -i -e cubic -e newreno</pre>
+          <p>看看这台 Mac 的 TCP 有哪些拥塞控制相关的设置（名字随系统版本不同）。</p>
+        </div>
+      </div>
+      <div class="os"><b>Windows / Linux</b>Windows：<code>netsh interface tcp show supplemental</code> 看拥塞控制提供程序。Linux：<code>sysctl net.ipv4.tcp_congestion_control</code>（常见是 cubic），<code>sysctl net.ipv4.tcp_available_congestion_control</code>，<code>ss -ti</code> 能看到每条连接的 <code>cwnd</code> 和 <code>ssthresh</code>。</div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>流量控制和拥塞控制有什么区别？都是限制发送窗口，为什么要两套？</p>
+        <details><summary>看要点</summary><div><p>流量控制是端到端的、接收方显式告诉发送方（rwnd，在首部里），防止接收方缓存溢出；拥塞控制是发送方自己根据丢包和延迟推测网络状态（cwnd，只在发送方），防止网络过载。两者保护的对象不同：一个是对方的内存，一个是中间的路由器和其他用户。接收方很快而网络很挤，或者网络很空而接收方很慢，两种情况都常见，所以要分别限制，发送窗口取最小值。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q19b">
+        <div class="qq" data-in="10"><p>cwnd = 20 时收到三个重复确认，按 408 的快恢复约定，下一轮 cwnd 是多少？</p><p class="ex">ssthresh = 10，cwnd = 10。</p></div>
+        <div class="qq" data-in="1"><p>cwnd = 20 时超时，下一轮 cwnd 是多少？</p><p class="ex">ssthresh = 10，cwnd = 1。</p></div>
+        <div class="qq" data-a="2"><p>ssthresh = 12，慢开始从 1 开始，前 6 轮的 cwnd 依次是？</p><ol><li>1、2、4、8、16、17</li><li>1、2、3、4、5、6</li><li>1、2、4、8、12、13</li></ol><p class="ex">翻倍越过门限时只涨到门限。</p></div>
+        <div class="qq" data-a="0"><p>拥塞控制是一个什么样的过程？</p><ol><li>全局性的，涉及所有主机和路由器</li><li>只涉及两台主机</li><li>只在接收方做</li></ol><p class="ex">流量控制才是点对点的。</p></div>
+        <div class="qq" data-a="1"><p>同一个瓶颈上，RTT 长的连接比 RTT 短的分到的带宽？</p><ol><li>更多</li><li>更少</li><li>一样</li></ol><p class="ex">吞吐量 ∝ 1 / RTT。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c19-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">拥塞控制的四十年</span><span class="tm">约 20 分钟</span><span class="sum">1986 年的拥塞崩溃和雅各布森；Tahoe、Reno、NewReno；CUBIC；BBR；显式拥塞通知；缓冲膨胀。</span></div>
+    <div class="lyb">
+      <h3>1986 年：从 32 kbps 到 40 bps</h3>
+      <p>1986 年 10 月，劳伦斯伯克利实验室和加州大学伯克利分校之间（两地相隔约四百码，中间隔着三跳）的网络吞吐量从 32 kbps 骤降到 40 bps，降了近千倍。那时的 TCP 只有流量控制：一丢包就按固定的超时重发整个窗口，路越堵、重发越多，路就更堵，链路上跑的几乎全是重复的分组。雅各布森（V. Jacobson）和卡雷尔斯（M. Karels）研究后，在 1988 年的论文里提出了慢开始、拥塞避免、用 RTTVAR 算超时，以及快重传，后来的 BSD 版本叫 Tahoe；1990 年的 Reno 加了快恢复；NewReno（1999）解决了一个窗口里丢多个段时反复减半的问题（主线第 19 步就用了它的“部分确认”）。</p>
+      <h3>CUBIC</h3>
+      <p>Reno 一个往返只加 1 段。在 10 Gbps、RTT 100 ms 的线上，窗口要上万段，丢一次包减半以后，要爬几千个往返（好几分钟）才回得去。<b>CUBIC</b>（2008 年论文）让窗口按时间的三次函数增长：刚减完时涨得快，接近上次丢包时的窗口就放慢、小心试探，越过以后又加速；增长和 RTT 无关，所以对长 RTT 的连接也更公平。Linux 从 2006 年起默认用它，Windows 和 macOS 的较新版本据公开资料也默认用 CUBIC。</p>
+      <h3>BBR</h3>
+      <p>基于丢包的算法有个根本问题：路由器的缓冲区越大，它们就越要把缓冲区填满才肯减速，结果排队时延很大。谷歌 2016 年发表的 <b>BBR</b> 换了个思路：不看丢包，而是持续测量两个量，<b>瓶颈带宽</b>（最近一段时间收到确认的最大速率）和<b>最小 RTT</b>（没排队时的往返时间），然后按“带宽 × 最小 RTT”（正好填满管道、不排队）来控制在途数据量，并按瓶颈带宽匀速发送（步调）。它在有随机丢包的长距离链路上快得多；和 CUBIC 混跑时的公平性有争议，后来的版本一直在改。</p>
+      <h3>显式拥塞通知和缓冲膨胀</h3>
+      <p>路由器其实可以“说话”：<b>显式拥塞通知</b>（ECN，RFC 3168）让快排满的路由器在 IP 首部里打一个标记，接收方通过 TCP 首部的 ECE 位告诉发送方，发送方像丢了包一样减速，却不用真的丢包。另一方面，2010 年前后，盖蒂斯（J. Gettys）等人发现很多家用路由器和调制解调器的缓冲区大得离谱，一上传大文件，往返时间就从几十毫秒涨到几秒，打游戏、视频通话全卡，他们叫它<b>缓冲膨胀</b>。对策是让路由器主动管理队列，比如 CoDel（2012）：排队时间持续超过一个小目标（如 5 ms）就开始丢或打标记。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>V. Jacobson, M. Karels, “Congestion Avoidance and Control”, <i>SIGCOMM</i> 1988；RFC 5681（TCP 拥塞控制）；RFC 6582（NewReno）；RFC 8312（CUBIC）；RFC 3168（ECN）；RFC 8289（CoDel）。</li>
+          <li>D. Chiu, R. Jain（1989）；M. Mathis 等（1997）；S. Ha, I. Rhee, L. Xu（2008）；N. Cardwell 等, “BBR: Congestion-Based Congestion Control”, <i>ACM Queue</i>, 2016；J. Gettys, K. Nichols, “Bufferbloat”, <i>ACM Queue</i>, 2011。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q19c">
+        <div class="qq" data-a="0"><p>1986 年拥塞崩溃时，链路上跑的多半是什么？</p><ol><li>重复重发的分组</li><li>加密的数据</li><li>路由协议的报文</li></ol><p class="ex">越堵越重发，越重发越堵。</p></div>
+        <div class="qq" data-a="2"><p>BBR 主要测量哪两个量？</p><ol><li>丢包率和窗口</li><li>MSS 和 MTU</li><li>瓶颈带宽和最小 RTT</li></ol><p class="ex">在途数据 ≈ 带宽 × 最小 RTT。</p></div>
+        <div class="qq" data-a="1"><p>缓冲膨胀的症状是？</p><ol><li>丢包率特别高</li><li>网络一忙，往返时间涨到很大</li><li>窗口扩大失效</li></ol><p class="ex">基于丢包的算法会把大缓冲区塞满。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="19">
+    <div class="mh"><b>主线 · 第 19 步</b><span>拥塞控制</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>拥塞窗口、慢开始、拥塞避免、快恢复，会排队会丢包的瓶颈</i></p>
+      <p>中间加一台路由器，出口只有 10 Mbps、最多排 20 个分组，排满就扔。甲的拥塞窗口从 1 段开始，每个 ACK 加 1 段（慢开始，一个来回翻倍）；到了门限每个来回只加 1 段；三个重复 ACK 就把门限和窗口减半。1.5 MB 用 1.29 秒，平均 9.3 Mbps，窗口画出锯齿。两条连接挤一个瓶颈：后到的先吃亏，之后份额在一半上下摆。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>把队列长度从 20 改成 5 和 100，看吞吐量和往返时间（排队时延）怎样变——这就是“缓冲膨胀”；把快恢复关掉（每次丢包都回到 1 段），比一比；再加一条往返时间长一倍的连接，看它分到多少。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>拥塞 <span class="en" data-say="congestion">congestion</span></b>来的比路能过的多，排队、丢包。</div>
+    <div data-l="1"><b>拥塞窗口 <span class="en" data-say="congestion window">cwnd</span></b>发送方自己估计的“路上能放多少”。</div>
+    <div data-l="1"><b>慢开始 <span class="en" data-say="slow start">slow start</span></b>从 1 开始，每个往返翻倍。</div>
+    <div data-l="1"><b>拥塞避免 <span class="en" data-say="congestion avoidance">congestion avoidance</span></b>到了门限，每个往返加 1。</div>
+    <div data-l="2"><b>慢开始门限 <span class="en" data-say="slow start threshold">ssthresh</span></b>慢开始和拥塞避免的分界。</div>
+    <div data-l="2"><b>快恢复 <span class="en" data-say="fast recovery">fast recovery</span></b>三个重复确认后减半，不回到 1。</div>
+    <div data-l="2"><b>加法增大乘法减小 <span class="en" data-say="additive increase, multiplicative decrease">AIMD</span></b>又能用满，又能公平。</div>
+    <div data-l="3"><b>缓冲膨胀 <span class="en" data-say="bufferbloat">bufferbloat</span></b>缓冲区太大，一忙就排很长的队。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>路由器不会说“堵了”，TCP 从丢包里猜。先只发一点，每个往返翻倍；到了门限一次加一点；丢了就减半，超时就从头来。大家都这样做，路就分得公平。</div>
+    <div><i>第二层带走</i>cwnd &lt; ssthresh 慢开始（每轮 ×2，越过门限只到门限），≥ 拥塞避免（每轮 +1）；超时：ssthresh = cwnd/2，cwnd = 1；三个重复确认：ssthresh = cwnd/2，cwnd = ssthresh；发送窗口 = min(rwnd, cwnd)；平均 ≈ 0.75W/RTT。</div>
+    <div><i>第三层带走</i>1986 年拥塞崩溃催生了雅各布森的算法；CUBIC 按时间三次函数增长；BBR 测带宽和最小 RTT；ECN 让路由器打标记，CoDel 治缓冲膨胀。</div>
+  </div>
+</section>

@@ -1,0 +1,267 @@
+<section class="chap" id="c21">
+  <div class="chead">
+    <div class="big">聊</div>
+    <div>
+      <div class="no">卷七 · 第二十一章</div>
+      <h2>聊天室</h2>
+      <dl><dt>讲什么</dt><dd>好几个人连同一个服务器；服务器替大家传话；一个程序同时看好几个连接：select；自己定一个协议；字节流没有边界，一行一条；慢的人别拖累大家；在 Mac 上开一个真的聊天室</dd><dt>装置</dt><dd>聊天室的服务器在想什么；换行还是长度前缀</dd></dl>
+      <div class="crs" data-c="网络"></div>
+      <div class="lvs"><a data-l="1" href="#c21-1">第一层 · 35 分钟</a><a data-l="2" href="#c21-2">第二层 · 55 分钟</a><a data-l="3" href="#c21-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>回声服务器只能陪一个人说话。我想和豆子、阿浪三个人一起聊。</span></div>
+    <div class="l"><i class="j">舅</i><span>那服务器就得像老师上课：谁举手就先叫谁，再把他的话说给全班听。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出聊天室里服务器做什么；说出“协议”就是大家约好的说话规矩。</li>
+      <li><span class="lg lg1">一</span>说出为什么要“一行一条”：TCP 只管字节，不管哪几个字节是一句话。</li>
+      <li><span class="lg lg2">二</span>写出一个用 select（selectors）的单进程聊天服务器；说出可读事件对监听套接字和连接套接字各意味着什么。</li>
+      <li><span class="lg lg2">二</span>比较分隔符和长度前缀两种分帧办法，解析一段字节流；回答“粘包和半包”这类面试题。</li>
+      <li><span class="lg lg3">三</span>说出 IRC 的来历，以及真实的聊天系统还要解决哪些问题。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c21-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第二十章</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>服务器替大家传话</h3>
+      <p>聊天室里，每个人的电脑都只连一个服务器。小格说一句话，先发给服务器；服务器再把这句话发给屋里的每一个人（也发回给小格，这样他的屏幕上也有）。服务器像一个传话的人。</p>
+      <h3>一个程序，同时看好几个人</h3>
+      <p>回声服务器停在 <code>recv</code> 上等一个人说话。可聊天室里有三个人，要是它停在小格那儿等，豆子说的话就没人理了。</p>
+      <p>办法是 <b>select</b>（选择）：程序把三个人的套接字一起交给内核，说“谁有动静就叫醒我”。内核一看豆子那儿来了字，就告诉程序“豆子”。程序只去读豆子的，读完把话传给大家，再一起交给内核等下一次。像老师看着全班：谁举手就叫谁，没人举手就等着。</p>
+      <p>还有一种“动静”：有新的人来连了。服务器那个在听的套接字也放进去一起等，它有动静，就 <code>accept</code> 一个新人进来。</p>
+      <h3>约好规矩：协议</h3>
+      <p>服务器怎么知道“小格”是名字、“一起挖矿吗”是一句话、“我走了”是要离开？要事先约好。这个约定就叫<b>协议</b>。我们的聊天室这样约定：</p>
+      <ul class="plain">
+        <li>每条消息<b>占一行</b>，用换行结束。</li>
+        <li><code>NICK 小格</code>：我叫小格。</li>
+        <li><code>SAY 一起挖矿吗</code>：说一句话。</li>
+        <li><code>QUIT</code>：我走了。</li>
+        <li>服务器发给大家的：<code>*** 小格 进来了</code>、<code>&lt;小格&gt; 一起挖矿吗</code>、<code>*** 小格 走了</code>。</li>
+      </ul>
+      <p>网页、邮件、域名查询，每一种都有自己的协议，第四部会一个一个看。它们很多也是“一行一条、开头一个词说要干什么”，和这里差不多。</p>
+      <h3>为什么要一行一条</h3>
+      <p>TCP 像一根水管：你倒了两杯水进去，对面接到的是一桶水，分不出哪些是第一杯。小格发了 <code>NICK 小格</code> 又发 <code>SAY 你好</code>，服务器一次 <code>recv</code> 可能把两条一起收到，也可能先收到半条 <code>SAY 你</code>，下一次才收到 <code>好</code>。所以我们约定用换行当“杯子之间的隔板”：服务器把收到的字节先攒着，看到换行才切出一条。</p>
+
+      <div class="fig" id="chatFig">
+        <div class="fig-label">装置 · 第二十一章 · 一</div>
+        <h4>聊天室的服务器在想什么</h4>
+        <p class="how">选一个人，点“进来”，再打一句话点“说”。看中间服务器的记录：select 告诉它谁有动静，它收到了什么字节、攒着什么、切出了哪一行、发给了谁。打开“网络把字节随便切开”，看半行是怎样被攒起来的。</p>
+        <div class="row" id="chWho"></div>
+        <div class="inrow"><input type="text" id="chText" value="一起挖矿吗" maxlength="20" style="width:12em"><button class="btn" data-x="in">进来</button><button class="btn" data-x="say">说</button><button class="btn" data-x="out">走</button></div>
+        <div class="row"><button class="btn" data-x="cut">网络把字节随便切开</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="chatgrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:8px 0"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>主线：第 21 步</h3>
+      <p>这一步在模拟器里写了一个只有一个进程的聊天服务器，加上 <code>select</code> 系统调用；小格、豆子、阿浪三个客户按时间表进来、说话、离开。最后用真的套接字在你的 Mac 上把同一个协议跑一遍：</p>
+<pre class="out">豆子 的屏幕：*** 小格 进来了
+豆子 的屏幕：*** 豆子 进来了
+豆子 的屏幕：*** 阿浪 进来了
+豆子 的屏幕：&lt;小格&gt; 大家好
+豆子 的屏幕：&lt;豆子&gt; 好啊
+豆子 的屏幕：&lt;阿浪&gt; 我也来
+豆子 的屏幕：&lt;小格&gt; 一起挖矿吗？
+豆子 的屏幕：&lt;豆子&gt; 我带镐子
+豆子 的屏幕：*** 小格 走了
+（三个人的屏幕上一共显示了 25 行）
+用真的套接字在本机跑同一个协议，豆子收到： ['*** 小格 进来了', '*** 豆子 进来了', '&lt;小格&gt; 来挖矿吗']</pre>
+      <div class="task" data-id="net-t21a">
+        <div class="th"><b>开一个真的聊天室</b></div>
+        <div class="tb"><p>请大人把第二层的 <code>chat.py</code> 存下来，在终端里运行 <code>python3 chat.py</code>。再开两三个终端窗口，每个都输入 <code>nc 127.0.0.1 6667</code>。每个窗口先打 <code>NICK 你的名字</code> 回车，然后随便说话。一个人按 control + C 离开，看别的窗口出现了什么。</p></div>
+      </div>
+      <div class="pass" data-id="net-q21a">
+        <div class="qq" data-a="1"><p>聊天室里，小格说的话是怎样到豆子那儿的？</p><ol><li>小格直接连豆子的电脑</li><li>先发给服务器，服务器再发给大家</li><li>广播给全世界</li></ol><p class="ex">服务器替大家传话。</p></div>
+        <div class="qq" data-a="0"><p>select 做什么？</p><ol><li>同时等好几个套接字，谁有动静就告诉程序</li><li>选一个最快的网</li><li>挑出坏的消息</li></ol><p class="ex">像老师看谁举手。</p></div>
+        <div class="qq" data-a="2"><p>“协议”是什么？</p><ol><li>一种网线</li><li>一个程序的名字</li><li>两边事先约好的说话规矩</li></ol><p class="ex">比如“一行一条，开头写 NICK、SAY 或 QUIT”。</p></div>
+        <div class="qq" data-a="1"><p>服务器一次 recv 收到 <code>SAY 你</code>（没有换行），该怎么办？</p><ol><li>马上把“你”发给大家</li><li>先攒着，等收到换行再切出一整条</li><li>扔掉</li></ol><p class="ex">TCP 只管字节，可能只到了半条。</p></div>
+        <div class="qq" data-a="0"><p>服务器那个“在听”的套接字有动静，意思是？</p><ol><li>有新的人来连了，该 accept</li><li>有人说话了</li><li>有人走了</li></ol><p class="ex">连接套接字有动静才是说话或离开。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c21-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">面向复试和面试：事件驱动的服务器、应用层协议设计、粘包和半包</span><span class="tm">约 55 分钟</span><span class="sum">select 的可读事件；非阻塞套接字和事件循环；完整的 Python 聊天服务器；设计一个应用层协议要想什么；分隔符、长度前缀和固定长度三种分帧；慢客户问题。</span></div>
+    <div class="lyb">
+      <h3>可读意味着什么</h3>
+      <ul class="plain">
+        <li><b>监听套接字</b>可读：已完成队列里有连接，accept 不会阻塞。</li>
+        <li><b>连接套接字</b>可读：接收缓存里有数据，<b>或者</b>对方关闭了（recv 会返回 0），或者出错（recv 会报错）。所以“可读”之后 recv 返回空，要当成对方走了来处理。</li>
+        <li><b>可写</b>：发送缓存有空位。只在有积压没发完的数据时才关心可写，不然它几乎一直可写，事件循环会空转。</li>
+      </ul>
+      <p>事件驱动的服务器把套接字设成<b>非阻塞</b>：读不到、写不进时不等待，立刻返回一个“现在不行”（Python 里是 <code>BlockingIOError</code>，C 里是 <code>EAGAIN</code>）。这样，一个线程永远只在 select 那一处等。</p>
+      <h3>完整的聊天服务器</h3>
+<pre class="code"># chat.py：python3 chat.py，然后在几个终端里 nc 127.0.0.1 6667
+import selectors, socket
+
+sel = selectors.DefaultSelector()      # macOS 上它用的是 kqueue
+srv = socket.socket()
+srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+srv.bind(('127.0.0.1', 6667))
+srv.listen()
+srv.setblocking(False)
+sel.register(srv, selectors.EVENT_READ)
+names, bufs = {}, {}
+print('聊天室开在 127.0.0.1:6667，按 control + C 关掉')
+
+def everyone(msg):
+    for key in list(sel.get_map().values()):
+        if key.fileobj is not srv:
+            try:
+                key.fileobj.sendall((msg + '\n').encode())
+            except OSError:            # 对方的缓存满了或已断开：这条就不给他了（见下面的“慢客户”）
+                pass
+
+def leave(c):
+    sel.unregister(c)
+    c.close()
+    if c in names:
+        everyone(f'*** {names.pop(c)} 走了')
+
+while True:
+    for key, _ in sel.select():
+        c = key.fileobj
+        if c is srv:                                   # 有新的人来连
+            new, addr = srv.accept()
+            new.setblocking(False)
+            sel.register(new, selectors.EVENT_READ)
+            bufs[new] = b''
+            new.sendall('请先输入：NICK 你的名字\n'.encode())
+            continue
+        try:
+            data = c.recv(4096)
+        except ConnectionError:
+            data = b''
+        if not data:                                   # 对方挂了
+            leave(c)
+            continue
+        bufs[c] += data
+        while b'\n' in bufs[c]:                        # 切出完整的行
+            line, bufs[c] = bufs[c].split(b'\n', 1)
+            line = line.decode(errors='replace').strip()
+            if line.startswith('NICK '):
+                names[c] = line[5:]
+                everyone(f'*** {names[c]} 进来了')
+            elif line == 'QUIT':
+                leave(c)
+                break
+            elif c in names:                           # 没写 SAY 也当成一句话，方便用 nc 聊
+                everyone(f'&lt;{names[c]}&gt; {line[4:] if line.startswith("SAY ") else line}')</pre>
+      <div class="pit"><h5>慢客户会拖垮所有人</h5><p>上面的程序给每个人 <code>sendall</code>。要是有一个客户的程序卡住了、从来不读，它的接收窗口很快变成 0，服务器给它的发送缓存也会满。阻塞套接字上 <code>sendall</code> 会一直等，整个聊天室跟着停住；非阻塞套接字上它会抛出 <code>BlockingIOError</code>，上面的程序选择丢掉这条消息。正规的做法是：给每个客户一个“待发队列”，发不完的先存着，注册“可写”事件，等可写了再接着发；队列太长就断开这个客户。</p></div>
+      <h3>设计一个应用层协议</h3>
+      <ul class="plain">
+        <li><b>分帧</b>：一条消息从哪儿到哪儿（下面细讲）。</li>
+        <li><b>消息类型和格式</b>：文本（好读、好调试，用 nc 就能测，HTTP/1.1、SMTP 都是）还是二进制（紧凑、快，HTTP/2、DNS 是）。</li>
+        <li><b>状态</b>：哪些消息必须先发（比如先 NICK 再 SAY），乱了怎么办。</li>
+        <li><b>错误</b>：用数字状态码还是文字（第四部的 HTTP 用三位数字）。</li>
+        <li><b>版本</b>：将来改了协议，老客户端怎么办。</li>
+        <li>编码（统一用 UTF-8）、最大长度（防止有人发一条 1 GB 的“行”把服务器内存撑爆）、超时（防止有人连上就不说话）。</li>
+      </ul>
+      <h3>三种分帧办法</h3>
+      <div class="tbl"><table class="t">
+        <tr><th>办法</th><th>怎样切</th><th>好处</th><th>麻烦</th></tr>
+        <tr><td>分隔符</td><td>用一个特殊字节（如换行）结束一条</td><td>文本协议好读；nc 就能测</td><td>消息里本身有这个字节要转义；要逐字节找</td></tr>
+        <tr><td>长度前缀</td><td>前面固定几个字节写“后面有多长”</td><td>任何内容都能放；一下就知道要等多少</td><td>不好用肉眼读；长度字段本身也可能只到一半</td></tr>
+        <tr><td>固定长度</td><td>每条都一样长</td><td>最简单</td><td>浪费；只适合格式固定的消息</td></tr>
+      </table></div>
+      <div class="fig" id="frameFig">
+        <div class="fig-label">装置 · 第二十一章 · 二</div>
+        <h4>换行还是长度前缀</h4>
+        <p class="how">发送方先后发三条消息，其中第二条里本身带着一个换行。网络把字节流随便切成几块，一块一块到达。点“到一块”，看两种接收方的缓存和切出来的消息。</p>
+        <div class="row"><button class="btn" data-x="step">到一块</button><button class="btn" data-x="reset">重来（重新切）</button></div>
+        <div class="frw"></div>
+        <div class="say"></div>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某协议用 2 字节大端长度前缀分帧（长度不含这 2 字节）。接收方第一次 recv 得到 <code>00 03 68 69 21 00 02 6F 6B 00</code>，第二次得到 <code>05 68 65 6C</code>。（1）第一次 recv 后能切出几条完整消息？各是什么？缓存里剩什么？（2）第二次 recv 后呢？还差几个字节？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）<code>00 03</code> 长度 3：<code>68 69 21</code> = “hi!”；<code>00 02</code> 长度 2：<code>6F 6B</code> = “ok”。剩 <code>00</code>：长度字段只到了一半（半包），先攒着。两条完整消息。</p>
+          <p>（2）缓存变成 <code>00 05 68 65 6C</code>：长度 5，只到了 <code>68 65 6C</code>（“hel”）3 个字节，还差 <b>2</b> 个字节，继续攒。</p>
+        </div></details>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>什么是 TCP 的“粘包”和“半包”？怎样解决？UDP 有没有这个问题？</p>
+        <details><summary>看要点</summary><div><p>这是中文面试里的叫法：TCP 是字节流，不保留发送方写入的边界。发送方连续写的几条消息可能被一次 recv 读到（粘包），一条消息也可能分几次才读完（半包）；原因有纳格尔算法合并小段、MSS 切分、接收方读得慢等。TCP 本身没有“包”的概念，这不是 TCP 的错，而是应用必须自己<b>分帧</b>：分隔符、长度前缀或固定长度。UDP 面向报文，一次 recvfrom 正好一个数据报，不会粘也不会半（但会丢、会乱序，太大的会被截断）。</p></div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：故意制造半包</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% python3 chat.py
+% printf 'NICK 小格\nSAY 半' | nc 127.0.0.1 6667</pre>
+          <p>开着 chat.py 和另一个 <code>nc 127.0.0.1 6667</code>（先 NICK 一下）。在第三个窗口运行第二条：它发出一行半就不动了。你会看到“小格 进来了”，却看不到“半”，因为服务器在等换行。按 control + C 让它断开，看服务器怎样处理那半行。</p>
+        </div>
+      </div>
+      <div class="os"><b>Windows / Linux</b>Python 的 <code>selectors</code> 在 Windows 上用 select，在 Linux 上用 epoll，代码不用改。Windows 没有 nc，可以装 Nmap 带的 ncat，或用 PowerShell 的 <code>Test-NetConnection</code> 只测端口通不通；Linux 一般自带 nc（有的发行版叫 netcat-openbsd）。</div>
+      <div class="pass" data-id="net-q21b">
+        <div class="qq" data-a="2"><p>连接套接字“可读”但 recv 返回 0，说明？</p><ol><li>select 出错了</li><li>数据还在路上</li><li>对方关闭了连接</li></ol><p class="ex">EOF 也算可读。</p></div>
+        <div class="qq" data-a="1"><p>为什么平时不该一直注册“可写”事件？</p><ol><li>可写事件会丢数据</li><li>发送缓存几乎总有空位，事件循环会空转</li><li>可写事件只能注册一次</li></ol><p class="ex">只在有积压时注册。</p></div>
+        <div class="qq" data-a="0"><p>消息内容里可能出现任意字节，选哪种分帧更省事？</p><ol><li>长度前缀</li><li>换行分隔</li><li>不用分帧</li></ol><p class="ex">分隔符要转义。</p></div>
+        <div class="qq" data-in="2"><p>2 字节长度前缀 <code>00 06</code> 之后只到了 4 个字节，还差几个字节？</p><p class="ex">6 − 4。</p></div>
+        <div class="qq" data-a="1"><p>UDP 会不会出现“粘包”？</p><ol><li>会</li><li>不会，一次收一个完整的数据报</li><li>只在局域网会</li></ol><p class="ex">面向报文。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c21-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实的聊天系统</span><span class="tm">约 15 分钟</span><span class="sum">IRC 和 6667 号端口；浏览器里的 WebSocket；离线消息、顺序和已读；很多台服务器；端到端加密。</span></div>
+    <div class="lyb">
+      <h3>IRC</h3>
+      <p>我们用的 6667 号端口是向 IRC 致敬。IRC（互联网中继聊天）1988 年由芬兰的奥伊卡里宁（J. Oikarinen）写成，协议就是一行一条的文本命令（<code>NICK</code>、<code>JOIN</code>、<code>PRIVMSG</code>……），服务器之间还能互相转发，组成一张大网。很多开源项目直到今天还在用它的后代交流。</p>
+      <h3>浏览器里的聊天</h3>
+      <p>网页不能直接开 TCP 套接字。早年网页聊天只能每隔几秒问一次服务器“有新消息吗”。<b>WebSocket</b>（RFC 6455，2011 年）先用一次 HTTP 请求“升级”，之后在同一条 TCP 连接上双向发消息，每条消息前面有长度和类型：正是这一章的长度前缀分帧。</p>
+      <h3>真实系统还要管的事</h3>
+      <ul class="plain">
+        <li><b>离线消息</b>：对方不在线，消息要先存在服务器上，上线再推；手机上还要借系统的推送通道叫醒应用。</li>
+        <li><b>顺序和重复</b>：网络会断、会重连，客户端可能重发；每条消息要有编号，服务器去重、排序。</li>
+        <li><b>已送达、已读</b>：又是一套“确认”，和第十七章的思路一样，只是到了应用层。</li>
+        <li><b>很多台服务器</b>：几亿用户不可能连同一台机器。用户分散连到很多台“连接服务器”，它们之间通过消息队列或“发布—订阅”系统转发。</li>
+        <li><b>端到端加密</b>：消息在发送方的手机上加密，只有接收方能解开，服务器只负责转发看不懂的字节（第四部第二十六章讲加密）。</li>
+      </ul>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>RFC 1459（IRC，1993）；RFC 6455（WebSocket）；RFC 6120（XMPP）。</li>
+          <li>Python 官方文档 <code>selectors</code>（含一个回声服务器例子）和 <code>asyncio</code> 的流（streams）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q21c">
+        <div class="qq" data-a="1"><p>WebSocket 的连接是怎样开始的？</p><ol><li>直接发 SYN 到 6667 端口</li><li>先发一次 HTTP 请求“升级”</li><li>用 UDP</li></ol><p class="ex">之后在同一条 TCP 连接上双向收发。</p></div>
+        <div class="qq" data-a="0"><p>“已读回执”和第十七章哪个概念思路相同？</p><ol><li>确认</li><li>拥塞窗口</li><li>校验和</li></ol><p class="ex">应用层自己的确认。</p></div>
+        <div class="qq" data-a="2"><p>端到端加密时，聊天服务器能看到什么？</p><ol><li>每句话的内容</li><li>什么都看不到，也不转发</li><li>只能转发看不懂的字节（加上谁发给谁之类的信息）</li></ol><p class="ex">内容只有两端能解开。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="21">
+    <div class="mh"><b>主线 · 第 21 步</b><span>聊天室</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>一个进程同时看好几个连接的 select，按行切消息</i></p>
+      <p>聊天服务器只有一个进程，却要同时等好几个人说话：<code>select</code> 一次看一串套接字，谁有字就先处理谁。TCP 是一条字节流，没有“一条消息”的边界，所以约定一行一条，收到的字节先攒着，碰到换行才切出来。小格、豆子、阿浪进来、说话、离开，三块屏幕一共 25 行；同样的协议再用真的套接字在本机跑一遍。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>用 Python 的 <code>selectors</code> 写真的聊天服务器，开三个终端窗口各跑一个 <code>nc 127.0.0.1 端口</code> 聊天；加上“/名字 新名字”和“/悄悄话 谁 话”两条命令；想想一个客人只发半行就不动了，会不会卡住别人。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>聊天室 <span class="en" data-say="chat room">chat room</span></b>大家连同一个服务器，服务器替大家传话。</div>
+    <div data-l="1"><b>选择 <span class="en" data-say="select">select</span></b>同时等好几个套接字，谁有动静就叫醒程序。</div>
+    <div data-l="1"><b>协议 <span class="en" data-say="protocol">protocol</span></b>两边约好的说话规矩。</div>
+    <div data-l="2"><b>事件循环 <span class="en" data-say="event loop">event loop</span></b>一直“等事件—处理事件”的那个循环。</div>
+    <div data-l="2"><b>非阻塞 <span class="en" data-say="non-blocking">non-blocking</span></b>做不了就立刻返回，不等。</div>
+    <div data-l="2"><b>分帧 <span class="en" data-say="framing">framing</span></b>在字节流里标出一条消息从哪儿到哪儿。</div>
+    <div data-l="3"><b>互联网中继聊天 <span class="en" data-say="Internet Relay Chat">IRC</span></b>1988 年的文本聊天协议，端口 6667。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>服务器替大家传话；select 让一个程序同时看好几个人，谁举手叫谁；协议是约好的规矩；TCP 只管字节，所以一行一条，看到换行才切。</div>
+    <div><i>第二层带走</i>监听套接字可读 = 有新连接，连接套接字可读 = 有数据或对方关了；非阻塞 + 事件循环；慢客户要给待发队列；分帧：分隔符、长度前缀、固定长度；粘包半包是应用没分帧。</div>
+    <div><i>第三层带走</i>IRC 一行一条，WebSocket 用长度前缀；真实系统还要离线、去重、已读、多服务器转发和端到端加密。</div>
+  </div>
+</section>

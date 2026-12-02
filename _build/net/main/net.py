@@ -1621,6 +1621,1258 @@ def demo():
         print('只有 ' + '、'.join(f'AS{n}' for n in checkers) + ' 开了 RPKI（只认 AS100 是起源），还被劫走的：', hit)
 
 
+#>> 15
+# ---------- 第 15 步 · 端口和 UDP：内核里的套接字 ----------
+# 分组到了小芯，交给哪个程序？每台小芯的内核（《调度》写的那个）多了一张“套接字表”：
+# 端口号 → 套接字。程序用系统调用打开套接字、绑定端口、收发。
+# 为了跑得快，用户程序写成 Python 的生成器：每 yield 一次，就是执行了一条 SYS 指令，陷进内核；
+# 内核办完了，再把结果 send 回去，程序接着跑。办不完（比如还没收到数据），程序就睡着，等内核叫醒。
+import zlib
+crc32 = zlib.crc32                         # 第 4 步的 crc32 一位一位地算，太慢；换成 Python 自带的（结果一模一样）
+BLOCK = object()
+
+
+class Proc:
+    def __init__(self, m, gen, name):
+        self.m, self.gen, self.name, self.done = m, gen, name, False
+
+
+def spawn(m, gen, name=''):
+    p = Proc(m, gen, name)
+    SIM.after(0, resume, p, None)
+    return p
+
+
+def resume(p, val):
+    try:
+        call = p.gen.send(val)
+    except StopIteration:
+        p.done = True
+        return
+    r = getattr(kern(p.m), 'sys_' + call[0])(p, *call[1:])
+    if r is not BLOCK:
+        SIM.after(0.1, resume, p, r)              # 一次系统调用算 0.1 微秒
+
+
+def kern(m):
+    if 'kernel' not in m.__dict__:
+        m.kernel = Kernel(m)
+    return m.kernel
+
+
+class Sock:
+    def __init__(self, kind):
+        self.kind, self.port, self.rq = kind, None, deque()
+
+
+def udp_ck(src, dst, seg):
+    """UDP 校验和：前面加 12 字节的“伪首部”（源地址、目的地址、0、协议 17、长度）一起算"""
+    pseudo = ip_aton(src) + ip_aton(dst) + bytes([0, 17]) + len(seg).to_bytes(2, 'big')
+    c = checksum16(pseudo + seg)
+    return c or 0xFFFF
+
+
+def udp_seg(src, dst, sport, dport, data):
+    seg = udp(sport, dport, data)
+    return seg[:6] + udp_ck(src, dst, seg).to_bytes(2, 'big') + seg[8:]
+
+
+class Kernel:
+    def __init__(self, m):
+        self.m, self.udp_socks, self.blocked, self.eph = m, {}, [], 49152
+
+    def block(self, p, check):
+        """能马上办就办；办不了就把“怎样检查”记下来，等有事发生时 poke 一下"""
+        r = check()
+        if r is BLOCK:
+            self.blocked.append((p, check))
+        return r
+
+    def poke(self):
+        for item in list(self.blocked):
+            r = item[1]()
+            if r is not BLOCK:
+                self.blocked.remove(item)
+                SIM.after(0.1, resume, item[0], r)
+
+    def port(self):
+        self.eph += 1
+        return self.eph
+
+    def sys_socket(self, p, kind):
+        return Sock(kind)
+
+    def sys_bind(self, p, s, port):
+        s.port = port
+        self.udp_socks[port] = s
+        return 0
+
+    def sys_sendto(self, p, s, data, addr):
+        if s.port is None:
+            self.sys_bind(p, s, self.port())          # 没绑端口就随便给一个“临时端口”
+        src = self.m.if0.ip
+        self.m.send(addr[0], 17, udp_seg(src, addr[0], s.port, addr[1], data))
+        return len(data)
+
+    def sys_recvfrom(self, p, s):
+        return self.block(p, lambda: s.rq.popleft() if s.rq else BLOCK)
+
+    def sys_sleep(self, p, us):
+        SIM.after(us, resume, p, None)
+        return BLOCK
+
+    def sys_time(self, p):
+        return SIM.now
+
+    def udp_in(self, p):
+        seg = p['data']
+        if udp_ck(p['src'], p['dst'], seg[:6] + b'\0\0' + seg[8:]) != int.from_bytes(seg[6:8], 'big'):
+            log(f'{self.m.name}：UDP 校验和不对，扔掉')
+            return
+        sport, dport, data = udp_parse(seg)
+        s = self.udp_socks.get(dport)
+        if s:
+            s.rq.append((data, (p['src'], sport)))
+            self.poke()
+        elif dport in self.m.__dict__.get('udp', {}):
+            self.m.udp[dport](p['src'], sport, data)
+        else:
+            log(f'{self.m.name}：{dport} 号端口没人在听，回一个“端口不可达”')
+            pkt = ip_packet(p['src'], p['dst'], 17, seg)
+            self.m.send(p['src'], 1, icmp(3, 3, 0, 0, pkt[:28]))
+
+
+def _deliver15(self, p):
+    if p['proto'] == 17:
+        kern(self).udp_in(p)
+    elif p['proto'] == 1 and p['data'][0] == 3 and p['data'][1] == 3:
+        log(f'{self.name}：收到 {p["src"]} 的“端口不可达”')
+    else:
+        _deliver(self, p)
+
+
+Machine.deliver = _deliver15
+
+
+def _port_send15(self, frame):
+    """一个口一次只能往线上推一帧：后面的帧排在前面的后面（先进先出，不会互相超车）。
+    线可以丢包：loss 是丢掉一帧的可能"""
+    if self.peer:
+        if getattr(self, 'loss', 0) and LOSS_RNG.random() < self.loss:
+            return
+        start = max(SIM.now, getattr(self, 'busy', 0.0))
+        self.busy = start + len(frame) * 8 / 100e6 * 1e6
+        SIM.at(self.busy + getattr(self, 'delay', 0.5), self.peer.owner.on_frame, self.peer, frame)
+
+
+Port.send = _port_send15
+LOSS_RNG = random.Random(15)
+
+
+def lan3(names, delay=0.5):
+    """几台小芯接在一台交换机上：10.0.0.1、10.0.0.2……"""
+    SIM.__init__()
+    TRACE.clear()
+    ms = [Machine(n, 30 + i, f'10.0.0.{i + 1}', 24) for i, n in enumerate(names)]
+    sw = lan(*[m.if0 for m in ms])
+    for p in sw.ports:
+        p.delay = delay
+        p.peer.delay = delay
+    return ms
+
+
+def demo():
+    a, b = lan3(['甲', '乙'])
+    got = []
+
+    def echo_server(port):
+        s = yield ('socket', 'udp')
+        yield ('bind', s, port)
+        while True:
+            data, addr = yield ('recvfrom', s)
+            yield ('sendto', s, b'echo ' + data, addr)
+
+    def client():
+        s = yield ('socket', 'udp')
+        for w in (b'one', b'two', b'three'):
+            yield ('sendto', s, w, ('10.0.0.1', 7))
+            data, addr = yield ('recvfrom', s)
+            got.append((data.decode(), addr))
+        yield ('sendto', s, b'anyone?', ('10.0.0.1', 9999))
+    spawn(a, echo_server(7), '回声服务器')
+    spawn(b, client(), '客户')
+    SIM.run()
+    seg = udp_seg('10.0.0.2', '10.0.0.1', 49153, 7, b'one')
+    print('一个 UDP 数据报：', seg.hex(' '), '（源端口 49153、目的端口 7、长度 11、校验和、数据“one”）')
+    print('客户收到的回信：', got)
+    print('\n'.join(t for t in TRACE if '端口' in t))
+    a, b = lan3(['甲', '乙'])
+    a.arp, b.arp = {b.if0.ip: b.if0.mac}, {a.if0.ip: a.if0.mac}   # 先认识了再丢包（ARP 不会重问）
+    for p in b.if0.port.peer.owner.ports:
+        p.loss = 0.2
+    seen = []
+
+    def sink():
+        s = yield ('socket', 'udp')
+        yield ('bind', s, 9)
+        while True:
+            data, addr = yield ('recvfrom', s)
+            seen.append(int(data))
+
+    def burst():
+        s = yield ('socket', 'udp')
+        for i in range(20):
+            yield ('sendto', s, str(i).encode(), ('10.0.0.1', 9))
+    spawn(a, sink())
+    spawn(b, burst())
+    SIM.run()
+    print(f'在会丢包的线上发 20 个数据报，收到 {len(seen)} 个：{seen}。UDP 不管丢没丢、不重发。')
+
+#>> 16
+# ---------- 第 16 步 · TCP 的连接：三次握手、四次挥手 ----------
+# TCP 首部 20 字节：源端口、目的端口、序号、确认号、首部长度和六个标志、窗口、校验和、紧急指针。
+FIN, SYN, RST, PSH, ACK = 1, 2, 4, 8, 16
+MSS = 1000                                 # 一个报文段最多装多少字节（为了好算，取 1000）
+MSL = 2000.0                               # 报文段在网上最多活多久（真的是 30 秒到 2 分钟，这里缩成 2 毫秒）
+
+
+def flag_str(f):
+    return '+'.join(n for n, b in (('SYN', SYN), ('FIN', FIN), ('RST', RST), ('ACK', ACK)) if f & b) or '-'
+
+
+def tcp_seg(src, dst, sport, dport, seq, ack, flags, win, data=b''):
+    h = (sport.to_bytes(2, 'big') + dport.to_bytes(2, 'big') + (seq % 2**32).to_bytes(4, 'big') + (ack % 2**32).to_bytes(4, 'big')
+         + bytes([5 << 4, flags]) + win.to_bytes(2, 'big') + b'\0\0' + b'\0\0')
+    seg = h + data
+    pseudo = ip_aton(src) + ip_aton(dst) + bytes([0, 6]) + len(seg).to_bytes(2, 'big')
+    return seg[:16] + checksum16(pseudo + seg).to_bytes(2, 'big') + seg[18:]
+
+
+def tcp_parse(seg):
+    return {'sport': int.from_bytes(seg[0:2], 'big'), 'dport': int.from_bytes(seg[2:4], 'big'),
+            'seq': int.from_bytes(seg[4:8], 'big'), 'ack': int.from_bytes(seg[8:12], 'big'),
+            'flags': seg[13], 'win': int.from_bytes(seg[14:16], 'big'), 'data': seg[(seg[12] >> 4) * 4:]}
+
+
+class Conn:
+    """一条 TCP 连接（传输控制块）"""
+    def __init__(self, k, lport, rip, rport, iss):
+        self.k, self.lport, self.rip, self.rport = k, lport, rip, rport
+        self.state, self.iss = 'CLOSED', iss
+        self.snd_una = self.snd_nxt = iss          # 最早的还没确认的、下一个要发的
+        self.rcv_nxt = 0                           # 下一个盼着收到的
+        self.sndq = bytearray()                    # 从 snd_una 起、还没被确认的数据
+        self.rcvbuf = bytearray()                  # 收到了、程序还没读走的数据
+        self.eof = False
+        self.fin_sent = False
+        self.trace = True
+        self.stats = {'segs': 0, 'retx': 0, 'fast': 0, 'timeouts': 0}
+
+    def name(self):
+        return self.k.m.name
+
+    def set_state(self, s):
+        if self.trace:
+            log(f'{self.name()}：{self.state} → {s}')
+        self.state = s
+
+    def wnd(self):
+        return 65535
+
+    def send_seg(self, flags, seq, data=b''):
+        ack = self.rcv_nxt if flags & ACK else 0
+        if self.trace:
+            log(f'{self.name()} → {self.rip}  {flag_str(flags):8} seq={seq} ack={ack if flags & ACK else "-"} 数据 {len(data)} 字节')
+        self.stats['segs'] += 1
+        self.k.m.send(self.rip, 6, tcp_seg(self.k.m.if0.ip, self.rip, self.lport, self.rport, seq, ack, flags, self.wnd(), data))
+
+    def connect(self):
+        self.set_state('SYN_SENT')
+        self.send_seg(SYN, self.iss)
+        self.snd_nxt = self.iss + 1
+
+    def output(self):
+        """把还没发的数据切成一段一段发出去（这一步先不管丢包和窗口）"""
+        if self.state not in ('ESTABLISHED', 'CLOSE_WAIT'):
+            return
+        while self.snd_nxt < self.snd_una + len(self.sndq):
+            off = self.snd_nxt - self.snd_una
+            data = bytes(self.sndq[off:off + MSS])
+            self.send_seg(ACK | PSH, self.snd_nxt, data)
+            self.snd_nxt += len(data)
+        self.maybe_fin()
+
+    def maybe_fin(self):
+        if self.fin_sent or not getattr(self, 'want_close', False):
+            return
+        if self.snd_nxt == self.snd_una + len(self.sndq):
+            self.fin_sent = True
+            self.fin_seq = self.snd_nxt
+            self.send_seg(FIN | ACK, self.snd_nxt)
+            self.snd_nxt += 1
+            if self.state in ('ESTABLISHED', 'CLOSE_WAIT'):
+                self.set_state('FIN_WAIT_1' if self.state == 'ESTABLISHED' else 'LAST_ACK')
+
+    def close(self):
+        self.want_close = True
+        self.maybe_fin()
+
+    def on_ack(self, ack):
+        if self.snd_una < ack <= self.snd_nxt:
+            n = min(ack - self.snd_una, len(self.sndq))
+            del self.sndq[:n]
+            self.snd_una = ack
+            return True
+        return False
+
+    def on_data(self, h):
+        if h['seq'] == self.rcv_nxt and h['data']:
+            self.rcvbuf += h['data']
+            self.rcv_nxt += len(h['data'])
+        if h['data']:
+            self.send_seg(ACK, self.snd_nxt)
+
+    def on_seg(self, h):
+        f = h['flags']
+        if f & RST:
+            self.set_state('CLOSED')
+            self.refused = True
+            self.k.poke()
+            return
+        if self.state == 'SYN_SENT':
+            if f & SYN and f & ACK and h['ack'] == self.iss + 1:
+                self.rcv_nxt = h['seq'] + 1
+                self.snd_una = h['ack']
+                self.timer = None                  # 第 17 步起 SYN 也计时：握手完成，计时器停掉
+                self.send_seg(ACK, self.snd_nxt)
+                self.set_state('ESTABLISHED')
+                self.output()
+            self.k.poke()
+            return
+        if self.state == 'SYN_RCVD':
+            if f & ACK and h['ack'] == self.iss + 1:
+                self.snd_una = h['ack']
+                self.set_state('ESTABLISHED')
+                self.listener.backlog.append(self)
+            else:
+                if f & SYN:                        # 对方没收到我的 SYN+ACK，又发了一次 SYN
+                    self.send_seg(SYN | ACK, self.iss)
+                return
+        if f & ACK:
+            self.on_ack(h['ack'])
+            if self.fin_sent and self.snd_una > self.fin_seq:
+                if self.state == 'FIN_WAIT_1':
+                    self.set_state('FIN_WAIT_2')
+                elif self.state == 'LAST_ACK':
+                    self.set_state('CLOSED')
+                    self.k.conns.pop((self.lport, self.rip, self.rport), None)
+        if h['data']:
+            self.on_data(h)
+        if f & FIN and h['seq'] + len(h['data']) == self.rcv_nxt:
+            self.rcv_nxt += 1
+            self.eof = True
+            self.send_seg(ACK, self.snd_nxt)
+            if self.state == 'ESTABLISHED':
+                self.set_state('CLOSE_WAIT')
+            elif self.state in ('FIN_WAIT_1', 'FIN_WAIT_2'):
+                self.set_state('TIME_WAIT')
+                SIM.after(2 * MSL, self.time_wait_done)
+        elif f & FIN and h['seq'] < self.rcv_nxt:
+            self.send_seg(ACK, self.snd_nxt)          # 重复的 FIN：我的确认丢了，再确认一次
+        self.output()
+        self.k.poke()
+
+    def time_wait_done(self):
+        self.set_state('CLOSED')
+        self.k.conns.pop((self.lport, self.rip, self.rport), None)
+
+
+class Listener:
+    def __init__(self, port):
+        self.port, self.backlog = port, deque()
+
+
+ISN = {'next': 1000}
+
+
+def _k_init16(self, m):
+    _k_init15(self, m)
+    self.listeners, self.conns = {}, {}
+
+
+_k_init15 = Kernel.__init__
+Kernel.__init__ = _k_init16
+
+
+def _sys_listen(self, p, s, port):
+    s.listener = Listener(port)
+    self.listeners[port] = s.listener
+    return 0
+
+
+def _sys_accept(self, p, s):
+    return self.block(p, lambda: s.listener.backlog.popleft() if s.listener.backlog else BLOCK)
+
+
+def _sys_connect(self, p, s, addr):
+    c = Conn(self, self.port(), addr[0], addr[1], ISN['next'])
+    ISN['next'] += 4000
+    self.conns[(c.lport, c.rip, c.rport)] = c
+    c.connect()
+    return self.block(p, lambda: c if c.state == 'ESTABLISHED' else ('refused' if getattr(c, 'refused', False) else BLOCK))
+
+
+def _sys_send(self, p, c, data):
+    c.sndq += data
+    c.output()
+    return len(data)
+
+
+def _sys_recv(self, p, c, n=65536):
+    def chk():
+        if c.rcvbuf:
+            d = bytes(c.rcvbuf[:n])
+            del c.rcvbuf[:n]
+            c.after_read()
+            return d
+        return b'' if c.eof or c.state == 'CLOSED' else BLOCK
+    return self.block(p, chk)
+
+
+def _sys_close(self, p, c):
+    c.close()
+    return 0
+
+
+Conn.after_read = lambda self: None
+Kernel.sys_listen = _sys_listen
+Kernel.sys_accept = _sys_accept
+Kernel.sys_connect = _sys_connect
+Kernel.sys_send = _sys_send
+Kernel.sys_recv = _sys_recv
+Kernel.sys_close = _sys_close
+
+
+def tcp_in(self, p):
+    h = tcp_parse(p['data'])
+    key = (h['dport'], p['src'], h['sport'])
+    c = self.conns.get(key)
+    if c:
+        c.on_seg(h)
+        return
+    lis = self.listeners.get(h['dport'])
+    if lis and h['flags'] & SYN and not h['flags'] & ACK:
+        c = Conn(self, h['dport'], p['src'], h['sport'], 5000 + (ISN['next'] % 4000))
+        ISN['next'] += 4000
+        c.listener, c.trace = lis, getattr(self, 'trace', True)
+        self.conns[key] = c
+        c.rcv_nxt = h['seq'] + 1
+        c.set_state('SYN_RCVD')
+        c.send_seg(SYN | ACK, c.iss)
+        c.snd_nxt = c.iss + 1
+        return
+    if not h['flags'] & RST:
+        log(f'{self.m.name}：{h["dport"]} 号端口没人在听，回 RST')
+        seg = tcp_seg(self.m.if0.ip, p['src'], h['dport'], h['sport'], h['ack'], h['seq'] + max(1, len(h['data'])), RST | ACK, 0)
+        self.m.send(p['src'], 6, seg)
+
+
+Kernel.tcp_in = tcp_in
+
+
+def _deliver16(self, p):
+    if p['proto'] == 6:
+        kern(self).tcp_in(p)
+    else:
+        _deliver15(self, p)
+
+
+Machine.deliver = _deliver16
+
+
+def demo():
+    a, b = lan3(['甲', '乙'], delay=100)          # 线长 20 千米：单程 100 微秒
+    got = []
+
+    def server():
+        s = yield ('socket', 'tcp')
+        yield ('listen', s, 80)
+        c = yield ('accept', s)
+        while True:
+            d = yield ('recv', c)
+            if not d:
+                break
+            got.append(d)
+        yield ('close', c)
+
+    def client():
+        s = yield ('socket', 'tcp')
+        c = yield ('connect', s, ('10.0.0.1', 80))
+        yield ('send', c, '你好，甲！我是乙。'.encode())
+        yield ('close', c)
+        s2 = yield ('socket', 'tcp')
+        r = yield ('connect', s2, ('10.0.0.1', 81))
+        log(f'乙：连 81 号端口的结果：{r}')
+    spawn(a, server())
+    spawn(b, client())
+    SIM.run()
+    print('\n'.join(TRACE))
+    print('甲收到：', b''.join(got).decode())
+
+#>> 17
+# ---------- 第 17 步 · TCP 的可靠传输：超时重传、往返时间、快重传 ----------
+# 线会丢包。发送方给最早那个没确认的报文段计时；超时就重发它，并把超时时间翻倍。
+# 超时时间按测到的往返时间算：平滑往返时间 SRTT、偏差 RTTVAR，RTO = SRTT + 4 × RTTVAR（RFC 6298）。
+# 收到三个重复的确认，不等超时，马上重发（快重传）。接收方把先到的乱序报文段存起来。
+WINDOW = 8 * MSS                           # 这一步先固定一个窗口；第 18 步换成对方告诉的窗口
+RTO_MIN = 20000.0                          # 超时时间最少 20 毫秒（真的 TCP 一般不少于 200 毫秒到 1 秒），免得排队一长就“误以为丢了”
+
+
+def _init17(self, *a):
+    _init16(self, *a)
+    self.rto, self.srtt, self.rttvar = 10000.0, None, None   # 还没测过往返时间时，超时先定 10 毫秒（真的 TCP 是 1 秒）
+    self.timer = None
+    self.timing = None                     # 正在给哪个序号计时（时刻、序号）
+    self.ooo = {}                          # 乱序先到的：序号 → 数据
+    self.dupacks = 0
+    self.rto_log = []
+
+
+_init16 = Conn.__init__
+Conn.__init__ = _init17
+
+
+def can_send(self):
+    """还能再发多少字节"""
+    return self.snd_una + WINDOW - self.snd_nxt
+
+
+def output17(self):
+    if self.state not in ('ESTABLISHED', 'CLOSE_WAIT', 'FIN_WAIT_1', 'LAST_ACK'):   # 发了 FIN 以后，前面的数据也可能要重发
+        return
+    while self.snd_nxt < self.snd_una + len(self.sndq) and self.can_send() > 0:
+        off = self.snd_nxt - self.snd_una
+        if self.can_send() < MSS and len(self.sndq) - off > self.can_send():
+            break                                      # 只能发一小截又不是最后一截：等窗口够一整段再发（免得发一堆小报文段）
+        data = bytes(self.sndq[off:off + int(min(MSS, self.can_send()))])
+        if self.timing is None:
+            self.timing = (SIM.now, self.snd_nxt)
+        self.send_seg(ACK | PSH, self.snd_nxt, data)
+        self.snd_nxt += len(data)
+        self.arm()
+    self.maybe_fin()
+    if self.fin_sent:
+        self.arm()
+
+
+def arm(self, restart=False):
+    if self.timer is None or restart:
+        self.timer = SIM.now + self.rto
+        SIM.at(self.timer, self.on_timer, self.timer)
+
+
+def on_timer(self, when):
+    if when != self.timer:
+        return
+    self.timer = None
+    if self.snd_una >= max(self.snd_nxt, getattr(self, 'snd_max', 0)) or self.state == 'CLOSED':
+        return
+    self.stats['timeouts'] += 1
+    self.backoffs = getattr(self, 'backoffs', 0) + 1
+    if self.backoffs > 12:                             # 连着超时十几次：对方大概没了，放弃
+        self.set_state('CLOSED')
+        self.k.poke()
+        return
+    self.rto = min(self.rto * 2, 60e6)                 # 退避：超时时间翻倍
+    self.timing = None                                 # 卡恩算法：重传过的不拿来测往返时间
+    self.on_loss('timeout')
+    if self.state == 'SYN_SENT' or (self.fin_sent and self.snd_una == self.fin_seq):
+        self.retransmit()
+    else:                                              # 退回到最早没确认的地方，从那儿重新发
+        self.stats['retx'] += 1
+        self.snd_max = max(getattr(self, 'snd_max', 0), self.snd_nxt)
+        self.snd_nxt = self.snd_una
+        if self.fin_sent:
+            self.fin_sent = False                      # FIN 也退回去，等数据发完再发一次
+        self.output()
+    self.arm()
+
+
+def retransmit(self):
+    self.stats['retx'] += 1
+    if self.state == 'SYN_SENT':
+        self.send_seg(SYN, self.iss)
+        return
+    if self.fin_sent and self.snd_una == self.fin_seq:
+        self.send_seg(FIN | ACK, self.fin_seq)
+        return
+    data = bytes(self.sndq[:MSS])
+    self.send_seg(ACK | PSH, self.snd_una, data)
+
+
+def on_loss(self, why):
+    pass                                               # 第 19 步在这里减小拥塞窗口
+
+
+def on_ack17(self, ack):
+    top = max(self.snd_nxt, getattr(self, 'snd_max', 0))
+    if self.snd_una < ack <= top:
+        if ack > self.snd_nxt:
+            self.snd_nxt = ack                         # 退回去以后，对方其实早就收到了后面的
+        if self.timing and ack > self.timing[1]:
+            r = SIM.now - self.timing[0]
+            if self.srtt is None:
+                self.srtt, self.rttvar = r, r / 2
+            else:
+                self.rttvar = 0.75 * self.rttvar + 0.25 * abs(self.srtt - r)
+                self.srtt = 0.875 * self.srtt + 0.125 * r
+            self.rto = max(RTO_MIN, self.srtt + 4 * self.rttvar)
+            self.rto_log.append((round(r), round(self.srtt), round(self.rto)))
+            self.timing = None
+        n = min(ack - self.snd_una, len(self.sndq))
+        del self.sndq[:n]
+        self.last_acked = ack - self.snd_una
+        self.snd_una = ack
+        self.dupacks = 0
+        self.backoffs = 0
+        self.on_new_ack()
+        self.timer = None
+        if self.snd_una < self.snd_nxt:
+            self.arm()
+        return True
+    if ack == self.snd_una and self.snd_una < top:
+        self.dupacks += 1
+        if getattr(self, 'inrec', False):            # 已经在快恢复里了：只管让窗口“膨胀”一点
+            self.on_dup()
+        elif self.dupacks == 3 and self.snd_una >= getattr(self, 'recover', 0):
+            self.stats['fast'] += 1
+            self.retransmit()
+            self.on_loss('dup3')
+    return False
+
+
+def on_new_ack(self):
+    pass
+
+
+def on_dup(self):
+    pass
+
+
+def on_data17(self, h):
+    s, d = h['seq'], h['data']
+    if s > self.rcv_nxt:
+        self.ooo[s] = d                                # 先到的：存起来
+    elif s + len(d) > self.rcv_nxt:
+        d = d[self.rcv_nxt - s:]
+        self.rcvbuf += d
+        self.rcv_nxt += len(d)
+        while self.rcv_nxt in self.ooo:                # 补上了缺口：把存着的接上
+            d2 = self.ooo.pop(self.rcv_nxt)
+            self.rcvbuf += d2
+            self.rcv_nxt += len(d2)
+    self.send_seg(ACK, self.snd_nxt)                   # 累积确认：总是确认“盼着的下一个”
+
+
+_connect16 = Conn.connect
+
+
+def connect17(self):
+    _connect16(self)
+    self.arm()                                         # SYN 也可能丢：一样计时
+
+
+for _n, _f in (('connect', connect17), ('can_send', can_send), ('output', output17), ('arm', arm), ('on_timer', on_timer), ('retransmit', retransmit),
+               ('on_loss', on_loss), ('on_ack', on_ack17), ('on_new_ack', on_new_ack), ('on_dup', on_dup), ('on_data', on_data17)):
+    setattr(Conn, _n, _f)
+
+
+def link3(rate_note='', delay=1000, loss=0.0):
+    """甲 — R — 乙，路由器和乙之间是一根长线（单程 delay 微秒），可能丢包"""
+    SIM.__init__()
+    TRACE.clear()
+    a = Machine('甲', 41, '10.0.1.10', 24, '10.0.1.1')
+    b = Machine('乙', 42, '10.0.2.20', 24, '10.0.2.1')
+    r = Router('R')
+    ra, rb = r.add_if(141, '10.0.1.1', 24), r.add_if(142, '10.0.2.1', 24)
+    plug(a.if0.port, ra.port, delay=1)
+    plug(rb.port, b.if0.port, delay=delay)
+    r.arp, b.arp = {b.if0.ip: b.if0.mac}, {rb.ip: rb.mac}   # 这两台先认识了（ARP 不会重问，别让它丢）
+    rb.port.loss = loss
+    b.if0.port.loss = loss
+    return a, b, r
+
+
+def transfer(a, b, size, reader=None, trace=False):
+    """乙开一个服务器收数据，甲连上去发 size 个字节；返回 (甲的连接, 收到的数据, 用时)"""
+    box = {'data': bytearray()}
+    kern(b).trace = trace
+
+    def server():
+        s = yield ('socket', 'tcp')
+        yield ('listen', s, 5001)
+        c = yield ('accept', s)
+        box['srv'] = c
+        while True:
+            if reader:
+                yield ('sleep', reader[0])
+            d = yield ('recv', c, reader[1] if reader else 65536)
+            if not d:
+                break
+            box['data'] += d
+        box['t'] = SIM.now
+
+    def client():
+        s = yield ('socket', 'tcp')
+        c = yield ('connect', s, ('10.0.2.20', 5001))
+        c.trace = trace
+        box['c'] = c
+        yield ('send', c, bytes(i % 251 for i in range(size)))
+        yield ('close', c)
+    spawn(b, server())
+    spawn(a, client())
+    SIM.run()
+    return box['c'], bytes(box['data']), box.get('t', SIM.now)
+
+
+def demo():
+    global LOSS_RNG
+    for loss in (0.0, 0.03):
+        LOSS_RNG = random.Random(17)
+        a, b, r = link3(delay=1000, loss=loss)
+        c, data, t = transfer(a, b, 60000)
+        ok = data == bytes(i % 251 for i in range(60000))
+        s = c.stats
+        print(f'丢包率 {loss:.0%}：送 60000 字节，收到的一字不差吗？{ok}  用时 {us(t)}  发了 {s["segs"]} 个报文段，'
+              f'重传 {s["retx"]} 次（超时 {s["timeouts"]}、快重传 {s["fast"]}）')
+    print('往返时间的估计（测到的、平滑后的、超时时间，单位微秒）：', c.rto_log[:6])
+
+#>> 18
+# ---------- 第 18 步 · 流量控制：别把对方淹了 ----------
+# 接收方在每个报文段的“窗口”字段里写上自己还剩多少缓冲；发送方在途的数据不许超过它。
+# 窗口为 0 时，发送方停下，隔一会儿发一个 1 字节的“探测”，问窗口开了没有（坚持计时器）。
+RCVBUF = 8000
+
+
+def wnd18(self):
+    return max(0, RCVBUF - len(self.rcvbuf))
+
+
+def _init18(self, *a):
+    _init17b(self, *a)
+    self.rwnd = 65535
+    self.persist = None
+    self.probes = 0
+    self.wlog = []
+
+
+_init17b = Conn.__init__
+Conn.__init__ = _init18
+
+
+def can_send18(self):
+    return min(self.snd_una + self.rwnd, self.snd_una + WINDOW) - self.snd_nxt
+
+
+def on_seg18(self, h):
+    if h['flags'] & ACK and self.state not in ('SYN_SENT',):
+        self.rwnd = h['win']
+        if self.rwnd > 0:
+            self.persist = None
+            self.persist_iv = 2000.0
+    _on_seg16(self, h)
+    if self.rwnd == 0 and self.snd_nxt < self.snd_una + len(self.sndq) and self.persist is None:
+        self.persist = SIM.now + 2 * (self.srtt or 1000)
+        SIM.at(self.persist, self.probe, self.persist)
+
+
+def probe(self, when):
+    if when != self.persist or self.rwnd > 0:
+        return
+    self.probes += 1
+    off = self.snd_nxt - self.snd_una
+    if self.trace:
+        log(f'{self.name()}：窗口是 0，发一个 1 字节的探测')
+    self.send_seg(ACK, self.snd_nxt, bytes(self.sndq[off:off + 1]))   # 对方没地方放就扔掉，但会回一个带窗口的确认
+    self.persist_iv = min(2 * getattr(self, 'persist_iv', 2000.0), 60000.0)   # 每探测一次，下次隔得更久
+    self.persist = SIM.now + self.persist_iv
+    SIM.at(self.persist, self.probe, self.persist)
+
+
+def on_data18(self, h):
+    if len(h['data']) > self.wnd() and h['seq'] == self.rcv_nxt:
+        self.send_seg(ACK, self.snd_nxt)               # 装不下：扔掉，回一个确认告诉它窗口
+        return
+    on_data17(self, h)
+
+
+def after_read18(self):
+    """程序读走了数据，缓冲空出来了；空出来得够多，就主动告诉对方（窗口更新）"""
+    self.wlog.append((round(SIM.now), self.wnd()))
+    if self.wnd() >= min(MSS, RCVBUF // 2) and getattr(self, 'told_zero', False):
+        self.told_zero = False
+        self.send_seg(ACK, self.snd_nxt)
+
+
+_send_seg17 = Conn.send_seg
+
+
+def send_seg18(self, flags, seq, data=b''):
+    if self.wnd() == 0:
+        self.told_zero = True
+    _send_seg17(self, flags, seq, data)
+
+
+_on_seg16 = Conn.on_seg
+Conn.wnd = wnd18
+Conn.can_send = can_send18
+Conn.on_seg = on_seg18
+Conn.probe = probe
+Conn.on_data = on_data18
+Conn.after_read = after_read18
+Conn.send_seg = send_seg18
+
+
+def demo():
+    global LOSS_RNG
+    LOSS_RNG = random.Random(18)
+    a, b, r = link3(delay=500)
+    c, data, t = transfer(a, b, 30000, reader=(20000, 1000))   # 乙的程序每 20 毫秒才读 1000 字节
+    print(f'乙的缓冲只有 {RCVBUF} 字节，程序读得慢：送 30000 字节用了 {us(t)}，一字不差吗？{data == bytes(i % 251 for i in range(30000))}')
+    srv = None
+    for conn in kern(b).conns.values():
+        srv = conn
+    print(f'甲停下来等过、发了 {c.probes} 次窗口探测；甲发出的报文段一共 {c.stats["segs"]} 个')
+    wl = srv.wlog if srv else []
+    print('乙每次读完以后的窗口（时刻 微秒, 窗口 字节）：', wl[:8], '……')
+    print('在途的数据从来没超过对方的窗口：发得快的那一边，被收得慢的这一边“管住了”。')
+
+#>> 19
+# ---------- 第 19 步 · 拥塞控制：别把路堵了 ----------
+# 路上有一台路由器的出口只有 10 Mbps，排队最多 20 个分组，满了就扔（尾部丢弃）。
+# 发送方另有一个“拥塞窗口” cwnd：开始很小，每收到一个确认就加大（慢开始，每个往返翻一倍）；
+# 到了门限 ssthresh 以后改成每个往返只加一个 MSS（拥塞避免）；
+# 三个重复确认：门限减半，窗口从门限开始（快恢复）；超时：门限减半，窗口回到 1 个 MSS。
+def _init19(self, *a):
+    _init18b(self, *a)
+    self.cwnd, self.ssthresh = MSS, 16000             # 门限一开始定 16 个 MSS（真的 TCP 一开始常设得很大）
+    self.inrec = False
+    self.clog = []
+
+
+_init18b = Conn.__init__
+Conn.__init__ = _init19
+
+
+def can_send19(self):
+    return int(min(self.snd_una + self.rwnd, self.snd_una + self.cwnd) - self.snd_nxt)   # 拥塞窗口可以是小数，取整
+
+
+def on_new_ack19(self):
+    if self.inrec:
+        if self.snd_una < self.recover:                # 只补上了一个洞（部分确认）：下一个洞马上补
+            self.cwnd = max(MSS, self.cwnd - self.last_acked + MSS)
+            self.retransmit()
+            return
+        self.cwnd = self.ssthresh                      # 快恢复结束
+        self.inrec = False
+    elif self.cwnd < self.ssthresh:
+        self.cwnd += MSS                               # 慢开始
+    else:
+        self.cwnd += MSS * MSS / self.cwnd             # 拥塞避免：一个往返大约加一个 MSS
+    self.clog.append((SIM.now, self.cwnd, self.ssthresh))
+
+
+def on_loss19(self, why):
+    top = max(self.snd_nxt, getattr(self, 'snd_max', 0))
+    if why == 'dup3' and self.snd_una < getattr(self, 'recover', 0):
+        return                                         # 还在处理上一次的丢包：别再减一次
+    self.recover = top                                 # 发到哪儿了：这之前的重复确认都算同一次丢包
+    flight = min(top - self.snd_una, self.cwnd)        # 在途的数据（不超过当时的拥塞窗口）
+    self.ssthresh = max(flight / 2, 2 * MSS)
+    if why == 'dup3':
+        self.cwnd = self.ssthresh + 3 * MSS
+        self.inrec = True
+    else:
+        self.cwnd = MSS
+        self.inrec = False
+    self.clog.append((SIM.now, self.cwnd, self.ssthresh, why))
+
+
+def on_dup19(self):
+    if self.inrec:
+        self.cwnd += MSS
+        self.output()
+
+
+Conn.can_send = can_send19
+Conn.on_new_ack = on_new_ack19
+Conn.on_loss = on_loss19
+Conn.on_dup = on_dup19
+
+
+def _port_send19(self, frame):
+    """有 rate 的口：一帧一帧排队发，前面排满 qlen 个就扔"""
+    if not self.peer:
+        return
+    if getattr(self, 'loss', 0) and LOSS_RNG.random() < self.loss:
+        return
+    rate = getattr(self, 'rate', 100e6)
+    tx = len(frame) * 8 / rate * 1e6
+    start = max(SIM.now, getattr(self, 'busy', 0.0))
+    q = self.__dict__.setdefault('q', deque())
+    while q and q[0] <= SIM.now:
+        q.popleft()                                    # 已经发完的不算在队里
+    if len(q) >= getattr(self, 'qlen', 10**9):
+        self.drops = getattr(self, 'drops', 0) + 1     # 队排满了：尾部丢弃
+        return
+    self.busy = start + tx
+    q.append(self.busy)
+    SIM.at(self.busy + getattr(self, 'delay', 0.5), self.peer.owner.on_frame, self.peer, frame)
+
+
+Port.send = _port_send19
+
+
+def bottleneck(flows=1):
+    SIM.__init__()
+    TRACE.clear()
+    srcs = [Machine('甲乙丙丁'[i], 51 + i, f'10.0.1.{10 + i}', 24, '10.0.1.1') for i in range(flows)]
+    dst = Machine('服务器', 60, '10.0.2.20', 24, '10.0.2.1')
+    r = Router('R')
+    ra, rb = r.add_if(151, '10.0.1.1', 24), r.add_if(152, '10.0.2.1', 24)
+    lan(*([m.if0 for m in srcs] + [ra]))
+    plug(rb.port, dst.if0.port, delay=2000)            # 单程 2 毫秒
+    rb.port.rate, rb.port.qlen = 10e6, 20              # 瓶颈：10 Mbps，最多排 20 个
+    return srcs, dst, rb.port
+
+
+def spark(vals, top):
+    bars = '▁▂▃▄▅▆▇█'
+    return ''.join(bars[min(7, int(v / top * 7.99))] for v in vals)
+
+
+def demo():
+    global LOSS_RNG, RCVBUF
+    RCVBUF = 60000                                     # 接收缓冲调大：让拥塞窗口、而不是对方的窗口成为瓶颈
+    LOSS_RNG = random.Random(19)
+    (a,), dst, port = bottleneck(1)
+    c, data, t = transfer(a, dst, 1_500_000)
+    print(f'送 1.5 MB 过 10 Mbps 的瓶颈：用时 {us(t)}，平均 {1.5e6 * 8 / t:.2f} Mbps；路由器扔了 {getattr(port, "drops", 0)} 个分组；'
+          f'快重传 {c.stats["fast"]} 次、超时 {c.stats["timeouts"]} 次；一字不差吗？{data == bytes(i % 251 for i in range(1_500_000))}')
+    step = max(1, len(c.clog) // 70)
+    print('拥塞窗口随时间（每格一段时间，越高越大）：')
+    print('  ' + spark([e[1] for e in c.clog[::step]], max(e[1] for e in c.clog)))
+    first = next(e for e in c.clog if len(e) > 3)
+    print(f'  第一次丢包前窗口涨到 {first[2] * 2:.0f} 字节左右，门限减半成 {first[2]:.0f}；之后锯齿形地涨涨跌跌（加法增大，乘法减小）')
+    LOSS_RNG = random.Random(20)
+    srcs, dst, port = bottleneck(2)
+    got = {}                                           # (第几个半秒, 谁) → 字节数
+    kern(dst).trace = False
+
+    def server():
+        s = yield ('socket', 'tcp')
+        yield ('listen', s, 5001)
+        for _ in range(2):
+            c = yield ('accept', s)
+            spawn(dst, reader(c))
+
+    def reader(c):
+        k = 0 if c.rip.endswith('.10') else 1
+        while True:
+            d = yield ('recv', c)
+            if not d:
+                break
+            b = int((SIM.now - 100000) // 500000)
+            got[b, k] = got.get((b, k), 0) + len(d)
+
+    def sender(m):
+        s = yield ('socket', 'tcp')
+        c = yield ('connect', s, ('10.0.2.20', 5001))
+        c.trace = False
+        yield ('send', c, bytes(3_000_000))
+        yield ('close', c)
+    spawn(dst, server())
+    spawn(srcs[0], sender(srcs[0]))
+    SIM.at(100000, spawn, srcs[1], sender(srcs[1]))   # 乙晚 0.1 秒才开始
+    SIM.run(2100000)
+    print('两条连接挤同一个瓶颈（乙晚开始 0.1 秒），之后每半秒两人各送了多少：')
+    for b in range(4):
+        x, y = got.get((b, 0), 0), got.get((b, 1), 0)
+        print(f'  {0.1 + b * 0.5:.1f}—{0.6 + b * 0.5:.1f} 秒：甲 {x:>7} 字节，乙 {y:>7} 字节，甲占 {x / (x + y):.0%}；合起来 {(x + y) * 8 / 0.5 / 1e6:.2f} Mbps')
+    print('  后到的乙一开始窗口小、吃亏；每次丢包两人都减半，大的减得多，份额在一半上下来回摆')
+
+#>> 20
+# ---------- 第 20 步 · 套接字编程：从模拟器到真的 Mac ----------
+# 前面几步，程序向我们自己写的内核 yield ('socket', 'tcp')；真的 Mac 上，Python 的 socket 模块
+# 做的是同一件事：每个函数都变成一次系统调用，交给 macOS 的内核（XNU）里真正的 TCP/IP 协议栈。
+import socket
+import threading
+
+SAME = [('socket', "socket.socket(AF_INET, SOCK_STREAM 或 SOCK_DGRAM)"), ('bind', 's.bind((地址, 端口))'),
+        ('listen', 's.listen()'), ('accept', 'c, addr = s.accept()'), ('connect', 's.connect((地址, 端口))'),
+        ('send', 'c.sendall(数据)'), ('recv', 'c.recv(最多几个字节)'), ('sendto / recvfrom', 's.sendto(数据, 地址) / s.recvfrom(n)'),
+        ('close', 'c.close()')]
+
+
+def real_tcp_echo():
+    """在本机 127.0.0.1 上开一个真的 TCP 回声服务器，再用真的客户端连上去"""
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(('127.0.0.1', 0))                    # 端口写 0：让内核随便挑一个空闲的
+    srv.listen()
+    port = srv.getsockname()[1]
+
+    def serve():
+        c, addr = srv.accept()
+        with c:
+            while True:
+                d = c.recv(1024)
+                if not d:
+                    break
+                c.sendall(b'echo ' + d)
+        srv.close()
+    th = threading.Thread(target=serve)
+    th.start()
+    cli = socket.create_connection(('127.0.0.1', port), timeout=5)
+    out = []
+    for w in ('你好', '小芯'):
+        cli.sendall(w.encode())
+        out.append(cli.recv(1024).decode())
+    mine, peer = cli.getsockname(), cli.getpeername()
+    cli.close()
+    th.join(5)
+    return port, out, mine, peer
+
+
+def real_udp():
+    a = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    a.bind(('127.0.0.1', 0))
+    b = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    b.settimeout(5)
+    b.sendto(b'ping', a.getsockname())
+    d, addr = a.recvfrom(100)
+    a.sendto(b'pong ' + d, addr)
+    r = b.recvfrom(100)[0]
+    a.close()
+    b.close()
+    return r
+
+
+def demo():
+    print('模拟器里的系统调用，和真的 Python socket：')
+    for x, y in SAME:
+        print(f'  yield ({x!r:<22} …)   ↔   {y}')
+    try:
+        port, out, mine, peer = real_tcp_echo()
+        print(f'真的 TCP：服务器在 127.0.0.1:{port}，客户端从 {mine[0]}:{mine[1]} 连过去，收到 {out}')
+        print('真的 UDP：', real_udp())
+    except OSError as e:
+        print('这台机器上不让开套接字：', e)
+    a, b, c = lan3(['甲', '乙', '丙'])
+    kern(a).trace = False
+    log_lines = []
+
+    def server():
+        s = yield ('socket', 'tcp')
+        yield ('listen', s, 7)
+        while True:
+            conn = yield ('accept', s)
+            spawn(a, handle(conn), '服务员')          # 每来一个客人，开一个新的“服务员”进程
+
+    def handle(conn):
+        while True:
+            d = yield ('recv', conn)
+            if not d:
+                yield ('close', conn)
+                return
+            yield ('send', conn, d.upper())
+
+    def client(name, words):
+        s = yield ('socket', 'tcp')
+        conn = yield ('connect', s, ('10.0.0.1', 7))
+        conn.trace = False
+        for w in words:
+            yield ('send', conn, w)
+            r = yield ('recv', conn)
+            log_lines.append(f'{SIM.now:8.1f} 微秒  {name} 收到 {r.decode()}')
+        yield ('close', conn)
+    spawn(a, server())
+    spawn(b, client('乙', [b'hello', b'tcp']))
+    spawn(c, client('丙', [b'xiaoxin', b'net']))
+    SIM.run()
+    print('模拟器里的并发服务器：一个进程接客，每个客人一个服务员进程')
+    print('\n'.join(log_lines))
+
+#>> 21
+# ---------- 第 21 步 · 聊天室：好几个人一起连、select、自己定协议 ----------
+# 协议（一行一条，以换行结束，字是 UTF-8）：
+#   客户 → 服务器：NICK 名字 / SAY 一句话 / QUIT
+#   服务器 → 客户：*** 某某 进来了 / <某某> 一句话 / *** 某某 走了
+# 服务器只用一个进程：select 一次等好几个套接字，谁有动静就处理谁。
+import selectors
+
+
+def _sys_select(self, p, socks):
+    def ready(s):
+        if isinstance(s, Conn):                       # 先判断是不是连接（服务器那边的连接也记着自己的监听者）
+            return bool(s.rcvbuf) or s.eof or s.state == 'CLOSED'
+        if hasattr(s, 'listener'):
+            return bool(s.listener.backlog)
+        return bool(s.rq)
+    return self.block(p, lambda: [s for s in socks if ready(s)] or BLOCK)
+
+
+Kernel.sys_select = _sys_select
+
+
+def lines(buf):
+    """从收到的字节里切出完整的行（TCP 是字节流，一次 recv 可能是半行，也可能是好几行）"""
+    out = []
+    while b'\n' in buf:
+        i = buf.index(b'\n')
+        out.append(bytes(buf[:i]).decode())
+        del buf[:i + 1]
+    return out
+
+
+def chat_server(m):
+    s = yield ('socket', 'tcp')
+    yield ('listen', s, 6667)
+    names, bufs, members = {}, {}, []
+    while True:
+        ready = yield ('select', [s] + members)
+        for r in ready:
+            if r is s:
+                c = yield ('accept', s)
+                c.trace = False
+                members.append(c)
+                bufs[c] = bytearray()
+                continue
+            d = yield ('recv', r)
+            if not d:
+                members.remove(r)
+                if r in names:
+                    for o in members:
+                        yield ('send', o, f'*** {names[r]} 走了\n'.encode())
+                yield ('close', r)
+                continue
+            bufs[r] += d
+            for ln in lines(bufs[r]):
+                cmd, _, rest = ln.partition(' ')
+                if cmd == 'NICK':
+                    names[r] = rest
+                    msg = f'*** {rest} 进来了'
+                elif cmd == 'SAY':
+                    msg = f'<{names.get(r, "?")}> {rest}'
+                elif cmd == 'QUIT':
+                    yield ('close', r)
+                    continue
+                else:
+                    continue
+                for o in members:
+                    yield ('send', o, (msg + '\n').encode())
+
+
+def chat_client(m, nick, plan, screen):
+    s = yield ('socket', 'tcp')
+    c = yield ('connect', s, ('10.0.0.1', 6667))
+    c.trace = False
+    buf = bytearray()
+    yield ('send', c, f'NICK {nick}\n'.encode())
+    for wait, text in plan:
+        yield ('sleep', wait)
+        if text is None:
+            yield ('close', c)
+            break
+        yield ('send', c, f'SAY {text}\n'.encode())
+        while c.rcvbuf:
+            buf += yield ('recv', c)
+            screen += [f'{nick} 的屏幕：{x}' for x in lines(buf)]
+    while True:
+        d = yield ('recv', c)
+        if not d:
+            break
+        buf += d
+        screen += [f'{nick} 的屏幕：{x}' for x in lines(buf)]
+
+
+def real_chat():
+    """同样的协议，用真的 selectors 在本机跑一遍：一个服务器线程、两个客户"""
+    sel = selectors.DefaultSelector()
+    srv = socket.socket()
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(('127.0.0.1', 0))
+    srv.listen()
+    srv.setblocking(False)
+    sel.register(srv, selectors.EVENT_READ)
+    port, stop = srv.getsockname()[1], threading.Event()
+    names, bufs = {}, {}
+
+    def serve():
+        while not stop.is_set():
+            for key, _ in sel.select(timeout=0.05):
+                sk = key.fileobj
+                if sk is srv:
+                    c, _ = srv.accept()
+                    c.setblocking(False)
+                    sel.register(c, selectors.EVENT_READ)
+                    bufs[c] = bytearray()
+                    continue
+                try:
+                    d = sk.recv(4096)
+                except ConnectionError:
+                    d = b''
+                if not d:
+                    sel.unregister(sk)
+                    sk.close()
+                    continue
+                bufs[sk] += d
+                for ln in lines(bufs[sk]):
+                    cmd, _, rest = ln.partition(' ')
+                    if cmd == 'NICK':
+                        names[sk], msg = rest, f'*** {rest} 进来了'
+                    else:
+                        msg = f'<{names.get(sk, "?")}> {rest}'
+                    for k2 in list(sel.get_map().values()):
+                        if k2.fileobj is not srv:
+                            k2.fileobj.sendall((msg + '\n').encode())
+        sel.close()
+        srv.close()
+    th = threading.Thread(target=serve)
+    th.start()
+    a = socket.create_connection(('127.0.0.1', port), timeout=5)
+    b = socket.create_connection(('127.0.0.1', port), timeout=5)
+    a.sendall('NICK 小格\n'.encode())
+    b.sendall('NICK 豆子\n'.encode())
+    a.sendall('SAY 来挖矿吗\n'.encode())
+    import time
+    time.sleep(0.3)
+    got = b.recv(4096).decode().strip().split('\n')
+    a.close()
+    b.close()
+    stop.set()
+    th.join(5)
+    return got
+
+
+def demo():
+    a, b, c, d = lan3(['服务器', '小格', '豆子', '阿浪'], delay=50)
+    kern(a).trace = False
+    screen = []
+    spawn(a, chat_server(a))
+    spawn(b, chat_client(b, '小格', [(1000, '大家好'), (3000, '一起挖矿吗？'), (6000, None)], screen))
+    spawn(c, chat_client(c, '豆子', [(2000, '好啊'), (4000, '我带镐子')], screen))
+    spawn(d, chat_client(d, '阿浪', [(2500, '我也来')], screen))
+    SIM.run()
+    print('\n'.join(x for x in screen if x.startswith('豆子')))
+    print(f'（三个人的屏幕上一共显示了 {len(screen)} 行）')
+    try:
+        print('用真的套接字在本机跑同一个协议，豆子收到：', real_chat())
+    except OSError as e:
+        print('这台机器上不让开套接字：', e)
+
+
 #>> 0
 if __name__ == '__main__':
     demo()

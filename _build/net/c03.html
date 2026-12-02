@@ -1,0 +1,219 @@
+<section class="chap" id="c17" data-vol="卷六 · 可靠">
+  <div class="vol-h">
+    <div class="k">卷六 · 可靠</div>
+    <h2>在会丢东西的路上，一个字节也不丢</h2>
+    <p>IP 只管“尽力送”：分组会丢、会重、会乱、会晚。TCP 要在这样的路上，给程序一条一个字节也不错的管道，还不能把收的人和半路的路由器压垮。这一卷讲三件事：丢了怎样补（可靠传输）、对方读得慢怎么办（流量控制）、路上堵了怎么办（拥塞控制）。</p>
+  </div>
+  <div class="chead">
+    <div class="big">靠</div>
+    <div>
+      <div class="no">卷六 · 第十七章</div>
+      <h2>TCP 的可靠传输</h2>
+      <dl><dt>讲什么</dt><dd>编号、回执、计时器三件法宝；累积确认；乱序的先收着；超时重传；超时时间怎样跟着往返时间变；三个重复确认就快重传；选择确认</dd><dt>装置</dt><dd>丢一段，看确认号；超时时间怎样算</dd></dl>
+      <div class="crs" data-c="网络"></div>
+      <div class="lvs"><a data-l="1" href="#c17-1">第一层 · 30 分钟</a><a data-l="2" href="#c17-2">第二层 · 55 分钟</a><a data-l="3" href="#c17-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我把一本漫画一页一页拍照发给豆子，他说“收到第 5 页了”。要是第 3 页没收到呢？</span></div>
+    <div class="l"><i class="j">舅</i><span>那他就一直说“我等着第 3 页呢”。你听他说了三遍，不用等，赶紧把第 3 页再发一次。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出 TCP 怎样靠编号、回执和计时器做到不丢不乱。</li>
+      <li><span class="lg lg1">一</span>说出“三个重复的回执”是什么意思，为什么不用等计时器。</li>
+      <li><span class="lg lg2">二</span>给定一串报文段和丢失情况，写出每个确认号；说出 TCP 的重传像回退 N 还是像选择重传。</li>
+      <li><span class="lg lg2">二</span>用 RTTS、RTTD 的公式算超时重传时间；说出卡恩算法和超时加倍。</li>
+      <li><span class="lg lg3">三</span>说出选择确认、序号绕回和时间戳的作用。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c17-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第五章的停等和回退 N；第十六章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>三件法宝</h3>
+      <p>第五章在一根线上学过怎样把帧可靠地送过去。TCP 用的是同样的三件法宝，只是搬到了两台隔着很多路由器的电脑之间：</p>
+      <ul class="plain">
+        <li><b>编号</b>：每个字节都有序号（上一章）。丢了哪一段、重复了哪一段，一看编号就知道。</li>
+        <li><b>回执</b>：收的一方回确认号，“我下一个要第几号”。</li>
+        <li><b>计时器</b>：发出去就开始计时，到时候还没收到回执，就当它丢了，再发一遍。</li>
+      </ul>
+      <h3>一个回执管前面所有的</h3>
+      <p>TCP 的确认号说的是“这个号<b>以前的全都收到了</b>”，叫<b>累积确认</b>。好处是：就算中间有一个回执丢了，后面的回执也能把它补上。</p>
+      <p>要是中间缺了一段呢？比如第 1、2、4、5、6 页都到了，第 3 页丢了。收的一方把 4、5、6 页先收好放着，可回执只能一直说“我要第 3 页”。这样，发的一方会收到好几个一模一样的回执，叫<b>重复确认</b>。</p>
+      <h3>不用等计时器</h3>
+      <p>计时器要设得比一个来回长一些，等它到点要好一会儿。TCP 的办法是：<b>连着收到三个重复确认</b>，就知道那一段多半丢了（后面的都到了，就它没到），马上重发，不等计时器。这叫<b>快重传</b>。为什么是三个不是一个？因为路上偶尔会有先发的后到，一两个重复确认可能只是“乱了一下”。</p>
+
+      <div class="fig" id="relFig">
+        <div class="fig-label">装置 · 第十七章 · 一</div>
+        <h4>丢一段，看确认号</h4>
+        <p class="how">小格一口气发 8 段，每段 1000 字节，第一段从 1 号开始。点一点上面的方块，让它在路上丢掉（可以丢好几段）。下面的表是豆子每收到一段回的确认号，和小格怎样补。</p>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 70" role="img" aria-label="八个报文段，点一下让它丢掉"></svg></div>
+        <div class="row"><button class="btn on" data-x="fast">快重传：开</button></div>
+        <table class="mtab"></table>
+        <div class="say"></div>
+      </div>
+
+      <h3>计时器设多长</h3>
+      <p>设短了，回执还在路上就以为丢了，白白重发；设长了，真丢了要干等很久。可一个来回要多久，在家里的局域网是不到 1 毫秒，跨过大洋是一两百毫秒，而且时刻在变。所以 TCP 每收到一个回执，就量一次“这一段从发出到收到回执用了多久”（往返时间），然后把计时器设成“平时的往返时间，再多留一点余量”。路上忽快忽慢，余量就留得多。</p>
+
+      <h3>主线：第 17 步</h3>
+      <p>这一步给 TCP 加上了累积确认、乱序先收着、重传计时器和快重传。在每 100 个分组丢 3 个的线上送 60000 字节：</p>
+<pre class="out">丢包率 0%：送 60000 字节，收到的一字不差吗？True  用时 18.740 毫秒  发了 63 个报文段，重传 0 次（超时 0、快重传 0）
+丢包率 3%：送 60000 字节，收到的一字不差吗？True  用时 26.385 毫秒  发了 66 个报文段，重传 3 次（超时 0、快重传 3）
+往返时间的估计（测到的、平滑后的、超时时间，单位微秒）： [(2187, 2187, 20000), (4363, 2459, 20000), (2266, 2435, 20000), ……]</pre>
+      <p>丢的 3 段都是被快重传补回来的，一次也没等计时器。</p>
+      <div class="task" data-id="net-t17a">
+        <div class="th"><b>用纸条玩一次快重传</b></div>
+        <div class="tb"><p>找一个人和你玩。你写 8 张纸条，编号 1 到 8，一张一张递过去，故意偷偷藏起第 3 张。对方每收到一张，就举牌告诉你“我等着第几号”（收到 1 举 2，收到 2 举 3，收到 4 还是举 3……）。数一数：你看到第几次“3”的时候，该把第 3 张补过去？补过去以后，对方该举几号？</p></div>
+      </div>
+      <div class="pass" data-id="net-q17a">
+        <div class="qq" data-a="1"><p>TCP 的确认号 3001 是什么意思？</p><ol><li>收到了第 3001 号字节</li><li>3001 号以前的全收到了，下一个要 3001</li><li>3001 号丢了</li></ol><p class="ex">累积确认。</p></div>
+        <div class="qq" data-a="0"><p>收到三个重复确认，发送方怎么做？</p><ol><li>马上重发对方等着的那一段</li><li>等计时器到点再说</li><li>断开连接</li></ol><p class="ex">快重传。</p></div>
+        <div class="qq" data-a="2"><p>乱序到达的段（前面还缺着），收的一方一般怎样？</p><ol><li>扔掉</li><li>马上交给程序</li><li>先收好放着，等缺的补上再一起交给程序</li></ol><p class="ex">程序看到的永远是按顺序的字节。</p></div>
+        <div class="qq" data-a="1"><p>重传计时器为什么不能设成一个固定的数？</p><ol><li>固定的数不好记</li><li>往返时间在不同的路上差很多，还时刻在变</li><li>计时器会坏</li></ol><p class="ex">所以要一直量、一直调。</p></div>
+        <div class="qq" data-in="3|三"><p>收到几个重复确认就快重传？</p><p class="ex">三个。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c17-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第五章 · 传输层：TCP 可靠传输</span><span class="tm">约 55 分钟</span><span class="sum">序号和确认号的计算；累积确认和推迟确认；以字节为单位的滑动窗口；TCP 的重传更像回退 N 还是选择重传；RTT 的加权平均、RTTD 和 RTO；卡恩算法和超时加倍；快重传；选择确认。</span></div>
+    <div class="lyb">
+      <h3>序号、确认号和窗口</h3>
+      <p>TCP 的可靠传输建立在<b>以字节为单位的滑动窗口</b>上（第五章是以帧为单位）。发送窗口里的字节可以连续发出，不必等确认；收到确认，窗口前沿就向前滑。接收方：</p>
+      <ul class="plain">
+        <li>只对<b>按序收到的最后一个字节</b>的下一个号发确认（累积确认）；收到失序的段，先放进接收缓存（标准没规定一定要存，但实现都会存），并立即发一个重复确认。</li>
+        <li>可以<b>推迟确认</b>：不必每收到一段就确认，但推迟不得超过 0.5 秒，且收到连续两个满长度的段时至少要确认一次（实际系统常用 40～200 毫秒）。确认也可以“捎带”在发往对方的数据段里。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>A 向 B 连续发送三个 TCP 报文段：第一个 seq = 100，带 200 字节；第二个带 150 字节；第三个带 300 字节。（1）第二、三个报文段的序号？（2）若第二个丢失，B 收到第一、三个后各发出的确认号？（3）A 重传第二个并被 B 收到后，B 发出的确认号？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）第一个占 100～299，第二个 seq = <b>300</b>，占 300～449；第三个 seq = <b>450</b>，占 450～749。</p>
+          <p>（2）收到第一个：ack = <b>300</b>；收到第三个（失序，存起来）：仍然 ack = <b>300</b>（重复确认）。</p>
+          <p>（3）补上第二个以后，300～749 都按序了：ack = <b>750</b>。</p>
+        </div></details>
+      </div>
+      <h3>像回退 N，还是像选择重传</h3>
+      <p>TCP 两头都沾一点：像回退 N 的是<b>累积确认</b>和<b>只有一个重传计时器</b>（对最早的未确认段计时）；像选择重传的是<b>接收方缓存失序的段</b>，发送方超时或快重传时<b>通常只重传那一个段</b>，而不是把后面的都重发。加上选择确认（SACK）以后，就更接近选择重传了。</p>
+
+      <h3>超时重传时间</h3>
+      <p>设 RTT 样本为某个报文段从发出到收到对它的确认的时间。408 和多数国内教材的写法（α = 1/8，β = 1/4）：</p>
+      <ul class="plain">
+        <li>加权平均往返时间：<b>RTTS ← (1 − α) × RTTS + α × RTT 样本</b>；第一次测量时 RTTS = 样本。</li>
+        <li>偏差的加权平均：<b>RTTD ← (1 − β) × RTTD + β × |RTTS − RTT 样本|</b>；第一次 RTTD = 样本 / 2。</li>
+        <li>超时重传时间：<b>RTO = RTTS + 4 × RTTD</b>。</li>
+      </ul>
+      <p>RFC 6298 用的名字是 SRTT、RTTVAR，并规定：还没测到时 RTO = 1 秒；RTO 小于 1 秒时取 1 秒（这个下限很多系统改小了，Linux 是 200 毫秒，主线模拟器用了 20 毫秒）；每次超时重传，RTO 加倍。</p>
+      <div class="pit"><h5>先算哪个</h5><p>RFC 6298 先用<b>旧的</b> SRTT 更新 RTTVAR，再更新 SRTT；有的教材在算 RTTD 时用的是刚算出来的新 RTTS。两种结果略有不同。考试题一般会给出公式或顺序，照题目来；没说的话，写清楚你用的是哪一种。</p></div>
+      <div class="fig" id="rtoFig">
+        <div class="fig-label">装置 · 第十七章 · 二</div>
+        <h4>超时时间怎样算</h4>
+        <p class="how">拖动滑块选一个新量到的往返时间，点“量到一个样本”。看平滑后的 RTTS（蓝）和超时时间 RTO（紫红）怎样跟着变；试试先给一串差不多的，再突然来一个很大的。点“超时了”看卡恩算法怎样做。</p>
+        <label class="lab">新样本：<b id="rtSO"></b></label><input type="range" id="rtS" min="10" max="300" step="5" value="100">
+        <div class="row"><button class="btn" data-x="add">量到一个样本</button><button class="btn" data-x="to">超时了（重传）</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 220" role="img" aria-label="RTT 样本、RTTS 和 RTO 随测量次数的变化"></svg></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某 TCP 连接当前 RTTS = 30 ms，RTTD = 5 ms。随后收到一个确认，测得 RTT 样本 38 ms。取 α = 1/8、β = 1/4，求新的 RTTS、RTTD 和 RTO。</p>
+        <details><summary>看解答</summary><div>
+          <p>RTTS = 7/8 × 30 + 1/8 × 38 = 26.25 + 4.75 = <b>31 ms</b>。</p>
+          <p>按 RFC 6298 的顺序（用旧的 RTTS = 30）：RTTD = 3/4 × 5 + 1/4 × |30 − 38| = 3.75 + 2 = <b>5.75 ms</b>，RTO = 31 + 4 × 5.75 = <b>54 ms</b>。</p>
+          <p>若题目约定用新的 RTTS = 31：RTTD = 3.75 + 1/4 × 7 = 5.5 ms，RTO = 31 + 22 = 53 ms。</p>
+        </div></details>
+      </div>
+      <h3>卡恩算法</h3>
+      <p>一个报文段重传过，后来收到了确认，这个确认是对第一次的还是对重传的？分不清。要是当成对重传的，样本会偏小；当成对第一次的，又会偏大。<b>卡恩（Karn）算法</b>：重传过的报文段不拿来算 RTT 样本。可这样一来，RTO 就不会变大，网络真变慢时会一直超时，所以还要加一条：<b>每重传一次，RTO 翻倍</b>（指数退避），等收到没重传过的段的确认，再用公式重新算。</p>
+      <h3>快重传</h3>
+      <p>发送方收到<b>三个重复的确认</b>（即对同一个确认号收到第 4 个确认），就立即重传对方期待的那个报文段，不等计时器。它常和下一章、下下章的“快恢复”放在一起讲。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>A 向 B 连续发送 8 个报文段，每段 1000 字节，第一个 seq = 1。第 3 个报文段丢失，其余都按序到达。B 每收到一个报文段就立即确认。（1）B 发出的 7 个确认的确认号依次是？（2）A 在收到哪一个确认后快重传？重传的报文段 seq 是多少？（3）B 收到重传的报文段后，确认号是多少？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）第 1、2 段：1001、2001；第 4、5、6、7、8 段到了都是失序的：2001、2001、2001、2001、2001。依次是 1001、2001、2001、2001、2001、2001、2001。</p>
+          <p>（2）第一个 2001 是正常确认，之后的是重复确认。收到第三个重复的 2001（也就是第 4 个 2001，对应 B 收到第 6 段）时快重传，重传 seq = <b>2001</b> 的段。</p>
+          <p>（3）3～8 段都齐了：ack = <b>8001</b>。</p>
+        </div></details>
+      </div>
+      <h3>选择确认 SACK</h3>
+      <p>累积确认只能告诉发送方“缺口从哪儿开始”，不知道后面哪些已经到了。握手时双方都带上“允许 SACK”选项，以后接收方就可以在选项里写出最多 4 个（有时间戳时一般 3 个）“已经收到的块”的边界，每块用左右两个 32 位序号表示。发送方据此只补真正缺的那些段。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：看看重传和往返时间</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% netstat -s -p tcp | grep -i -e retransmit -e "duplicate ack"
+% curl -o /dev/null -w '%{time_connect}\n' https://www.apple.com</pre>
+          <p>第一条是开机以来整台 Mac 的 TCP 统计：重传了多少段、收到多少重复确认。第二条打印 TCP 握手用了多少秒，大约就是一个往返时间。去一个远处的网站试试，比一比。</p>
+          <p>想亲眼看到重传：开着 <code>sudo tcpdump -n -i en0 tcp port 443</code>，在一个信号不好的地方用 Wi-Fi 打开网页，找带 <code>sack</code> 的确认和序号倒退的段。</p>
+        </div>
+      </div>
+      <div class="os"><b>Windows / Linux</b>Windows：<code>netstat -s -p tcp</code>。Linux：<code>ss -ti</code> 能看到每条连接的 <code>rtt:平均/偏差</code> 和 <code>rto:</code>，<code>nstat -az | grep -i retrans</code> 看重传统计；<code>sudo tc qdisc add dev lo root netem loss 3%</code> 可以人为让回环丢包做实验（Mac 上没有这条命令，可以在 Lima 或 UTM 的 Linux 虚拟机里试）。</div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>TCP 已经有校验和和重传了，为什么很多应用（比如下载器、数据库复制）还要自己再算一遍校验？</p>
+        <details><summary>看要点</summary><div><p>TCP 只保证“对方内核收到的字节和我内核发出的一样”，而且它的 16 位校验和很弱，有一些错误查不出来（第一部第四章提到的研究）；数据还要经过应用、磁盘、内存、中间的代理，任何一处都可能出错。这是第二部第十四章提到的“端到端原则”：只有两端的应用自己检查，才能真正保证完整。所以下载器比对整个文件的散列值，TLS 给每条记录加认证码。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q17b">
+        <div class="qq" data-in="750"><p>收到 seq = 450、带 300 字节的段，且前面都已按序收到，确认号是？</p><p class="ex">450 + 300。</p></div>
+        <div class="qq" data-a="1"><p>TCP 的哪一点像选择重传？</p><ol><li>累积确认</li><li>接收方缓存失序的报文段</li><li>只有一个重传计时器</li></ol><p class="ex">另外两点像回退 N。</p></div>
+        <div class="qq" data-a="0"><p>卡恩算法规定什么？</p><ol><li>重传过的报文段不用来算 RTT 样本，重传时 RTO 加倍</li><li>RTO 永远不变</li><li>每个报文段都重传两次</li></ol><p class="ex">分不清确认是对哪一次的。</p></div>
+        <div class="qq" data-in="40|40ms|40 ms"><p>RTTS = 20 ms，RTTD = 5 ms，RTO 是多少毫秒？</p><p class="ex">20 + 4 × 5。</p></div>
+        <div class="qq" data-a="2"><p>推迟确认最多推迟多久（RFC 规定）？</p><ol><li>2MSL</li><li>一个 RTO</li><li>0.5 秒</li></ol><p class="ex">实际系统一般 40～200 毫秒。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c17-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实系统里的丢包恢复</span><span class="tm">约 15 分钟</span><span class="sum">序号会绕回：时间戳和 PAWS；尾部丢包为什么最伤；RACK-TLP 按时间判断丢包；虚假重传。</span></div>
+    <div class="lyb">
+      <h3>序号会绕回</h3>
+      <p>序号只有 32 位，约 43 亿字节就转一圈。在 10 Gbps 的线上，大约 3.4 秒就转完了，比 MSL 短得多：一个迟到的旧段，序号可能正好落进新的窗口里，被当成新数据收下。<b>时间戳选项</b>（RFC 7323）让每个段都带一个发送时刻，接收方发现时刻比最近的还旧，就扔掉它（PAWS，防止序号绕回）。时间戳还顺便让每个确认都能算出一个精确的 RTT 样本，绕开了卡恩算法的两难。</p>
+      <h3>尾巴上丢包最伤</h3>
+      <p>快重传要靠后面的段触发重复确认。要是丢的正好是最后一两段（一次请求的回答常常只有几段），后面没有段了，就只能干等 RTO。谷歌等公司的测量发现，网页这种短连接里，很大一部分恢复时间花在这种“尾部丢包”的超时上。<b>RACK-TLP</b>（RFC 8985，2021 年）换了个思路：不数重复确认，而是看时间：比一个已确认的段更早发出、又过了一小段时间还没确认的，就当它丢了；快到超时的时候，先主动重发最后一段当“探针”，引出确认来。</p>
+      <div class="story"><h5>虚假重传</h5><p>蜂窝网络里，信号切换时可能有一两秒什么都收不到，然后一大堆分组同时到。TCP 以为全丢了，超时重传还把窗口砍掉，结果原来的那些其实都到了，这叫虚假重传。有一类算法（如 F-RTO、Eifel）专门检测“超时以后收到的确认其实是对原来那次的”，发现了就把窗口还回去。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>RFC 6298（RTO 的计算）；RFC 2018（SACK）；RFC 7323（时间戳和窗口扩大）；RFC 5681（快重传）；RFC 8985（RACK-TLP）；RFC 5682（F-RTO）。</li>
+          <li>V. Jacobson, “Congestion Avoidance and Control”, <i>SIGCOMM</i> 1988（RTTVAR 和 4 倍偏差的来历）；P. Karn, C. Partridge（1987）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q17c">
+        <div class="qq" data-a="1"><p>时间戳选项除了算 RTT，还用来做什么？</p><ol><li>加密数据</li><li>防止序号绕回后旧段被当成新数据（PAWS）</li><li>压缩首部</li></ol><p class="ex">高速链路上 32 位序号几秒就转一圈。</p></div>
+        <div class="qq" data-a="0"><p>为什么尾部丢包特别慢？</p><ol><li>后面没有段了，触发不了重复确认，只能等超时</li><li>最后一段特别大</li><li>最后一段不算校验和</li></ol><p class="ex">RACK-TLP 用尾部探针解决。</p></div>
+        <div class="qq" data-a="2"><p>RACK 判断丢包靠的是？</p><ol><li>数重复确认</li><li>看窗口大小</li><li>看时间：更早发的都确认了，它还没有</li></ol><p class="ex">“按时间”比“按个数”更适合乱序和尾部。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="17">
+    <div class="mh"><b>主线 · 第 17 步</b><span>可靠传输</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>累积确认、重传计时器、往返时间估计、快重传</i></p>
+      <p>丢包率 3% 的线上送 60000 字节，一字不差：丢了的段，后面的段一到就让乙连着回三个重复 ACK，甲不等超时就重发（快重传）。甲每收到一个确认就量一次往返时间，用 RFC 6298 的公式平滑：SRTT ← 7/8·SRTT + 1/8·样本，超时时间 = SRTT + 4·RTTVAR（本书模拟器设了下限 20 毫秒）。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>关掉快重传，只靠超时，用时多了多少？实现 Karn 规则以前，用重传过的段量往返时间会怎样（构造一个例子）；把丢包率从 0 调到 20%，画出用时曲线。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>累积确认 <span class="en" data-say="cumulative acknowledgment">cumulative ACK</span></b>“这个号以前的全收到了”。</div>
+    <div data-l="1"><b>重复确认 <span class="en" data-say="duplicate ACK">duplicate ACK</span></b>一样的确认号又来了一遍，说明中间缺了。</div>
+    <div data-l="1"><b>快重传 <span class="en" data-say="fast retransmit">fast retransmit</span></b>三个重复确认就重发，不等计时器。</div>
+    <div data-l="1"><b>往返时间 <span class="en" data-say="round-trip time">RTT</span></b>发出去到收到回执用的时间。</div>
+    <div data-l="2"><b>超时重传时间 <span class="en" data-say="retransmission timeout">RTO</span></b>RTTS + 4 × RTTD。</div>
+    <div data-l="2"><b>选择确认 <span class="en" data-say="selective acknowledgment">SACK</span></b>告诉发送方后面哪些块已经到了。</div>
+    <div data-l="3"><b>尾部丢包探测 <span class="en" data-say="tail loss probe">TLP</span></b>快超时前先重发最后一段，引出确认。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>编号、回执、计时器。回执说“我下一个要第几号”，一个管前面所有的；中间缺了，后面的回执都重复说它，听到三遍就补，不等计时器。计时器跟着往返时间变。</div>
+    <div><i>第二层带走</i>ack = 下一个期望的字节；失序先存、发重复确认；推迟确认 ≤ 0.5 秒；RTTS 权 1/8，RTTD 权 1/4，RTO = RTTS + 4RTTD；卡恩：重传的不采样，RTO 加倍；三个重复确认快重传。</div>
+    <div><i>第三层带走</i>32 位序号几秒就绕回，靠时间戳；短连接怕尾部丢包；RACK-TLP 按时间判丢包；蜂窝网络里要防虚假重传。</div>
+  </div>
+</section>

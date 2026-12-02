@@ -1,0 +1,252 @@
+<section class="chap" id="c15" data-vol="卷五 · 端口">
+  <div class="vol-h">
+    <div class="k">卷五 · 端口</div>
+    <h2>从一台电脑到一个程序</h2>
+    <p>网络层只负责把分组送到一台电脑。可电脑上同时跑着好多程序，真正要说话的是它们。这一卷讲运输层怎样用端口号找到程序，最简单的 UDP 寄出去就不管，TCP 又怎样先接通一条“电话线”再说话。</p>
+  </div>
+  <div class="chead">
+    <div class="big">口</div>
+    <div>
+      <div class="no">卷五 · 第十五章</div>
+      <h2>端口和 UDP</h2>
+      <dl><dt>讲什么</dt><dd>一台电脑上好几个程序；端口号是程序的门牌；复用和分用；套接字；UDP 首部只有 8 个字节；校验和与伪首部；谁在用 UDP</dd><dt>装置</dt><dd>拆一个 UDP 数据报；明信片寄出去以后</dd></dl>
+      <div class="crs" data-c="网络"></div>
+      <div class="lvs"><a data-l="1" href="#c15-1">第一层 · 25 分钟</a><a data-l="2" href="#c15-2">第二层 · 45 分钟</a><a data-l="3" href="#c15-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我一边听歌一边和豆子聊天，歌和话走的是同一根网线吧？电脑怎么知道哪个包给音乐、哪个包给聊天？</span></div>
+    <div class="l"><i class="j">舅</i><span>就像宿舍楼：信封上写的楼号是 IP 地址，送到楼下就完了。还得写房间号，宿管才知道放进哪个信箱。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出端口号是做什么的，举出几个常见的端口号。</li>
+      <li><span class="lg lg1">一</span>说出 UDP 像寄明信片：不用先打招呼，丢了不管、乱了不管。</li>
+      <li><span class="lg lg2">二</span>说出运输层的复用和分用；读懂 UDP 首部的四个字段；算出数据部分有多长。</li>
+      <li><span class="lg lg2">二</span>说出 UDP 校验和为什么要加伪首部；比较 UDP 和 TCP 各适合什么。</li>
+      <li><span class="lg lg3">三</span>说出 UDP 反射放大攻击的原理，以及为什么新的协议（QUIC）反而建在 UDP 上。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c15-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十章的“端口不可达”</span><span class="tm">约 25 分钟</span></div>
+    <div class="lyb">
+      <h3>一台电脑，好几个程序</h3>
+      <p>IP 地址把分组送到了你的电脑。可你的电脑上同时开着浏览器、聊天、游戏，还有后台偷偷检查更新的程序。这个分组该交给谁？</p>
+      <p>办法是：每个要用网络的程序，向电脑要一个号码，叫<b>端口号</b>。端口号是 0 到 65535 之间的一个数。分组的“信封”里除了 IP 地址，还写着“交给几号端口”。电脑收到分组，看端口号，放进对应程序的信箱。</p>
+      <ul class="plain">
+        <li><b>IP 地址</b>找到哪台电脑，像楼号。</li>
+        <li><b>端口号</b>找到电脑上的哪个程序，像房间号。</li>
+      </ul>
+      <p>有些服务的端口号是大家约好的，好让别人知道往哪个门敲：网页是 80 和 443，域名查询（第四部的 DNS）是 53，收发邮件是 25。我的世界的服务器默认用 25565。你自己的浏览器去连别人时，电脑随手给它一个大号码，比如 52100，用完就还回去。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《一块一块》里开服务器时，你在 <code>server.properties</code> 里见过 <code>server-port=25565</code>；朋友连你的服务器，要写“地址:25565”。冒号后面就是端口号。</p>
+      </div>
+
+      <h3>UDP：寄明信片</h3>
+      <p>运输层最简单的办法叫 <b>UDP</b>（用户数据报协议）。它像寄明信片：</p>
+      <ul class="plain">
+        <li>不用先打招呼，写好就寄。</li>
+        <li>每张都写着“从几号端口来、到几号端口去”。</li>
+        <li>寄丢了不管，不重寄；先寄的后到也不管。</li>
+      </ul>
+      <p>UDP 在分组前面只加 8 个字节：源端口、目的端口、长度、校验和，各 2 个字节。就这么多。</p>
+      <p>听起来很不靠谱，为什么还有人用？因为它<b>快、简单</b>。打游戏、语音通话时，晚到的消息已经没用了：半秒前你的角色在哪儿，现在谁还关心？与其等它重发，不如直接用下一条。问一个网址的地址（DNS）只要一问一答，丢了再问一遍就行，犯不着先打三遍招呼。</p>
+
+      <div class="fig" id="udpLossFig">
+        <div class="fig-label">装置 · 第十五章 · 一</div>
+        <h4>明信片寄出去以后</h4>
+        <p class="how">小格用 UDP 给豆子发 20 条消息，编号 0 到 19。拖一拖“路上会丢多少”和“路上快慢不一”，点“寄出去”，看豆子那边收到的是什么样子。</p>
+        <label class="lab">路上会丢：<b id="ulLO"></b></label><input type="range" id="ulL" min="0" max="40" step="5" value="10">
+        <label class="lab">快慢不一：<b id="ulJO"></b></label><input type="range" id="ulJ" min="0" max="3" step="1" value="1">
+        <div class="row"><button class="btn" data-x="go">寄出去</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 150" role="img" aria-label="发出的和收到的 20 条消息"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>主线：第 15 步</h3>
+      <p>这一步给每台小芯加了一个小小的内核：程序要发东西，就“敲内核的门”（系统调用）。甲在 7 号端口开了一个“回声”服务：收到什么就回什么。乙发 one、two、three：</p>
+<pre class="out">一个 UDP 数据报： c0 01 00 07 00 0b 57 5e 6f 6e 65 （源端口 49153、目的端口 7、长度 11、校验和、数据“one”）
+客户收到的回信： [('echo one', ('10.0.0.1', 7)), ('echo two', ('10.0.0.1', 7)), ('echo three', ('10.0.0.1', 7))]
+   101.86 微秒  甲：9999 号端口没人在听，回一个“端口不可达”
+   114.70 微秒  乙：收到 10.0.0.1 的“端口不可达”
+在会丢包的线上发 20 个数据报，收到 17 个：[0, 2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]。UDP 不管丢没丢、不重发。</pre>
+      <div class="task" data-id="net-t15a">
+        <div class="th"><b>两个终端窗口，用 UDP 说话</b></div>
+        <div class="tb"><p>请大人帮忙打开两个“终端”窗口。第一个输入 <code>nc -u -l 9999</code>（在 9999 号端口等明信片），第二个输入 <code>nc -u 127.0.0.1 9999</code>，然后在第二个窗口打几个字、按回车，看第一个窗口有没有出现。<code>127.0.0.1</code> 是“我自己这台电脑”。按 control + C 结束。</p></div>
+      </div>
+      <div class="pass" data-id="net-q15a">
+        <div class="qq" data-a="1"><p>IP 地址和端口号分别找到什么？</p><ol><li>都找电脑</li><li>IP 地址找电脑，端口号找电脑上的程序</li><li>IP 地址找程序，端口号找电脑</li></ol><p class="ex">楼号和房间号。</p></div>
+        <div class="qq" data-in="443|80"><p>浏览器打开 https 开头的网页，默认连对方的几号端口？</p><p class="ex">443（http 是 80）。</p></div>
+        <div class="qq" data-a="2"><p>UDP 发的消息丢了，UDP 会怎样？</p><ol><li>自动重发</li><li>告诉发的人丢了</li><li>不管</li></ol><p class="ex">要重发得程序自己来。</p></div>
+        <div class="qq" data-in="8"><p>UDP 首部一共几个字节？</p><p class="ex">源端口、目的端口、长度、校验和，各 2 字节。</p></div>
+        <div class="qq" data-a="0"><p>下面哪个最适合用 UDP？</p><ol><li>多人游戏里每秒几十次的位置更新</li><li>下载一个安装包</li><li>发一封很长的邮件</li></ol><p class="ex">晚到的位置没用了，不如等下一条。下载和邮件一个字节都不能错，用 TCP。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c15-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第五章 · 传输层：传输层提供的服务、UDP</span><span class="tm">约 45 分钟</span><span class="sum">运输层是端到端的、进程到进程的；复用和分用；端口的三段；套接字和四元组；UDP 首部、伪首部和校验和的算法；UDP 和 TCP 的对比。</span></div>
+    <div class="lyb">
+      <h3>运输层管什么</h3>
+      <p>网络层提供<b>主机到主机</b>的通信，运输层提供<b>进程到进程</b>的逻辑通信。运输层只在端系统里有：路由器最多看到网络层，不拆运输层的首部（NAT 是例外，它改端口号）。运输层的两件基本事：</p>
+      <ul class="plain">
+        <li><b>复用</b>：发送方好几个进程的数据，都交给同一个网络层发出去，各加上自己的端口号。</li>
+        <li><b>分用</b>：接收方按首部里的端口号，把数据交给对的进程（这一部封面的装置）。</li>
+      </ul>
+      <p>在这之上，UDP 只多加了一个差错检测；TCP 加了连接管理、可靠传输、流量控制和拥塞控制（后面四章）。</p>
+
+      <h3>端口号</h3>
+      <div class="tbl"><table class="t">
+        <tr><th>范围</th><th>名字</th><th>例子</th></tr>
+        <tr><td>0～1023</td><td>熟知端口（系统端口）</td><td>FTP 21（控制）/20（数据）、SSH 22、TELNET 23、SMTP 25、DNS 53、DHCP 67/68、TFTP 69、HTTP 80、POP3 110、IMAP 143、SNMP 161、HTTPS 443</td></tr>
+        <tr><td>1024～49151</td><td>登记端口</td><td>MySQL 3306、RDP 3389、我的世界 25565 等，由 IANA 登记</td></tr>
+        <tr><td>49152～65535</td><td>临时端口（短暂端口）</td><td>客户端连别人时由操作系统临时分配</td></tr>
+      </table></div>
+      <p>端口号只在本机有意义，TCP 和 UDP 各有一套：TCP 的 53 和 UDP 的 53 是两个不同的门。</p>
+      <p><b>套接字</b>（socket）在教材里指“IP 地址 : 端口号”这一对，比如 <code>10.0.0.1:7</code>。UDP 套接字只用“目的 IP + 目的端口”分用，不管是谁发来的；TCP 连接要用<b>四元组</b>（源 IP、源端口、目的 IP、目的端口）才能认出来，所以一台 Web 服务器的 443 端口可以同时挂着成千上万个连接。</p>
+      <div class="pit"><h5>“套接字”有两个意思</h5><p>408 的选择题里，套接字 = IP 地址 + 端口号；写程序时，套接字是操作系统给程序的一个“句柄”（Python 的 <code>socket.socket()</code> 返回的那个东西，第二十章）。看清题目问的是哪一个。</p></div>
+
+      <h3>UDP 的特点和首部</h3>
+      <ul class="plain">
+        <li><b>无连接</b>：发数据前不建立连接，减少了开销和时延。</li>
+        <li><b>尽最大努力交付</b>：不保证可靠，不重传，不排序。</li>
+        <li><b>面向报文</b>：应用层交下来一个报文，UDP 加上首部就交给 IP，不拆也不合；接收方一次 <code>recvfrom</code> 收一个完整的报文。所以应用要自己选合适的报文大小：太大 IP 层要分片，太小首部开销比例大。</li>
+        <li><b>没有拥塞控制</b>：网络再堵也照发（实时应用喜欢，网络管理员担心）。</li>
+        <li>支持一对一、一对多、多对多（广播、组播只能用 UDP）；首部开销小，只有 8 字节（TCP 至少 20 字节）。</li>
+      </ul>
+      <div class="tbl"><table class="t">
+        <tr><th>字段</th><th>位数</th><th>说明</th></tr>
+        <tr><td>源端口</td><td>16</td><td>需要回信时填；不需要可以全 0</td></tr>
+        <tr><td>目的端口</td><td>16</td><td>分用时用它</td></tr>
+        <tr><td>长度</td><td>16</td><td>首部 + 数据，单位字节，最小 8</td></tr>
+        <tr><td>校验和</td><td>16</td><td>首部 + 数据 + 伪首部一起算；IPv4 里可以不用（填 0），IPv6 里必须用</td></tr>
+      </table></div>
+      <div class="fig" id="udpHdrFig">
+        <div class="fig-label">装置 · 第十五章 · 二</div>
+        <h4>拆一个 UDP 数据报</h4>
+        <p class="how">这是主线第 15 步里乙（10.0.0.2）发给甲（10.0.0.1）7 号端口的第一个数据报。改一改数据，看长度和校验和怎样变；点“看伪首部”，看校验和到底是对哪些字节算的。</p>
+        <div class="inrow"><label class="lab">数据：</label><input type="text" id="uhD" value="one" maxlength="16" style="width:12em"></div>
+        <div class="row"><button class="btn" data-x="ps">看伪首部</button></div>
+        <div class="bytes" id="uhBytes"></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <h3>校验和和伪首部</h3>
+      <p>算 UDP 校验和时，在 UDP 数据报前面临时加 12 个字节的<b>伪首部</b>：源 IP 地址（4）、目的 IP 地址（4）、全 0（1）、协议号 17（1）、UDP 长度（2）。伪首部既不发送，也不算进长度，只用来算校验和。算法和 IP 首部的一样（第四章的互联网校验和）：</p>
+      <ol class="plain">
+        <li>校验和字段先填 0；数据是奇数个字节就在末尾补一个全 0 字节（也不发送）。</li>
+        <li>把伪首部 + UDP 首部 + 数据看成一串 16 位的数，用<b>反码加法</b>相加（最高位的进位加回最低位）。</li>
+        <li>结果取反，填进校验和字段。接收方把收到的所有 16 位数（含校验和）再加一遍，结果是全 1（取反为 0）就是没错。</li>
+      </ol>
+      <p>为什么要伪首部？UDP 首部里没有 IP 地址，加进来就能顺便查出“这个数据报被送错了电脑”或“被当成了别的协议”。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某主机收到一个 UDP 数据报，首部是十六进制 <code>D4 31 00 35 00 26 9A 7C</code>。（1）源端口和目的端口各是多少？（2）数据部分多长？（3）这是客户发给服务器的，还是服务器发给客户的？它多半属于哪种应用？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）源端口 0xD431 = 54321，目的端口 0x0035 = 53。</p>
+          <p>（2）长度 0x0026 = 38 字节，减去首部 8 字节，数据 30 字节。</p>
+          <p>（3）目的端口是熟知端口 53（DNS），源端口是一个临时端口，所以是客户发给 DNS 服务器的查询。服务器的回答会反过来：源端口 53，目的端口 54321。</p>
+        </div></details>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>用反码加法计算三个 16 位数 <code>0x8A3C</code>、<code>0x9B11</code>、<code>0x0F20</code> 的互联网校验和。</p>
+        <details><summary>看解答</summary><div>
+          <p>0x8A3C + 0x9B11 = 0x1254D，进位 1 加回去：0x254D + 1 = 0x254E。</p>
+          <p>0x254E + 0x0F20 = 0x346E，没有进位。</p>
+          <p>取反：0x346E 的反码是 0xCB91，这就是校验和。验证：0x346E + 0xCB91 = 0xFFFF（全 1）。</p>
+        </div></details>
+      </div>
+
+      <h3>UDP 和 TCP</h3>
+      <div class="tbl"><table class="t">
+        <tr><th></th><th>UDP</th><th>TCP</th></tr>
+        <tr><td>连接</td><td>无连接</td><td>面向连接（三次握手）</td></tr>
+        <tr><td>可靠</td><td>不保证</td><td>不丢、不重、不乱</td></tr>
+        <tr><td>单位</td><td>面向报文，保留边界</td><td>面向字节流，没有边界</td></tr>
+        <tr><td>流量和拥塞控制</td><td>没有</td><td>有</td></tr>
+        <tr><td>首部</td><td>8 字节</td><td>20～60 字节</td></tr>
+        <tr><td>通信方式</td><td>一对一、一对多、多对多</td><td>只能一对一</td></tr>
+        <tr><td>典型应用</td><td>DNS、DHCP、TFTP、SNMP、RIP、实时音视频、游戏、QUIC</td><td>HTTP/1.1 和 HTTP/2、SMTP、FTP、SSH、BGP</td></tr>
+      </table></div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：看看谁占着端口</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% lsof -nP -iUDP
+% lsof -nP -iTCP -sTCP:LISTEN
+% grep -w -e 53/udp -e 443/tcp /etc/services
+% sysctl net.inet.ip.portrange.first net.inet.ip.portrange.last</pre>
+          <p>第一条列出所有 UDP 套接字（进程名、端口）；第二条列出正在“听”的 TCP 端口；<code>/etc/services</code> 是熟知端口的对照表；最后一条是 macOS 分配临时端口的范围，一般是 49152 到 65535。再开着 <code>nc -u -l 9999</code>，用 <code>lsof -nP -iUDP:9999</code> 找到它。</p>
+        </div>
+      </div>
+      <div class="os"><b>Windows / Linux</b>Windows：<code>netstat -ano -p udp</code>，端口表在 <code>C:\Windows\System32\drivers\etc\services</code>。Linux：<code>ss -uanp</code>、<code>ss -ltnp</code>，临时端口范围看 <code>/proc/sys/net/ipv4/ip_local_port_range</code>（常见是 32768～60999）。</div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>既然 UDP 不可靠，为什么 DNS 查询默认用 UDP？什么时候 DNS 会改用 TCP？</p>
+        <details><summary>看要点</summary><div><p>一次查询就是一问一答，用 UDP 不用握手，少一个往返；服务器不用为每个客户保存连接状态，能扛住海量查询；丢了由客户端超时重问。回答太大（传统上超过 512 字节，有 EDNS 时可以更大）被截断时，客户端改用 TCP 重问；区域传送（主从服务器同步整张表）用 TCP；为了防伪造和加密，现在也有 DNS over TLS（TCP 853）和 DNS over HTTPS。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q15b">
+        <div class="qq" data-a="2"><p>运输层为谁之间提供逻辑通信？</p><ol><li>相邻结点</li><li>主机和主机</li><li>进程和进程</li></ol><p class="ex">主机到主机是网络层。</p></div>
+        <div class="qq" data-in="12"><p>UDP 伪首部一共几个字节？</p><p class="ex">源 IP 4 + 目的 IP 4 + 0 一个 + 协议 1 + 长度 2。</p></div>
+        <div class="qq" data-a="1"><p>UDP 长度字段为 0x001C，数据部分多长？</p><ol><li>28 字节</li><li>20 字节</li><li>36 字节</li></ol><p class="ex">0x1C = 28，减 8 字节首部。</p></div>
+        <div class="qq" data-a="0"><p>下列哪个协议<b>不</b>用 UDP？</p><ol><li>SMTP</li><li>DHCP</li><li>RIP</li></ol><p class="ex">SMTP 用 TCP 25。</p></div>
+        <div class="qq" data-a="1"><p>“UDP 面向报文”指的是？</p><ol><li>UDP 会把大报文拆成小段</li><li>应用交来一个报文，UDP 照原样加首部发出去，不拆不合</li><li>UDP 会把几个小报文合成一个</li></ol><p class="ex">TCP 才是字节流。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c15-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">UDP 的另一面</span><span class="tm">约 15 分钟</span><span class="sum">三页纸的 RFC 768；反射放大攻击；UDP 上的新协议 QUIC；NAT 和 UDP 的超时。</span></div>
+    <div class="lyb">
+      <h3>三页纸</h3>
+      <p>UDP 的标准 RFC 768 写于 1980 年，正文只有大约三页，四十多年基本没改过。它当年从 TCP 里拆出来，就是为了给“不需要可靠、只要快”的应用留一条路：最早的例子之一是传语音。</p>
+      <h3>反射放大攻击</h3>
+      <p>UDP 不握手，所以源地址可以随便填。攻击者把源地址伪造成受害者的地址，向成千上万台开着的服务器发一个很小的请求，服务器把很大的回答全发给受害者。回答比请求大得越多（放大倍数），攻击越省力。DNS、NTP（网络时间）、memcached（一种缓存服务）都被这样用过。2018 年 2 月，有代码托管网站公开说明自己遭到约 1.35 Tbps 的 memcached 反射攻击。对策：服务器不对公网开放不必要的 UDP 服务；运营商在出口过滤伪造源地址的分组（BCP 38）；协议设计时让回答不比请求大太多（QUIC 规定握手前服务器发的数据不能超过客户发来的三倍）。</p>
+      <h3>为什么新协议建在 UDP 上</h3>
+      <p>想改进 TCP 很难：TCP 写在每台电脑的内核里，路上的防火墙、NAT 和各种“中间盒”还会检查 TCP 首部，看不懂的新选项可能被直接扔掉。于是谷歌在 2012 年前后开始试验在 UDP 上自己实现一套可靠传输加加密，后来标准化成 <b>QUIC</b>（RFC 9000，2021 年），HTTP/3 就跑在它上面（第四部）。UDP 在这里只是一层“谁都放行”的薄外壳。</p>
+      <div class="story"><h5>NAT 会忘掉 UDP</h5><p>家用路由器做 NAT（第十一章）时，要记住“哪个内网端口对应哪个外网端口”。TCP 有握手和挥手，路由器知道什么时候能删；UDP 没有，路由器只能等一段时间没动静就删掉，常见只有几十秒到几分钟。所以语音和游戏程序常常每隔十几秒发一个没内容的小包“保活”。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>RFC 768（UDP）；RFC 8085（UDP 使用指南）；RFC 9000（QUIC）；BCP 38 / RFC 2827（入口过滤）；RFC 4787（NAT 对 UDP 的行为）。</li>
+          <li>Kurose & Ross 第 3 章；谢希仁《计算机网络》第 5 章。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q15c">
+        <div class="qq" data-a="1"><p>反射放大攻击利用了 UDP 的哪一点？</p><ol><li>首部太长</li><li>不握手，源地址可以伪造</li><li>有拥塞控制</li></ol><p class="ex">回答被“反射”到伪造的源地址。</p></div>
+        <div class="qq" data-a="0"><p>QUIC 为什么建在 UDP 上？</p><ol><li>中间盒和内核都不好改，UDP 是一层谁都放行的外壳</li><li>UDP 自带加密</li><li>UDP 比 IP 快</li></ol><p class="ex">可靠和加密都由 QUIC 自己在用户空间实现。</p></div>
+        <div class="qq" data-a="2"><p>为什么语音程序要定时发“保活”小包？</p><ol><li>防止对方睡着</li><li>测量带宽</li><li>NAT 对 UDP 的映射过一会儿没动静就删掉</li></ol><p class="ex">UDP 没有挥手，路由器只能靠超时。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="15">
+    <div class="mh"><b>主线 · 第 15 步</b><span>UDP 和端口</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>内核、系统调用、端口号，最简单的运输层 UDP</i></p>
+      <p>每台小芯多了一个小内核：用户程序是一个 Python 生成器，<code>yield ('sendto', …)</code> 就是“敲内核的门”。端口号决定交给哪个程序：甲在 7 号端口开了回声服务，乙发 one、two、three，收回 echo one…；发到没人听的 9999 号端口，甲回一张 ICMP“端口不可达”。在会丢包的线上发 20 个数据报只收到 17 个——UDP 不管。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 net.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>算出 UDP 校验和要加的“伪首部”（源 IP、目的 IP、协议 17、长度），和 <code>udp_ck</code> 对答案；给回声服务器加一个计数器，用 <code>nc -u 127.0.0.1 端口</code> 对一个真的 Python UDP 服务器发几行字。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>端口号 <span class="en" data-say="port number">port number</span></b>电脑上程序的门牌号，0～65535。</div>
+    <div data-l="1"><b>用户数据报协议 <span class="en" data-say="UDP">UDP</span></b>像寄明信片：不打招呼、不重寄。</div>
+    <div data-l="1"><b>回声 <span class="en" data-say="echo">echo</span></b>收到什么就回什么的服务，常用来测试。</div>
+    <div data-l="2"><b>复用和分用 <span class="en" data-say="multiplexing, demultiplexing">multiplexing / demultiplexing</span></b>好几个进程共用网络层发出去；收到后按端口交给对的进程。</div>
+    <div data-l="2"><b>伪首部 <span class="en" data-say="pseudo-header">pseudo-header</span></b>只用来算校验和、不发送的 12 字节。</div>
+    <div data-l="2"><b>临时端口 <span class="en" data-say="ephemeral port">ephemeral port</span></b>客户端连别人时系统临时给的端口。</div>
+    <div data-l="3"><b>反射放大 <span class="en" data-say="reflection amplification">reflection amplification</span></b>伪造源地址，让大回答砸向受害者。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>IP 地址找电脑，端口号找程序。UDP 像明信片：8 个字节的首部，写好就寄，丢了乱了都不管，所以快。</div>
+    <div><i>第二层带走</i>复用和分用；熟知 0～1023、登记 1024～49151、临时 49152～65535；UDP 首部四个 16 位字段，长度含首部；校验和加 12 字节伪首部、反码相加取反；面向报文、无连接、无拥塞控制。</div>
+    <div><i>第三层带走</i>不握手就能伪造源地址，于是有反射放大；内核和中间盒难改，新协议 QUIC 借 UDP 的壳；NAT 靠超时忘掉 UDP 映射。</div>
+  </div>
+</section>

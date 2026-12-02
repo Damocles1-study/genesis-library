@@ -1,0 +1,215 @@
+<section class="chap" id="c6" data-vol="卷二 · 句">
+  <div class="chead">
+    <div class="big">树</div>
+    <div>
+      <div class="no">卷二 · 第六章</div>
+      <h2>抽象语法树和报错</h2>
+      <dl><dt>讲什么</dt><dd>语法树里的废话；抽象语法树只留意思；用一张优先级表代替很多层文法（优先级爬山、Pratt 分析）；算符优先分析；出错以后怎样接着读；好的错误信息；写回源代码；无损语法树；主线第 6 步：岛语的完整分析器</dd><dt>装置</dt><dd>语法树和抽象语法树；改一改优先级</dd></dl>
+      <div class="crs" data-c="编译 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c6-1">第一层 · 35 分钟</a><a data-l="2" href="#c6-2">第二层 · 60 分钟</a><a data-l="3" href="#c6-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>第三章那棵树，一个数上面摞了 F、T、E 三层，好啰嗦。</span></div>
+    <div class="l"><i class="j">舅</i><span>那三层只是为了定先后算什么。树一旦画好，就可以把它们剪掉，只留意思。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出语法树和抽象语法树的区别，把一个算式画成抽象语法树。</li>
+      <li><span class="lg lg1">一</span>用一张“谁先算”的分数表分析算式，改分数看看树怎样变。</li>
+      <li><span class="lg lg1">一</span>说出编译器遇到错误为什么不马上停下，以及它怎样接着读。</li>
+      <li><span class="lg lg2">二</span>设计一种语言的抽象语法树；写出优先级爬山和 Pratt 分析；求 FIRSTVT 和 LASTVT、构造算符优先关系表；说出四种出错恢复办法。</li>
+      <li><span class="lg lg3">三</span>说出 Pratt 1973 年的论文、clang 的表达式分析，以及“无损语法树”在格式化工具和编辑器里的用处。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c6-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第三、四章</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>剪掉废话</h3>
+      <p>按第三章的分层文法，<code>(1 + 2) * 3</code> 的语法树里有很多“只为了分层”的结点：每个数上面都摞着 F、T、E；括号也各占一片叶子。可是编译器后面要做的事，只关心<b>意思</b>：“1 加 2，结果乘以 3”。</p>
+      <p>把这些废话剪掉，只留下运算和运算的对象，得到的树叫<b>抽象语法树</b>（英文缩写 AST）：</p>
+      <ul class="plain">
+        <li>每个运算是一个结点，它的孩子是参加运算的东西。</li>
+        <li>括号不见了：先算什么，已经画在树的形状里。</li>
+        <li>分号、大括号、关键字也不见了：<code>while</code> 语句就是一个“循环”结点，下面挂着“条件”和“循环体”两个孩子。</li>
+      </ul>
+      <div class="fig" id="astFig">
+        <div class="fig-label">装置 · 第六章 · 一</div>
+        <h4>语法树和抽象语法树</h4>
+        <p class="how">写一个算式（可以有 + − × ÷、括号、负号，乘号写 *，除号写 /）。上面是按分层文法画的完整语法树，下面是抽象语法树。比一比结点个数。</p>
+        <input class="tx" type="text" value="(1 + 2) * 3" aria-label="算式" spellcheck="false">
+        <div class="kv"></div>
+        <div class="scroll-x"><svg class="tree" data-k="pt"></svg></div>
+        <div class="scroll-x"><svg class="tree" data-k="ast"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>一张谁先算的分数表</h3>
+      <p>第三章用很多层文法来定“谁先算”，第四章说每一层要一个小助手。如果运算符很多（岛语有 13 个二元运算符），就要十几层，十几个小助手。有个更省事的办法：给每个运算符打一个分数，分数越高越先算。</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>分数</th><th>运算符</th></tr>
+          <tr><td>6</td><td><code>* / %</code></td></tr>
+          <tr><td>5</td><td><code>+ -</code></td></tr>
+          <tr><td>4</td><td><code>== != &lt; &lt;= &gt; &gt;=</code></td></tr>
+          <tr><td>2</td><td><code>and</code></td></tr>
+          <tr><td>1</td><td><code>or</code></td></tr>
+        </table>
+      </div>
+      <p>分析的时候，只用一个小助手。它读一个数，然后看后面的运算符：如果分数够高，就把它收下，再去读右边；而右边那一段<b>只肯接分数比它更高的运算符</b>。所以 <code>1 + 2 * 3</code> 里，加号右边的那一段把 <code>2 * 3</code> 整个吞下去（乘号分数更高），而 <code>8 - 4 - 2</code> 里，第一个减号右边只吞一个 4（第二个减号分数一样，不够“更高”），于是从左往右算。这个办法叫<b>优先级爬山</b>，主线第 6 步的岛语分析器就是这样分析算式的。</p>
+      <div class="fig" id="precFig">
+        <div class="fig-label">装置 · 第六章 · 二</div>
+        <h4>改一改优先级</h4>
+        <p class="how">改下面四个运算符的分数，或者把某个运算符改成“从右往左”，看同一个算式的抽象语法树和结果怎样变。比如让加号比乘号分数高，1 + 2 * 3 就成了 9。</p>
+        <input class="tx" type="text" value="1 + 2 * 3 - 4 - 1" aria-label="算式" spellcheck="false">
+        <div class="row" data-k="ctl"></div>
+        <div class="scroll-x"><svg class="tree"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>出了错，接着读</h3>
+      <p>老师批改作文，不会看到第一个错别字就把本子扔回来，而是把整篇的错都圈出来。编译器也一样：发现一个错误，记下来，然后<b>想办法接着读</b>，一次报出尽可能多的错误，省得你改一个、编译一次、再改一个。</p>
+      <p>最常用的办法很简单：出错以后，<b>往后跳，跳到一个“安全”的地方</b>，比如下一个分号后面，或者下一个 <code>if</code>、<code>while</code> 的前面，然后假装什么都没发生，接着分析。主线这一步的分析器读一个有三处错的岛语程序，一次报出了三处：</p>
+<pre class="out">第 2 行第 16 列：这里应该是一个值（数、名字、括号……），却看到了“;”
+第 4 行第 5 列：这里应该是 分号，却看到了“while”
+第 5 行第 37 列：这里应该是 “{”，却看到了“puts”</pre>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《一块一块》第十部的小蟒报错时，先用 Python 的英文格式说出错误的种类和行号，再用中文解释一遍。好的错误信息要说清三件事：<b>在哪儿</b>（第几行第几列）、<b>看到了什么</b>、<b>本来该是什么</b>。上面那三句都做到了。</p>
+      </div>
+      <div class="task" data-id="lang-t6a">
+        <div class="th"><b>画一棵 while 的树</b></div>
+        <div class="tb"><p>在纸上画出下面这段岛语的抽象语法树（“循环”结点下面挂“条件”和“循环体”，循环体是一个“块”，块下面挂两句）：<br><code>while i &lt; 10 { print(i * i); i = i + 1; }</code><br>数一数一共几个结点。然后下载主线第 6 步的程序，把这段放进 <code>main</code> 里，用 <code>show_ast</code> 打印出来对一对。</p></div>
+      </div>
+      <div class="pass" data-id="lang-q6a">
+        <div class="qq" data-a="1"><p>抽象语法树里还有括号吗？</p><ol><li>有，每对括号一个结点</li><li>没有：先算什么已经画在树的形状里</li><li>只有圆括号</li></ol><p class="ex">括号只是写给人看、告诉分析器怎样分组的。</p></div>
+        <div class="qq" data-a="0"><p>优先级爬山里，加号右边那一段肯接什么样的运算符？</p><ol><li>分数比加号更高的</li><li>分数一样的</li><li>任何运算符</li></ol><p class="ex">所以 2 * 3 被整个吞进加号右边。</p></div>
+        <div class="qq" data-in="9"><p>如果加号的分数比乘号高，1 + 2 * 3 等于几？</p><p class="ex">先算 1 + 2 = 3，再乘 3。</p></div>
+        <div class="qq" data-a="2"><p>编译器发现第一个错误以后，通常会？</p><ol><li>马上停下</li><li>把错的那行删掉</li><li>记下来，跳到安全的地方接着读</li></ol><p class="ex">一次报出更多错误。</p></div>
+        <div class="qq" data-a="1"><p>一条好的错误信息至少要说清什么？</p><ol><li>编译器的版本</li><li>在哪儿、看到了什么、本来该是什么</li><li>谁写的这行代码</li></ol><p class="ex">位置、实际、期望。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c6-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 抽象语法、算符优先分析、出错处理</span><span class="tm">约 60 分钟</span><span class="sum">具体语法和抽象语法；AST 的设计；在递归下降和 LR 的动作里建树；优先级爬山的算法；Pratt 分析的 nud 和 led；算符优先文法、FIRSTVT、LASTVT 和优先关系表；四种出错恢复。</span></div>
+    <div class="lyb">
+      <h3>抽象语法</h3>
+      <p><b>具体语法</b>是程序员写的样子（第三章的文法），<b>抽象语法</b>只描述结构，比如 <code>Exp = Num(int) | Bin(op, Exp, Exp) | Call(Exp, Exp*)</code>。同一个抽象语法可以有多种具体写法（<code>a+b</code>、<code>(a)+(b)</code>）。主线的 <code>Node</code> 一共用了十九种结点：<code>Program Fn Var Block If While Return Break Continue Assign ExprStmt Num Str Bool Name Bin Un Call Index</code>，每个结点记着行号，后面报错要用。设计 AST 的原则：后面的阶段要用的信息一样不少（行号、字面量的值、声明的类型），只为分析服务的东西一样不留。</p>
+      <p>在递归下降里，每个函数返回它认出来的那棵子树；在 LR 分析器里，每条产生式的语义动作在归约时用孩子的值建一个新结点（bison 里写成 <code>$$ = mk_bin('+', $1, $3)</code>），下一章的语法制导翻译会系统地讲这件事。</p>
+      <h3>优先级爬山</h3>
+<pre class="code">def expr(minp):
+    left = unary()
+    while 下一个是二元运算符 op 且 prec[op] &gt;= minp:
+        收下 op
+        right = expr(prec[op] + 1)      # 右结合时用 prec[op]
+        left = Bin(op, left, right)
+    return left</pre>
+      <p>每个记号只被收下一次，所以是线性时间。要点在递归调用的参数：左结合用 <code>prec + 1</code>（右边不许再出现同级运算符），右结合用 <code>prec</code>。一元运算符在 <code>unary()</code> 里处理：岛语的负号优先级最高（<code>-x * y</code> 是 <code>(-x) * y</code>），而 <code>not</code> 比比较运算低（<code>not a == b</code> 是 <code>not (a == b)</code>），所以主线写成 <code>Un('not', expr(3))</code>。</p>
+      <p><b>Pratt 分析</b>是同一个想法的另一种组织：每个记号带两个函数，<b>nud</b>（它出现在开头时怎样分析，比如数、负号、左括号）和 <b>led</b>（它出现在中间、左边已经有一个表达式时怎样分析，比如二元运算符、函数调用的左括号、下标的左方括号），再配一个“结合力”数值。加新运算符只要在表里注册一行，所以很多手写的分析器（V8 的部分代码、rust-analyzer、很多教学解释器）用它。</p>
+      <h3>算符优先分析</h3>
+      <p>这是更早的一种自底向上方法（弗洛伊德 1963），不少编译原理课仍会考。<b>算符文法</b>：没有 ε 产生式，任何产生式右部都没有两个相邻的非终结符。对两个终结符 <i>a</i>、<i>b</i> 定义三种关系：<i>a</i> ≐ <i>b</i>（同时归约，如 ( ≐ )）、<i>a</i> ⋖ <i>b</i>（<i>b</i> 先归约）、<i>a</i> ⋗ <i>b</i>（<i>a</i> 先归约）。任意两个终结符之间至多一种关系，就是<b>算符优先文法</b>。</p>
+      <ul class="plain">
+        <li>FIRSTVT(<i>P</i>)：<i>P</i> 推出的串里第一个终结符（允许它前面有一个非终结符）。LASTVT(<i>P</i>)：最后一个终结符（允许它后面有一个非终结符）。</li>
+        <li>产生式里 …<i>a Q</i>… ⇒ <i>a</i> ⋖ FIRSTVT(<i>Q</i>) 的每个元素；…<i>Q b</i>… ⇒ LASTVT(<i>Q</i>) 的每个元素 ⋗ <i>b</i>；…<i>a b</i>… 或 …<i>a Q b</i>… ⇒ <i>a</i> ≐ <i>b</i>。再加上 # ⋖ FIRSTVT(<i>S</i>)、LASTVT(<i>S</i>) ⋗ #。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 经典</div>
+        <p>文法 <i>E</i> → <i>E</i> + <i>T</i> | <i>T</i>，<i>T</i> → <i>T</i> * <i>F</i> | <i>F</i>，<i>F</i> → ( <i>E</i> ) | i。求各非终结符的 FIRSTVT 和 LASTVT，并写出 + 和 * 之间、+ 和 + 之间的优先关系。</p>
+        <details><summary>看解答</summary><div>
+          <p>FIRSTVT(<i>F</i>) = { (, i }，FIRSTVT(<i>T</i>) = { *, (, i }，FIRSTVT(<i>E</i>) = { +, *, (, i }。LASTVT(<i>F</i>) = { ), i }，LASTVT(<i>T</i>) = { *, ), i }，LASTVT(<i>E</i>) = { +, *, ), i }。</p>
+          <p>由 <i>E</i> → <i>E</i> + <i>T</i>：+ ⋖ FIRSTVT(<i>T</i>)，所以 + ⋖ *（乘法先归约）；LASTVT(<i>E</i>) ⋗ +，所以 + ⋗ +（左结合：左边的加法先归约）、* ⋗ +。由 <i>T</i> → <i>T</i> * <i>F</i>：* ⋖ (、* ⋖ i，* ⋗ *。</p>
+          <p>算符优先分析只比较终结符，归约时不管非终结符叫什么（只认“最左素短语”），所以它分析得快、表小，但能处理的文法少，也可能接受一些本不合法的句子。今天主要在讲优先级思想时提到它。</p>
+        </div></details>
+      </div>
+      <h3>出错恢复的四种办法</h3>
+      <ul class="plain">
+        <li><b>恐慌模式</b>：丢弃记号，直到遇到一个同步记号（分号、右大括号、语句开头的关键字），再弹出相应的分析状态。最常用，主线用的就是它。</li>
+        <li><b>短语层恢复</b>：在出错点做局部修补，比如插入一个缺的分号、删掉一个多的逗号，再继续。clang 的“fix-it 提示”就是把这种修补告诉你。</li>
+        <li><b>错误产生式</b>：把常见的错误写进文法（比如 <code>stmt → expr error</code>），yacc 的 <code>error</code> 记号就是这个用途。</li>
+        <li><b>全局纠正</b>：找一个改动最少的、能通过分析的程序。理论上漂亮，太慢，几乎不用。</li>
+      </ul>
+      <p>要小心<b>连锁错误</b>：恢复得不好，一个真错误会引出几十个假错误。常见对策：一个错误之后的几个记号内不再报新错误；一个语句只报第一个错误。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：看 clang 怎样报错和修补</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+          <p>写一个有三处错的 <code>bad.c</code>：</p>
+<pre class="code">int main(void) {
+    int x = 3
+    if (x &gt; 2 { x = 1; }
+    return x +;
+}</pre>
+<pre class="sh">% clang -fsyntax-only bad.c</pre>
+          <p>clang 一次报出三个错误，第一个会说 <code>expected ';' at end of declaration</code>，并在下一行画出建议插入分号的位置（fix-it）；第二个指出 <code>if</code> 少了右括号，还会用 <code>note</code> 指向配对的左括号。再试试 Python 3.10 以上的报错：<code>print("a" "b" 1)</code>、括号不配对，看它怎样猜你的本意。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>用 Pratt 分析（或优先级爬山）怎样同时支持：二元减号和一元负号、右结合的乘方 <code>**</code>、函数调用 <code>f(x)</code> 和下标 <code>a[i]</code>？</p>
+        <details><summary>看要点</summary><div><p>减号：nud 是一元负号（分析一个高结合力的表达式后取负），led 是二元减法。乘方：led 里递归时用自己的结合力而不是加一，实现右结合，并且让它比一元负号结合力高（<code>-2**2</code> 是 −4，Python 就是这样）。调用和下标：左括号、左方括号的 led 结合力最高（后缀），led 里分析参数列表或下标表达式，再要求对应的右括号。关键是把“开头时的意思”和“中间时的意思”分开。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q6b">
+        <div class="qq" data-a="1"><p>优先级爬山里，让运算符右结合的办法是？</p><ol><li>递归时用 prec + 1</li><li>递归时用 prec</li><li>不递归</li></ol><p class="ex">右边允许再出现同级运算符，就从右往左结合了。</p></div>
+        <div class="qq" data-a="0"><p>Pratt 分析里 led 是指？</p><ol><li>记号出现在中间、左边已有表达式时的分析方法</li><li>记号出现在开头时的分析方法</li><li>词法分析器</li></ol><p class="ex">nud 管开头，led 管中间。</p></div>
+        <div class="qq" data-a="2"><p>例题文法里 + 和 * 的关系是？</p><ol><li>+ ⋗ *</li><li>+ ≐ *</li><li>+ ⋖ *</li></ol><p class="ex">+ ⋖ FIRSTVT(T)，* 在其中：乘法先归约。</p></div>
+        <div class="qq" data-a="1"><p>clang 的 fix-it 提示属于哪种出错恢复？</p><ol><li>恐慌模式</li><li>短语层恢复</li><li>全局纠正</li></ol><p class="ex">在出错点做局部修补。</p></div>
+        <div class="qq" data-in="3"><p>主线第 6 步分析一个有三处错的岛语程序，报出几处？</p><p class="ex">恐慌模式恢复以后，三处都报出来了。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c6-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">Pratt、clang、无损语法树</span><span class="tm">约 20 分钟</span><span class="sum">普拉特 1973 年的论文和后来的重新发现；clang 怎样分析二元表达式；Roslyn 的红绿树和 rust-analyzer 的无损语法树；Python 的 ast.unparse。</span></div>
+    <div class="lyb">
+      <h3>普拉特的论文</h3>
+      <p>1973 年，沃恩·普拉特在 POPL 会议上发表了《自顶向下的运算符优先级》：把语法知识挂在记号上，而不是写在产生式里。这篇论文沉寂了很多年，2007 年道格拉斯·克罗克福德用它写了一个 JavaScript 的分析器并撰文介绍，才重新流行起来。今天它几乎是手写表达式分析器的标准写法。</p>
+      <h3>clang 的表达式</h3>
+      <p>clang 分析 C 表达式时，先用递归下降读一个“一元表达式”（含前缀运算符、后缀的调用和下标），再进入一个按优先级循环的函数（<code>ParseRHSOfBinaryExpression</code>）：C 有十几级优先级（逗号、赋值、条件、逻辑或……乘除），都放在一张表里，赋值和条件运算符右结合。这正是第二层的优先级爬山，只是处理了更多特殊情况（比如 <code>a ? b : c</code> 的中间部分）。</p>
+      <div class="story"><h5>一个空格都不丢的树</h5><p>编译器的 AST 可以丢掉空格和注释，可是代码格式化工具、重构工具和编辑器不行：它们改完以后，要把文件原样写回去，你的注释和排版都得在。微软的 C# 编译器 Roslyn 用“红绿树”：绿树是不可变的、带着所有空白和注释（叫“琐碎信息”）的完整语法树，可以在多次编辑之间共享；红树是按需建在绿树外面、带着父指针和绝对位置的一层薄壳。rust-analyzer 的 rowan 库、Swift 的 SwiftSyntax 用的是同样的思路，叫<b>无损语法树</b>。</p></div>
+      <h3>写回源代码</h3>
+      <p>主线的 <code>unparse</code> 把 AST 写回岛语，括号只加在需要的地方：子表达式的优先级比所在位置要求的低，才加括号。Python 3.9 起标准库也有 <code>ast.unparse</code>，做的是同一件事；“写回去再分析一遍，得到同一棵树”是测试分析器最便宜的办法之一，主线第 6 步就是这样检查的。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>V. R. Pratt, “Top Down Operator Precedence”, POPL 1973；D. Crockford, “Top Down Operator Precedence”, 2007（网上公开）。</li>
+          <li>R. W. Floyd, “Syntactic Analysis and Operator Precedence”, <i>JACM</i>, 1963；陈火旺等,《程序设计语言编译原理》（算符优先分析）。</li>
+          <li>clang 源码 <code>clang/lib/Parse/ParseExpr.cpp</code>；Roslyn 的 “Persistence, Facades and Roslyn’s Red-Green Trees”（E. Lippert 的博客）；rust-analyzer 的 syntax 文档。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q6c">
+        <div class="qq" data-a="1"><p>Pratt 分析把语法知识挂在哪里？</p><ol><li>产生式上</li><li>记号上</li><li>符号表里</li></ol><p class="ex">每个记号带 nud、led 和结合力。</p></div>
+        <div class="qq" data-a="2"><p>格式化工具为什么需要无损语法树？</p><ol><li>为了更快</li><li>为了生成机器码</li><li>要保留空白和注释，原样写回文件</li></ol><p class="ex">普通的 AST 把它们丢了。</p></div>
+        <div class="qq" data-a="0"><p>“写回去再分析一遍得到同一棵树”可以用来？</p><ol><li>便宜地测试分析器和写回程序</li><li>证明程序没有错误</li><li>优化程序</li></ol><p class="ex">主线第 6 步的 same_tree 检查。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="6">
+    <div class="mh"><b>主线 · 第 6 步</b><span>语法树</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>Node、Parser（递归下降 + 优先级爬山）、parse、unparse、出错以后接着读</i></p>
+      <p><code>Parser</code> 给整个岛语写分析器：声明和语句用递归下降，一个函数管一种结构；表达式用“优先级爬山”，<code>BINOP</code> 表里数越大越先算，右边只吃优先级更高的，所以减法是左结合的。结果是一棵抽象语法树（<code>Node</code>）。<code>unparse</code> 把树写回源代码，括号只加在需要的地方，写回去再读一遍树一模一样。出错时 <code>sync</code> 跳到分号或下一个语句接着读，一个有三处错的程序一次报出 3 处。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>给岛语加上 <code>for i in 0..10 { }</code> 语句和三元运算 <code>a if c else b</code>，改分析器和 <code>unparse</code>；用第 3 步的 <code>generate</code> 生成一千个随机算式，检查 <code>unparse(parse(s))</code> 再读一遍得到同一棵树；给每个 <code>Node</code> 记下列号，让报错指出精确的位置。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>抽象语法树 <span class="en" data-say="abstract syntax tree">AST</span></b>只留运算和运算对象、剪掉括号和分层的树。</div>
+    <div data-l="1"><b>优先级 <span class="en" data-say="precedence">precedence</span></b>运算符的分数，越高越先算。</div>
+    <div data-l="1"><b>出错恢复 <span class="en" data-say="error recovery">error recovery</span></b>发现错误以后想办法接着分析。</div>
+    <div data-l="2"><b>优先级爬山 <span class="en" data-say="precedence climbing">precedence climbing</span></b>用一张优先级表和一个递归函数分析表达式。</div>
+    <div data-l="2"><b>恐慌模式 <span class="en" data-say="panic mode">panic mode</span></b>丢弃记号直到遇到同步记号。</div>
+    <div data-l="2"><b>算符优先文法 <span class="en" data-say="operator precedence grammar">operator precedence grammar</span></b>任意两个终结符之间至多一种优先关系的算符文法。</div>
+    <div data-l="3"><b>无损语法树 <span class="en" data-say="lossless syntax tree">lossless syntax tree</span></b>连空白和注释都保留的语法树。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>树画好了就剪掉废话；一张分数表代替一层层文法；出错了记下来，跳到安全的地方接着读。</div>
+    <div><i>第二层带走</i>AST 只留后面要用的；爬山时左结合用 prec + 1；FIRSTVT、LASTVT 定算符优先关系；恐慌模式最常用，小心连锁错误。</div>
+    <div><i>第三层带走</i>Pratt 把语法挂在记号上；编辑器要无损的树；写回再分析是最便宜的测试。</div>
+  </div>
+</section>

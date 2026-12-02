@@ -1,0 +1,228 @@
+<section class="chap" id="c4" data-vol="卷二 · 句">
+  <div class="chead">
+    <div class="big">降</div>
+    <div>
+      <div class="no">卷二 · 第四章</div>
+      <h2>自顶向下分析</h2>
+      <dl><dt>讲什么</dt><dd>一条规则一个小助手（递归下降）；看一眼下一个记号就选规则；左递归为什么会转圈、怎样改；提取左因子；FIRST 和 FOLLOW；LL(1) 文法的条件；分析表和表驱动的分析器；出错以后怎样同步；ANTLR 和真实编译器里的递归下降；主线第 4 步</dd><dt>装置</dt><dd>递归下降的小助手们；FIRST、FOLLOW 和 LL(1) 表</dd></dl>
+      <div class="crs" data-c="编译 形式 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c4-1">第一层 · 40 分钟</a><a data-l="2" href="#c4-2">第二层 · 60 分钟</a><a data-l="3" href="#c4-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>有了文法，编译器怎样知道一串记号是哪棵树？</span></div>
+    <div class="l"><i class="j">舅</i><span>一种办法是从树根往下猜：先假设它是个“程序”，程序里有函数，函数里有语句……一路猜到叶子，每猜一步就和记号对一对。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出递归下降是怎样“一条规则一个小助手”地分析句子的，跟着装置走一遍。</li>
+      <li><span class="lg lg1">一</span>说出左递归的规则为什么会让小助手转圈，怎样改成循环。</li>
+      <li><span class="lg lg2">二</span>算 FIRST 和 FOLLOW 集合，判断文法是不是 LL(1)，消除左递归、提取左因子，填 LL(1) 分析表，用表驱动的方法分析句子。</li>
+      <li><span class="lg lg2">二</span>把 EBNF 文法写成递归下降的代码。</li>
+      <li><span class="lg lg3">三</span>说出 LL(<i>k</i>)、ANTLR 的 LL(*)，以及 clang、GCC、Go 为什么都用手写的递归下降。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c4-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：小蟒里的函数和 while；《链与树》第七章的递归更好</span><span class="tm">约 40 分钟</span></div>
+    <div class="lyb">
+      <h3>一条规则一个小助手</h3>
+      <p>想象有一队小助手，每人只认一种东西：</p>
+      <ul class="plain">
+        <li>“算式”助手：认一串项，中间用 + 或 − 连着。</li>
+        <li>“项”助手：认一串因子，中间用 × 或 ÷ 连着。</li>
+        <li>“因子”助手：认一个数，或者一对括号括住的一个算式。</li>
+      </ul>
+      <p>要分析 <code>2 * (3 + 4)</code>，就把整串记号交给“算式”助手。它说：“我先请‘项’助手认一个项。”项助手说：“我先请‘因子’助手认一个因子。”因子助手看一眼下一个记号是 2，是数，收下，回去报告。项助手接着看：下一个是 ×，那后面还有一个因子，再请因子助手。这次因子助手看到左括号，就收下左括号，<b>又请算式助手</b>去认括号里面的 3 + 4……</p>
+      <p>每个助手就是一个函数，函数里又调用别的函数，甚至调用自己。从树根“算式”开始一路往下，这种分析办法叫<b>递归下降</b>。主线第 6 步的岛语分析器就是这样写的：一个函数管一种语句。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《链与树》第七章讲过递归：函数调用自己，每调一次就在栈上叠一层，做完一层撤一层。下面的装置里，左边那一摞就是这个调用栈：谁正在干活、谁在等着下属回来报告，一目了然。</p>
+      </div>
+      <div class="fig" id="rdFig">
+        <div class="fig-label">装置 · 第四章 · 一</div>
+        <h4>递归下降的小助手们</h4>
+        <p class="how">选一个算式，点“下一步”。左边是小助手们叠成的一摞（最上面那个正在干活，下面的在等它回来报告），右边的记号里，灰色的已经收下了，高亮的是“下一个”。每个助手做完，会带着算出的值回去报告。</p>
+        <div class="row"><select aria-label="选一个算式"><option>2 * (3 + 4)</option><option>8 - 4 - 2</option><option>1 + 2 * 3</option><option>-(5 - 7) * 3</option><option>2 * (3 +</option></select><button class="btn pri" data-x="step">下一步</button><button class="btn" data-x="all">走完</button></div>
+        <div class="grid2"><div><b style="font-size:13px">调用栈</b><div class="stackv" data-k="stack"></div></div><div><b style="font-size:13px">记号</b><div class="toks" data-k="toks"></div></div></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>看一眼就知道</h3>
+      <p>注意小助手们从来不用“试一试，不行再退回来”：因子助手只看<b>下一个记号</b>就知道该怎么做：是数，就收下；是左括号，就去认括号里的算式；是负号，就收下负号再认一个因子；都不是，就报错。只看一个记号就能选对规则，这样的文法叫 <b>LL(1)</b> 文法（第一个 L 是从左往右读，第二个 L 是最左推导，1 是往前看一个记号）。</p>
+
+      <h3>左递归会转圈</h3>
+      <p>上一章的分层文法里有一条 <code>E -&gt; E + T</code>。照着写成小助手：“算式助手要认一个算式，先……请算式助手认一个算式”。它一上来就请自己，自己又一上来请自己……没完没了，直到栈被撑爆。规则的右边第一个就是自己，这叫<b>左递归</b>。</p>
+      <p>改法是换个说法：“算式，就是一个项，后面跟着零个或多个‘+ 项’”。写成小蟒那样的循环：</p>
+<pre class="code">def 算式():
+    值 = 项()
+    while 下一个记号是 + 或 -:
+        收下这个符号
+        右边 = 项()
+        值 = 值 + 右边   （或者减）
+    return 值</pre>
+      <p>意思没变，还是从左往右算，可是不会转圈了。</p>
+      <div class="fig" id="ffFig">
+        <div class="fig-label">装置 · 第四章 · 二</div>
+        <h4>FIRST、FOLLOW 和 LL(1) 表</h4>
+        <p class="how">框里是一套文法（每行一条，ε 表示空，可以直接不写）。装置算出每个非终结符的 FIRST 集合（它开头可能是哪些记号）和 FOLLOW 集合（它后面可能跟哪些记号），再填出 LL(1) 分析表：一格里挤了两条规则就标红，说明“看一眼”不够用了。先看左递归的版本有多少红格，再换成改好的版本。</p>
+        <textarea class="code-in" spellcheck="false" aria-label="文法" style="min-height:6em"></textarea>
+        <div class="row"><button class="btn" data-g="0">左递归的算式文法</button><button class="btn" data-g="1">改好的</button><button class="btn" data-g="2">if 语句（有公共前缀）</button></div>
+        <div class="scroll-x" data-k="sets"></div>
+        <div class="scroll-x" data-k="table"></div>
+        <div class="row"><label>分析一句：<input class="tx" type="text" data-k="in" value="n + n * n" style="max-width:14rem" spellcheck="false"></label></div>
+        <div class="scroll-x" data-k="trace"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="lang-t4a">
+        <div class="th"><b>给小助手们加一条规矩</b></div>
+        <div class="tb"><p>岛语的比较 <code>a &lt; b</code> 比加减更晚算。在纸上给小助手们加一个“比较”助手，写出它的样子（它请算式助手认左边；如果下一个记号是 <code>&lt;</code> 或 <code>==</code>，收下再请算式助手认右边）。然后在装置二里把下面这套文法贴进去，看有没有红格：<br><code>C -&gt; E C2</code>，<code>C2 -&gt; &lt; E | ε</code>，<code>E -&gt; n E2</code>，<code>E2 -&gt; + n E2 | ε</code>。</p></div>
+      </div>
+      <div class="pass" data-id="lang-q4a">
+        <div class="qq" data-a="1"><p>递归下降里，每个“小助手”在程序里是？</p><ol><li>一个变量</li><li>一个函数</li><li>一个记号</li></ol><p class="ex">一条规则一个函数。</p></div>
+        <div class="qq" data-a="0"><p>因子助手看到下一个记号是左括号，会怎么做？</p><ol><li>收下左括号，请算式助手认里面的算式，再收下右括号</li><li>报错</li><li>跳过它</li></ol><p class="ex">括号里又是一个完整的算式。</p></div>
+        <div class="qq" data-a="2"><p><code>E -&gt; E + T</code> 照着写成函数会怎样？</p><ol><li>正常工作</li><li>算错</li><li>一上来就调用自己，转圈直到栈撑爆</li></ol><p class="ex">左递归。</p></div>
+        <div class="qq" data-in="1"><p>LL(1) 里的 1 是往前看几个记号？</p><p class="ex">看一眼下一个记号就选规则。</p></div>
+        <div class="qq" data-a="1"><p>把左递归改成循环以后，8 − 4 − 2 还是从左往右算吗？</p><ol><li>不是了</li><li>是：循环里每认一个项就马上和前面的结果算</li></ol><p class="ex">值 = 值 − 右边，一圈一圈往右走。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c4-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 自顶向下语法分析</span><span class="tm">约 60 分钟</span><span class="sum">带回溯的自顶向下分析为什么不用；FIRST 和 FOLLOW 的定义与算法；LL(1) 的充要条件；消除直接和间接左递归；提取左公因子；预测分析表的构造；表驱动的预测分析器；同步集合做出错恢复；完整例题。</span></div>
+    <div class="lyb">
+      <h3>为什么要“预测”</h3>
+      <p>最朴素的自顶向下分析是带回溯的：对 <i>A</i> 的每条产生式挨个试，失败就退回去。它能处理很多文法，但最坏是指数时间，而且已经执行的语义动作很难撤销。所以编译器用<b>预测分析</b>：只看下一个记号（向前看符号）就唯一确定用哪条产生式。</p>
+      <h3>FIRST 和 FOLLOW</h3>
+      <ul class="plain">
+        <li>FIRST(α)：α 能推导出的串的第一个终结符的集合；若 α ⇒<sup>*</sup> ε，ε 也在其中（主线用单独的 nullable 记录）。</li>
+        <li>FOLLOW(<i>A</i>)：在某个句型里紧跟在 <i>A</i> 后面的终结符的集合；开始符号的 FOLLOW 含输入结束符 $。</li>
+      </ul>
+      <p>算法都是“反复应用规则直到不再变化”（不动点）：</p>
+      <ol class="plain">
+        <li>FIRST：对 <i>X</i> → <i>Y</i><sub>1</sub>…<i>Y<sub>k</sub></i>，把 FIRST(<i>Y</i><sub>1</sub>) 加进 FIRST(<i>X</i>)；若 <i>Y</i><sub>1</sub> 可空，再加 FIRST(<i>Y</i><sub>2</sub>)……都可空则 <i>X</i> 可空。</li>
+        <li>FOLLOW：对 <i>A</i> → α<i>B</i>β，把 FIRST(β)（去掉 ε）加进 FOLLOW(<i>B</i>)；若 β 可空（或为空），把 FOLLOW(<i>A</i>) 加进 FOLLOW(<i>B</i>)。</li>
+      </ol>
+      <h3>LL(1) 的条件</h3>
+      <p>文法是 LL(1) 的，当且仅当对每个 <i>A</i> → α | β：（1）FIRST(α) ∩ FIRST(β) = ∅；（2）α、β 至多一个能推出 ε；（3）若 β ⇒<sup>*</sup> ε，则 FIRST(α) ∩ FOLLOW(<i>A</i>) = ∅。等价地：按下面的方法填表，没有一格有两条产生式。LL(1) 文法一定不二义、没有左递归。</p>
+      <h3>改写文法</h3>
+      <ul class="plain">
+        <li><b>消除直接左递归</b>：<i>A</i> → <i>A</i>α<sub>1</sub> | … | β<sub>1</sub> | … 改成 <i>A</i> → β<sub>1</sub><i>A</i>′ | …，<i>A</i>′ → α<sub>1</sub><i>A</i>′ | … | ε（主线 <code>remove_left_recursion</code>）。</li>
+        <li><b>消除间接左递归</b>（<i>A</i> → <i>B</i>…，<i>B</i> → <i>A</i>…）：把非终结符排成 <i>A</i><sub>1</sub>…<i>A<sub>n</sub></i>，对每个 <i>A<sub>i</sub></i>，把形如 <i>A<sub>i</sub></i> → <i>A<sub>j</sub></i>γ（<i>j</i> &lt; <i>i</i>）的产生式里的 <i>A<sub>j</sub></i> 用它的全部右部代入，再消除 <i>A<sub>i</sub></i> 的直接左递归。</li>
+        <li><b>提取左公因子</b>：<i>S</i> → if <i>E</i> then <i>S</i> | if <i>E</i> then <i>S</i> else <i>S</i> 改成 <i>S</i> → if <i>E</i> then <i>S</i> <i>S</i>′，<i>S</i>′ → else <i>S</i> | ε。注意改完 <i>S</i>′ 那一格仍有冲突（else 既在 FIRST(else <i>S</i>) 又在 FOLLOW(<i>S</i>′) 里）：悬空 else 是真的二义，提取左因子治不了，只能规定“选 else <i>S</i>”。</li>
+      </ul>
+      <h3>预测分析表和分析器</h3>
+      <p>对每条 <i>A</i> → α：对 FIRST(α) 里的每个终结符 <i>a</i>，<i>M</i>[<i>A</i>, <i>a</i>] = <i>A</i> → α；若 α 可空，对 FOLLOW(<i>A</i>) 里的每个 <i>b</i>（含 $），<i>M</i>[<i>A</i>, <i>b</i>] = <i>A</i> → α。分析器用一个栈，初始是 $ <i>S</i>：栈顶是终结符就和输入比较、相同则一起弹出（匹配）；是非终结符就查表，弹出它、把产生式右部<b>倒着</b>压栈；栈和输入都只剩 $ 时接受。主线第 4 步打印了 n + n * n 的完整过程，共 17 行。</p>
+      <p><b>出错恢复</b>：查表遇到空格时，可以跳过输入直到出现 FOLLOW(<i>A</i>) 里的记号再弹出 <i>A</i>（假装认完了 <i>A</i>），或跳到 FIRST(<i>A</i>) 里的记号重新开始。这些记号叫<b>同步集合</b>。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 经典</div>
+        <p>对文法 <i>E</i> → <i>E</i> + <i>T</i> | <i>T</i>，<i>T</i> → <i>T</i> * <i>F</i> | <i>F</i>，<i>F</i> → ( <i>E</i> ) | <i>n</i>：（1）消除左递归；（2）求各非终结符的 FIRST 和 FOLLOW；（3）构造 LL(1) 分析表；（4）分析 n + n * n。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）<i>E</i> → <i>T E</i>′，<i>E</i>′ → + <i>T E</i>′ | ε，<i>T</i> → <i>F T</i>′，<i>T</i>′ → * <i>F T</i>′ | ε，<i>F</i> → ( <i>E</i> ) | <i>n</i>。</p>
+          <p>（2）FIRST(<i>E</i>) = FIRST(<i>T</i>) = FIRST(<i>F</i>) = { (, n }；FIRST(<i>E</i>′) = { +, ε }；FIRST(<i>T</i>′) = { *, ε }。FOLLOW(<i>E</i>) = FOLLOW(<i>E</i>′) = { ), $ }；FOLLOW(<i>T</i>) = FOLLOW(<i>T</i>′) = { +, ), $ }；FOLLOW(<i>F</i>) = { *, +, ), $ }。</p>
+          <p>（3）<i>E</i>、<i>T</i>、<i>F</i> 只在 ( 和 n 两列有产生式；<i>E</i>′ 在 + 列是 + <i>T E</i>′，在 ) 和 $ 列是 ε；<i>T</i>′ 在 * 列是 * <i>F T</i>′，在 +、)、$ 列是 ε。没有冲突。和主线第 4 步打印的表一致。</p>
+          <p>（4）17 步，见主线第 4 步的输出；关键几步：读到 + 时栈顶是 <i>T</i>′，查 <i>M</i>[<i>T</i>′, +] = ε，弹出；栈顶 <i>E</i>′，查 <i>M</i>[<i>E</i>′, +] = + <i>T E</i>′。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：把 EBNF 直接写成代码</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+          <p>EBNF <code>E = T {("+"|"-") T}</code>，<code>T = F {("*"|"/") F}</code>，<code>F = num | "(" E ")" | "-" F</code>，一条规则一个函数，<code>{ }</code> 变成 <code>while</code>：</p>
+<pre class="code">import re
+def calc(s):
+    toks, i = re.findall(r'\d+|\S', s) + ['$'], 0
+    def peek(): return toks[i]
+    def eat(t=None):
+        nonlocal i
+        if t and toks[i] != t: raise SyntaxError(f'要 {t}，来的是 {toks[i]}')
+        i += 1; return toks[i - 1]
+    def E():
+        v = T()
+        while peek() in '+-':
+            v = v + T() if eat() == '+' else v - T()
+        return v
+    def T():
+        v = F()
+        while peek() in '*/':
+            v = v * F() if eat() == '*' else v // F()
+        return v
+    def F():
+        if peek() == '(':
+            eat('('); v = E(); eat(')'); return v
+        if peek() == '-':
+            eat(); return -F()
+        return int(eat())
+    v = E(); eat('$'); return v
+print(calc('8 - 4 - 2'), calc('2 * (3 + 4)'), calc('-(5 - 7) * 3'))</pre>
+<pre class="out">2 14 6</pre>
+          <p>注意 <code>v + T()</code> 里，<code>eat()</code> 先执行（收下符号），<code>T()</code> 后执行，Python 保证从左往右求值。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>不用任何库，写一个计算器，支持 + − × ÷、括号和一元负号。说说你怎样处理优先级和结合性。</p>
+        <details><summary>看要点</summary><div><p>两种标准答案：（1）上面的递归下降，每个优先级一个函数，同级用循环（左结合）；（2）调度场算法（迪杰斯特拉，两个栈：数栈和运算符栈，遇到优先级不高于栈顶的运算符就先算栈顶）。要主动提：一元负号和减号的区分（看前一个记号是不是数或右括号）、除以 0、整数除法向零还是向下取整、右结合的乘方怎样处理（递归调用自己而不是循环，或者调度场里遇到同级右结合运算符不弹栈）。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q4b">
+        <div class="qq" data-a="0"><p>FOLLOW(<i>E</i>′) 在例题里是？</p><ol><li>{ ), $ }</li><li>{ +, $ }</li><li>{ (, n }</li></ol><p class="ex">E′ 在 E 的末尾，FOLLOW(E′) = FOLLOW(E)。</p></div>
+        <div class="qq" data-a="2"><p>表驱动分析器展开产生式 <i>A</i> → <i>X Y Z</i> 时，怎样压栈？</p><ol><li>X Y Z，X 在栈顶下面</li><li>只压 X</li><li>倒着压：Z、Y、X，X 在栈顶</li></ol><p class="ex">下一个要匹配的是 X，所以 X 要在栈顶。</p></div>
+        <div class="qq" data-a="1"><p>一个 LL(1) 文法可能二义吗？</p><ol><li>可能</li><li>不可能</li></ol><p class="ex">每格至多一条产生式，所以每个句子只有一种最左推导。</p></div>
+        <div class="qq" data-a="1"><p>提取左公因子以后的 if-else 文法是 LL(1) 的吗？</p><ol><li>是</li><li>不是：else 那一格仍然冲突</li></ol><p class="ex">悬空 else 是真的二义，靠规定“优先选 else S”解决。</p></div>
+        <div class="qq" data-in="17"><p>主线第 4 步分析 n + n * n 一共打印了几行？</p><p class="ex">见输出：最后一行是“接受”。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c4-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">LL(<i>k</i>)、ANTLR、真实编译器里的递归下降</span><span class="tm">约 20 分钟</span><span class="sum">LL(<i>k</i>) 和 LL(*)；ANTLR 的自适应预测；GCC 在 2004 年把 C++ 分析器换成手写的递归下降；clang 和 Go；PEG 里的左递归。</span></div>
+    <div class="lyb">
+      <h3>多看几个</h3>
+      <p>LL(<i>k</i>) 允许看 <i>k</i> 个记号，表会大得多（列是 <i>k</i> 个记号的组合）。特伦斯·帕尔的 ANTLR 走得更远：LL(*) 在需要时用一个自动机往前看任意多个记号，ANTLR 4（2011 年起）的 ALL(*) 在运行时动态分析，结果缓存起来，能直接接受左递归的表达式规则（内部自动改写）。很多工具和领域专用语言用 ANTLR 生成分析器。</p>
+      <h3>手写的递归下降赢了</h3>
+      <p>教科书花大力气讲 LR，可是今天大多数主流编译器的分析器是手写的递归下降：GCC 的 C++ 前端在 3.4 版（2004 年）把 yacc 生成的分析器换成了手写的递归下降，C 前端随后也换了；clang 从一开始就是手写的；Go、Rust、Swift、V8、TypeScript 也是。原因有三：（1）C++ 这类语言根本不是 LR(1) 的，生成器要靠大量补丁；（2）手写的分析器能给出好得多的错误信息（“这里少了一个分号”，而不是“状态 312 遇到 }”）；（3）能随意在分析中途查符号表、做试探性分析。表达式部分则普遍用第六章的优先级爬山或 Pratt 分析，避免一层一个函数。</p>
+      <div class="story"><h5>PEG 也能左递归</h5><p>PEG 分析器本质上也是递归下降，所以也怕左递归。2008 年沃斯等人提出一个巧妙的办法：用记忆化表“种一颗种子”，第一次遇到左递归调用时先让它失败，然后不断用上一轮的结果重试、让匹配越长越好，直到不再变长。Python 3.9 的新分析器就采用了这种支持左递归的 PEG。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>龙书 4.4 节；T. Parr, K. Fisher, “LL(*): The Foundation of the ANTLR Parser Generator”, PLDI 2011；T. Parr 等, “Adaptive LL(*) Parsing: The Power of Dynamic Analysis”, OOPSLA 2014。</li>
+          <li>GCC 3.4 发布说明（新的 C++ 分析器）；clang 源码 <code>clang/lib/Parse/</code>。</li>
+          <li>A. Warth, J. R. Douglass, T. Millstein, “Packrat Parsers Can Support Left Recursion”, PEPM 2008。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q4c">
+        <div class="qq" data-a="2"><p>GCC 在 3.4 版对 C++ 分析器做了什么？</p><ol><li>换成 LALR 生成器</li><li>换成 PEG</li><li>换成手写的递归下降</li></ol><p class="ex">2004 年。</p></div>
+        <div class="qq" data-a="1"><p>手写递归下降最大的实际好处之一是？</p><ol><li>理论上能处理所有文法</li><li>错误信息好，能随时查符号表</li><li>不需要写代码</li></ol><p class="ex">C++ 这类语言还需要在分析中途查名字是不是类型。</p></div>
+        <div class="qq" data-a="0"><p>ANTLR 4 的 ALL(*) 在什么时候做向前看的分析？</p><ol><li>运行时动态分析并缓存</li><li>只在生成分析器时</li><li>从不</li></ol><p class="ex">自适应预测。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="4">
+    <div class="mh"><b>主线 · 第 4 步</b><span>LL(1) 分析表</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>first_follow、ll1_table、remove_left_recursion、ll1_parse</i></p>
+      <p><code>first_follow</code> 反复扫描所有产生式，算出每个非终结符能不能推出空、FIRST 集合和 FOLLOW 集合，直到不再变化。<code>ll1_table</code> 按它们填 LL(1) 分析表：分层表达式文法有左递归，表里有 4 处冲突；<code>remove_left_recursion</code> 改写以后冲突是 0。<code>ll1_parse</code> 用一个栈和这张表分析 n + n * n，一步一步打印栈、剩下的输入和动作；n + * n 在第 8 步报错。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>写 <code>left_factor</code>（提取左公因子），处理 if 语句的 else 分支；实现间接左递归的消除（先给非终结符排序）；把 LL(1) 表驱动的分析器改造成在出错时用 FOLLOW 集合做同步，报出不止一个错误。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>递归下降 <span class="en" data-say="recursive descent">recursive descent</span></b>一条规则一个函数，从树根往下分析。</div>
+    <div data-l="1"><b>左递归 <span class="en" data-say="left recursion">left recursion</span></b>规则右边第一个就是自己，自顶向下会转圈。</div>
+    <div data-l="1"><b>向前看 <span class="en" data-say="lookahead">lookahead</span></b>还没收下、先偷看的那个记号。</div>
+    <div data-l="2"><b>FIRST 集合 <span class="en" data-say="first set">FIRST</span></b>一个符号串开头可能是哪些记号。</div>
+    <div data-l="2"><b>FOLLOW 集合 <span class="en" data-say="follow set">FOLLOW</span></b>一个非终结符后面可能跟哪些记号。</div>
+    <div data-l="2"><b>预测分析表 <span class="en" data-say="parsing table">parsing table</span></b>看到哪个非终结符、遇到哪个记号时用哪条产生式。</div>
+    <div data-l="2"><b>左公因子 <span class="en" data-say="left factoring">left factoring</span></b>把几条产生式相同的开头提出来。</div>
+    <div data-l="3"><b>自适应预测 <span class="en" data-say="adaptive prediction">adaptive prediction</span></b>ANTLR 在运行时决定往前看多远。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>一条规则一个小助手；看一眼下一个记号就知道该怎么做；左递归会转圈，改成循环。</div>
+    <div><i>第二层带走</i>FIRST 看开头，FOLLOW 看后面；一格一条才是 LL(1)；表驱动：栈顶终结符就匹配，非终结符就查表倒着压。</div>
+    <div><i>第三层带走</i>理论上 LR 更强，实际上手写递归下降最流行：好报错、能查表、能对付不干净的语言。</div>
+  </div>
+</section>

@@ -1,0 +1,1599 @@
+# 《翻译》主线总稿：给小芯设计一门小语言“岛语”，自己写它的编译器。
+# “#>> N” 下面的段落属于第 N 步；make.py 把它切成 lang/main/s00.py … 。
+# 每一步的完整文件 = 第 0—N 步的段落按顺序拼起来；后面的步骤可以重新定义前面的函数（后写的算数）。
+# 每一步最后都重新写一个 demo()，文件最末尾喊一次 demo()。
+# 只用 Python 自带的东西；在 Python 3.9 上也能跑。
+
+#>> 0
+# ---------- 第 0 步 · 翻译官的工作台 ----------
+# 编译器是个翻译官：把人写的程序，翻译成机器认得的指令。
+# 这一步先把“机器”搬上桌：《芯》里的小芯（16 位，8 个寄存器，r0 永远是 0，r6 是栈指针，r7 存返回地址）。
+# 这里是它的精简版：同一套指令、同一个汇编器，只是直接用 Python 算。
+import re
+import sys
+import time
+import random
+from collections import deque, Counter, defaultdict
+
+MASK = 0xFFFF
+
+
+def wrap(v):
+    return v & MASK
+
+
+def signed(v):
+    v &= MASK
+    return v - 0x10000 if v & 0x8000 else v
+
+
+def sext(v, n):
+    """把 n 位的数当补码读"""
+    v &= (1 << n) - 1
+    return v - (1 << n) if v >> (n - 1) else v
+
+
+ALUF = ['ADD', 'SUB', 'AND', 'OR', 'XOR', 'SHL', 'SHR', 'SAR']
+MDF = ['MUL', 'MULH', 'DIV', 'REM']
+CONDS = ['B', 'BEQ', 'BNE', 'BLT', 'BGE', 'BLO', 'BHS', 'BMI']
+TWO = ('SET', 'PUSH', 'POP')
+
+
+class AsmError(Exception):
+    pass
+
+
+def reg(tok, ln):
+    tok = tok.strip().lower()
+    if tok in ('sp', 'lr', 'fp'):
+        return {'sp': 6, 'lr': 7, 'fp': 5}[tok]
+    if len(tok) == 2 and tok[0] == 'r' and tok[1] in '01234567':
+        return int(tok[1])
+    raise AsmError('第 %d 行：“%s”不是寄存器' % (ln, tok))
+
+
+def num(tok, labels, ln):
+    tok = tok.strip()
+    for sign in '+-':
+        k = tok.rfind(sign)
+        if k > 0 and tok[k - 1] != "'":
+            a, b = num(tok[:k], labels, ln), num(tok[k + 1:], labels, ln)
+            return a + b if sign == '+' else a - b
+    if len(tok) == 3 and tok[0] == "'" == tok[2]:
+        return ord(tok[1])
+    if tok in labels:
+        return labels[tok]
+    try:
+        return int(tok, 0)
+    except ValueError:
+        raise AsmError('第 %d 行：不认识“%s”' % (ln, tok))
+
+
+def need(v, lo, hi, what, ln):
+    if not lo <= v <= hi:
+        raise AsmError('第 %d 行：%s %d 超出了 %d 到 %d' % (ln, what, v, lo, hi))
+    return v
+
+
+def asm_lines(text):
+    out = []
+    for ln, raw in enumerate(text.split('\n'), 1):
+        line = raw.split(';')[0].strip()
+        label = None
+        m = re.match(r'^([A-Za-z_.$][\w.$]*):(.*)$', line)
+        if m:
+            label, line = m.group(1), m.group(2).strip()
+        out.append((ln, label, line))
+    return out
+
+
+def size_of(line):
+    if not line:
+        return 0
+    w = line.split()[0].upper()
+    if w == '.WORD':
+        return len(line[5:].split(','))
+    if w == '.SPACE':
+        return int(line.split()[1], 0)
+    return 2 if w in TWO else 1
+
+
+def encode(line, pc, labels, ln):
+    parts = line.split(None, 1)
+    m = parts[0].upper()
+    a = [x.strip() for x in parts[1].split(',')] if len(parts) > 1 else []
+
+    def mem_arg(s):
+        k = s.index('(')
+        return num(s[:k] or '0', labels, ln), reg(s[k + 1:s.index(')')], ln)
+
+    if m in ALUF:
+        return [reg(a[0], ln) << 9 | reg(a[1], ln) << 6 | reg(a[2], ln) << 3 | ALUF.index(m)]
+    if m in MDF:
+        return [1 << 12 | reg(a[0], ln) << 9 | reg(a[1], ln) << 6 | reg(a[2], ln) << 3 | MDF.index(m)]
+    if m == 'ADDI':
+        imm = need(num(a[2], labels, ln), -32, 31, '立即数', ln)
+        return [2 << 12 | reg(a[0], ln) << 9 | reg(a[1], ln) << 6 | imm & 63]
+    if m in ('LW', 'SW'):
+        imm, rs = mem_arg(a[1])
+        need(imm, -32, 31, '偏移', ln)
+        return [(3 if m == 'LW' else 4) << 12 | reg(a[0], ln) << 9 | rs << 6 | imm & 63]
+    if m in ('LLI', 'LHI'):
+        imm = need(num(a[1], labels, ln), 0, 255, '立即数', ln)
+        return [(5 if m == 'LLI' else 6) << 12 | reg(a[0], ln) << 9 | imm]
+    if m in CONDS:
+        off = need(num(a[0], labels, ln) - (pc + 1), -256, 255, '分支偏移', ln)
+        return [7 << 12 | CONDS.index(m) << 9 | off & 511]
+    if m in ('JAL', 'CALL'):
+        off = need(num(a[0], labels, ln) - (pc + 1), -2048, 2047, '跳转偏移', ln)
+        return [8 << 12 | off & 4095]
+    if m == 'JR':
+        return [9 << 12 | reg(a[0], ln) << 6]
+    if m == 'RET':
+        return [9 << 12 | 7 << 6]
+    if m == 'HALT':
+        return [10 << 12]
+    if m == 'NOP':
+        return [0]
+    if m == 'MOV':
+        return encode('ADD %s, %s, r0' % (a[0], a[1]), pc, labels, ln)
+    if m == 'CMP':
+        return encode('SUB r0, %s, %s' % (a[0], a[1]), pc, labels, ln)
+    if m == 'SET':
+        v = num(a[1], labels, ln) & MASK
+        return encode('LLI %s, %d' % (a[0], v & 255), pc, labels, ln) + encode('LHI %s, %d' % (a[0], v >> 8), pc, labels, ln)
+    if m == 'PUSH':
+        return encode('ADDI r6, r6, -1', pc, labels, ln) + encode('SW %s, 0(r6)' % a[0], pc, labels, ln)
+    if m == 'POP':
+        return encode('LW %s, 0(r6)' % a[0], pc, labels, ln) + encode('ADDI r6, r6, 1', pc, labels, ln)
+    raise AsmError('第 %d 行：不认识的指令“%s”' % (ln, m))
+
+
+def assemble(text):
+    """两遍汇编：第一遍数地址、记标号，第二遍翻译成 16 位的字"""
+    lines = asm_lines(text)
+    labels, pc = {}, 0
+    for ln, label, line in lines:
+        if label:
+            labels[label] = pc
+        if line.upper().startswith('.ORG'):
+            pc = num(line.split()[1], labels, ln)
+        else:
+            pc += size_of(line)
+    mem, pc = {}, 0
+    for ln, label, line in lines:
+        words = []
+        if not line:
+            pass
+        elif line.upper().startswith('.ORG'):
+            pc = num(line.split()[1], labels, ln)
+        elif line.upper().startswith('.WORD'):
+            words = [num(x, labels, ln) & MASK for x in line[5:].split(',')]
+        elif line.upper().startswith('.SPACE'):
+            words = [0] * int(line.split()[1], 0)
+        else:
+            words = encode(line, pc, labels, ln)
+        for w in words:
+            mem[pc] = w
+            pc += 1
+    return {'mem': mem, 'labels': labels}
+
+
+def alu(op, x, y):
+    x, y = wrap(x), wrap(y)
+    c = v = 0
+    if op == 0:
+        r = x + y
+        c, r = r >> 16, wrap(r)
+        v = int((x >> 15) == (y >> 15) and (r >> 15) != (x >> 15))
+    elif op == 1:
+        r, c = wrap(x - y), int(x < y)
+        v = int((x >> 15) != (y >> 15) and (r >> 15) != (x >> 15))
+    elif op == 2:
+        r = x & y
+    elif op == 3:
+        r = x | y
+    elif op == 4:
+        r = x ^ y
+    elif op == 5:
+        r = wrap(x << (y & 15))
+    elif op == 6:
+        r = x >> (y & 15)
+    else:
+        r = wrap(signed(x) >> (y & 15))
+    return r, ((r >> 15) & 1, int(r == 0), c, v)
+
+
+def muldiv(fn, x, y):
+    a, b = signed(x), signed(y)
+    if fn == 0:
+        return wrap(a * b)
+    if fn == 1:
+        return wrap((a * b) >> 16)
+    if b == 0:
+        return MASK if fn == 2 else wrap(a)
+    q = abs(a) // abs(b) * (1 if (a < 0) == (b < 0) else -1)
+    return wrap(q) if fn == 2 else wrap(a - q * b)
+
+
+def cond_ok(f, cc):
+    N, Z, C, V = f
+    return [True, Z == 1, Z == 0, N != V, N == V, C == 1, C == 0, N == 1][cc]
+
+
+class Xiaoxin:
+    """一台小芯。往 FFF0 写一个数：打印这个数和一个空格；往 FFF1 写一个字：打印这个字"""
+
+    def __init__(self, prog, start=0):
+        self.mem = [0] * 65536
+        for a, w in prog['mem'].items():
+            self.mem[a] = w
+        self.r = [0] * 8
+        self.r[6] = 0xF000          # 栈从 F000 往下长
+        self.pc = start
+        self.f = (0, 0, 0, 0)
+        self.out = []
+        self.steps = 0
+        self.halted = False
+
+    def load(self, a):
+        return self.mem[a]
+
+    def store(self, a, v):
+        if a == 0xFFF0:
+            self.out.append('%d ' % signed(v))
+        elif a == 0xFFF1:
+            self.out.append(chr(v & 0x7F))
+        else:
+            self.mem[a] = v & MASK
+
+    def step(self):
+        r, pc = self.r, self.pc
+        w = self.mem[pc]
+        op, rd, rs, rt, fn = w >> 12, (w >> 9) & 7, (w >> 6) & 7, (w >> 3) & 7, w & 7
+        nxt, res = wrap(pc + 1), None
+        if op == 0:
+            res, self.f = alu(fn, r[rs], r[rt])
+        elif op == 1:
+            res = muldiv(fn & 3, r[rs], r[rt])
+            self.f = ((res >> 15) & 1, int(res == 0), 0, 0)
+        elif op == 2:
+            res, self.f = alu(0, r[rs], wrap(sext(w, 6)))
+        elif op == 3:
+            res = self.load(wrap(r[rs] + sext(w, 6)))
+        elif op == 4:
+            self.store(wrap(r[rs] + sext(w, 6)), r[rd])
+        elif op == 5:
+            res = w & 255
+        elif op == 6:
+            res = (r[rd] & 255) | ((w & 255) << 8)
+        elif op == 7:
+            if cond_ok(self.f, rd):
+                nxt = wrap(pc + 1 + sext(w, 9))
+        elif op == 8:
+            r[7] = nxt
+            nxt = wrap(pc + 1 + sext(w, 12))
+        elif op == 9:
+            nxt = r[rs]
+        elif op == 10:
+            self.halted = True
+            nxt = pc
+        else:
+            raise RuntimeError('地址 %04X：不认识的指令 %04X' % (pc, w))
+        if res is not None and rd != 0:
+            r[rd] = wrap(res)
+        self.pc = nxt
+        self.steps += 1
+
+    def run(self, limit=2_000_000):
+        while not self.halted:
+            if self.steps >= limit:
+                raise RuntimeError('跑了 %d 条指令还没停，可能是死循环' % limit)
+            self.step()
+        return ''.join(self.out)
+
+
+def run_asm(text, limit=2_000_000):
+    """汇编、装进小芯、从标号 start（没有就从 0）开始跑。返回 (打印出来的字, 跑了几条指令)"""
+    prog = assemble(text)
+    m = Xiaoxin(prog, prog['labels'].get('start', 0))
+    out = m.run(limit)
+    return out, m.steps
+
+
+# 我们要发明的语言叫“岛语”（文件名后缀 .dao）。这是它的第一个程序：
+SAMPLE = '''// 岛语的第一个程序：数一数斐波那契数
+fn fib(n: int) -> int {
+    if n < 2 { return n; }
+    return fib(n - 1) + fib(n - 2);
+}
+
+fn main() {
+    var i = 0;
+    while i < 10 {
+        print(fib(i));
+        i = i + 1;
+    }
+    puts("done");
+}
+'''
+
+# 先当一回人肉编译器：把一句 x = (2 + 3) * 4; print(x); 亲手翻译成小芯汇编
+BY_HAND = '''
+start:  LLI r1, 2          ; r1 = 2
+        LLI r2, 3          ; r2 = 3
+        ADD r1, r1, r2     ; r1 = 2 + 3
+        LLI r2, 4
+        MUL r1, r1, r2     ; r1 = (2 + 3) * 4
+        SET r3, x
+        SW  r1, 0(r3)      ; x = r1
+        LW  r1, 0(r3)      ; 读回 x
+        SET r3, 0xFFF0
+        SW  r1, 0(r3)      ; print(x)
+        HALT
+x:      .word 0
+'''
+
+
+def demo():
+    print('== 岛语的第一个程序（还没有编译器，先看看它长什么样）==')
+    print(SAMPLE)
+    print('== 人肉编译：x = (2 + 3) * 4; print(x); ==')
+    prog = assemble(BY_HAND)
+    for a in sorted(prog['mem']):
+        print('  %04X  %04X' % (a, prog['mem'][a]))
+    out, n = run_asm(BY_HAND)
+    print('小芯打印：', out.strip(), '  （跑了 %d 条指令）' % n)
+    print('一行岛语变成了 %d 个字的机器码。编译器要做的，就是把这件事自动做好。' % len(prog['mem']))
+
+
+#>> 1
+# ---------- 第 1 步 · 手写词法分析器 ----------
+# 编译器读程序的第一件事：把一长串字母切成一个个“记号”（token），就像读句子先分出词来。
+# 例子：while i < 10 { 切成  while  i  <  10  {  五个记号；空格和注释扔掉。
+KEYWORDS = {'fn', 'var', 'if', 'else', 'while', 'return', 'break', 'continue',
+            'true', 'false', 'and', 'or', 'not', 'int', 'bool'}
+TWO_CHAR = {'==', '!=', '<=', '>=', '->'}
+ONE_CHAR = set('+-*/%<>=(){}[],;:')
+
+
+class Token:
+    def __init__(self, kind, text, value, line, col):
+        self.kind, self.text, self.value, self.line, self.col = kind, text, value, line, col
+
+    def __repr__(self):
+        return '%s(%s)' % (self.kind, self.text) if self.kind in ('NUM', 'NAME', 'STR') else self.kind
+
+    def same(self, o):
+        return (self.kind, self.text, self.value, self.line, self.col) == (o.kind, o.text, o.value, o.line, o.col)
+
+
+class LexError(Exception):
+    pass
+
+
+ESC = {'n': 10, 't': 9, '\\': 92, "'": 39, '"': 34, '0': 0}
+
+
+def lex(src):
+    """手写的词法分析器：一个字一个字往前看。返回记号的列表，最后一个是 EOF"""
+    toks, i, line, col = [], 0, 1, 1
+    n = len(src)
+    while i < n:
+        c = src[i]
+        start, scol = i, col
+        if c == '\n':
+            i, line, col = i + 1, line + 1, 1
+            continue
+        if c in ' \t\r':
+            i, col = i + 1, col + 1
+            continue
+        if src.startswith('//', i):                     # 注释：一直到这一行的末尾
+            while i < n and src[i] != '\n':
+                i += 1
+            col += i - start
+            continue
+        if c.isdigit():                                 # 数：十进制或者 0x 开头的十六进制
+            if src.startswith(('0x', '0X'), i):
+                i += 2
+                while i < n and src[i] in '0123456789abcdefABCDEF':
+                    i += 1
+                if i == start + 2:
+                    raise LexError('第 %d 行第 %d 列：0x 后面要有十六进制数字' % (line, scol))
+                value = int(src[start:i], 16)
+            else:
+                while i < n and src[i].isdigit():
+                    i += 1
+                value = int(src[start:i])
+            if i < n and (src[i].isalpha() or src[i] == '_'):
+                raise LexError('第 %d 行第 %d 列：数后面紧跟着字母“%s”' % (line, col + i - start, src[i]))
+            toks.append(Token('NUM', src[start:i], value, line, scol))
+        elif c.isalpha() or c == '_':                   # 名字或者关键字：最长匹配，while1 是名字不是 while
+            while i < n and (src[i].isalnum() or src[i] == '_') and ord(src[i]) < 128:
+                i += 1
+            word = src[start:i]
+            toks.append(Token(word if word in KEYWORDS else 'NAME', word, None, line, scol))
+        elif c == "'":                                  # 字符：'a' 就是数 97
+            j = i + 1
+            if j < n and src[j] == '\\' and j + 1 < n and src[j + 1] in ESC:
+                value, j = ESC[src[j + 1]], j + 2
+            elif j < n and src[j] not in "'\n\\":
+                value, j = ord(src[j]), j + 1
+            else:
+                raise LexError('第 %d 行第 %d 列：字符常量写错了' % (line, scol))
+            if j >= n or src[j] != "'":
+                raise LexError('第 %d 行第 %d 列：字符常量少了右边的单引号' % (line, scol))
+            i = j + 1
+            toks.append(Token('NUM', src[start:i], value, line, scol))
+        elif c == '"':                                  # 字符串：只能写在一行里
+            j = i + 1
+            while j < n and src[j] not in '"\n':
+                j += 1
+            if j >= n or src[j] != '"':
+                raise LexError('第 %d 行第 %d 列：字符串没有结束' % (line, scol))
+            i = j + 1
+            toks.append(Token('STR', src[start:i], src[start + 1:j], line, scol))
+        elif src[i:i + 2] in TWO_CHAR:                  # 先试两个字的符号，再试一个字的
+            i += 2
+            toks.append(Token(src[start:i], src[start:i], None, line, scol))
+        elif c in ONE_CHAR:
+            i += 1
+            toks.append(Token(c, c, None, line, scol))
+        else:
+            raise LexError('第 %d 行第 %d 列：不认识的字符“%s”' % (line, scol, c))
+        col += i - start
+    toks.append(Token('EOF', '', None, line, col))
+    return toks
+
+
+def demo():
+    toks = lex(SAMPLE)
+    print('SAMPLE 一共切出 %d 个记号（含最后的 EOF）。前 24 个：' % len(toks))
+    print('  ' + ' '.join(map(repr, toks[:24])))
+    kinds = Counter('关键字' if t.kind in KEYWORDS else '名字' if t.kind == 'NAME' else '数' if t.kind == 'NUM'
+                    else '字符串' if t.kind == 'STR' else '结束' if t.kind == 'EOF' else '符号' for t in toks)
+    print('  分类：', dict(kinds))
+    print('第 4 行的记号和位置：', ['%s@%d:%d' % (t.text, t.line, t.col) for t in toks if t.line == 4])
+    for bad in ['var x = 3 @ 4;', 'var s = "没有结束', 'var n = 12abc;', "var c = 'ab';"]:
+        try:
+            lex(bad)
+        except LexError as e:
+            print('  %-22s → %s' % (bad, e))
+    print('最长匹配：', lex('while1 <= while -> 0x1F'))
+
+
+#>> 2
+# ---------- 第 2 步 · 用正则表达式自动生成词法分析器 ----------
+# 手写词法分析器容易写错。换个办法：每种记号写一个正则表达式，
+# 让程序把它们变成 NFA（汤普森构造）→ DFA（子集构造）→ 最少状态的 DFA，自动得到词法分析器。
+ALPHA = [chr(c) for c in range(32, 127)] + ['\n', '\t', '\x80']   # \x80 代表所有非 ASCII 的字（比如汉字）
+
+
+def acls(c):
+    return '\x80' if ord(c) > 126 else c
+
+
+class RegexError(Exception):
+    pass
+
+
+def parse_regex(rx):
+    """把正则表达式读成一棵树：('chr', 字集) ('cat', a, b) ('alt', a, b) ('star', a) ('eps',)"""
+    pos = [0]
+
+    def peek():
+        return rx[pos[0]] if pos[0] < len(rx) else None
+
+    def eat():
+        c = rx[pos[0]]
+        pos[0] += 1
+        return c
+
+    def alt():
+        t = cat()
+        while peek() == '|':
+            eat()
+            t = ('alt', t, cat())
+        return t
+
+    def cat():
+        t = None
+        while peek() is not None and peek() not in '|)':
+            a = post()
+            t = a if t is None else ('cat', t, a)
+        return t or ('eps',)
+
+    def post():
+        t = atom()
+        while peek() in ('*', '+', '?'):
+            c = eat()
+            t = ('star', t) if c == '*' else ('cat', t, ('star', t)) if c == '+' else ('alt', t, ('eps',))
+        return t
+
+    def one_char():
+        c = eat()
+        if c == '\\':
+            c = eat()
+            return {'n': '\n', 't': '\t'}.get(c, c)
+        return c
+
+    def atom():
+        c = peek()
+        if c == '(':
+            eat()
+            t = alt()
+            if peek() != ')':
+                raise RegexError('少了右括号：' + rx)
+            eat()
+            return t
+        if c == '[':
+            eat()
+            neg = peek() == '^'
+            if neg:
+                eat()
+            s = set()
+            while peek() != ']':
+                if peek() is None:
+                    raise RegexError('少了 ]：' + rx)
+                a = one_char()
+                if peek() == '-' and rx[pos[0] + 1] != ']':
+                    eat()
+                    b = one_char()
+                    s |= {chr(k) for k in range(ord(a), ord(b) + 1)}
+                else:
+                    s.add(a)
+            eat()
+            if neg:
+                s = set(ALPHA) - s
+            return ('chr', frozenset(s))
+        if c == '.':
+            eat()
+            return ('chr', frozenset(set(ALPHA) - {'\n'}))
+        return ('chr', frozenset([one_char()]))
+
+    t = alt()
+    if pos[0] != len(rx):
+        raise RegexError('多出来的“%s”：%s' % (rx[pos[0]], rx))
+    return t
+
+
+class NFA:
+    def __init__(self):
+        self.edges = []          # edges[s] = [(字集 或 None 表示 ε, 目标)]
+        self.accept = {}         # 接受状态 → 记号种类的编号（越小越优先）
+
+    def new(self):
+        self.edges.append([])
+        return len(self.edges) - 1
+
+    def build(self, t):
+        """汤普森构造：每个小块有一个入口、一个出口"""
+        k = t[0]
+        if k == 'chr' or k == 'eps':
+            a, b = self.new(), self.new()
+            self.edges[a].append((t[1] if k == 'chr' else None, b))
+            return a, b
+        if k == 'cat':
+            a1, b1 = self.build(t[1])
+            a2, b2 = self.build(t[2])
+            self.edges[b1].append((None, a2))
+            return a1, b2
+        if k == 'alt':
+            a, b = self.new(), self.new()
+            for sub in t[1:]:
+                x, y = self.build(sub)
+                self.edges[a].append((None, x))
+                self.edges[y].append((None, b))
+            return a, b
+        a, b = self.new(), self.new()              # star
+        x, y = self.build(t[1])
+        self.edges[a] += [(None, x), (None, b)]
+        self.edges[y] += [(None, x), (None, b)]
+        return a, b
+
+
+def eps_closure(nfa, states):
+    st, seen = list(states), set(states)
+    while st:
+        s = st.pop()
+        for cs, t in nfa.edges[s]:
+            if cs is None and t not in seen:
+                seen.add(t)
+                st.append(t)
+    return frozenset(seen)
+
+
+def to_dfa(nfa, start):
+    """子集构造：DFA 的一个状态 = NFA 的一个状态集合"""
+    s0 = eps_closure(nfa, [start])
+    ids, trans, todo = {s0: 0}, [{}], [s0]
+    acc = {}
+    while todo:
+        S = todo.pop()
+        i = ids[S]
+        labs = [nfa.accept[s] for s in S if s in nfa.accept]
+        if labs:
+            acc[i] = min(labs)
+        for c in ALPHA:
+            T = set()
+            for s in S:
+                for cs, t in nfa.edges[s]:
+                    if cs is not None and c in cs:
+                        T.add(t)
+            if not T:
+                continue
+            T = eps_closure(nfa, T)
+            if T not in ids:
+                ids[T] = len(trans)
+                trans.append({})
+                todo.append(T)
+            trans[i][c] = ids[T]
+    return trans, acc
+
+
+def minimize(trans, acc):
+    """摩尔算法：先按“接受哪种记号”分组，再把对某个字反应不同的拆开，直到拆不动"""
+    n = len(trans)
+    group = [acc.get(i, -1) for i in range(n)]
+    while True:
+        sig = [(group[i],) + tuple(group[trans[i][c]] if c in trans[i] else None for c in ALPHA) for i in range(n)]
+        names = {}
+        new = [names.setdefault(s, len(names)) for s in sig]
+        if len(names) == len(set(group)):
+            break
+        group = new
+    order = {}
+    for i in range(n):                                  # 让状态 0 还是开始状态
+        order.setdefault(group[i], len(order))
+    g = [order[group[i]] for i in range(n)]
+    mt = [dict() for _ in range(len(order))]
+    macc = {}
+    for i in range(n):
+        for c, j in trans[i].items():
+            mt[g[i]][c] = g[j]
+        if i in acc:
+            macc[g[i]] = acc[i]
+    return mt, macc
+
+
+SPEC = [
+    ('skip', r'[ \t\n]+'),
+    ('skip', r'//[^\n]*'),
+    ('NUM', r'0x[0-9a-fA-F]+|[0-9]+'),
+    ('CHAR', r"'(\\[nt0\\'" + '"' + r"]|[^'\\\n])'"),
+    ('STR', r'"[^"\n]*"'),
+    ('NAME', r'[A-Za-z_][A-Za-z0-9_]*'),
+    ('OP', r'==|!=|<=|>=|->|[-+*/%<>=(){}\[\],;:]'),
+]
+
+
+def build_lexer(spec):
+    nfa = NFA()
+    start = nfa.new()
+    for k, (kind, rx) in enumerate(spec):
+        a, b = nfa.build(parse_regex(rx))
+        nfa.edges[start].append((None, a))
+        nfa.accept[b] = k
+    trans, acc = to_dfa(nfa, start)
+    mt, macc = minimize(trans, acc)
+    return {'spec': spec, 'nfa': len(nfa.edges), 'dfa': len(trans), 'min': len(mt), 'trans': mt, 'acc': macc}
+
+
+def dfa_lex(L, src):
+    """用 DFA 切记号：一直往前走，记住最后一次到达接受状态的位置（最长匹配）"""
+    toks, i, line, col = [], 0, 1, 1
+    while i < len(src):
+        s, j, last = 0, i, None
+        while j < len(src) and acls(src[j]) in L['trans'][s]:
+            s = L['trans'][s][acls(src[j])]
+            j += 1
+            if s in L['acc']:
+                last = (j, L['acc'][s])
+        if last is None:
+            raise LexError('第 %d 行第 %d 列：不认识的字符“%s”' % (line, col, src[i]))
+        j, k = last
+        kind, text = L['spec'][k][0], src[i:j]
+        if kind != 'skip':
+            if kind == 'NUM':
+                toks.append(Token('NUM', text, int(text, 0), line, col))
+            elif kind == 'CHAR':
+                body = text[1:-1]
+                toks.append(Token('NUM', text, ESC[body[1]] if body[0] == '\\' else ord(body), line, col))
+            elif kind == 'STR':
+                toks.append(Token('STR', text, text[1:-1], line, col))
+            elif kind == 'NAME':
+                toks.append(Token(text if text in KEYWORDS else 'NAME', text, None, line, col))
+            else:
+                toks.append(Token(text, text, None, line, col))
+        for ch in text:
+            line, col = (line + 1, 1) if ch == '\n' else (line, col + 1)
+        i = j
+    toks.append(Token('EOF', '', None, line, col))
+    return toks
+
+
+def demo():
+    one = build_lexer([('A', '(a|b)*abb')])
+    print('正则 (a|b)*abb：NFA %d 个状态 → DFA %d 个 → 最少 %d 个' % (one['nfa'], one['dfa'], one['min']))
+    for s in range(one['min']):
+        print('   状态 %d%s：a→%s  b→%s' % (s, '（接受）' if s in one['acc'] else '', one['trans'][s].get('a'), one['trans'][s].get('b')))
+    L = build_lexer(SPEC)
+    print('岛语的 %d 条记号规则：NFA %d 个状态 → DFA %d 个 → 最少 %d 个' % (len(SPEC), L['nfa'], L['dfa'], L['min']))
+    a, b = lex(SAMPLE), dfa_lex(L, SAMPLE)
+    print('手写的和自动生成的切出来一样吗？', len(a) == len(b) and all(x.same(y) for x, y in zip(a, b)), '（%d 个记号）' % len(a))
+    t0 = time.perf_counter()
+    for _ in range(20):
+        lex(SAMPLE * 5)
+    t1 = time.perf_counter()
+    for _ in range(20):
+        dfa_lex(L, SAMPLE * 5)
+    t2 = time.perf_counter()
+    print('速度（同一段程序切 20 遍）：手写 %.0f 毫秒，DFA %.0f 毫秒' % ((t1 - t0) * 1000, (t2 - t1) * 1000))
+
+
+#>> 3
+# ---------- 第 3 步 · 文法和推导 ----------
+# 记号切好了，下一步是看出“句子”的结构。规矩写成文法：E -> E + T 读作“一个 E 可以是 E 加 T”。
+def grammar(text):
+    """把多行的文法读成字典：左边 → [右边的符号元组, …]。第一行的左边是开始符号；ε 写成空"""
+    g, start = {}, None
+    for line in text.strip().split('\n'):
+        if not line.strip():
+            continue
+        left, right = line.split('->')
+        left = left.strip()
+        start = start or left
+        for alt_ in right.split('|'):
+            g.setdefault(left, []).append(tuple(x for x in alt_.split() if x != 'ε'))
+    return {'start': start, 'rules': g}
+
+
+def nonterms(G):
+    return set(G['rules'])
+
+
+def terms(G):
+    return {s for alts in G['rules'].values() for r in alts for s in r if s not in G['rules']}
+
+
+EXPR_AMBIG = grammar('''
+E -> E + E | E * E | ( E ) | n
+''')
+EXPR = grammar('''
+E -> E + T | T
+T -> T * F | F
+F -> ( E ) | n
+''')
+
+
+def count_trees(G, toks):
+    """数一数：这串记号按文法有几棵不同的语法树（文法里不能有 ε，也不能有 A -> B -> A 这样的圈）"""
+    toks = tuple(toks)
+    memo = {}
+
+    def cnt(sym, i, j):
+        if sym not in G['rules']:
+            return 1 if j == i + 1 and toks[i] == sym else 0
+        key = (sym, i, j)
+        if key not in memo:
+            memo[key] = 0
+            memo[key] = sum(seq(r, i, j) for r in G['rules'][sym])
+        return memo[key]
+
+    def seq(r, i, j):
+        if not r:
+            return int(i == j)
+        if len(r) == 1:
+            return cnt(r[0], i, j)
+        if j - i < len(r):
+            return 0
+        return sum(cnt(r[0], i, k) * seq(r[1:], k, j) for k in range(i + 1, j - len(r) + 2))
+
+    return cnt(G['start'], 0, len(toks))
+
+
+def one_tree(G, toks):
+    """找出一棵语法树：(符号, [孩子]) 或者 记号"""
+    toks = tuple(toks)
+
+    def tree(sym, i, j):
+        if sym not in G['rules']:
+            return sym if j == i + 1 and toks[i] == sym else None
+        for r in G['rules'][sym]:
+            kids = seq(r, i, j)
+            if kids is not None:
+                return (sym, kids)
+        return None
+
+    def seq(r, i, j):
+        if len(r) == 1:
+            t = tree(r[0], i, j)
+            return [t] if t is not None else None
+        for k in range(i + 1, j - len(r) + 2):
+            a = tree(r[0], i, k)
+            if a is not None:
+                b = seq(r[1:], k, j)
+                if b is not None:
+                    return [a] + b
+        return None
+
+    return tree(G['start'], 0, len(toks))
+
+
+def leftmost(t):
+    """从语法树读出最左推导：每一步替换最左边那个非终结符"""
+    form, steps = [t], []
+    while True:
+        steps.append(' '.join(x if isinstance(x, str) else x[0] for x in form))
+        k = next((i for i, x in enumerate(form) if not isinstance(x, str)), None)
+        if k is None:
+            return steps
+        form = form[:k] + form[k][1] + form[k + 1:]
+
+
+def show_tree(t, pre=''):
+    if isinstance(t, str):
+        return [pre + t]
+    lines = [pre + t[0]]
+    for k in t[1]:
+        lines += show_tree(k, pre + '  ')
+    return lines
+
+
+def generate(G, sym=None, depth=0, rnd=random):
+    """按文法随手造一个句子：越深越偏向短的产生式，免得停不下来"""
+    sym = sym or G['start']
+    if sym not in G['rules']:
+        return [sym]
+    alts = G['rules'][sym]
+    r = min(alts, key=lambda r: sum(s in G['rules'] for s in r)) if depth > 6 else rnd.choice(alts)
+    return [w for s in r for w in generate(G, s, depth + 1, rnd)]
+
+
+def demo():
+    toks = '1 + 2 * 3'.split()
+    sym = ['n' if t.isdigit() else t for t in toks]
+    print('句子 1 + 2 * 3（数都看作 n）：')
+    print('  二义的文法 E -> E + E | E * E | ( E ) | n：%d 棵语法树' % count_trees(EXPR_AMBIG, sym))
+    print('  分层的文法（E、T、F 三层）：%d 棵' % count_trees(EXPR, sym))
+    for k in range(1, 7):
+        s = ' + '.join(['n'] * (k + 1)).split()
+        print('  %d 个加号连在一起：二义文法 %d 棵，分层文法 %d 棵' % (k, count_trees(EXPR_AMBIG, s), count_trees(EXPR, s)))
+    t = one_tree(EXPR, sym)
+    print('分层文法的语法树：')
+    print('\n'.join(show_tree(t, '    ')))
+    print('最左推导：')
+    print('    ' + '\n => '.join(leftmost(t)))
+    rnd = random.Random(7)
+    print('按文法随手造几个句子：')
+    for _ in range(4):
+        print('   ', ' '.join(generate(EXPR, rnd=rnd)))
+
+
+#>> 4
+# ---------- 第 4 步 · 自顶向下：FIRST、FOLLOW 和 LL(1) 分析表 ----------
+EOFS = '$'
+
+
+def first_follow(G):
+    """算出每个非终结符的 FIRST 和 FOLLOW 集合，还有能不能推出空（nullable）。反复扫，直到不再变化"""
+    N, rules = nonterms(G), G['rules']
+    nullable = set()
+    first = {A: set() for A in N}
+    follow = {A: set() for A in N}
+    follow[G['start']].add(EOFS)
+
+    def first_seq(seq):
+        out = set()
+        for s in seq:
+            if s not in N:
+                out.add(s)
+                return out, False
+            out |= first[s]
+            if s not in nullable:
+                return out, False
+        return out, True
+
+    changed = True
+    while changed:
+        changed = False
+        for A in N:
+            for r in rules[A]:
+                f, nul = first_seq(r)
+                if not f <= first[A]:
+                    first[A] |= f
+                    changed = True
+                if nul and A not in nullable:
+                    nullable.add(A)
+                    changed = True
+                for k, B in enumerate(r):
+                    if B in N:
+                        f2, nul2 = first_seq(r[k + 1:])
+                        add = f2 | (follow[A] if nul2 else set())
+                        if not add <= follow[B]:
+                            follow[B] |= add
+                            changed = True
+    return nullable, first, follow, first_seq
+
+
+def ll1_table(G):
+    """LL(1) 分析表：M[A][a] = 看到 A、下一个记号是 a 时用哪条产生式。一格里挤了两条就是冲突"""
+    nullable, first, follow, first_seq = first_follow(G)
+    M, conflicts = defaultdict(dict), []
+    for A, alts in G['rules'].items():
+        for r in alts:
+            f, nul = first_seq(r)
+            for a in sorted(f | (follow[A] if nul else set())):
+                if a in M[A] and M[A][a] != r:
+                    conflicts.append((A, a, M[A][a], r))
+                M[A][a] = r
+    return M, conflicts
+
+
+def remove_left_recursion(G):
+    """消除直接左递归：A -> A α | β  变成  A -> β A'，A' -> α A' | ε"""
+    rules = {}
+    for A, alts in G['rules'].items():
+        rec = [r[1:] for r in alts if r and r[0] == A]
+        non = [r for r in alts if not r or r[0] != A]
+        if not rec:
+            rules[A] = list(alts)
+            continue
+        A2 = A + "'"
+        rules[A] = [r + (A2,) for r in non]
+        rules[A2] = [r + (A2,) for r in rec] + [()]
+    return {'start': G['start'], 'rules': rules}
+
+
+def ll1_parse(G, M, toks, trace=True):
+    """表驱动的 LL(1) 分析：栈里放“还要读到的东西”，栈顶是终结符就和输入比，是非终结符就查表展开"""
+    stack, i, rows = [EOFS, G['start']], 0, []
+    toks = list(toks) + [EOFS]
+    while True:
+        top, a = stack[-1], toks[i]
+        row = '%-22s %-18s ' % (' '.join(reversed(stack)), ' '.join(toks[i:]))
+        if top == EOFS and a == EOFS:
+            rows.append(row + '接受')
+            break
+        if top not in G['rules']:
+            if top != a:
+                rows.append(row + '出错：要 %s，来的是 %s' % (top, a))
+                break
+            stack.pop()
+            i += 1
+            rows.append(row + '匹配 ' + a)
+        else:
+            r = M[top].get(a)
+            if r is None:
+                rows.append(row + '出错：%s 遇到 %s 不知道怎么办' % (top, a))
+                break
+            stack.pop()
+            stack += list(reversed(r))
+            rows.append(row + '%s -> %s' % (top, ' '.join(r) or 'ε'))
+    if trace:
+        print('\n'.join('    ' + r for r in rows))
+    return rows[-1].endswith('接受')
+
+
+def show_sets(G):
+    nullable, first, follow, _ = first_follow(G)
+    for A in G['rules']:
+        print('    %-3s FIRST = {%s}%s   FOLLOW = {%s}' % (A, ', '.join(sorted(first[A])), '  可以为空' if A in nullable else '', ', '.join(sorted(follow[A]))))
+
+
+def demo():
+    M, cf = ll1_table(EXPR)
+    print('分层的表达式文法有左递归：LL(1) 表里有 %d 处冲突，例如 %s 遇到 %s 时两条都能用。' % (len(cf), cf[0][0], cf[0][1]))
+    G = remove_left_recursion(EXPR)
+    print('消除左递归以后：')
+    for A, alts in G['rules'].items():
+        print('    %s -> %s' % (A, ' | '.join(' '.join(r) or 'ε' for r in alts)))
+    show_sets(G)
+    M, cf = ll1_table(G)
+    print('冲突：%d 处。LL(1) 分析表：' % len(cf))
+    cols = sorted(terms(G)) + [EOFS]
+    print('    %-4s' % '' + ''.join('%-14s' % c for c in cols))
+    for A in G['rules']:
+        print('    %-4s' % A + ''.join('%-14s' % (' '.join(M[A][c]) or 'ε' if c in M[A] else '') for c in cols))
+    print('分析 n + n * n：')
+    ll1_parse(G, M, 'n + n * n'.split())
+    print('分析 n + * n：')
+    ll1_parse(G, M, 'n + * n'.split())
+
+
+#>> 5
+# ---------- 第 5 步 · 自底向上：LR 分析表 ----------
+# 自底向上：先把记号一个个“移进”栈里，栈顶凑成某条产生式的右边，就“归约”成左边。
+def augment(G):
+    S2 = G['start'] + "'"
+    rules = {S2: [(G['start'],)]}
+    rules.update(G['rules'])
+    return {'start': S2, 'rules': rules}
+
+
+def closure0(G, items):
+    """LR(0) 项目 (A, 右边, 点的位置) 的闭包：点后面是非终结符 B，就把 B 的所有产生式加进来（点在最前）"""
+    out, todo = set(items), list(items)
+    while todo:
+        A, r, d = todo.pop()
+        if d < len(r) and r[d] in G['rules']:
+            for r2 in G['rules'][r[d]]:
+                it = (r[d], r2, 0)
+                if it not in out:
+                    out.add(it)
+                    todo.append(it)
+    return frozenset(out)
+
+
+def goto0(G, I, X):
+    return closure0(G, [(A, r, d + 1) for A, r, d in I if d < len(r) and r[d] == X])
+
+
+def lr0_states(G):
+    G = augment(G)
+    syms = sorted(nonterms(G) | terms(G))
+    s0 = closure0(G, [(G['start'], G['rules'][G['start']][0], 0)])
+    states, edges, todo = [s0], {}, [s0]
+    while todo:
+        I = todo.pop(0)
+        for X in syms:
+            J = goto0(G, I, X)
+            if J:
+                if J not in states:
+                    states.append(J)
+                    todo.append(J)
+                edges[(states.index(I), X)] = states.index(J)
+    return G, states, edges
+
+
+def slr_table(G0):
+    """SLR(1)：A -> α· 只在下一个记号属于 FOLLOW(A) 时归约"""
+    G, states, edges = lr0_states(G0)
+    follow = first_follow(G)[2]
+    action, gotos, conflicts = defaultdict(dict), defaultdict(dict), []
+
+    def put(i, a, act):
+        if a in action[i] and action[i][a] != act:
+            conflicts.append((i, a, action[i][a], act))
+        else:
+            action[i][a] = act
+
+    for (i, X), j in edges.items():
+        if X in G['rules']:
+            gotos[i][X] = j
+        else:
+            put(i, X, ('s', j))
+    for i, I in enumerate(states):
+        for A, r, d in sorted(I):
+            if d == len(r):
+                if A == G['start']:
+                    put(i, EOFS, ('acc',))
+                else:
+                    for a in sorted(follow[A]):
+                        put(i, a, ('r', A, r))
+    return {'G': G, 'n': len(states), 'action': action, 'goto': gotos, 'conflicts': conflicts}
+
+
+def closure1(G, items, first_seq):
+    """LR(1) 项目多带一个“向前看”的记号：(A, 右边, 点, a)"""
+    out, todo = set(items), list(items)
+    while todo:
+        A, r, d, a = todo.pop()
+        if d < len(r) and r[d] in G['rules']:
+            f, nul = first_seq(r[d + 1:])
+            look = f | ({a} if nul else set())
+            for r2 in G['rules'][r[d]]:
+                for b in look:
+                    it = (r[d], r2, 0, b)
+                    if it not in out:
+                        out.add(it)
+                        todo.append(it)
+    return frozenset(out)
+
+
+def lr1_table(G0, merge=False):
+    """规范 LR(1)；merge=True 时把“核心”（去掉向前看以后）相同的状态合并，就是 LALR(1)"""
+    G = augment(G0)
+    first_seq = first_follow(G)[3]
+    syms = sorted(nonterms(G) | terms(G))
+    s0 = closure1(G, [(G['start'], G['rules'][G['start']][0], 0, EOFS)], first_seq)
+    states, edges, todo = [s0], {}, [s0]
+    while todo:
+        I = todo.pop(0)
+        for X in syms:
+            J = closure1(G, [(A, r, d + 1, a) for A, r, d, a in I if d < len(r) and r[d] == X], first_seq)
+            if J:
+                if J not in states:
+                    states.append(J)
+                    todo.append(J)
+                edges[(states.index(I), X)] = states.index(J)
+    if merge:
+        core = lambda I: frozenset((A, r, d) for A, r, d, a in I)
+        cores = []
+        for I in states:
+            if core(I) not in cores:
+                cores.append(core(I))
+        rep = [cores.index(core(I)) for I in states]
+        merged = [set() for _ in cores]
+        for k, I in enumerate(states):
+            merged[rep[k]] |= I
+        edges = {(rep[i], X): rep[j] for (i, X), j in edges.items()}
+        states = [frozenset(s) for s in merged]
+    action, gotos, conflicts = defaultdict(dict), defaultdict(dict), []
+
+    def put(i, a, act):
+        if a in action[i] and action[i][a] != act:
+            conflicts.append((i, a, action[i][a], act))
+        else:
+            action[i][a] = act
+
+    for (i, X), j in edges.items():
+        if X in G['rules']:
+            gotos[i][X] = j
+        else:
+            put(i, X, ('s', j))
+    for i, I in enumerate(states):
+        for A, r, d, a in sorted(I):
+            if d == len(r):
+                put(i, a, ('acc',) if A == G['start'] else ('r', A, r))
+    return {'G': G, 'n': len(states), 'action': action, 'goto': gotos, 'conflicts': conflicts}
+
+
+def lr_parse(T, toks, values=None, act=None, trace=True):
+    """LR 分析：状态栈 + 值栈。归约时调 act(产生式, 右边的值) 算出左边的值（第 10 步细讲）"""
+    toks = list(toks) + [EOFS]
+    values = list(values or toks[:-1]) + [None]
+    st, vals, i, rows = [0], [], 0, []
+    while True:
+        a = toks[i]
+        x = T['action'][st[-1]].get(a)
+        row = '%-26s %-16s ' % (' '.join(map(str, st)), ' '.join(toks[i:]))
+        if x is None:
+            rows.append(row + '出错')
+            break
+        if x[0] == 's':
+            st.append(x[1])
+            vals.append(values[i])
+            i += 1
+            rows.append(row + '移进 %s，到状态 %d' % (a, x[1]))
+        elif x[0] == 'r':
+            A, r = x[1], x[2]
+            args = vals[len(vals) - len(r):] if r else []
+            del st[len(st) - len(r):]
+            del vals[len(vals) - len(r):]
+            vals.append(act((A, r), args) if act else None)
+            st.append(T['goto'][st[-1]][A])
+            rows.append(row + '归约 %s -> %s' % (A, ' '.join(r)))
+        else:
+            rows.append(row + '接受')
+            break
+    if trace:
+        print('\n'.join('    ' + r for r in rows))
+    return vals[-1] if rows[-1].endswith('接受') else None
+
+
+LVAL = grammar('''
+S -> L = R | R
+L -> * R | id
+R -> L
+''')
+
+
+def calc_act(prod, a):
+    """算式文法每条产生式归约时怎样算值"""
+    A, r = prod
+    if len(r) == 3 and r[1] in '+*':
+        return a[0] + a[2] if r[1] == '+' else a[0] * a[2]
+    if len(r) == 3:
+        return a[1]
+    return a[0]
+
+
+def demo():
+    T = slr_table(EXPR)
+    print('分层表达式文法：LR(0) 项目集 %d 个，SLR 冲突 %d 处' % (T['n'], len(T['conflicts'])))
+    toks, vals = 'n + n * n'.split(), [2, '+', 3, '*', 4]
+    print('分析 2 + 3 * 4（记号是 n + n * n），归约的同时算值：')
+    v = lr_parse(T, toks, vals, calc_act)
+    print('    算出来：', v)
+    T2 = slr_table(EXPR_AMBIG)
+    WORD = {'s': '移进', 'r': '归约'}
+    c = T2['conflicts'][0]
+    print('二义的文法 E -> E + E | E * E：SLR 冲突 %d 处，例如状态 %d 看到 %s：%s还是%s？' % (len(T2['conflicts']), c[0], c[1], WORD[c[2][0]], WORD[c[3][0]]))
+    for name, G in [('S -> L = R | R（左值文法）', LVAL)]:
+        s, c1, c2 = slr_table(G), lr1_table(G), lr1_table(G, merge=True)
+        print('%s：' % name)
+        print('    SLR   状态 %2d 个，冲突 %d 处' % (s['n'], len(s['conflicts'])), '（看到 = 时：%s还是%s）' % (WORD[s['conflicts'][0][2][0]], WORD[s['conflicts'][0][3][0]]) if s['conflicts'] else '')
+        print('    LR(1) 状态 %2d 个，冲突 %d 处' % (c1['n'], len(c1['conflicts'])))
+        print('    LALR  状态 %2d 个，冲突 %d 处' % (c2['n'], len(c2['conflicts'])))
+    E1, E2 = lr1_table(EXPR), lr1_table(EXPR, merge=True)
+    print('分层表达式文法：LR(1) %d 个状态，LALR %d 个（和 LR(0) 一样多）' % (E1['n'], E2['n']))
+
+
+#>> 6
+# ---------- 第 6 步 · 抽象语法树：岛语的完整分析器 ----------
+# 前几步用的是小文法。现在给整个岛语写分析器：语句用递归下降，表达式用“运算符优先级爬山”。
+# 结果是一棵抽象语法树（AST）：去掉括号、分号这些只为了好读的东西，只留下意思。
+class Node:
+    def __init__(self, kind, line=0, **kw):
+        self.kind, self.line = kind, line
+        self.__dict__.update(kw)
+
+    def fields(self):
+        return {k: v for k, v in self.__dict__.items() if k not in ('kind', 'line') and not k.startswith('_')}
+
+    def __repr__(self):
+        return '%s(%s)' % (self.kind, ', '.join('%s=%r' % kv for kv in self.fields().items()))
+
+
+class ParseError(Exception):
+    pass
+
+
+# 二元运算符的优先级：数越大越先算。比较运算不许连写（a < b < c 是错的）
+BINOP = {'or': 1, 'and': 2, '==': 4, '!=': 4, '<': 4, '<=': 4, '>': 4, '>=': 4, '+': 5, '-': 5, '*': 6, '/': 6, '%': 6}
+CMP = {'==', '!=', '<', '<=', '>', '>='}
+
+
+class Parser:
+    def __init__(self, src):
+        self.toks = lex(src) if isinstance(src, str) else src
+        self.i = 0
+        self.errors = []
+
+    def peek(self, k=0):
+        return self.toks[min(self.i + k, len(self.toks) - 1)]
+
+    def at(self, *kinds):
+        return self.peek().kind in kinds
+
+    def eat(self, kind, what=None):
+        t = self.peek()
+        if t.kind != kind:
+            raise ParseError('第 %d 行第 %d 列：这里应该是 %s，却看到了“%s”' % (t.line, t.col, what or '“%s”' % kind, t.text or '文件末尾'))
+        self.i += 1
+        return t
+
+    def sync(self):
+        """出错以后跳到一个“安全”的地方接着读（恐慌模式）：分号后面，或者下一个语句的开头"""
+        while not self.at('EOF'):
+            if self.at(';'):
+                self.i += 1
+                return
+            if self.at('}', 'fn', 'var', 'if', 'while', 'return'):
+                return
+            self.i += 1
+
+    # ---- 类型：int  bool  [int; 10]  [int]  fn(int, int) -> int ----
+    def type_(self):
+        if self.at('int', 'bool'):
+            return self.eat(self.peek().kind).kind
+        if self.at('['):
+            self.eat('[')
+            self.eat('int')
+            if self.at(';'):
+                self.eat(';')
+                n = self.eat('NUM', '数组的长度').value
+                self.eat(']')
+                return ('arr', n)
+            self.eat(']')
+            return ('ref',)
+        if self.at('fn'):
+            self.eat('fn')
+            self.eat('(')
+            ps = []
+            while not self.at(')'):
+                ps.append(self.type_())
+                if not self.at(')'):
+                    self.eat(',')
+            self.eat(')')
+            ret = 'void'
+            if self.at('->'):
+                self.eat('->')
+                ret = self.type_()
+            return ('fn', tuple(ps), ret)
+        t = self.peek()
+        raise ParseError('第 %d 行第 %d 列：这里应该是一个类型（int、bool、[int; 长度]……）' % (t.line, t.col))
+
+    # ---- 程序和声明 ----
+    def program(self):
+        decls = []
+        while not self.at('EOF'):
+            try:
+                if self.at('fn'):
+                    decls.append(self.fndecl())
+                elif self.at('var'):
+                    decls.append(self.vardecl())
+                else:
+                    t = self.peek()
+                    raise ParseError('第 %d 行第 %d 列：最外面只能写 fn 或 var，却看到了“%s”' % (t.line, t.col, t.text))
+            except ParseError as e:
+                self.errors.append(str(e))
+                self.i += 1
+                self.sync()
+        return Node('Program', 1, decls=decls)
+
+    def fndecl(self):
+        t = self.eat('fn')
+        name = self.eat('NAME', '函数名').text
+        self.eat('(')
+        params = []
+        while not self.at(')'):
+            pn = self.eat('NAME', '参数名').text
+            pt = None
+            if self.at(':'):
+                self.eat(':')
+                pt = self.type_()
+            params.append((pn, pt))
+            if not self.at(')'):
+                self.eat(',', '逗号或者右括号')
+        self.eat(')')
+        ret = None
+        if self.at('->'):
+            self.eat('->')
+            ret = self.type_()
+        return Node('Fn', t.line, name=name, params=params, ret=ret, body=self.block())
+
+    def vardecl(self):
+        t = self.eat('var')
+        name = self.eat('NAME', '变量名').text
+        ty = init = None
+        if self.at(':'):
+            self.eat(':')
+            ty = self.type_()
+        if self.at('='):
+            self.eat('=')
+            init = self.expr()
+        self.eat(';', '分号')
+        return Node('Var', t.line, name=name, type=ty, init=init)
+
+    # ---- 语句 ----
+    def block(self):
+        t = self.eat('{', '“{”')
+        stmts = []
+        while not self.at('}', 'EOF'):
+            try:
+                stmts.append(self.stmt())
+            except ParseError as e:
+                self.errors.append(str(e))
+                self.sync()
+        self.eat('}', '“}”')
+        return Node('Block', t.line, stmts=stmts)
+
+    def stmt(self):
+        t = self.peek()
+        if t.kind == 'var':
+            return self.vardecl()
+        if t.kind == 'fn':
+            return self.fndecl()
+        if t.kind == '{':
+            return self.block()
+        if t.kind == 'if':
+            self.eat('if')
+            cond = self.expr()
+            then = self.block()
+            els = None
+            if self.at('else'):
+                self.eat('else')
+                els = self.stmt() if self.at('if') else self.block()
+            return Node('If', t.line, cond=cond, then=then, els=els)
+        if t.kind == 'while':
+            self.eat('while')
+            cond = self.expr()
+            return Node('While', t.line, cond=cond, body=self.block())
+        if t.kind == 'return':
+            self.eat('return')
+            v = None if self.at(';') else self.expr()
+            self.eat(';', '分号')
+            return Node('Return', t.line, value=v)
+        if t.kind in ('break', 'continue'):
+            self.eat(t.kind)
+            self.eat(';', '分号')
+            return Node(t.kind.capitalize(), t.line)
+        e = self.expr()
+        if self.at('='):
+            self.eat('=')
+            if e.kind not in ('Name', 'Index'):
+                raise ParseError('第 %d 行：等号左边只能是变量或者数组的一格' % t.line)
+            v = self.expr()
+            self.eat(';', '分号')
+            return Node('Assign', t.line, target=e, value=v)
+        self.eat(';', '分号')
+        return Node('ExprStmt', t.line, expr=e)
+
+    # ---- 表达式：优先级爬山 ----
+    def expr(self, minp=1):
+        left = self.unary()
+        while self.peek().kind in BINOP and BINOP[self.peek().kind] >= minp:
+            op = self.peek()
+            p = BINOP[op.kind]
+            self.i += 1
+            right = self.expr(p + 1)                 # 右边只吃优先级更高的：所以是左结合
+            if op.kind in CMP and left.kind == 'Bin' and left.op in CMP:
+                raise ParseError('第 %d 行：比较不能连着写（a < b < c 要写成 a < b and b < c）' % op.line)
+            left = Node('Bin', op.line, op=op.kind, l=left, r=right)
+        return left
+
+    def unary(self):
+        t = self.peek()
+        if t.kind == 'not':
+            self.i += 1
+            return Node('Un', t.line, op='not', e=self.expr(3))
+        if t.kind == '-':
+            self.i += 1
+            return Node('Un', t.line, op='-', e=self.unary())
+        return self.postfix()
+
+    def postfix(self):
+        e = self.primary()
+        while self.at('(', '['):
+            t = self.peek()
+            if t.kind == '(':
+                self.eat('(')
+                args = []
+                while not self.at(')'):
+                    args.append(self.expr())
+                    if not self.at(')'):
+                        self.eat(',', '逗号或者右括号')
+                self.eat(')')
+                e = Node('Call', t.line, fn=e, args=args)
+            else:
+                self.eat('[')
+                idx = self.expr()
+                self.eat(']')
+                e = Node('Index', t.line, arr=e, idx=idx)
+        return e
+
+    def primary(self):
+        t = self.peek()
+        if t.kind == 'NUM':
+            self.i += 1
+            return Node('Num', t.line, value=t.value)
+        if t.kind == 'STR':
+            self.i += 1
+            return Node('Str', t.line, value=t.value)
+        if t.kind in ('true', 'false'):
+            self.i += 1
+            return Node('Bool', t.line, value=t.kind == 'true')
+        if t.kind == 'NAME':
+            self.i += 1
+            return Node('Name', t.line, id=t.text)
+        if t.kind == '(':
+            self.eat('(')
+            e = self.expr()
+            self.eat(')', '右括号')
+            return e
+        raise ParseError('第 %d 行第 %d 列：这里应该是一个值（数、名字、括号……），却看到了“%s”' % (t.line, t.col, t.text or '文件末尾'))
+
+
+def parse(src):
+    p = Parser(src)
+    tree = p.program()
+    if p.errors:
+        raise ParseError('\n'.join(p.errors))
+    return tree
+
+
+def type_str(t):
+    if t is None:
+        return '?'
+    if isinstance(t, str):
+        return t
+    if t[0] == 'arr':
+        return '[int; %d]' % t[1]
+    if t[0] == 'ref':
+        return '[int]'
+    if t[0] == 'fn':
+        return 'fn(%s) -> %s' % (', '.join(type_str(x) for x in t[1]), type_str(t[2]))
+    return str(t)
+
+
+def unparse(n, ind=0):
+    """把语法树写回源代码：括号只在需要的地方加"""
+    sp = '    ' * ind
+    k = n.kind
+    if k == 'Program':
+        return '\n'.join(unparse(d) for d in n.decls)
+    if k == 'Fn':
+        ps = ', '.join(p + (': ' + type_str(t) if t else '') for p, t in n.params)
+        return '%sfn %s(%s)%s %s' % (sp, n.name, ps, ' -> ' + type_str(n.ret) if n.ret else '', unparse(n.body, ind).lstrip())
+    if k == 'Var':
+        return '%svar %s%s%s;' % (sp, n.name, ': ' + type_str(n.type) if n.type else '', ' = ' + ex(n.init) if n.init else '')
+    if k == 'Block':
+        return sp + '{\n' + ''.join(unparse(s, ind + 1) + '\n' for s in n.stmts) + sp + '}'
+    if k == 'If':
+        s = '%sif %s %s' % (sp, ex(n.cond), unparse(n.then, ind).lstrip())
+        if n.els:
+            s += ' else ' + unparse(n.els, ind).lstrip()
+        return s
+    if k == 'While':
+        return '%swhile %s %s' % (sp, ex(n.cond), unparse(n.body, ind).lstrip())
+    if k == 'Return':
+        return sp + 'return' + (' ' + ex(n.value) if n.value else '') + ';'
+    if k in ('Break', 'Continue'):
+        return sp + k.lower() + ';'
+    if k == 'Assign':
+        return '%s%s = %s;' % (sp, ex(n.target), ex(n.value))
+    if k == 'ExprStmt':
+        return sp + ex(n.expr) + ';'
+    return sp + ex(n)
+
+
+def ex(n, ctx=0):
+    k = n.kind
+    if k == 'Num':
+        return str(n.value)
+    if k == 'Str':
+        return '"%s"' % n.value
+    if k == 'Bool':
+        return 'true' if n.value else 'false'
+    if k == 'Name':
+        return n.id
+    if k == 'Call':
+        return '%s(%s)' % (ex(n.fn, 9), ', '.join(ex(a) for a in n.args))
+    if k == 'Index':
+        return '%s[%s]' % (ex(n.arr, 9), ex(n.idx))
+    if k == 'Un':
+        p = 3 if n.op == 'not' else 7
+        s = (n.op + ' ' if n.op == 'not' else '-') + ex(n.e, p)
+        return '(%s)' % s if p < ctx else s
+    p = BINOP[n.op]
+    s = '%s %s %s' % (ex(n.l, p), n.op, ex(n.r, p + 1))
+    return '(%s)' % s if p < ctx else s
+
+
+def show_ast(n, pre='', name=''):
+    """把语法树画成缩进的样子"""
+    lab = (name + ': ') if name else ''
+    if not isinstance(n, Node):
+        return [pre + lab + repr(n)]
+    simple = {k: v for k, v in n.fields().items() if not isinstance(v, (Node, list)) or (isinstance(v, list) and v and not isinstance(v[0], Node))}
+    head = pre + lab + n.kind + ('  ' + ' '.join('%s=%s' % (k, type_str(v) if k in ('type', 'ret') else v) for k, v in simple.items() if v is not None) if simple else '')
+    lines = [head]
+    for k, v in n.fields().items():
+        if isinstance(v, Node):
+            lines += show_ast(v, pre + '  ', k)
+        elif isinstance(v, list) and v and isinstance(v[0], Node):
+            for x in v:
+                lines += show_ast(x, pre + '  ')
+    return lines
+
+
+def same_tree(a, b):
+    if isinstance(a, Node) and isinstance(b, Node):
+        return a.kind == b.kind and a.fields().keys() == b.fields().keys() and all(same_tree(a.fields()[k], b.fields()[k]) for k in a.fields())
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(same_tree(x, y) for x, y in zip(a, b))
+    return a == b
+
+
+BROKEN = '''fn main() {
+    var x = 3 +;
+    print(x)
+    while x < 10 { x = x + 1; }
+    if x == 10 { puts("ok"); } else puts("no");
+}
+'''
+
+
+def demo():
+    tree = parse(SAMPLE)
+    print('SAMPLE 的抽象语法树（只画 fib 函数）：')
+    print('\n'.join(show_ast(tree.decls[0], '    ')))
+    print('把树写回源代码：')
+    back = unparse(tree)
+    print(back)
+    print('写回去再读一遍，树一模一样吗？', same_tree(parse(back), tree))
+    for s in ['1 + 2 * 3', '(1 + 2) * 3', '1 - 2 - 3', '1 - (2 - 3)', 'not a and b or c', '-x * -(y + 1)']:
+        e = Parser(s).expr()
+        print('    %-18s → %s' % (s, ex(e)))
+    p = Parser(BROKEN)
+    p.program()
+    print('一个有三处错的程序，分析器一次报出 %d 处：' % len(p.errors))
+    for e in p.errors:
+        print('   ', e)
+
+
+#>> 0
+if __name__ == '__main__':
+    demo()

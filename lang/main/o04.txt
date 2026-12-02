@@ -1,0 +1,46 @@
+分层的表达式文法有左递归：LL(1) 表里有 4 处冲突，例如 E 遇到 ( 时两条都能用。
+消除左递归以后：
+    E -> T E'
+    E' -> + T E' | ε
+    T -> F T'
+    T' -> * F T' | ε
+    F -> ( E ) | n
+    E   FIRST = {(, n}   FOLLOW = {$, )}
+    E'  FIRST = {+}  可以为空   FOLLOW = {$, )}
+    T   FIRST = {(, n}   FOLLOW = {$, ), +}
+    T'  FIRST = {*}  可以为空   FOLLOW = {$, ), +}
+    F   FIRST = {(, n}   FOLLOW = {$, ), *, +}
+冲突：0 处。LL(1) 分析表：
+        (             )             *             +             n             $             
+    E   T E'                                                    T E'                        
+    E'                ε                           + T E'                      ε             
+    T   F T'                                                    F T'                        
+    T'                ε             * F T'        ε                           ε             
+    F   ( E )                                                   n                           
+分析 n + n * n：
+    E $                    n + n * n $        E -> T E'
+    T E' $                 n + n * n $        T -> F T'
+    F T' E' $              n + n * n $        F -> n
+    n T' E' $              n + n * n $        匹配 n
+    T' E' $                + n * n $          T' -> ε
+    E' $                   + n * n $          E' -> + T E'
+    + T E' $               + n * n $          匹配 +
+    T E' $                 n * n $            T -> F T'
+    F T' E' $              n * n $            F -> n
+    n T' E' $              n * n $            匹配 n
+    T' E' $                * n $              T' -> * F T'
+    * F T' E' $            * n $              匹配 *
+    F T' E' $              n $                F -> n
+    n T' E' $              n $                匹配 n
+    T' E' $                $                  T' -> ε
+    E' $                   $                  E' -> ε
+    $                      $                  接受
+分析 n + * n：
+    E $                    n + * n $          E -> T E'
+    T E' $                 n + * n $          T -> F T'
+    F T' E' $              n + * n $          F -> n
+    n T' E' $              n + * n $          匹配 n
+    T' E' $                + * n $            T' -> ε
+    E' $                   + * n $            E' -> + T E'
+    + T E' $               + * n $            匹配 +
+    T E' $                 * n $              出错：T 遇到 * 不知道怎么办

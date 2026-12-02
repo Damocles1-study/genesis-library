@@ -1,0 +1,48 @@
+SAMPLE 的抽象语法树（只画 fib 函数）：
+    Fn  name=fib params=[('n', 'int')] ret=int
+      body: Block
+        If  
+          cond: Bin  op=<
+            l: Name  id=n
+            r: Num  value=2
+          then: Block
+            Return
+              value: Name  id=n
+        Return
+          value: Bin  op=+
+            l: Call
+              fn: Name  id=fib
+              Bin  op=-
+                l: Name  id=n
+                r: Num  value=1
+            r: Call
+              fn: Name  id=fib
+              Bin  op=-
+                l: Name  id=n
+                r: Num  value=2
+把树写回源代码：
+fn fib(n: int) -> int {
+    if n < 2 {
+        return n;
+    }
+    return fib(n - 1) + fib(n - 2);
+}
+fn main() {
+    var i = 0;
+    while i < 10 {
+        print(fib(i));
+        i = i + 1;
+    }
+    puts("done");
+}
+写回去再读一遍，树一模一样吗？ True
+    1 + 2 * 3          → 1 + 2 * 3
+    (1 + 2) * 3        → (1 + 2) * 3
+    1 - 2 - 3          → 1 - 2 - 3
+    1 - (2 - 3)        → 1 - (2 - 3)
+    not a and b or c   → not a and b or c
+    -x * -(y + 1)      → -x * -(y + 1)
+一个有三处错的程序，分析器一次报出 3 处：
+    第 2 行第 16 列：这里应该是一个值（数、名字、括号……），却看到了“;”
+    第 4 行第 5 列：这里应该是 分号，却看到了“while”
+    第 5 行第 37 列：这里应该是 “{”，却看到了“puts”

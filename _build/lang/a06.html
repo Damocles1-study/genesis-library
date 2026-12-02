@@ -1,0 +1,230 @@
+<section class="chap" id="c5" data-vol="卷二 · 句">
+  <div class="chead">
+    <div class="big">移</div>
+    <div>
+      <div class="no">卷二 · 第五章</div>
+      <h2>自底向上分析</h2>
+      <dl><dt>讲什么</dt><dd>移进和归约；什么时候该归约；句柄；LR(0) 项目和项目集；SLR、规范 LR(1) 和 LALR；移进—归约冲突和归约—归约冲突；用优先级解决二义；yacc 和 bison；主线第 5 步</dd><dt>装置</dt><dd>移进还是归约；三种表比一比</dd></dl>
+      <div class="crs" data-c="编译 形式 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c5-1">第一层 · 40 分钟</a><a data-l="2" href="#c5-2">第二层 · 70 分钟</a><a data-l="3" href="#c5-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>上一章是从树根往下猜。能不能反过来，从叶子往上拼？</span></div>
+    <div class="l"><i class="j">舅</i><span>能。就像在合成台上摆材料：摆对了一个配方，就合成一件东西，再拿它去合成更大的东西。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用“移进”和“归约”两个动作，把一串记号一步一步拼成语法树。</li>
+      <li><span class="lg lg1">一</span>说出“什么时候该归约”为什么要看下一个记号，举出 2 + 3 * 4 的例子。</li>
+      <li><span class="lg lg2">二</span>构造 LR(0) 项目集族，填 SLR 分析表；构造 LR(1) 项目集，合并成 LALR；判断冲突的种类；用优先级和结合性消除二义文法的冲突。</li>
+      <li><span class="lg lg2">二</span>用 bison 写一个计算器，读懂它输出的状态表。</li>
+      <li><span class="lg lg3">三</span>说出克努特、德雷默和约翰逊在 LR 历史上的位置，LALR 为什么流行，以及今天的编辑器怎样用增量 GLR 分析。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c5-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：上一章；《链与树》第四章的栈</span><span class="tm">约 40 分钟</span></div>
+    <div class="lyb">
+      <h3>拼积木</h3>
+      <p>这次我们不从树根往下猜，而是从左往右，把记号一个一个放到一个<b>栈</b>上。每放一个，就看看栈顶那几块，能不能凑成某条规则的右边：</p>
+      <ul class="plain">
+        <li>把下一个记号放上栈，叫<b>移进</b>。</li>
+        <li>栈顶几块正好是某条规则的右边，就把它们拿下来，换成规则的左边，叫<b>归约</b>。</li>
+      </ul>
+      <p>用这套规则：<code>E -&gt; E + T | T</code>，<code>T -&gt; T * F | F</code>，<code>F -&gt; n</code>，分析 <code>2 + 3</code>：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>栈</th><th>还没读的</th><th>动作</th></tr>
+          <tr><td></td><td>2 + 3</td><td>移进 2</td></tr>
+          <tr><td>2</td><td>+ 3</td><td>归约：2 是 n，n 合成 F</td></tr>
+          <tr><td>F</td><td>+ 3</td><td>归约：F 合成 T</td></tr>
+          <tr><td>T</td><td>+ 3</td><td>归约：T 合成 E</td></tr>
+          <tr><td>E</td><td>+ 3</td><td>移进 +</td></tr>
+          <tr><td>E +</td><td>3</td><td>移进 3，再一路合成 F、T</td></tr>
+          <tr><td>E + T</td><td></td><td>归约：E + T 合成 E</td></tr>
+          <tr><td>E</td><td></td><td>完成！</td></tr>
+        </table>
+      </div>
+      <p>每次归约，就是在树上画出一个新的结点，把栈顶那几块当成它的孩子。树是从叶子往根一点一点长出来的，所以这种办法叫<b>自底向上</b>分析。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>我的世界的合成台：摆上三块木板加两根木棍，正好是镐子的配方，就能“合成”出一把木镐；木板本身也是从原木合成来的。归约就是合成：栈顶的材料摆对了某条规则的“配方”，就换成规则左边的那一件东西。最后整个程序合成成一个“程序”。</p>
+      </div>
+
+      <h3>什么时候该归约</h3>
+      <p>难的是：栈顶凑齐了配方，<b>一定要马上合成吗</b>？看 <code>2 + 3 * 4</code>。栈里到了 <code>E + T</code>（T 是 3）的时候，<code>E + T</code> 正好是一条规则的右边。如果马上归约成 E，就成了“先算 2 + 3”，错了！应该先把 <code>* 4</code> 移进来，让 3 和 4 先合成，最后才轮到加法。</p>
+      <p>所以决定移进还是归约，要<b>偷看下一个记号</b>：下一个是 *，就先别急着合成 E + T。人能凭经验看出来，电脑靠一张事先算好的表：<b>LR 分析表</b>。表的每一行是一个“状态”（栈里大概是什么样子），每一列是一个记号，格子里写着“移进”还是“按哪条规则归约”。这张表也是程序自动算出来的。</p>
+      <div class="fig" id="srFig">
+        <div class="fig-label">装置 · 第五章 · 一</div>
+        <h4>移进还是归约</h4>
+        <p class="how">你来当分析器：每一步点“移进”或“归约”，分析器会按 LR 表告诉你对不对。猜不出来就点“让表来走”。栈里每一块下面的小字是它的值：归约的时候顺便把值算出来。</p>
+        <div class="row"><select aria-label="选一个算式"><option>2 + 3 * 4</option><option>( 1 + 2 ) * 3</option><option>8 - 4 - 2</option><option>6 / 3 - 1</option></select><button class="btn" data-x="reset">重来</button></div>
+        <div class="row"><button class="btn pri" data-x="s">移进</button><button class="btn pri" data-x="r">归约</button><button class="btn" data-x="auto">让表来走一步</button><button class="btn" data-x="all">走完</button></div>
+        <div class="toks" data-k="stack"></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>机器自己造表</h3>
+      <p>造表的思路是这样的：在每条规则里放一个“点”，记着“这条规则已经看到哪儿了”。比如 <code>E -&gt; E + · T</code> 的意思是“已经看到了 E 和 +，接下来想看一个 T”。分析器的每个状态，就是一组这样带点的规则。从“什么都没看到”出发，看一个符号，点就往后挪一格，到一个新状态……把所有状态都找出来，就得到一台状态机，再照着它填表。</p>
+      <p>这件事很繁琐，所以有专门的程序来做：给它文法，它吐出分析表和分析器。最有名的是 1970 年代贝尔实验室写的 <b>yacc</b>，今天常用的是它的后代 <b>bison</b>。主线这一步，我们自己写了一个造表的程序。</p>
+      <div class="fig" id="lrFig">
+        <div class="fig-label">装置 · 第五章 · 二</div>
+        <h4>三种表比一比</h4>
+        <p class="how">造表有三种方法：SLR 最简单，LR(1) 最强但表最大，LALR 介于中间（yacc 和 bison 用的就是它）。选一套文法，看三种方法各造出几个状态、有没有冲突（冲突就是一格里写了两个动作）。下面可以挑一个状态，看它里面那些带点的规则。</p>
+        <div class="row"><select data-k="g" aria-label="选文法"><option value="0">分层的算式文法</option><option value="1">S -&gt; L = R | R（左值文法）</option><option value="2">二义的算式文法</option><option value="3">悬空的 else</option></select></div>
+        <div class="scroll-x" data-k="cmp"></div>
+        <div class="row"><select data-k="kind" aria-label="哪种表"><option value="slr">SLR（LR(0) 项目）</option><option value="lr1">LR(1)</option><option value="lalr">LALR</option></select><label>状态 <input type="number" data-k="st" min="0" value="0" style="width:4.5em"></label></div>
+        <div class="asm" data-k="items"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="lang-t5a">
+        <div class="th"><b>纸上当分析器</b></div>
+        <div class="tb"><p>在纸上画一个栈，用本节开头那三条规则分析 <code>2 * 3 + 4</code>：每一步写下栈、剩下的输入和动作。想一想：栈里是 <code>T</code>、下一个是 <code>*</code> 时，为什么不能把 T 归约成 E？然后用装置一（选“让表来走”）核对。</p></div>
+      </div>
+      <div class="pass" data-id="lang-q5a">
+        <div class="qq" data-a="0"><p>把下一个记号放到栈上，叫？</p><ol><li>移进</li><li>归约</li><li>推导</li></ol><p class="ex">移进：shift。</p></div>
+        <div class="qq" data-a="1"><p>归约做的是什么？</p><ol><li>把栈清空</li><li>把栈顶凑成某条规则右边的几块，换成规则的左边</li><li>跳过一个记号</li></ol><p class="ex">像合成台上合成一件东西。</p></div>
+        <div class="qq" data-a="2"><p>分析 2 + 3 * 4，栈里是 E + T、下一个是 * 时应该？</p><ol><li>归约成 E</li><li>报错</li><li>移进 *：乘法要先算</li></ol><p class="ex">马上归约就成了先算 2 + 3。</p></div>
+        <div class="qq" data-a="1"><p>自底向上分析里，语法树是怎样长出来的？</p><ol><li>从根往叶子</li><li>从叶子往根</li><li>一次全部画好</li></ol><p class="ex">每次归约画出一个新结点。</p></div>
+        <div class="qq" data-a="0"><p>“E -&gt; E + · T”里的点表示？</p><ol><li>已经看到 E 和 +，接下来想看 T</li><li>乘号</li><li>这条规则不能用</li></ol><p class="ex">点记着这条规则看到哪儿了。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c5-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 自底向上语法分析、LR 分析</span><span class="tm">约 70 分钟</span><span class="sum">归约和最右推导的逆；句柄和活前缀；LR 分析器的结构；LR(0) 项目、闭包、转移、规范项目集族；LR(0) 和 SLR(1) 表；LR(1) 项目和向前看；合并同心集得到 LALR；两类冲突；优先级和结合性声明；左值文法的完整例题。</span></div>
+    <div class="lyb">
+      <h3>句柄</h3>
+      <p>自底向上分析每一步归约，倒过来看就是一个最右推导（规范推导）。每次被归约的那一段，叫<b>句柄</b>：它是某个右句型里、和某条产生式右部相同、并且归约以后仍能退回开始符号的那一段，而且它总在栈顶。栈里能出现的串（右句型的前缀、不越过句柄的右端）叫<b>活前缀</b>。LR 分析的核心定理是：活前缀的集合是正则的，所以可以用一台有限自动机（项目集的 DFA）来识别，栈里存的就是这台自动机走过的状态。</p>
+      <h3>LR 分析器</h3>
+      <p>由三部分组成：状态栈（可以带一个符号栈和值栈）、ACTION 表（状态 × 终结符 → 移进 <i>s<sub>j</sub></i> / 按产生式归约 <i>r<sub>k</sub></i> / 接受 / 出错）、GOTO 表（状态 × 非终结符 → 状态）。归约 <i>A</i> → β 时弹出 |β| 个状态，再用当时的栈顶状态查 GOTO[<i>t</i>, <i>A</i>] 压入新状态。主线 <code>lr_parse</code> 分析 2 + 3 * 4 的 14 行就是这个过程。</p>
+      <h3>LR(0) 项目集族</h3>
+      <ol class="plain">
+        <li><b>拓广文法</b>：加 <i>S</i>′ → <i>S</i>，使接受状态唯一。</li>
+        <li><b>项目</b>：产生式右部加一个点，<i>A</i> → α·β。点在最后的叫归约项目，<i>S</i>′ → <i>S</i>· 叫接受项目。</li>
+        <li><b>闭包</b> CLOSURE(<i>I</i>)：若 <i>A</i> → α·<i>B</i>β 在 <i>I</i> 中，就把所有 <i>B</i> → ·γ 加进来，直到不再增加。</li>
+        <li><b>转移</b> GOTO(<i>I</i>, <i>X</i>) = CLOSURE({<i>A</i> → α<i>X</i>·β | <i>A</i> → α·<i>X</i>β ∈ <i>I</i>})。</li>
+        <li>从 CLOSURE({<i>S</i>′ → ·<i>S</i>}) 出发，对每个状态和每个符号求 GOTO，得到规范项目集族和识别活前缀的 DFA。</li>
+      </ol>
+      <p><b>LR(0) 表</b>：状态里有归约项目，就对<b>所有</b>终结符归约。只要一个状态里同时有移进项目和归约项目（或两个归约项目），就冲突。分层算式文法在 LR(0) 下就有冲突（状态里有 <i>E</i> → <i>T</i>· 和 <i>T</i> → <i>T</i>·* <i>F</i>）。</p>
+      <p><b>SLR(1) 表</b>：归约项目 <i>A</i> → α· 只在下一个记号属于 FOLLOW(<i>A</i>) 时归约。FOLLOW(<i>E</i>) = { +, ), $ } 不含 *，于是上面的冲突消失了：分层算式文法是 SLR(1) 的，12 个状态。</p>
+      <h3>LR(1) 和 LALR(1)</h3>
+      <p>FOLLOW 集合太粗：它说的是“<i>A</i> 在任何地方后面可能跟什么”，而不是“在这个状态下”后面可能跟什么。LR(1) 项目多带一个向前看符号 [<i>A</i> → α·β, <i>a</i>]，闭包时，对 [<i>A</i> → α·<i>B</i>β, <i>a</i>] 加入 [<i>B</i> → ·γ, <i>b</i>]，<i>b</i> ∈ FIRST(β<i>a</i>)。归约项目 [<i>A</i> → α·, <i>a</i>] 只在下一个记号是 <i>a</i> 时归约。LR(1) 最强，但状态数常常是 SLR 的好几倍（实际语言里能多出一个数量级）。</p>
+      <p><b>LALR(1)</b>：把<b>核心</b>（去掉向前看以后的项目集）相同的 LR(1) 状态合并，向前看符号取并集。状态数和 SLR 一样，能力介于 SLR 和 LR(1) 之间。合并<b>不会</b>产生新的移进—归约冲突（核心相同，移进项目相同），<b>可能</b>产生新的归约—归约冲突。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 经典</div>
+        <p>文法 <i>S</i> → <i>L</i> = <i>R</i> | <i>R</i>，<i>L</i> → * <i>R</i> | id，<i>R</i> → <i>L</i>（<i>L</i> 是左值，<i>R</i> 是右值）。（1）它是 SLR(1) 的吗？（2）是 LALR(1) 的吗？三种方法各几个状态？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）不是。从初始状态读 <i>L</i> 到达的状态含 <i>S</i> → <i>L</i>·= <i>R</i> 和 <i>R</i> → <i>L</i>·。FOLLOW(<i>R</i>) 含 =（因为 <i>S</i> ⇒ <i>L</i> = <i>R</i> ⇒ * <i>R</i> = <i>R</i>，<i>R</i> 后面可以跟 =），所以看到 = 时既可以移进又可以按 <i>R</i> → <i>L</i> 归约：移进—归约冲突。可这个文法并不二义：在“句首”的 <i>L</i> 后面跟 = 时，绝不该归约成 <i>R</i>。</p>
+          <p>（2）是。在 LR(1) 里那个状态是 [<i>S</i> → <i>L</i>·= <i>R</i>, $] 和 [<i>R</i> → <i>L</i>·, $]：只在 $ 时归约，没有冲突。LR(1) 有 14 个状态，合并成 LALR 后 10 个，仍无冲突；SLR 也是 10 个状态但有 1 处冲突。这正是主线第 5 步的输出。</p>
+        </div></details>
+      </div>
+      <h3>用优先级解决二义</h3>
+      <p>二义文法 <i>E</i> → <i>E</i> + <i>E</i> | <i>E</i> * <i>E</i> | ( <i>E</i> ) | n 更短、状态更少，但表里有冲突（主线：SLR 下 4 处）。yacc 让你声明 <code>%left '+'</code>、<code>%left '*'</code>（后写的优先级高）：遇到“栈顶可以按 <i>E</i> → <i>E</i> op<sub>1</sub> <i>E</i> 归约、下一个记号是 op<sub>2</sub>”的冲突时，op<sub>1</sub> 优先级高就归约、低就移进，一样高就看结合性（左结合归约，右结合移进）。悬空 else 的冲突，yacc 默认选移进，正好就是“else 跟最近的 if”。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：用 bison 写计算器</b><span class="tm">20 分钟</span></div>
+        <div class="tb">
+          <p>命令行工具里带着 bison（版本比较老，但够用）。新建 <code>calc.y</code>：</p>
+<pre class="code">%{
+#include &lt;stdio.h&gt;
+#include &lt;ctype.h&gt;
+int yylex(void);
+void yyerror(const char *s) { printf("错：%s\n", s); }
+%}
+%token NUM
+%left '+' '-'
+%left '*' '/'
+%%
+line : expr '\n'      { printf("= %d\n", $1); } ;
+expr : expr '+' expr  { $$ = $1 + $3; }
+     | expr '-' expr  { $$ = $1 - $3; }
+     | expr '*' expr  { $$ = $1 * $3; }
+     | expr '/' expr  { $$ = $1 / $3; }
+     | '(' expr ')'   { $$ = $2; }
+     | NUM ;
+%%
+int yylex(void) {
+    int c = getchar();
+    while (c == ' ') c = getchar();
+    if (isdigit(c)) { int v = 0; while (isdigit(c)) { v = v * 10 + c - '0'; c = getchar(); } ungetc(c, stdin); yylval = v; return NUM; }
+    return c == EOF ? 0 : c;
+}
+int main(void) { return yyparse(); }</pre>
+<pre class="sh">% bison -v calc.y &amp;&amp; cc calc.tab.c -o calc
+% echo '8-4-2*3' | ./calc
+% less calc.output</pre>
+          <p>应该打印 <code>= -2</code>。<code>calc.output</code> 里列出了每个状态的项目和动作；把 <code>%left</code> 两行删掉再运行 bison，它会报告“shift/reduce conflicts”，并默认选移进，结果就错了（试试 <code>8-4-2</code>）。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>LL 和 LR 各有什么优缺点？如果让你给一门新语言写分析器，你选哪个？</p>
+        <details><summary>看要点</summary><div><p>LR 能处理的文法更多（左递归自然，LL(1) ⊂ LR(1)），表由工具生成，适合文法大、要严格检查二义的场合。缺点：表难读，出错信息差，语义动作只能在归约时做。LL（递归下降）代码就是文法本身，好读好调试，好报错，能在任何位置插语义动作；缺点是要消除左递归、提取左因子，表达式要单独处理。实际答案：手写递归下降 + 表达式用优先级爬山（主线第 6 步），这是大多数工业编译器的选择；做快速原型或领域专用语言可以用 bison 或 ANTLR。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q5b">
+        <div class="qq" data-a="1"><p>LR 分析每次归约的那一段叫？</p><ol><li>活前缀</li><li>句柄</li><li>项目</li></ol><p class="ex">句柄总在栈顶。</p></div>
+        <div class="qq" data-a="0"><p>SLR 比 LR(0) 多用了什么来决定归约？</p><ol><li>FOLLOW 集合</li><li>FIRST 集合</li><li>优先级</li></ol><p class="ex">只在下一个记号属于 FOLLOW(A) 时归约。</p></div>
+        <div class="qq" data-a="2"><p>合并同心集得到 LALR 时，可能出现新的哪种冲突？</p><ol><li>移进—归约</li><li>两种都可能</li><li>归约—归约</li></ol><p class="ex">核心相同，移进项目相同，所以不会多出移进—归约冲突。</p></div>
+        <div class="qq" data-in="14"><p>左值文法的规范 LR(1) 项目集族有几个状态？</p><p class="ex">合并后 LALR 是 10 个。</p></div>
+        <div class="qq" data-a="1"><p>yacc 里 <code>%left '+'</code> 写在 <code>%left '*'</code> 前面，意思是？</p><ol><li>+ 优先级更高</li><li>* 优先级更高，两者都左结合</li><li>+ 右结合</li></ol><p class="ex">后写的优先级高。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c5-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">LR 的历史、LALR 的坑、增量分析</span><span class="tm">约 20 分钟</span><span class="sum">克努特 1965 年的 LR(<i>k</i>)；德雷默的 SLR 和 LALR；约翰逊的 yacc；神秘的归约—归约冲突和 IELR；bison、Menhir；tree-sitter 在编辑器里做增量 GLR；Ruby 换掉 parse.y。</span></div>
+    <div class="lyb">
+      <h3>从克努特到 yacc</h3>
+      <p>1965 年，高德纳（克努特）发表论文定义了 LR(<i>k</i>) 文法，证明了它们正好是能被确定的下推自动机识别的语言的文法，并给出了构造分析器的方法。可当时的机器内存太小，LR(1) 表对真实语言来说大得装不下，LR 被认为只有理论价值。1969 年，弗兰克·德雷默在博士论文里提出 LALR，1971 年又提出 SLR：表的大小和 LR(0) 一样，能力足够分析大多数程序设计语言。1975 年前后，斯蒂芬·约翰逊在贝尔实验室写了 yacc（Yet Another Compiler-Compiler），用 LALR 加上优先级声明，配合 lex，成了 Unix 上写语言的标准工具。早期的 C 编译器 pcc 的分析器就是 yacc 生成的。</p>
+      <div class="story"><h5>神秘的冲突</h5><p>LALR 合并状态时，可能把两个本来不冲突的 LR(1) 状态合成一个有归约—归约冲突的状态。这种冲突在 LR(1) 里不存在，在文法里也找不到明显的原因，所以被叫作“神秘冲突”。bison 从 2.5 版起（2011 年）支持 IELR(1)：只在必要的地方拆开状态，表几乎和 LALR 一样小，能力和 LR(1) 一样强。OCaml 的分析器生成器 Menhir 则直接用 LR(1)，并能给出很好的冲突解释。</p></div>
+      <h3>编辑器里的分析器</h3>
+      <p>编辑器要在你每敲一个字时重新分析文件，还要能对付写到一半的、充满错误的代码。tree-sitter（2018 年起，被 GitHub、Neovim、Zed 等用来做语法高亮和代码导航）生成的是 GLR 风格的 LR 分析器，支持<b>增量分析</b>：修改只影响附近的子树，其余的直接复用，并且能在错误处插入“缺失”或“错误”结点继续分析。</p>
+      <p>另一方面，越来越多的语言把 yacc 文件换成手写的分析器：Ruby 的 <code>parse.y</code> 有一万多行，3.4 版（2024 年底）起默认改用手写的递归下降分析器 Prism，理由正是错误恢复、可维护性和给工具复用。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>D. E. Knuth, “On the Translation of Languages from Left to Right”, <i>Information and Control</i>, 1965。</li>
+          <li>F. DeRemer, <i>Practical Translators for LR(k) Languages</i>, 博士论文, MIT, 1969；“Simple LR(k) Grammars”, <i>CACM</i>, 1971。</li>
+          <li>S. C. Johnson, “Yacc: Yet Another Compiler-Compiler”, 1975；bison 手册（LR Table Construction 一节讲 LALR、IELR、canonical LR）。</li>
+          <li>J. E. Denny, B. A. Malloy, “IELR(1)”, 2008；tree-sitter 文档；Ruby 3.4 发布说明（Prism）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q5c">
+        <div class="qq" data-a="1"><p>LR(<i>k</i>) 在 1965 年提出后，为什么一度被认为只有理论价值？</p><ol><li>它太弱</li><li>当时的内存装不下真实语言的 LR(1) 表</li><li>它不能处理左递归</li></ol><p class="ex">直到 SLR、LALR 出现。</p></div>
+        <div class="qq" data-a="0"><p>IELR(1) 想解决什么问题？</p><ol><li>LALR 合并状态引入的“神秘”归约—归约冲突</li><li>LL(1) 的左递归</li><li>词法分析太慢</li></ol><p class="ex">只在必要处拆开状态。</p></div>
+        <div class="qq" data-a="2"><p>tree-sitter 适合编辑器的关键能力是？</p><ol><li>生成最快的机器码</li><li>只能分析没有错误的代码</li><li>增量分析和错误恢复</li></ol><p class="ex">每敲一个字都要重新分析。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="5">
+    <div class="mh"><b>主线 · 第 5 步</b><span>LR 分析表</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>LR(0) 项目集、SLR、LR(1)、LALR、lr_parse</i></p>
+      <p><code>closure0</code> 和 <code>goto0</code> 造出 LR(0) 项目集族，<code>slr_table</code> 用 FOLLOW 集合填 SLR 表；<code>lr1_table</code> 造规范 LR(1) 项目集，<code>merge=True</code> 时把核心相同的状态合并成 LALR。分层表达式文法：12 个状态，没有冲突；<code>lr_parse</code> 分析 2 + 3 * 4，归约的同时算出 14。左值文法 S -&gt; L = R | R：SLR 在看到 = 时有一个“移进还是归约”的冲突，LR(1) 要 14 个状态，LALR 只要 10 个而且没有冲突。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>给 <code>slr_table</code> 加上 yacc 那样的优先级和结合性声明，用它解决二义文法 E -&gt; E + E | E * E 的 4 处冲突，再和分层文法比较分析 1 + 2 * 3 - 4 的结果；做一个能制造“归约—归约冲突”的小文法；量一量岛语表达式文法的 LR(1) 和 LALR 状态数。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>移进 <span class="en" data-say="shift">shift</span></b>把下一个记号放上栈。</div>
+    <div data-l="1"><b>归约 <span class="en" data-say="reduce">reduce</span></b>把栈顶凑成某条规则右边的几块换成规则的左边。</div>
+    <div data-l="1"><b>自底向上 <span class="en" data-say="bottom up">bottom-up</span></b>从叶子往根拼出语法树。</div>
+    <div data-l="2"><b>句柄 <span class="en" data-say="handle">handle</span></b>每次被归约的那一段。</div>
+    <div data-l="2"><b>项目 <span class="en" data-say="item">item</span></b>带一个点的产生式，记着看到哪儿了。</div>
+    <div data-l="2"><b>冲突 <span class="en" data-say="conflict">conflict</span></b>分析表的一格里有两个动作。</div>
+    <div data-l="2"><b>向前看符号 <span class="en" data-say="lookahead symbol">lookahead</span></b>LR(1) 项目带着的、决定何时归约的记号。</div>
+    <div data-l="3"><b>增量分析 <span class="en" data-say="incremental parsing">incremental parsing</span></b>修改以后只重新分析受影响的部分。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>移进是摆材料，归约是合成；凑齐了配方也不一定马上合成，要偷看下一个记号；这张表机器自己造。</div>
+    <div><i>第二层带走</i>项目、闭包、转移造出 DFA；LR(0) 全归约，SLR 看 FOLLOW，LR(1) 看向前看符号，LALR 合并同心集；优先级声明消除二义冲突。</div>
+    <div><i>第三层带走</i>LALR 让 LR 从理论走进 yacc；IELR 修补神秘冲突；编辑器要增量和容错，很多语言又回到手写。</div>
+  </div>
+</section>

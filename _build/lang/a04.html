@@ -1,0 +1,209 @@
+<section class="chap" id="c3" data-vol="卷二 · 句">
+  <div class="vol-h">
+    <div class="k">卷二 · 句</div>
+    <h2>看清句子的样子</h2>
+    <p>认出词以后，要看清词和词怎样搭成句子：哪几个记号是一个算式，哪个算式属于哪个 if。这一卷四章：先学写“造句的规则”（文法），再学两种按规则分析句子的办法（从上往下、从下往上），最后得到一棵干净的语法树。</p>
+  </div>
+  <div class="chead">
+    <div class="big">文</div>
+    <div>
+      <div class="no">卷二 · 第三章</div>
+      <h2>上下文无关文法</h2>
+      <dl><dt>讲什么</dt><dd>造句的规则；终结符和非终结符；推导；语法树；一个句子两棵树（二义性）；用分层表示优先级，用左递归表示左结合；悬空的 else；BNF 和 EBNF；乔姆斯基的四类文法；PEG；主线第 3 步</dd><dt>装置</dt><dd>一步一步推导；数语法树</dd></dl>
+      <div class="crs" data-c="编译 形式"></div>
+      <div class="lvs"><a data-l="1" href="#c3-1">第一层 · 35 分钟</a><a data-l="2" href="#c3-2">第二层 · 50 分钟</a><a data-l="3" href="#c3-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>8 − 4 − 2 等于几？先算 8 − 4 得 4，再减 2 得 2。可为什么不能先算 4 − 2？</span></div>
+    <div class="l"><i class="j">舅</i><span>因为规矩定了“从左往右”。这一章看看这个规矩怎样写下来，让编译器也遵守。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>读懂“E -&gt; E + T | T”这样的造句规则，说出哪些是终结符、哪些是非终结符。</li>
+      <li><span class="lg lg1">一</span>从开始符号一步一步推导出一个句子，并画出它的语法树。</li>
+      <li><span class="lg lg1">一</span>举例说明一个句子有两棵语法树会出什么问题。</li>
+      <li><span class="lg lg2">二</span>写出文法的形式定义，区分最左推导和最右推导、句型和句子；证明一个文法是二义的；用分层和左右递归表达优先级和结合性；读写 EBNF。</li>
+      <li><span class="lg lg3">三</span>说出 BNF 的来历、“判断文法是否二义”为什么不可判定、PEG 和 Python 3.9 新分析器的关系。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c3-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：《链与树》第八章的树</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>造句的规则</h3>
+      <p>小时候学造句：“谁 + 做什么 + 在哪儿”。我们把它写成规则：</p>
+      <div class="eq" style="white-space:normal">句子 -&gt; 谁 做什么 哪儿<br>谁 -&gt; 小格 | 舅舅 | 团团<br>做什么 -&gt; 走进 | 跳过<br>哪儿 -&gt; 森林 | 小河</div>
+      <p>箭头读作“可以写成”，竖线读作“或者”。第一条说：一个“句子”可以写成“谁、做什么、哪儿”三块。第二条说：“谁”可以写成小格，或者舅舅，或者团团。照着规则替换下去：</p>
+      <div class="eq">句子 ⇒ 谁 做什么 哪儿 ⇒ 团团 做什么 哪儿 ⇒ 团团 跳过 哪儿 ⇒ 团团 跳过 小河</div>
+      <p>这样的一套规则叫<b>文法</b>。规则里有两种词：“小格”“森林”这种不能再换的，叫<b>终结符</b>（在编译器里就是上一卷切出来的记号）；“谁”“哪儿”这种还要往下换的格子，叫<b>非终结符</b>。从“句子”开始、一步一步换掉非终结符的过程，叫<b>推导</b>。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>我的世界的命令也是有文法的：<code>/execute as @a at @s run say hi</code> 里，<code>run</code> 后面又是一整条命令，而那条命令自己还可以是 <code>execute …</code>。“一条命令里面可以套一条命令”，这种自己套自己的结构，用文法写出来就是一条规则：命令 -&gt; execute 修饰 run 命令 | say 文字 | …</p>
+      </div>
+
+      <h3>算式的文法</h3>
+      <p>岛语的算式也有文法。先看最简单的一版，<code>n</code> 代表随便哪个数：</p>
+      <div class="eq">E -&gt; E + E | E * E | ( E ) | n</div>
+      <p>意思是：一个算式，可以是两个算式中间夹个加号，或者夹个乘号，或者括号括住一个算式，或者就是一个数。注意它<b>自己用自己</b>：E 的规则里又有 E。这就让算式可以要多长有多长。</p>
+
+      <h3>语法树</h3>
+      <p>把推导画成一棵树：每换掉一个非终结符，就在它下面画出它换成的那几块。叶子从左往右读，就是那个句子。</p>
+      <p>这棵树比句子本身多告诉了我们一件事：<b>先算什么</b>。离叶子越近的运算越先算。所以编译器最想要的，就是这棵树。</p>
+      <div class="fig" id="deriveFig">
+        <div class="fig-label">装置 · 第三章 · 一</div>
+        <h4>一步一步推导</h4>
+        <p class="how">用分层的算式文法（下面讲为什么要分层）推导出目标句子。每一步把最左边的非终结符（高亮）换掉：点一条规则。树会跟着长出来。走错了可以退一步。</p>
+        <div class="row"><select aria-label="目标句子"><option>n + n * n</option><option>( n + n ) * n</option><option>n * n + n</option><option>n + n + n</option></select><button class="btn" data-x="undo">退一步</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="eq" data-k="form"></div>
+        <div class="row" data-k="rules"></div>
+        <div class="scroll-x"><svg class="tree"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>一个句子，两棵树</h3>
+      <p>用最简单的那版文法 <code>E -&gt; E - E | n</code>，<code>8 - 4 - 2</code> 能画出两棵树：一棵先算 8 − 4，得 2；另一棵先算 4 − 2，得 6。同一句话两种意思，这叫<b>二义</b>。编译器可不能“看心情”选一棵：同一个程序在你的电脑上算出 2，在别人的电脑上算出 6，那就乱套了。</p>
+      <div class="fig" id="ambFig">
+        <div class="fig-label">装置 · 第三章 · 二</div>
+        <h4>数语法树</h4>
+        <p class="how">写一个只有数和 + − × 的算式（乘号写成 *）。装置用二义的文法把所有可能的语法树都找出来，每一棵写成加满括号的样子，算出结果。打勾的那一棵，是“先乘除后加减、从左往右”的规矩选中的。</p>
+        <input class="tx" type="text" value="8 - 4 - 2 - 1" aria-label="算式" spellcheck="false">
+        <div data-k="list"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>把规矩写进文法</h3>
+      <p>办法是把文法<b>分层</b>：</p>
+      <div class="eq" style="white-space:normal">E -&gt; E + T | E - T | T　　（算式：一串项用加减连起来）<br>T -&gt; T * F | F　　　　　　（项：一串因子用乘号连起来）<br>F -&gt; ( E ) | n　　　　　　（因子：一个数，或者括号）</div>
+      <p>乘法在更下面的一层（T），所以它离叶子更近，先算。<code>E -&gt; E - T</code> 把“左边那一长串”留在 E 里、右边只许一个 T，所以 8 − 4 − 2 只能长成“(8 − 4) − 2”这一棵：从左往右。现在每个算式都只有一棵树了。主线这一步的程序会数给你看：六个加号连在一起，二义的文法有 132 棵树，分层的文法只有 1 棵。</p>
+      <div class="task" data-id="lang-t3a">
+        <div class="th"><b>给“谁做什么”加规则</b></div>
+        <div class="tb"><p>在纸上给本节开头的造句文法加两条规则，让它能造出“小格和团团走进森林”这样的句子（提示：给“谁”加一条“谁 -&gt; 谁 和 谁”）。再想一想：“小格和舅舅和团团”现在有几棵树？用装置二数一数 <code>1 + 2 + 3</code>，你会看到同一个数字。</p></div>
+      </div>
+      <div class="pass" data-id="lang-q3a">
+        <div class="qq" data-a="1"><p>在 <code>E -&gt; E + T | T</code> 里，<code>+</code> 是？</p><ol><li>非终结符</li><li>终结符</li><li>开始符号</li></ol><p class="ex">+ 是一个记号，不能再换。</p></div>
+        <div class="qq" data-a="0"><p>语法树的叶子从左往右读出来是？</p><ol><li>原来的句子</li><li>倒过来的句子</li><li>所有规则</li></ol><p class="ex">叶子就是那些终结符。</p></div>
+        <div class="qq" data-in="2"><p>用二义文法 E -&gt; E - E | n，8 − 4 − 2 有几棵语法树？</p><p class="ex">先算 8 − 4，或者先算 4 − 2。</p></div>
+        <div class="qq" data-a="2"><p>分层文法里，乘法为什么比加法先算？</p><ol><li>乘号写在前面</li><li>乘号比较大</li><li>乘法在更下面的一层，离叶子更近</li></ol><p class="ex">离叶子越近越先算。</p></div>
+        <div class="qq" data-in="2"><p>按“从左往右”的规矩，8 − 4 − 2 等于几？</p><p class="ex">(8 − 4) − 2 = 2。</p></div>
+        <div class="qq" data-a="1"><p>文法里“自己用自己”的规则有什么用？</p><ol><li>让文法更短</li><li>让句子可以要多长有多长</li><li>没用，应该去掉</li></ol><p class="ex">E 里面套 E，算式就能无限长。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c3-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 文法和语言</span><span class="tm">约 50 分钟</span><span class="sum">文法的四元组定义；推导、句型、句子和语言；最左推导和最右推导（规范推导）；语法树和二义性；悬空的 else；用分层和递归方向表达优先级和结合性；BNF 和 EBNF；乔姆斯基层次。</span></div>
+    <div class="lyb">
+      <h3>定义</h3>
+      <p>上下文无关文法 <i>G</i> = (<i>V<sub>T</sub></i>, <i>V<sub>N</sub></i>, <i>P</i>, <i>S</i>)：终结符集合、非终结符集合、产生式集合（每条形如 <i>A</i> → α，<i>A</i> ∈ <i>V<sub>N</sub></i>，α 是终结符和非终结符组成的串，可以是 ε）、开始符号。“上下文无关”是说左边只有一个非终结符：不管 <i>A</i> 出现在什么上下文里，都可以换成 α。</p>
+      <ul class="plain">
+        <li>α<i>A</i>β ⇒ αγβ（若 <i>A</i> → γ）：一步推导；⇒<sup>*</sup> 零步或多步，⇒<sup>+</sup> 一步或多步。</li>
+        <li>从 <i>S</i> 推导出的串叫<b>句型</b>；只含终结符的句型叫<b>句子</b>；全部句子组成文法的<b>语言</b> <i>L</i>(<i>G</i>)。</li>
+        <li><b>最左推导</b>：每步换最左边的非终结符；<b>最右推导</b>：每步换最右边的，也叫<b>规范推导</b>（第五章的 LR 分析，做的正是最右推导的逆过程）。</li>
+        <li>一棵语法树对应唯一的最左推导和唯一的最右推导；反过来，不同的最左推导对应不同的树。</li>
+      </ul>
+      <p><b>二义</b>：某个句子有两棵不同的语法树（等价地：两个不同的最左推导）。有的语言<b>固有二义</b>：它的任何文法都二义（经典例子是 {aⁱbʲcᵏ | <i>i</i> = <i>j</i> 或 <i>j</i> = <i>k</i>}），但程序设计语言里遇到的二义都能改写掉，或者用规则消除。</p>
+      <h3>优先级和结合性</h3>
+      <p>每个优先级一层非终结符，优先级越高越靠下；同一层里，<b>左递归</b>（<i>E</i> → <i>E</i> + <i>T</i>）表示左结合，<b>右递归</b>（<i>P</i> → <i>F</i> ^ <i>P</i>）表示右结合（乘方 2^3^2 = 2^9）。一元负号放在比乘法更高的一层：<i>U</i> → − <i>U</i> | <i>F</i>。主线第 6 步的“优先级爬山”是同一件事的另一种写法：不写成很多层文法，而是用一张优先级表。</p>
+      <h3>悬空的 else</h3>
+      <div class="eq">S -&gt; if E S | if E S else S | other</div>
+      <p><code>if a if b s1 else s2</code> 有两棵树：else 跟内层的 if，或者跟外层的 if。几乎所有语言都规定“else 跟最近的、还没配对的 if”。可以改写文法（把语句分成“已配对”和“未配对”两类），更常见的是在分析器里规定“遇到 else 时优先移进”（第五章）。岛语用另一种办法：if 后面必须跟大括号，二义根本不会出现。</p>
+      <h3>BNF 和 EBNF</h3>
+      <p>BNF 写成 <code>&lt;expr&gt; ::= &lt;expr&gt; "+" &lt;term&gt; | &lt;term&gt;</code>。EBNF 加了重复和可选：<code>{ x }</code> 零次或多次，<code>[ x ]</code> 可有可无，也常写成正则式的 <code>x*</code>、<code>x?</code>。用 EBNF，算式文法可以写成 <code>E = T { ("+"|"-") T }</code>，没有左递归，正好照着写成一个循环（下一章的递归下降）。</p>
+      <h3>乔姆斯基层次</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>类型</th><th>产生式的样子</th><th>对应的机器</th><th>编译器里</th></tr>
+          <tr><td>3 型 正则</td><td><i>A</i> → <i>a B</i> 或 <i>A</i> → <i>a</i></td><td>有限自动机</td><td>记号</td></tr>
+          <tr><td>2 型 上下文无关</td><td><i>A</i> → α</td><td>下推自动机（有限自动机 + 一个栈）</td><td>句子的结构</td></tr>
+          <tr><td>1 型 上下文有关</td><td>α<i>A</i>β → αγβ</td><td>线性有界自动机</td><td>“先声明后使用”这类规则</td></tr>
+          <tr><td>0 型 无限制</td><td>α → β</td><td>图灵机</td><td>—</td></tr>
+        </table>
+      </div>
+      <p>“变量要先声明再使用”“函数调用的参数个数要和定义一样”超出了上下文无关文法的能力。编译器的做法是：文法只管结构，这些规则留给语义分析（第七、八章）用符号表检查。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）文法 <i>S</i> → <i>a S b</i> | <i>S S</i> | ε 生成什么语言？它二义吗？（2）给算式文法加上右结合的乘方 <code>^</code>（比乘法优先级高）和一元负号（比乘方低），写出新文法。（3）写出 <i>n</i> + <i>n</i> * <i>n</i> 在分层文法下的最右推导。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）把 a 看成左括号、b 看成右括号：所有配对的括号串（包括空串）。二义：句子 ε 本身就有无穷多棵树（<i>S</i> ⇒ <i>SS</i> ⇒ <i>S</i> ⇒ ε……）；再如 <i>abab</i> 可以先用 <i>S</i> → <i>SS</i> 拆成 ab·ab，也可以 <i>S</i> → <i>SS</i> → <i>S</i>(<i>SS</i>)，树不同。</p>
+          <p>（2）<i>E</i> → <i>E</i> + <i>T</i> | <i>E</i> − <i>T</i> | <i>T</i>；<i>T</i> → <i>T</i> * <i>U</i> | <i>U</i>；<i>U</i> → − <i>U</i> | <i>P</i>；<i>P</i> → <i>F</i> ^ <i>P</i> | <i>F</i>；<i>F</i> → ( <i>E</i> ) | <i>n</i>。（于是 −2^2 = −(2^2)，和数学习惯一致。）</p>
+          <p>（3）<i>E</i> ⇒ <i>E</i> + <i>T</i> ⇒ <i>E</i> + <i>T</i> * <i>F</i> ⇒ <i>E</i> + <i>T</i> * <i>n</i> ⇒ <i>E</i> + <i>F</i> * <i>n</i> ⇒ <i>E</i> + <i>n</i> * <i>n</i> ⇒ <i>T</i> + <i>n</i> * <i>n</i> ⇒ <i>F</i> + <i>n</i> * <i>n</i> ⇒ <i>n</i> + <i>n</i> * <i>n</i>。倒过来读，就是第五章 LR 分析器归约的顺序。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：看 Python 的语法树</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% python3 -c "import ast; print(ast.dump(ast.parse('8 - 4 - 2'), indent=2))"</pre>
+          <p>输出里外层的 <code>BinOp</code> 的 <code>left</code> 又是一个 <code>BinOp</code>（8 − 4），<code>right</code> 是 2：左结合。再试 <code>2 ** 3 ** 2</code>，会看到右结合：外层的 <code>right</code> 是 3 ** 2。<code>indent</code> 参数要 Python 3.9 以上。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>C 语言里 <code>a = b = c</code> 和 <code>a - b - c</code> 分别怎样结合？如果让你写文法，赋值应该写成左递归还是右递归？</p>
+        <details><summary>看要点</summary><div><p>赋值是右结合：<code>a = (b = c)</code>，先把 c 赋给 b，整个 <code>b = c</code> 的值再赋给 a；减法左结合。所以赋值的产生式写成右递归：<code>assign → unary = assign | cond</code>。顺便可以说：左边必须是“左值”，这一点文法管不了（<code>1 = x</code> 语法上能写），要靠语义检查。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q3b">
+        <div class="qq" data-a="1"><p>规范推导是指？</p><ol><li>最左推导</li><li>最右推导</li><li>步数最少的推导</li></ol><p class="ex">LR 分析做的是最右推导的逆过程。</p></div>
+        <div class="qq" data-a="0"><p>要让 ^ 右结合，产生式应该写成？</p><ol><li>P → F ^ P | F</li><li>P → P ^ F | F</li><li>P → P ^ P | F</li></ol><p class="ex">右递归表示右结合。</p></div>
+        <div class="qq" data-a="2"><p>“变量先声明后使用”在编译器里由谁检查？</p><ol><li>词法分析</li><li>上下文无关文法</li><li>语义分析，靠符号表</li></ol><p class="ex">超出了上下文无关文法的能力。</p></div>
+        <div class="qq" data-a="1"><p>下推自动机比有限自动机多了什么？</p><ol><li>更多状态</li><li>一个栈</li><li>一条纸带</li></ol><p class="ex">有了栈，才能认配对的括号。</p></div>
+        <div class="qq" data-in="132"><p>主线第 3 步：六个加号连在一起，二义文法有几棵语法树？</p><p class="ex">第 6 个卡特兰数 132。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c3-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">BNF 的来历、不可判定性、能处理任何文法的分析器、PEG</span><span class="tm">约 20 分钟</span><span class="sum">乔姆斯基 1956；巴克斯和诺尔在 ALGOL 60 报告里用的记法；判断二义不可判定；厄利和 GLR 分析器；PEG 的有序选择；Python 3.9 换上 PEG 分析器。</span></div>
+    <div class="lyb">
+      <h3>从语言学来的</h3>
+      <p>1956 年，语言学家乔姆斯基在研究自然语言时提出了文法的分类。几乎同时，巴克斯为了描述 ALGOL 58 发明了一种记法，彼得·诺尔在 1960 年的《ALGOL 60 报告》里改进并使用了它，后来被叫作巴克斯-诺尔范式（BNF）。ALGOL 60 是第一门用形式文法精确定义语法的程序设计语言，这份报告本身只有十几页，影响了之后几乎所有语言的规范写法。</p>
+      <h3>二义不可判定</h3>
+      <p>给一个上下文无关文法，有没有一个算法总能判断它是不是二义的？答案是没有：1962 年前后几位研究者各自证明了这个问题不可判定（可以把波斯特对应问题归约过来）。所以分析器生成器只能检查一个更强的、可判定的条件：“这个文法是 LL(1) 吗？是 LALR(1) 吗？”通过了就一定不二义；没通过却未必二义。</p>
+      <h3>什么文法都能分析</h3>
+      <p>LL 和 LR 只能处理一部分文法，换来线性时间。如果不在乎慢一点，<b>厄利算法</b>（1970）和 <b>CYK 算法</b>能分析任何上下文无关文法，最坏 O(<i>n</i>³)；厄利算法在 LR 文法上其实是线性的。<b>GLR</b> 分析器遇到冲突时把栈分叉、两条路一起走，二义的句子能得到所有的树（Elkhound、Bison 的 GLR 模式）。主线第 3 步的 <code>count_trees</code> 就是一个朴素的、能数出所有树的分析器。</p>
+      <div class="story"><h5>Python 换分析器</h5><p>Python 从 1990 年代起用一个自己写的 LL(1) 分析器生成器（pgen）。LL(1) 的限制让文法里不得不加一些别扭的规则，再在后面的阶段修正。2020 年的 PEP 617 提出改用 <b>PEG</b>（解析表达式文法，福特 2004 年提出），Python 3.9 起换上了新分析器。PEG 的“或”是<b>有序选择</b>：先试第一个分支，成功就不再看后面的，所以 PEG 天生没有二义；代价是有时它认的语言和你以为的不一样（<code>A ← a | ab</code> 永远认不了 ab）。配上记忆化，PEG 分析器（packrat）保证线性时间。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>N. Chomsky, “Three Models for the Description of Language”, 1956；P. Naur（编）, “Report on the Algorithmic Language ALGOL 60”, 1960。</li>
+          <li>J. Earley, “An Efficient Context-Free Parsing Algorithm”, <i>CACM</i>, 1970；M. Tomita, <i>Efficient Parsing for Natural Language</i>, 1986（GLR）。</li>
+          <li>B. Ford, “Parsing Expression Grammars: A Recognition-Based Syntactic Foundation”, POPL 2004；PEP 617。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q3c">
+        <div class="qq" data-a="1"><p>第一门用 BNF 精确定义语法的语言是？</p><ol><li>FORTRAN</li><li>ALGOL 60</li><li>C</li></ol><p class="ex">《ALGOL 60 报告》。</p></div>
+        <div class="qq" data-a="2"><p>LALR 分析器生成器报告冲突，说明文法？</p><ol><li>一定二义</li><li>一定不二义</li><li>不是 LALR(1) 的，但未必二义</li></ol><p class="ex">“是否二义”不可判定，生成器只检查更强的条件。</p></div>
+        <div class="qq" data-a="0"><p>PEG 为什么天生没有二义？</p><ol><li>选择是有序的：第一个分支成功就不看后面的</li><li>它不允许递归</li><li>它只能写正则</li></ol><p class="ex">有序选择让每个输入至多一种分析结果。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="3">
+    <div class="mh"><b>主线 · 第 3 步</b><span>文法和推导</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>grammar、count_trees、one_tree、leftmost、generate</i></p>
+      <p><code>grammar</code> 把“E -&gt; E + T | T”这样的文字读成字典。<code>count_trees</code> 数一串记号有几棵语法树：二义的文法 E -&gt; E + E | E * E 给 1 + 2 * 3 两棵、给六个加号连在一起 132 棵（卡特兰数）；分层的文法永远只有一棵。<code>one_tree</code> 找出一棵树，<code>leftmost</code> 读出最左推导，<code>generate</code> 按文法随手造句子。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 dao.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>给 <code>count_trees</code> 加上记忆化以外的复杂度分析（状态数 × 每个状态的工作量）；写一个把任意文法变成乔姆斯基范式的函数，再写 CYK 算法判断一个句子属不属于这个文法；用 <code>generate</code> 造一千个算式，用 Python 的 <code>eval</code> 当裁判测试第 6 步的分析器。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>文法 <span class="en" data-say="grammar">grammar</span></b>一套“可以写成”的造句规则。</div>
+    <div data-l="1"><b>终结符 / 非终结符 <span class="en" data-say="terminal, nonterminal">terminal / nonterminal</span></b>不能再换的记号 / 还要往下换的格子。</div>
+    <div data-l="1"><b>推导 <span class="en" data-say="derivation">derivation</span></b>从开始符号一步一步替换出句子。</div>
+    <div data-l="1"><b>语法树 <span class="en" data-say="parse tree">parse tree</span></b>把推导画成的树，告诉你先算什么。</div>
+    <div data-l="1"><b>二义 <span class="en" data-say="ambiguous">ambiguous</span></b>一个句子有两棵语法树。</div>
+    <div data-l="2"><b>结合性 <span class="en" data-say="associativity">associativity</span></b>同级运算从左往右还是从右往左。</div>
+    <div data-l="2"><b>句型 <span class="en" data-say="sentential form">sentential form</span></b>从开始符号推导出来的串，可以含非终结符。</div>
+    <div data-l="3"><b>有序选择 <span class="en" data-say="ordered choice">ordered choice</span></b>PEG 的“或”：先试第一个，成功就不看后面。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>文法是“可以写成”的规则；推导画成树，树告诉你先算什么；一句两树就乱套，所以要把规矩写进文法。</div>
+    <div><i>第二层带走</i>四元组、句型句子语言；最右推导叫规范推导；分层定优先级，递归方向定结合性；文法只管结构，声明和类型交给语义分析。</div>
+    <div><i>第三层带走</i>二义不可判定，生成器只能检查更强的条件；不在乎速度就用厄利或 GLR；PEG 用有序选择换来没有二义。</div>
+  </div>
+</section>

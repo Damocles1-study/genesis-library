@@ -1,0 +1,23 @@
+{
+"0": ["翻译官的工作台", "小芯的汇编器和模拟器、岛语的第一个程序、一次人肉编译",
+  "新建 <code>dao.py</code>。先把“机器那一头”搬上桌：<code>assemble</code> 是《芯》里的两遍汇编器，把小芯汇编翻译成 16 位的机器码；<code>Xiaoxin</code> 是一台用 Python 模拟的小芯，往 FFF0 写数就打印。<code>SAMPLE</code> 是岛语的第一个程序（现在还没人能翻译它）；<code>BY_HAND</code> 是我们亲手把 <code>x = (2 + 3) * 4; print(x);</code> 翻译成的汇编。运行以后，小芯打出 20，跑了 13 条指令。",
+  "给 <code>Xiaoxin</code> 加一个 <code>trace=True</code> 选项，每执行一条就打印地址、反汇编和变了的寄存器；再手写 <code>y = 10 - 3 * 2</code> 的汇编，数一数你用了几条，和第十七章、第二十三章编译器生成的比一比。建一个 git 仓库，每做完一步提交一次。"],
+"1": ["手写词法分析器", "Token、lex：把岛语切成记号，报出行号和列号",
+  "<code>lex</code> 一个字一个字往前看：空白和 <code>//</code> 注释跳过；数字一直读到不是数字为止（<code>0x</code> 开头读十六进制）；字母开头一直读到不是字母数字，再查一下是不是关键字；<code>'a'</code> 变成数 97；两个字的符号（<code>==</code>、<code>-&gt;</code>）先于一个字的。每个记号记下种类、原文、值、行号和列号。SAMPLE 切出 72 个记号；四个写错的例子各报出一句带行列号的错误。",
+  "给 <code>lex</code> 加上块注释 <code>/* … */</code>（可以跨行，没结束要报错），再加 <code>&amp;&amp;</code>、<code>||</code> 当成 <code>and</code>、<code>or</code> 的别名；写十个测试，包括 <code>a--b</code>、<code>x&lt;=-1</code> 这种容易切错的。用 <code>time.perf_counter</code> 量一量切一万行要多久。"],
+"2": ["正则生成词法分析器", "parse_regex、NFA、to_dfa、minimize、build_lexer、dfa_lex",
+  "每种记号写一个正则表达式（<code>SPEC</code>）。<code>parse_regex</code> 把正则读成树；<code>NFA.build</code> 用汤普森构造把树变成带 ε 边的自动机；<code>to_dfa</code> 用子集构造变成 DFA；<code>minimize</code> 把“对每个字反应都一样”的状态合并。七条规则：NFA 91 个状态 → DFA 33 个 → 最少 19 个。<code>dfa_lex</code> 拿着这张表一路走、记住最后一次到达接受状态的位置（最长匹配），切出来的记号和第 1 步手写的一模一样。",
+  "把 <code>minimize</code> 换成霍普克罗夫特算法，在一个有几千个状态的 DFA 上和摩尔算法比速度；把 DFA 的转移表导出成一段 Python 源代码（一个大字典），这就是 lex、flex 这类工具做的事；想一想为什么 <code>dfa_lex</code> 比手写的慢。"],
+"3": ["文法和推导", "grammar、count_trees、one_tree、leftmost、generate",
+  "<code>grammar</code> 把“E -&gt; E + T | T”这样的文字读成字典。<code>count_trees</code> 数一串记号有几棵语法树：二义的文法 E -&gt; E + E | E * E 给 1 + 2 * 3 两棵、给六个加号连在一起 132 棵（卡特兰数）；分层的文法永远只有一棵。<code>one_tree</code> 找出一棵树，<code>leftmost</code> 读出最左推导，<code>generate</code> 按文法随手造句子。",
+  "给 <code>count_trees</code> 加上记忆化以外的复杂度分析（状态数 × 每个状态的工作量）；写一个把任意文法变成乔姆斯基范式的函数，再写 CYK 算法判断一个句子属不属于这个文法；用 <code>generate</code> 造一千个算式，用 Python 的 <code>eval</code> 当裁判测试第 6 步的分析器。"],
+"4": ["LL(1) 分析表", "first_follow、ll1_table、remove_left_recursion、ll1_parse",
+  "<code>first_follow</code> 反复扫描所有产生式，算出每个非终结符能不能推出空、FIRST 集合和 FOLLOW 集合，直到不再变化。<code>ll1_table</code> 按它们填 LL(1) 分析表：分层表达式文法有左递归，表里有 4 处冲突；<code>remove_left_recursion</code> 改写以后冲突是 0。<code>ll1_parse</code> 用一个栈和这张表分析 n + n * n，一步一步打印栈、剩下的输入和动作；n + * n 在第 8 步报错。",
+  "写 <code>left_factor</code>（提取左公因子），处理 if 语句的 else 分支；实现间接左递归的消除（先给非终结符排序）；把 LL(1) 表驱动的分析器改造成在出错时用 FOLLOW 集合做同步，报出不止一个错误。"],
+"5": ["LR 分析表", "LR(0) 项目集、SLR、LR(1)、LALR、lr_parse",
+  "<code>closure0</code> 和 <code>goto0</code> 造出 LR(0) 项目集族，<code>slr_table</code> 用 FOLLOW 集合填 SLR 表；<code>lr1_table</code> 造规范 LR(1) 项目集，<code>merge=True</code> 时把核心相同的状态合并成 LALR。分层表达式文法：12 个状态，没有冲突；<code>lr_parse</code> 分析 2 + 3 * 4，归约的同时算出 14。左值文法 S -&gt; L = R | R：SLR 在看到 = 时有一个“移进还是归约”的冲突，LR(1) 要 14 个状态，LALR 只要 10 个而且没有冲突。",
+  "给 <code>slr_table</code> 加上 yacc 那样的优先级和结合性声明，用它解决二义文法 E -&gt; E + E | E * E 的 4 处冲突，再和分层文法比较分析 1 + 2 * 3 - 4 的结果；做一个能制造“归约—归约冲突”的小文法；量一量岛语表达式文法的 LR(1) 和 LALR 状态数。"],
+"6": ["语法树", "Node、Parser（递归下降 + 优先级爬山）、parse、unparse、出错以后接着读",
+  "<code>Parser</code> 给整个岛语写分析器：声明和语句用递归下降，一个函数管一种结构；表达式用“优先级爬山”，<code>BINOP</code> 表里数越大越先算，右边只吃优先级更高的，所以减法是左结合的。结果是一棵抽象语法树（<code>Node</code>）。<code>unparse</code> 把树写回源代码，括号只加在需要的地方，写回去再读一遍树一模一样。出错时 <code>sync</code> 跳到分号或下一个语句接着读，一个有三处错的程序一次报出 3 处。",
+  "给岛语加上 <code>for i in 0..10 { }</code> 语句和三元运算 <code>a if c else b</code>，改分析器和 <code>unparse</code>；用第 3 步的 <code>generate</code> 生成一千个随机算式，检查 <code>unparse(parse(s))</code> 再读一遍得到同一棵树；给每个 <code>Node</code> 记下列号，让报错指出精确的位置。"]
+}

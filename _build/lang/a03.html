@@ -1,0 +1,227 @@
+<section class="chap" id="c2" data-vol="卷一 · 词">
+  <div class="chead">
+    <div class="big">机</div>
+    <div>
+      <div class="no">卷一 · 第二章</div>
+      <h2>正则和自动机</h2>
+      <dl><dt>讲什么</dt><dd>用正则表达式描述一种记号；状态机一个字一个字地认；从正则到不确定的自动机（汤普森构造）；再到确定的自动机（子集构造）；把状态合并到最少；词法分析器生成器 lex；主线第 2 步</dd><dt>装置</dt><dd>数的状态机；正则变成自动机</dd></dl>
+      <div class="crs" data-c="编译 形式"></div>
+      <div class="lvs"><a data-l="1" href="#c2-1">第一层 · 40 分钟</a><a data-l="2" href="#c2-2">第二层 · 60 分钟</a><a data-l="3" href="#c2-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>上一章的切词程序写了一大串 if，好容易写错。</span></div>
+    <div class="l"><i class="j">舅</i><span>那就只写“规则”，让程序自己生出切词的程序。程序写程序，这正是编译器最拿手的事。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>读懂和写出简单的正则表达式：<code>[a-z]</code>、<code>*</code>、<code>+</code>、<code>?</code>、<code>|</code>。</li>
+      <li><span class="lg lg1">一</span>拿着一张状态机的图，一个字一个字地判断一个词认不认。</li>
+      <li><span class="lg lg1">一</span>说出“正则 → 自动机 → 切词程序”这三步各在做什么。</li>
+      <li><span class="lg lg2">二</span>用汤普森构造画出 NFA，用子集构造得到 DFA，用划分法把 DFA 最小化；说出词法分析器生成器怎样处理多条规则的优先级。</li>
+      <li><span class="lg lg3">三</span>说出汤普森 1968 年的论文、lex 和 re2c 的做法，以及转移表怎样压缩。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c2-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：上一章的五种记号；《算筹》第七章更好（不读也行）</span><span class="tm">约 40 分钟</span></div>
+    <div class="lyb">
+      <h3>用一行字描述一种词</h3>
+      <p>上一章说，名字是“字母或下划线开头，后面可以跟字母、数字、下划线”。这句话很长。程序员发明了一种简写，叫<b>正则表达式</b>：</p>
+      <div class="eq">[A-Za-z_][A-Za-z0-9_]*</div>
+      <p>读法：</p>
+      <ul class="plain">
+        <li><code>[A-Za-z_]</code>：方括号里任选<b>一个</b>字：大写字母、小写字母或者下划线。</li>
+        <li><code>[A-Za-z0-9_]*</code>：方括号里的字，后面的星号 <code>*</code> 说“这个可以出现<b>任意多次</b>，零次也行”。</li>
+      </ul>
+      <p>再学三个记号就够用了：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>写法</th><th>意思</th><th>例子</th><th>认得</th></tr>
+          <tr><td><code>+</code></td><td>至少一次</td><td><code>[0-9]+</code></td><td>7、42、2026</td></tr>
+          <tr><td><code>?</code></td><td>可有可无</td><td><code>-?[0-9]+</code></td><td>5、-5</td></tr>
+          <tr><td><code>|</code></td><td>二选一</td><td><code>if|while</code></td><td>if、while</td></tr>
+          <tr><td><code>( )</code></td><td>括起来当一整块</td><td><code>(ab)+</code></td><td>ab、abab</td></tr>
+        </table>
+      </div>
+      <p>岛语的数可以写成十进制，也可以写成 <code>0x</code> 开头的十六进制，合起来就是 <code>0x[0-9a-fA-F]+|[0-9]+</code>。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《算筹》第七章里，团团的心情是一台<b>状态机</b>：它在“闲逛”“警觉”“追赶”几种状态之间换来换去，每次看到一样东西就按箭头走。下面要讲的“自动机”就是同一种东西，只不过它看到的是一个一个的字。</p>
+      </div>
+
+      <h3>状态机一个字一个字地认</h3>
+      <p>正则表达式是写给人看的。电脑要的是一台<b>状态机</b>：几个圆圈（状态），圆圈之间有带字的箭头。从“开始”出发，每读一个字，就沿着写着这个字的箭头走一步；没有箭头可走，就认不了。字读完时停在双圈（接受状态）上，就说“认得”。</p>
+      <div class="fig" id="numFig">
+        <div class="fig-label">装置 · 第一章 · 一</div>
+        <h4>数的状态机</h4>
+        <p class="how">这台状态机认岛语的数：十进制，或者 0x 开头的十六进制。选一个词（或者自己写），点“读一个字”，看小圆点怎样沿着箭头走。最后停在双圈上就认得。</p>
+        <div class="row"><input class="tx" type="text" value="0x1F" style="max-width:10rem" aria-label="要认的词" spellcheck="false"><button class="btn pri" data-x="step">读一个字</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="row" data-k="ex"></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 230" role="img" aria-label="认数的状态机"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>从正则到状态机</h3>
+      <p>画状态机比写正则累。好在<b>从正则变成状态机，可以全自动</b>。分三步：</p>
+      <ol class="plain">
+        <li><b>拼积木</b>：每个字是一小块积木（两个圆圈一个箭头）；<code>|</code>、<code>*</code>、连着写，各有一种拼法。拼出来的机器有一些“不用读字就能跳过去”的箭头，所以有时候同一时刻可能站在好几个圆圈上。这叫<b>不确定的</b>自动机。</li>
+        <li><b>把“可能在的圆圈”打包</b>：每一步记下“现在可能在哪几个圆圈”，把这一组当成一个新圆圈。这样每读一个字只有一条路，叫<b>确定的</b>自动机。</li>
+        <li><b>合并一样的圆圈</b>：如果两个圆圈以后读什么字反应都一样，就合成一个，机器变小。</li>
+      </ol>
+      <div class="fig" id="rxFig">
+        <div class="fig-label">装置 · 第二章 · 二</div>
+        <h4>正则变成自动机</h4>
+        <p class="how">只用 a、b 两个字母写一个正则（可以用 <code>| * + ? ( )</code>）。装置马上做完三步，报出每一步有几个圆圈，并画出最后那台最小的机器。在下面的框里写一个词，看它认不认。</p>
+        <div class="row"><input class="tx" type="text" value="(a|b)*abb" style="max-width:12rem" aria-label="正则表达式" spellcheck="false"><button class="btn" data-ex="0">换一个例子</button></div>
+        <div class="kv"></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 520 300" role="img" aria-label="最小的确定自动机"></svg></div>
+        <div class="row"><label>试一个词：<input class="tx" type="text" data-k="w" value="babb" style="max-width:9rem" spellcheck="false"></label></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>程序写程序</h3>
+      <p>有了这三步，写词法分析器就简单了：给每种记号写一个正则（名字一条、数一条、符号一条……），交给一个程序，它把这些正则全拼成一台大机器。切词的时候，就拿着这台机器一路走，<b>走得最远</b>的那次接受，就是最长匹配。这种“读规则、写出切词程序”的程序，叫<b>词法分析器生成器</b>。主线这一步写的就是一个：岛语的 7 条规则，变成了一台 19 个状态的机器，切出来的记号和上一章手写的一模一样。</p>
+      <div class="task" data-id="lang-t2a">
+        <div class="th"><b>写三条正则</b></div>
+        <div class="tb"><p>在装置二里，只用 a 和 b 写出这三种词的正则，并各试三个词：（1）以 a 开头的词；（2）包含 bb 的词；（3）a 的个数是偶数的词（提示：<code>(b*ab*a)*b*</code>）。记下每台最小机器有几个圆圈。</p></div>
+      </div>
+      <div class="pass" data-id="lang-q2a">
+        <div class="qq" data-a="2"><p><code>[0-9]+</code> 认不认空的字串？</p><ol><li>认</li><li>有时候认</li><li>不认：+ 是至少一次</li></ol><p class="ex">* 才允许零次。</p></div>
+        <div class="qq" data-a="0"><p><code>ab?c</code> 认得哪个？</p><ol><li>ac</li><li>abbc</li><li>abd</li></ol><p class="ex">b 可有可无：ac 和 abc。</p></div>
+        <div class="qq" data-a="1"><p>状态机读完一个词，停在单圈上，说明？</p><ol><li>认得</li><li>不认得</li><li>还要再读</li></ol><p class="ex">只有停在双圈（接受状态）上才认得。</p></div>
+        <div class="qq" data-a="1"><p>“不确定的”自动机是什么意思？</p><ol><li>它会随机认错</li><li>同一时刻可能站在好几个圆圈上</li><li>它没有接受状态</li></ol><p class="ex">有不读字就能跳的箭头，或一个字有两条路。</p></div>
+        <div class="qq" data-in="0x[0-9a-fA-F]+"><p>写出岛语十六进制数的正则（0x 开头，后面至少一个十六进制数字，字母大小写都行）。</p><p class="ex">0x[0-9a-fA-F]+</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c2-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 正则表达式、有限自动机、词法分析器的构造</span><span class="tm">约 60 分钟</span><span class="sum">正则表达式的归纳定义和正则定义；汤普森构造的规则；ε 闭包和子集构造；划分法最小化；多条规则合成一台自动机、优先级和最长匹配；lex 文件的结构；(a|b)*abb 的完整例题。</span></div>
+    <div class="lyb">
+      <div class="bridge" data-k="数学"><h5>和《算筹》第七章的分工</h5><p>“正则表达式和有限自动机认得的语言一样多”（克林定理）、泵引理、“aⁿbⁿ 不是正则的”这些理论，在<a href="../math/#c7">《算筹》第七章</a>。这一章只讲编译器要用的部分：怎样<b>构造</b>，怎样拿来<b>切记号</b>。</p></div>
+      <h3>正则表达式的定义</h3>
+      <p>字母表 Σ 上的正则表达式归纳定义为：ε 和每个 <i>a</i> ∈ Σ 是正则表达式；若 <i>r</i>、<i>s</i> 是，则 <i>r</i>|<i>s</i>（并）、<i>rs</i>（连接）、<i>r</i>*（闭包）、(<i>r</i>) 也是。优先级：* 最高，连接次之，| 最低。<code>r+</code> = <code>rr*</code>，<code>r?</code> = <code>r|ε</code>，<code>[a-c]</code> = <code>a|b|c</code> 都是简写。<b>正则定义</b>给子表达式起名字再引用：<code>digit → [0-9]</code>，<code>number → digit+</code>（不允许递归引用，否则就超出了正则的能力）。</p>
+      <h3>汤普森构造</h3>
+      <p>对每种形式造一个只有一个开始状态、一个接受状态的 NFA 片段：</p>
+      <ul class="plain">
+        <li><i>a</i>：开始 →<sup><i>a</i></sup> 接受。ε 同理。</li>
+        <li><i>r</i>|<i>s</i>：新开始状态 ε 到两个片段的开始；两个片段的接受状态 ε 到新接受状态。</li>
+        <li><i>rs</i>：<i>r</i> 的接受状态接到 <i>s</i> 的开始（龙书把两个状态合并成一个，主线加一条 ε 边，结果等价）。</li>
+        <li><i>r</i>*：新开始 ε 到 <i>r</i> 的开始和新接受；<i>r</i> 的接受 ε 回到 <i>r</i> 的开始、也 ε 到新接受。</li>
+      </ul>
+      <p>性质：状态数至多是正则表达式中符号和运算符个数的 2 倍；每个状态至多两条出边；开始状态没有入边，接受状态没有出边。</p>
+      <h3>子集构造</h3>
+      <p>ε-closure(<i>T</i>)：从 <i>T</i> 里的状态只走 ε 边能到达的全部状态（用栈做一次深度优先）。move(<i>T</i>, <i>a</i>)：从 <i>T</i> 里的状态走一条 <i>a</i> 边能到的状态。算法：</p>
+<pre class="code">D0 = ε-closure({s0})；未标记的放进工作表
+while 工作表非空：取出 T
+    for 每个字母 a：U = ε-closure(move(T, a))
+        if U 非空且是新的：加入工作表
+        Dtran[T, a] = U
+含有 NFA 接受状态的 T 是 DFA 的接受状态</pre>
+      <p>最坏情况下 DFA 有 2<sup><i>n</i></sup> 个状态（经典例子：“倒数第 <i>n</i> 个字母是 a”），但词法分析里实际遇到的规则通常不会爆炸。</p>
+      <h3>最小化</h3>
+      <p>先把状态分成“接受”和“不接受”两组（多条规则时按“接受哪种记号”分组），然后反复检查：同一组里两个状态，如果有某个字母把它们带到不同的组，就把组拆开。拆不动时，每一组合成一个状态。主线用的是这个朴素的划分法（摩尔算法，最坏 O(<i>n</i>²|Σ|)）；霍普克罗夫特算法每次只处理较小的那一半，复杂度 O(<i>n</i> log <i>n</i> · |Σ|)。最小 DFA 在状态改名的意义下唯一。</p>
+      <h3>多条规则合成一台机器</h3>
+      <p>给每条规则 <i>r<sub>i</sub></i> 各造一个 NFA，新建一个开始状态 ε 连到它们的开始状态，每个接受状态标上规则号。子集构造后，一个 DFA 状态可能含多个规则的接受状态：取<b>编号最小</b>（最先写）的那条。这就是“关键字写在名字前面”能生效的原因。切词时从当前位置开始一路走，记下最后一次到达接受状态的位置和规则，走不动时退回那个位置：<b>最长匹配优先，同样长时先写的规则优先</b>。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 经典</div>
+        <p>对正则表达式 <code>(a|b)*abb</code>：（1）用子集构造得到 DFA，有几个状态？（2）最小化后几个？（3）最小 DFA 每个状态的含义是什么？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）龙书的画法 NFA 有 11 个状态（0—10）；ε-closure({0}) = {0, 1, 2, 4, 7} 记为 A，依次得到 B = {1, 2, 3, 4, 6, 7, 8}、C = {1, 2, 4, 5, 6, 7}、D = {1, 2, 4, 5, 6, 7, 9}、E = {1, 2, 4, 5, 6, 7, 10}，共 5 个状态，E 是接受状态。（主线的 NFA 在连接处不合并，外加一个总的开始状态，有 15 个状态，但子集构造后同样是 5 个。）</p>
+          <p>（2）A 和 C 对每个字母都去同一组，合并：最小 DFA 有 4 个状态。</p>
+          <p>（3）四个状态分别记着“目前末尾和 abb 对上了 0、1、2、3 个字母”：状态 0 是“还没对上”，读 a 到“对上 a”，再读 b 到“对上 ab”，再读 b 到接受；任何时候读到 a 都至少回到“对上 a”，在接受状态读到 b 回到 0。这正是主线第 2 步打印的那张表。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：lex 自带</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+          <p>macOS 的命令行工具里带着 <code>flex</code>（也可以叫 <code>lex</code>）。新建 <code>dao.l</code>：</p>
+<pre class="code">%%
+"while"|"if"|"fn"|"var"   { printf("关键字 %s\n", yytext); }
+[A-Za-z_][A-Za-z0-9_]*    { printf("名字 %s\n", yytext); }
+0x[0-9a-fA-F]+|[0-9]+     { printf("数 %s\n", yytext); }
+"//".*                    { }
+[ \t\n]+                  { }
+.                         { printf("符号 %s\n", yytext); }
+%%
+int yywrap(void) { return 1; }
+int main(void) { return yylex(); }</pre>
+<pre class="sh">% flex dao.l &amp;&amp; cc lex.yy.c -o dao_lex
+% echo 'while x1 &lt; 0x10 { fn }' | ./dao_lex
+% wc -l lex.yy.c</pre>
+          <p>第一行规则写在名字规则前面，所以 <code>while</code> 是关键字。生成的 <code>lex.yy.c</code> 有一千多行，里面那几张大数组（<code>yy_accept</code>、<code>yy_nxt</code> 之类）就是压缩过的 DFA 转移表。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>正则表达式匹配，什么时候用 NFA 模拟，什么时候先转成 DFA？</p>
+        <details><summary>看要点</summary><div><p>模式只用一次、文本不长时，直接模拟 NFA（同时维护一个状态集合）：构造 O(<i>m</i>)，匹配 O(<i>mn</i>)。模式固定、要扫很多文本时（词法分析器、grep），先转 DFA：匹配 O(<i>n</i>)，但构造可能指数级、占内存。折中是按需构造 DFA 状态并缓存（懒 DFA，RE2 和 GNU grep 的做法）。还要提一句：带回溯的引擎（Perl、Python 的 re）支持反向引用，但最坏情况指数时间，见第三层。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q2b">
+        <div class="qq" data-a="1"><p>汤普森构造得到的 NFA，状态数大约是？</p><ol><li>正则长度的平方</li><li>不超过正则里符号和运算符个数的 2 倍</li><li>2 的正则长度次方</li></ol><p class="ex">每个符号或运算符最多新增两个状态。</p></div>
+        <div class="qq" data-in="5"><p>(a|b)*abb 子集构造得到的 DFA 有几个状态？</p><p class="ex">A、B、C、D、E 五个。</p></div>
+        <div class="qq" data-in="4"><p>最小化以后呢？</p><p class="ex">A 和 C 合并，剩 4 个。</p></div>
+        <div class="qq" data-a="0"><p>多条规则都能匹配同样长的词素时，lex 选？</p><ol><li>写在最前面的规则</li><li>最长的规则</li><li>随机一条</li></ol><p class="ex">所以关键字规则写在名字规则前面。</p></div>
+        <div class="qq" data-a="2"><p>DFA 状态数最坏会到多少？（NFA 有 n 个状态）</p><ol><li>n</li><li>n²</li><li>2ⁿ</li></ol><p class="ex">每个 DFA 状态是 NFA 状态的一个子集。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c2-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">汤普森、lex、re2c 和回溯引擎</span><span class="tm">约 20 分钟</span><span class="sum">汤普森 1968 年把正则编译成机器码；lex 和 flex；re2c 把 DFA 直接写成带 goto 的 C 代码；转移表的压缩；回溯引擎的指数时间；正则表达式的导数。</span></div>
+    <div class="lyb">
+      <h3>汤普森的论文</h3>
+      <p>1968 年，肯·汤普森在《ACM 通讯》上发表了一篇只有四页的论文，讲他在 IBM 7094 上怎样搜索正则表达式：先把正则变成 NFA，再<b>把 NFA 编译成 7094 的机器码</b>，运行时同时追踪所有可能的状态。这是汤普森构造的出处，也是最早的“即时编译”之一（第二十五章）。后来他把这个想法放进了 Unix 的 ed 和 grep。</p>
+      <h3>lex 和 re2c</h3>
+      <p>1975 年，迈克·莱斯克和埃里克·施密特在贝尔实验室写了 lex：规则写在文件里，生成一个表驱动的 C 词法分析器。flex（fast lex）是后来的开源重写版。DFA 的转移表很稀疏（大部分格子都是“走不动”），所以 flex 用了“行位移”的压缩办法：把每一行的非空格子错开叠放进一个大数组，再用一个 check 数组校验这一格属于哪一行。</p>
+      <p>re2c 走另一条路：不生成表，直接把每个 DFA 状态写成一段 C 代码，用 <code>switch</code> 和 <code>goto</code> 跳来跳去。这样省掉查表，配合编译器的优化，往往比手写的还快。PHP 的词法分析器就是用 re2c 生成的。</p>
+      <div class="story"><h5>回溯会爆炸</h5><p>Perl、Python、JavaScript 的正则引擎大多用<b>回溯</b>：一条路走不通就退回去试另一条。这让它们能支持反向引用（<code>(a+)\1</code>），可是遇到 <code>(a+)+b</code> 匹配一长串 a 时，要试的路数是指数级的。2016 年 Stack Overflow 就因为一个处理空白的正则遇到一段很长的空白字符而停摆了一阵；2019 年某家 CDN 也因为一条防火墙规则里的正则把全网的 CPU 吃满（《算筹》第七章讲过）。拉斯·考克斯 2007 年的文章《正则表达式匹配可以简单而快速》用图表对比了两种做法，Go 的 regexp 和 Google 的 RE2 都坚持用自动机，保证线性时间。</p></div>
+      <h3>导数</h3>
+      <p>还有一种不画状态图的构造法：布尔佐夫斯基 1964 年定义了正则表达式对一个字母的“导数”：<i>D<sub>a</sub></i>(<i>r</i>) 认得的是“<i>r</i> 认得的、以 <i>a</i> 开头的词去掉这个 <i>a</i>”。反复求导、把相同的表达式当成同一个状态，就直接得到 DFA。这个办法在函数式语言里写起来很短，也容易扩展到“与”和“非”。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>K. Thompson, “Regular Expression Search Algorithm”, <i>CACM</i>, 1968。</li>
+          <li>M. E. Lesk, E. Schmidt, “Lex — A Lexical Analyzer Generator”, 1975；flex 手册；re2c 文档。</li>
+          <li>J. A. Brzozowski, “Derivatives of Regular Expressions”, <i>JACM</i>, 1964。</li>
+          <li>R. Cox, “Regular Expression Matching Can Be Simple And Fast”, 2007（网上公开）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q2c">
+        <div class="qq" data-a="1"><p>汤普森 1968 年的程序怎样执行正则？</p><ol><li>回溯</li><li>把 NFA 编译成机器码，同时追踪所有可能的状态</li><li>先转成最小 DFA 存进表</li></ol><p class="ex">这也是最早的即时编译之一。</p></div>
+        <div class="qq" data-a="0"><p>re2c 和 flex 最大的不同是？</p><ol><li>re2c 把 DFA 直接写成带 goto 的代码，flex 生成转移表</li><li>re2c 用回溯</li><li>re2c 只能处理关键字</li></ol><p class="ex">省掉查表，往往更快。</p></div>
+        <div class="qq" data-a="2"><p>回溯引擎在什么情况下会用指数时间？</p><ol><li>正则很短时</li><li>文本很短时</li><li>像 (a+)+b 这样有很多种分法、最后又失败时</li></ol><p class="ex">每种分法都要试一遍。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="2">
+    <div class="mh"><b>主线 · 第 2 步</b><span>正则生成词法分析器</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>parse_regex、NFA、to_dfa、minimize、build_lexer、dfa_lex</i></p>
+      <p>每种记号写一个正则表达式（<code>SPEC</code>）。<code>parse_regex</code> 把正则读成树；<code>NFA.build</code> 用汤普森构造把树变成带 ε 边的自动机；<code>to_dfa</code> 用子集构造变成 DFA；<code>minimize</code> 把“对每个字反应都一样”的状态合并。七条规则：NFA 91 个状态 → DFA 33 个 → 最少 19 个。<code>dfa_lex</code> 拿着这张表一路走、记住最后一次到达接受状态的位置（最长匹配），切出来的记号和第 1 步手写的一模一样。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>把 <code>minimize</code> 换成霍普克罗夫特算法，在一个有几千个状态的 DFA 上和摩尔算法比速度；把 DFA 的转移表导出成一段 Python 源代码（一个大字典），这就是 lex、flex 这类工具做的事；想一想为什么 <code>dfa_lex</code> 比手写的慢。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>正则表达式 <span class="en" data-say="regular expression">regular expression</span></b>用一行字描述一类词的写法。</div>
+    <div data-l="1"><b>状态机 <span class="en" data-say="state machine">state machine</span></b>几个状态和带字的箭头，一个字一个字地走。</div>
+    <div data-l="1"><b>接受状态 <span class="en" data-say="accepting state">accepting state</span></b>画成双圈；读完停在这里就认得。</div>
+    <div data-l="2"><b>不确定有限自动机 <span class="en" data-say="N F A">NFA</span></b>同一时刻可能处在多个状态。</div>
+    <div data-l="2"><b>确定有限自动机 <span class="en" data-say="D F A">DFA</span></b>每个状态读每个字最多一条路。</div>
+    <div data-l="2"><b>子集构造 <span class="en" data-say="subset construction">subset construction</span></b>把 NFA 的状态集合当成 DFA 的一个状态。</div>
+    <div data-l="2"><b>ε 闭包 <span class="en" data-say="epsilon closure">ε-closure</span></b>只走 ε 边能到的所有状态。</div>
+    <div data-l="3"><b>回溯 <span class="en" data-say="backtracking">backtracking</span></b>走不通就退回去换一条路试。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>正则是写给人看的规则，状态机是给电脑走的地图；从正则到状态机可以全自动。</div>
+    <div><i>第二层带走</i>汤普森拼片段，子集构造打包，划分法合并；多条规则：最长优先，等长时先写的优先。</div>
+    <div><i>第三层带走</i>自动机保证线性时间，回溯换来反向引用也换来指数爆炸；生成表还是生成代码，是速度和体积的取舍。</div>
+  </div>
+</section>

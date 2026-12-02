@@ -1,0 +1,245 @@
+<section class="chap" id="c0" data-vol="序 · 译">
+  <div class="vol-h">
+    <div class="k">序</div>
+    <h2>人话和机器话</h2>
+    <p>人写程序用的是“人话”：有名字、有括号、有缩进。芯片只听得懂“机器话”：一条一条的指令，每条是 16 个 0 和 1。这一章看看两种话之间隔着多远，以及那个负责翻译的程序，要分几步走完这段路。</p>
+  </div>
+  <div class="chead">
+    <div class="big">译</div>
+    <div>
+      <div class="no">序 · 第零章</div>
+      <h2>编译器是什么</h2>
+      <dl><dt>讲什么</dt><dd>翻译官和同声传译；编译器的几道工序；小芯和它的汇编；岛语长什么样；前端、中端、后端；编译、解释和两者混着用；T 形图；编译器的历史；主线第 0 步</dd><dt>装置</dt><dd>人肉编译；笔译还是同声传译</dd></dl>
+      <div class="crs" data-c="编译 组成"></div>
+      <div class="lvs"><a data-l="1" href="#c0-1">第一层 · 30 分钟</a><a data-l="2" href="#c0-2">第二层 · 40 分钟</a><a data-l="3" href="#c0-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>舅舅，小芯只认 0 和 1。那我在小蟒里写的 <code>print(1 + 2)</code>，是谁替它翻译的？</span></div>
+    <div class="l"><i class="j">舅</i><span>一个叫“编译器”的程序。这本书，我们给小芯发明一门语言，再自己写一个编译器。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出编译器和解释器有什么不一样，各举一个例子。</li>
+      <li><span class="lg lg1">一</span>说出编译器的几道工序，每一道大概在做什么。</li>
+      <li><span class="lg lg1">一</span>把一句简单的赋值“人肉编译”成小芯汇编，在装置里跑一遍。</li>
+      <li><span class="lg lg2">二</span>说出前端、中端、后端各管什么，判断一个错误是哪一道工序发现的，用 T 形图描述交叉编译和自举。</li>
+      <li><span class="lg lg3">三</span>说出 FORTRAN、GCC、LLVM 这几个名字在编译器历史上的位置，用 clang 和 Python 看到每一道工序的产物。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c0-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：一点 Python；《地基》第一层的第十三、十四章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>一个翻译官</h3>
+      <p>想象你要把一本中文故事书翻译成英文。你不会一个字一个字地换，而是会这样做：</p>
+      <ol class="plain">
+        <li>先<b>认出词</b>：“小格 / 走进 / 了 / 森林”。</li>
+        <li>再<b>看清句子</b>：谁是主语，谁是动作，谁是地点。</li>
+        <li>再<b>弄懂意思</b>：“走进了”是已经发生的事。</li>
+        <li>最后<b>写成英文</b>：Xiaoge walked into the forest.</li>
+      </ol>
+      <p>把程序翻译成机器指令的程序，叫<b>编译器</b>。它干的活和你一样，也是这四步：认词、看句子、懂意思、写出来。这本书的四部，正好一部讲一步。</p>
+
+      <h3>笔译和同声传译</h3>
+      <p>翻译有两种做法。<b>笔译</b>：把整本书翻译好，印出来，以后谁想读就直接读英文版，不用再翻译。<b>同声传译</b>：外国客人讲一句，翻译员马上说一句；客人明天再讲一遍，翻译员就得再翻一遍。</p>
+      <p>电脑里也有这两种。<b>编译器</b>像笔译：一次把整个程序翻译成机器指令，以后直接运行翻译好的结果，跑得快。<b>解释器</b>像同声传译：读一句、做一句，不留下翻译结果，用起来方便，但是每次都要重新翻译，跑得慢一些。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《一块一块》第十部里的“小蟒”，就是一个<b>解释器</b>：你在网页上写一行 <code>print(1 + 2)</code>，它读一句、做一句，马上打出 3。《地基》里把 <code>LDA 5</code> 这样的汇编变成数字的“汇编器”，是一个很小的翻译官：它只做最后一步，把汇编一条一条换成机器码。这本书要写的编译器，从最前面的“认词”一直做到最后。</p>
+      </div>
+      <div class="fig" id="ciFig">
+        <div class="fig-label">装置 · 第零章 · 一</div>
+        <h4>笔译还是同声传译</h4>
+        <p class="how">一个程序要运行很多次。拖滑块改“运行几次”，看两种做法一共要花多少时间。这里假设：翻译整个程序要 10 份时间；翻译好以后跑一次要 1 份；一边翻译一边跑，一次要 4 份。</p>
+        <label class="lab">运行几次：<b id="ciNO"></b></label><input type="range" id="ciN" min="1" max="20" step="1" value="2">
+        <div class="hbars" data-k="bars"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>机器那一头：小芯</h3>
+      <p>我们的“英文”是小芯的指令。复习一下《芯》里的小芯：它有 8 个格子，叫<b>寄存器</b>，名字是 r0 到 r7，每个装一个数。r0 很特别，永远是 0。它有 65536 格内存。它的指令很简单，一次只做一件小事：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>指令</th><th>意思</th></tr>
+          <tr><td><code>LLI r1, 2</code></td><td>把 2 放进 r1</td></tr>
+          <tr><td><code>ADD r1, r1, r2</code></td><td>r1 = r1 + r2（还有 SUB 减、MUL 乘、DIV 除）</td></tr>
+          <tr><td><code>SW r1, 0(r3)</code></td><td>把 r1 存进内存：地址是 r3 里的数</td></tr>
+          <tr><td><code>LW r1, 0(r3)</code></td><td>从内存读一个数到 r1</td></tr>
+          <tr><td><code>SET r3, x</code></td><td>把 x 这个格子的地址放进 r3</td></tr>
+          <tr><td><code>HALT</code></td><td>停下</td></tr>
+        </table>
+      </div>
+      <p>往地址 FFF0 存一个数，小芯就会把它打印出来。这就是我们的 <code>print</code>。</p>
+      <div class="fig" id="handFig">
+        <div class="fig-label">装置 · 第零章 · 二</div>
+        <h4>人肉编译</h4>
+        <p class="how">一句岛语 <code>x = (2 + 3) * 4; print(x);</code>，已经被“人肉编译”成下面这几条小芯指令。点“走一步”，小芯执行高亮的那一条，变了的格子会亮一下。</p>
+        <div class="row"><button class="btn pri" data-x="step">走一步</button><button class="btn" data-x="run">一直走</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="asm" data-k="code"></div>
+        <div class="regs" data-k="regs"></div>
+        <div class="say"></div>
+      </div>
+      <p>一句话，变成了十几个字的机器码。人这样翻译又慢又容易错，所以要写一个程序来做。</p>
+
+      <h3>我们要发明的语言：岛语</h3>
+      <p>这本书给小芯发明一门语言，叫<b>岛语</b>（以后要用它写方格岛）。它长得有点像小蟒，也有点像 C：</p>
+<pre class="code">// 岛语的第一个程序：数一数斐波那契数
+fn fib(n: int) -&gt; int {
+    if n &lt; 2 { return n; }
+    return fib(n - 1) + fib(n - 2);
+}
+
+fn main() {
+    var i = 0;
+    while i &lt; 10 {
+        print(fib(i));
+        i = i + 1;
+    }
+    puts("done");
+}</pre>
+      <ul class="plain">
+        <li><code>fn</code> 开头是一个函数，<code>var</code> 开头是一个新变量。</li>
+        <li><code>n: int</code> 说 n 是一个整数；<code>-&gt; int</code> 说这个函数交回一个整数。</li>
+        <li>用大括号 <code>{ }</code> 把一段括起来（小蟒用缩进）；每句话后面有个分号。</li>
+        <li><code>//</code> 后面是注释，写给人看，编译器不管。</li>
+      </ul>
+      <p>到第十七章，我们的编译器会把这段程序变成小芯的机器码，打出 0 1 1 2 3 5 8 13 21 34 和 done。</p>
+      <div class="task" data-id="lang-t0a">
+        <div class="th"><b>当一回翻译官</b></div>
+        <div class="tb"><p>在纸上把 <code>y = 10 - 3 * 2; print(y);</code> 翻译成小芯汇编（照着装置二的样子：先算乘法，再算减法，存进 y，再打印）。然后在封面的“一行岛语的旅程”里输入这一句，点“汇编”看看编译器是怎样翻译的，和你的比一比，谁的指令少？</p></div>
+      </div>
+      <div class="pass" data-id="lang-q0a">
+        <div class="qq" data-a="1"><p>编译器更像哪一种翻译？</p><ol><li>同声传译：讲一句翻一句</li><li>笔译：一次翻好，以后直接读译文</li><li>不翻译</li></ol><p class="ex">编译器一次把整个程序翻译成机器指令，以后直接运行翻译结果。</p></div>
+        <div class="qq" data-a="2"><p>《一块一块》里的小蟒是什么？</p><ol><li>编译器</li><li>汇编器</li><li>解释器</li></ol><p class="ex">读一句、做一句，不留下翻译结果。</p></div>
+        <div class="qq" data-a="0"><p>编译器的第一步是？</p><ol><li>认出一个一个的词</li><li>写出机器码</li><li>让程序跑得更快</li></ol><p class="ex">先认词，再看句子，再懂意思，最后写出来。</p></div>
+        <div class="qq" data-in="0|r0"><p>小芯的 r0 永远是几？</p><p class="ex">r0 永远是 0。</p></div>
+        <div class="qq" data-a="1"><p>同一个程序要运行一万次，哪种做法总时间更少？</p><ol><li>解释：每次边翻边跑</li><li>编译：翻一次，跑一万次</li><li>一样</li></ol><p class="ex">翻译的时间只花一次，平摊到一万次里几乎是零。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c0-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理的绪论</span><span class="tm">约 40 分钟</span><span class="sum">编译器的六个阶段和两张表；前端、中端、后端；遍；编译、解释和即时编译；T 形图；每个阶段能发现哪些错误；用 clang 看每一道工序。</span></div>
+    <div class="lyb">
+      <h3>六个阶段和两张表</h3>
+      <p>教科书通常把编译器画成六个阶段，外加两样贯穿始终的东西：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>阶段</th><th>输入 → 输出</th><th>本书</th></tr>
+          <tr><td>词法分析</td><td>字符流 → 记号流（token）</td><td>第一、二章</td></tr>
+          <tr><td>语法分析</td><td>记号流 → 语法树</td><td>第三—六章</td></tr>
+          <tr><td>语义分析</td><td>语法树 → 带类型和符号信息的树</td><td>第七—十章</td></tr>
+          <tr><td>中间代码生成</td><td>树 → 三地址码等中间表示</td><td>第十四、十五章</td></tr>
+          <tr><td>代码优化</td><td>中间表示 → 更好的中间表示</td><td>第十九—二十二章</td></tr>
+          <tr><td>目标代码生成</td><td>中间表示 → 汇编或机器码</td><td>第十六、十七、二十三、二十四章</td></tr>
+        </table>
+      </div>
+      <p>贯穿始终的两样：<b>符号表</b>（每个名字是什么、在哪里，第七章）和<b>出错处理</b>（发现错误、报告位置、尽量接着分析，第六章）。</p>
+      <p>按“和机器有没有关系”又可以分成三段：<b>前端</b>（词法、语法、语义，只和源语言有关）、<b>中端</b>（中间表示上的优化，和两头都无关）、<b>后端</b>（指令选择、寄存器分配、指令调度，只和目标机器有关）。有了统一的中间表示，<i>m</i> 种语言、<i>n</i> 种机器只要写 <i>m</i> 个前端和 <i>n</i> 个后端，不必写 <i>m</i> × <i>n</i> 个编译器。</p>
+      <p><b>遍</b>（pass）是把整个程序从头到尾处理一次。早年内存小，一个编译器常常分好几遍，每遍把结果写到磁带上；现在的编译器在内存里建好整棵树，再做几十遍优化。“几遍”和“几个阶段”不是一回事：一遍可以完成好几个阶段（比如边语法分析边生成中间代码，第十章）。</p>
+
+      <h3>编译、解释和混合</h3>
+      <ul class="plain">
+        <li><b>编译</b>（C、Rust、Go）：运行前一次翻译成机器码。启动快、跑得快，错误多半在编译时发现；换一种机器要重新编译。</li>
+        <li><b>解释</b>：一边分析一边执行。真正逐字符解释的很少，常见的是先编译成某种中间形式再解释，比如 CPython 先把源程序编译成字节码（<code>.pyc</code>），再由虚拟机一条一条执行（第十三章）。</li>
+        <li><b>即时编译</b>（JIT，Java 的 HotSpot、JavaScript 的 V8、PyPy）：先解释，发现哪段代码跑得多（“热点”），就在运行时把它编译成机器码（第二十五章）。</li>
+      </ul>
+      <p>所以“某语言是编译型还是解释型”说的是<b>实现</b>，不是语言本身：Python 有 CPython（字节码解释）和 PyPy（即时编译），C 也有解释器。</p>
+
+      <h3>T 形图</h3>
+      <p>一个编译器有三个语言：它读的<b>源语言</b> S、它写的<b>目标语言</b> T、它自己是用什么语言 I 写成的。画成一个 T：左臂 S，右臂 T，底下 I。两个 T 可以拼起来：用 x86 机器上的 C 编译器（C → x86，写在 x86 上）去编译一个用 C 写的“C → ARM 编译器”，就得到一个在 x86 上运行、生成 ARM 代码的编译器，这叫<b>交叉编译</b>。用自己编译自己，叫<b>自举</b>（第二十六章）。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>下面四个错误，分别最早在编译器的哪个阶段被发现？（1）<code>var x = 3 @ 4;</code>（2）<code>while x &lt; 10 { x = x + 1</code>（少了右大括号）（3）<code>var b: bool = 3;</code>（4）<code>print(10 / y);</code>，运行时 y 是 0。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）词法分析：@ 不是岛语里的任何记号。（2）语法分析：记号都认识，但排列不符合文法。（3）语义分析（类型检查）：语法没问题，但把整数赋给了布尔变量。（4）编译时发现不了，是<b>运行时错误</b>：编译器不知道 y 的值。（有的编译器能在 y 是常量 0 时提前警告，那是数据流分析的功劳，第二十章。）</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：看 clang 和 Python 的每一道工序</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+          <p>装好命令行工具（《地基》第零章：<code>xcode-select --install</code>），写一个 <code>hello.c</code>：</p>
+<pre class="code">int sq(int x) { return x * x; }
+int main(void) { return sq(3) + 1; }</pre>
+<pre class="sh">% clang -fsyntax-only -Xclang -ast-dump hello.c | tail -20   # 语法树
+% clang -S -emit-llvm -O0 hello.c -o hello.ll               # LLVM 的中间表示
+% clang -S -O1 hello.c -o hello.s                            # arm64 汇编
+% clang hello.c -o hello &amp;&amp; ./hello; echo $?                  # 运行，退出码是 10</pre>
+          <p>打开 <code>hello.s</code>，用 <code>-O1</code> 时 <code>main</code> 里很可能直接写着 <code>mov w0, #10</code>：编译器在编译时就把 3 × 3 + 1 算好了。Python 也一样：</p>
+<pre class="sh">% python3 -c "import dis; dis.dis('x = (2 + 3) * 4')"</pre>
+          <p>输出里能看到一条 <code>LOAD_CONST</code>，常量是 <code>20</code>：CPython 的编译器也在编译时把常量算掉了（这叫常量折叠，第二十一章）。不同版本的 Python 输出的指令名略有不同。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“Java 是编译型语言还是解释型语言？”怎样回答比较好？</p>
+        <details><summary>看要点</summary><div><p>先说这是实现层面的问题。典型的实现里两样都有：<code>javac</code> 先把源代码编译成字节码（平台无关）；JVM 启动时解释执行字节码，同时统计热点，把热点方法即时编译成本机机器码（HotSpot 有分层编译）；也有提前编译成机器码的实现（如 GraalVM 的 native image）。再补一句取舍：解释启动快、占内存少，即时编译峰值性能高，但要预热。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q0b">
+        <div class="qq" data-a="2"><p>“把整数赋给布尔变量”是哪个阶段发现的？</p><ol><li>词法分析</li><li>语法分析</li><li>语义分析</li></ol><p class="ex">语法上没问题，是类型规则不允许。</p></div>
+        <div class="qq" data-a="0"><p>寄存器分配属于？</p><ol><li>后端</li><li>前端</li><li>中端</li></ol><p class="ex">和目标机器有几个寄存器直接相关。</p></div>
+        <div class="qq" data-in="7"><p>有 3 种语言、4 种机器，有统一的中间表示时，一共要写几个前端加后端？</p><p class="ex">3 + 4 = 7，而不是 3 × 4 = 12。</p></div>
+        <div class="qq" data-a="1"><p>CPython 执行 .py 文件的方式是？</p><ol><li>直接一个字符一个字符地解释</li><li>先编译成字节码，再由虚拟机执行</li><li>编译成本机机器码</li></ol><p class="ex">.pyc 文件里存的就是字节码。</p></div>
+        <div class="qq" data-a="1"><p>用 C 写的、运行在 x86 上、生成 ARM 代码的编译器，叫？</p><ol><li>自举编译器</li><li>交叉编译器</li><li>解释器</li></ol><p class="ex">运行的机器和生成代码的机器不一样。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c0-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">编译器的历史、三段式设计</span><span class="tm">约 20 分钟</span><span class="sum">霍珀的 A-0 和“编译”这个词；巴克斯和第一个 FORTRAN 编译器；GCC；LLVM 的三段式设计和 MLIR；本书的参考书。</span></div>
+    <div class="lyb">
+      <h3>“编译”这个词</h3>
+      <p>英文 compile 本来是“汇编成册”。1952 年前后，格蕾丝·霍珀为 UNIVAC 写了一个叫 A-0 的系统：程序员写一串子程序的编号和参数，系统从磁带上的子程序库里把对应的代码找出来、拼成一个完整的程序。这更像今天的链接器，可“编译器”这个名字就从这里来了。霍珀后来主持了 FLOW-MATIC，再后来影响了 COBOL（《地基》第十四章讲过她找到的那只“臭虫”）。</p>
+      <div class="story"><h5>第一个“真正的”编译器</h5><p>1954—1957 年，IBM 的约翰·巴克斯带着一个小组为 IBM 704 写 FORTRAN 编译器，常被引用的说法是花了约 18 个人年。当时人们普遍不信机器生成的代码能比得上手写的汇编，所以这个小组把大量力气花在优化上：寄存器分配、公共子表达式、循环里的下标计算。第一版发布时，它生成的代码在不少程序上确实接近手写的水平，这才让“高级语言”真正被接受。本书第四部讲的很多优化，最早的样子就在这里。</p></div>
+      <h3>GCC 和 LLVM</h3>
+      <p>1987 年，理查德·斯托曼发布了 GCC（当时叫 GNU C Compiler），它让任何人都能免费得到一个高质量的 C 编译器，后来支持了几十种语言和机器。2000 年前后，克里斯·拉特纳在伊利诺伊大学开始做 LLVM：一个设计得很干净的<b>中间表示</b>（LLVM IR），外加一大堆可以拼装的优化遍和后端。clang 是它的 C/C++/Objective-C 前端，Swift、Rust 等语言的编译器也用 LLVM 做中端和后端。苹果的整套开发工具就建在 clang 和 LLVM 上，你在 Mac 上敲的 <code>cc</code> 就是 clang。</p>
+      <p>LLVM 的成功说明了第二层讲的三段式设计的好处：前端只管把语言翻译成 IR，后端只管把 IR 翻译成机器码，中间的优化谁都能用。后来的 MLIR 把这个想法推广成“多层的中间表示”，被用在机器学习的编译器里。</p>
+      <h3>本书怎样取舍</h3>
+      <p>真实的编译器很大：clang 加 LLVM 有几百万行代码。这本书的主线编译器只有几千行 Python，但每一道工序都是真的：真的切记号、真的造分析表、真的做类型推断、真的生成小芯能跑的机器码、真的做数据流分析和图着色。读完以后再去看 LLVM、CPython 或 Go 编译器的源码，你会认出它们的骨架。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>A. V. Aho, M. S. Lam, R. Sethi, J. D. Ullman,《编译原理》（第二版，封面画着一条龙，常叫“龙书”）。</li>
+          <li>A. W. Appel,《现代编译原理》（虎书，有 C、Java、ML 三个版本）；K. D. Cooper, L. Torczon, <i>Engineering a Compiler</i>。</li>
+          <li>R. Nystrom, <i>Crafting Interpreters</i>（网上免费公开，从零写树遍历解释器和字节码虚拟机）。</li>
+          <li>J. Backus 等，“The FORTRAN Automatic Coding System”，1957；C. Lattner, V. Adve, “LLVM: A Compilation Framework for Lifelong Program Analysis &amp; Transformation”，2004。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q0c">
+        <div class="qq" data-a="1"><p>霍珀的 A-0 做的事情，最像今天的？</p><ol><li>优化器</li><li>链接器：从库里找出子程序拼起来</li><li>解释器</li></ol><p class="ex">“compile”本来就是汇编成册的意思。</p></div>
+        <div class="qq" data-a="0"><p>第一个 FORTRAN 编译器为什么在优化上花了很大力气？</p><ol><li>当时人们不信机器生成的代码能比得上手写汇编</li><li>IBM 704 内存很大</li><li>FORTRAN 很难分析</li></ol><p class="ex">代码不够快，高级语言就不会被接受。</p></div>
+        <div class="qq" data-a="2"><p>clang 在 LLVM 体系里扮演什么角色？</p><ol><li>后端</li><li>优化器</li><li>C 家族语言的前端</li></ol><p class="ex">clang 把 C、C++、Objective-C 翻译成 LLVM IR。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="0">
+    <div class="mh"><b>主线 · 第 0 步</b><span>翻译官的工作台</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>小芯的汇编器和模拟器、岛语的第一个程序、一次人肉编译</i></p>
+      <p>新建 <code>dao.py</code>。先把“机器那一头”搬上桌：<code>assemble</code> 是《芯》里的两遍汇编器，把小芯汇编翻译成 16 位的机器码；<code>Xiaoxin</code> 是一台用 Python 模拟的小芯，往 FFF0 写数就打印。<code>SAMPLE</code> 是岛语的第一个程序（现在还没人能翻译它）；<code>BY_HAND</code> 是我们亲手把 <code>x = (2 + 3) * 4; print(x);</code> 翻译成的汇编。运行以后，小芯打出 20，跑了 13 条指令。</p>
+      <div class="who1"><b>第一层</b>新建一个文件夹，下载“到这一步的完整文件”，改名叫 dao.py，运行，和“应该看到”对一对。以后每一步都往这个文件里加一段。</div>
+      <div class="who2"><b>第二层</b>给 <code>Xiaoxin</code> 加一个 <code>trace=True</code> 选项，每执行一条就打印地址、反汇编和变了的寄存器；再手写 <code>y = 10 - 3 * 2</code> 的汇编，数一数你用了几条，和第十七章、第二十三章编译器生成的比一比。建一个 git 仓库，每做完一步提交一次。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>编译器 <span class="en" data-say="compiler">compiler</span></b>把整个程序一次翻译成机器指令的程序。</div>
+    <div data-l="1"><b>解释器 <span class="en" data-say="interpreter">interpreter</span></b>读一句、做一句的程序。</div>
+    <div data-l="1"><b>寄存器 <span class="en" data-say="register">register</span></b>处理器里装数的小格子，小芯有 8 个。</div>
+    <div data-l="1"><b>源程序 <span class="en" data-say="source code">source code</span></b>人写的程序，编译器的输入。</div>
+    <div data-l="2"><b>前端 / 后端 <span class="en" data-say="front end, back end">front end / back end</span></b>只和源语言有关的部分 / 只和目标机器有关的部分。</div>
+    <div data-l="2"><b>中间表示 <span class="en" data-say="intermediate representation">IR</span></b>编译器内部用的、介于源语言和机器码之间的形式。</div>
+    <div data-l="2"><b>即时编译 <span class="en" data-say="just in time">JIT</span></b>运行时把热点代码编译成机器码。</div>
+    <div data-l="3"><b>交叉编译 <span class="en" data-say="cross compiling">cross compiling</span></b>在一种机器上生成另一种机器的代码。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>编译器是笔译，解释器是同声传译。翻译分四步：认词、看句子、懂意思、写出来。</div>
+    <div><i>第二层带走</i>六个阶段两张表；前端、中端、后端靠中间表示隔开；“编译型还是解释型”说的是实现。</div>
+    <div><i>第三层带走</i>“编译”来自汇编成册；FORTRAN 靠优化赢得信任；LLVM 证明了三段式设计的威力。</div>
+  </div>
+</section>

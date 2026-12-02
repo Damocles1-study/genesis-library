@@ -1,0 +1,215 @@
+<section class="chap" id="c1" data-vol="卷一 · 词">
+  <div class="vol-h">
+    <div class="k">卷一 · 词</div>
+    <h2>先认出词来</h2>
+    <p>中文句子里没有空格，可你读“小格走进了森林”时，一眼就分出了“小格 / 走进 / 了 / 森林”。编译器读程序，第一件事也是分词：把一长串字母切成一个个有意义的小块。这一卷两章：先手写一个切词的程序，再让程序自己写出切词的程序。</p>
+  </div>
+  <div class="chead">
+    <div class="big">词</div>
+    <div>
+      <div class="no">卷一 · 第一章</div>
+      <h2>词法分析</h2>
+      <dl><dt>讲什么</dt><dd>记号是什么；关键字、名字、数、符号和字符串；空白和注释；最长匹配；行号列号和报错；记号、词素和模式；向前看和双缓冲区；保留字；C 的 typedef 难题、Python 的缩进记号、Go 的自动分号；主线第 1 步</dd><dt>装置</dt><dd>切记号；一个字一个字往前看</dd></dl>
+      <div class="crs" data-c="编译 形式"></div>
+      <div class="lvs"><a data-l="1" href="#c1-1">第一层 · 35 分钟</a><a data-l="2" href="#c1-2">第二层 · 40 分钟</a><a data-l="3" href="#c1-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>舅舅，<code>while1</code> 为什么不算 <code>while</code> 加上 1？</span></div>
+    <div class="l"><i class="j">舅</i><span>因为切词的规矩是“能多吃就多吃”。这一章我们就来写这个切词的人。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>把一行岛语切成记号，说出每个记号是哪一种。</li>
+      <li><span class="lg lg1">一</span>说出什么是“最长匹配”，解释 <code>while1</code>、<code>&lt;=</code> 为什么各算一个记号。</li>
+      <li><span class="lg lg1">一</span>说出词法分析器出错时会报告什么。</li>
+      <li><span class="lg lg2">二</span>区分记号、词素和模式；数出一段代码有几个记号；说出双缓冲区和哨兵的用处、保留字为什么要单独处理。</li>
+      <li><span class="lg lg3">三</span>说出 C 的 typedef 难题、Python 的 INDENT/DEDENT 记号、Go 的自动分号是怎样在词法分析里解决的。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c1-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：小蟒里的变量和字符串</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>记号</h3>
+      <p>看这一行岛语：</p>
+      <div class="src">while i &lt; 10 {</div>
+      <p>在电脑眼里，它只是一串字：w、h、i、l、e、空格、i、空格、&lt;……编译器要先把它切成一块一块的：</p>
+      <div class="toks"><span data-k="kw">while<small>关键字</small></span><span data-k="name">i<small>名字</small></span><span data-k="op">&lt;<small>符号</small></span><span data-k="num">10<small>数</small></span><span data-k="op">{<small>符号</small></span></div>
+      <p>每一块叫一个<b>记号</b>（英文 token）。切记号这一步，叫<b>词法分析</b>。空格只是用来分开记号的，切完就扔掉。</p>
+
+      <h3>五种记号</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>种类</th><th>例子</th><th>怎样认出来</th></tr>
+          <tr><td>关键字</td><td><code>fn var if while return</code></td><td>岛语自己用的词，一共 15 个</td></tr>
+          <tr><td>名字</td><td><code>fib i main x2</code></td><td>字母或下划线开头，后面可以跟字母、数字、下划线</td></tr>
+          <tr><td>数</td><td><code>10 0 0x1F 'a'</code></td><td>数字开头；<code>0x</code> 开头是十六进制；<code>'a'</code> 是字母 a 的编号 97</td></tr>
+          <tr><td>符号</td><td><code>+ - &lt; &lt;= == -&gt; { ;</code></td><td>有的一个字，有的两个字</td></tr>
+          <tr><td>字符串</td><td><code>"done"</code></td><td>两个双引号中间的字</td></tr>
+        </table>
+      </div>
+      <p>还有一种东西会被扔掉：<b>注释</b>。<code>//</code> 后面一直到这一行结束，都是写给人看的话，编译器看都不看。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>我的世界里敲 <code>/give @p diamond 64</code>，游戏也是先把这行字切开：<code>give</code>（命令的名字）、<code>@p</code>（选择器）、<code>diamond</code>（物品）、<code>64</code>（数量），再一块一块检查对不对。少一个空格写成 <code>diamond64</code>，游戏就会说不认识这个物品：切出来的块不对了。</p>
+      </div>
+      <div class="fig" id="lexFig">
+        <div class="fig-label">装置 · 第一章 · 一</div>
+        <h4>切记号</h4>
+        <p class="how">在框里随便改。下面马上切出记号，用颜色分种类：紫色关键字、蓝色名字、黄色数、绿色字符串、灰色符号。试试故意写一个 <code>@</code>，或者把字符串的引号删掉一个，看它怎样报错。</p>
+        <textarea class="code-in" spellcheck="false" aria-label="一段岛语">fn sq(x: int) -> int {
+    return x * x;   // 平方
+}
+var big = 0x1F + 'a';</textarea>
+        <div class="row"><button class="btn" data-ex="0">放回例子</button><button class="btn" data-ex="1">换成第零章的 SAMPLE</button></div>
+        <div class="toks" data-k="toks"></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>能多吃就多吃</h3>
+      <p>看到 <code>&lt;</code> 的时候，切词的人还不能马上决定：后面要是跟着 <code>=</code>，那就是一个记号 <code>&lt;=</code>（小于等于）；不跟，才是 <code>&lt;</code>。同样，读到 <code>while1</code>，是关键字 <code>while</code> 加上数 1，还是一个名字 <code>while1</code>？</p>
+      <p>规矩是：<b>能多吃就多吃</b>。每次都切出尽可能长的记号。所以 <code>&lt;=</code> 是一个记号，<code>while1</code> 是一个名字。这个规矩叫<b>最长匹配</b>。名字切出来以后，再查一下它在不在“关键字名单”上：在，就是关键字；不在，就是普通的名字。</p>
+      <div class="fig" id="scanFig">
+        <div class="fig-label">装置 · 第一章 · 二</div>
+        <h4>一个字一个字往前看</h4>
+        <p class="how">这是词法分析器干活的样子：手指（高亮）一个字一个字往前挪，正在切的记号用下划线标出来。点“看下一个字”一步一步走。</p>
+        <div class="row"><select aria-label="选一行"><option>while1 &lt;= x-&gt;y</option><option>if n&lt;2 { return n; }</option><option>var c = 'a' + 0x10;</option><option>x = y-- 1;</option></select><button class="btn pri" data-x="step">看下一个字</button><button class="btn" data-x="all">走完</button></div>
+        <div class="src" data-k="src"></div>
+        <div class="toks" data-k="toks"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>行号和报错</h3>
+      <p>切记号的时候，词法分析器还数着行和列。每个记号都记下自己在第几行第几列。遇到不认识的字，比如 <code>@</code>，它就报告：“第 3 行第 11 列：不认识的字符 @”。有了行号，你才能马上找到错在哪儿。</p>
+      <p>它能发现的错误不多：不认识的字、没结束的字符串、<code>12abc</code> 这样数后面紧跟着字母。至于 <code>x + + ;</code> 这种每个记号都认识、只是排得不对的错，词法分析器发现不了，要交给下一步。</p>
+      <div class="task" data-id="lang-t1a">
+        <div class="th"><b>纸上切记号</b></div>
+        <div class="tb"><p>把 <code>if x&gt;=10{puts("big");}// 大</code> 抄在纸上，用竖线把记号分开，标上种类。数一数一共几个记号（注释不算），再贴进装置一检查。然后自己写一行能让词法分析器报错的岛语，看报错说的是第几列。</p></div>
+      </div>
+      <div class="pass" data-id="lang-q1a">
+        <div class="qq" data-in="5"><p><code>while i &lt; 10 {</code> 切成几个记号？</p><p class="ex">while、i、&lt;、10、{。</p></div>
+        <div class="qq" data-a="1"><p><code>while1</code> 是？</p><ol><li>关键字 while 和数 1</li><li>一个名字</li><li>一个错误</li></ol><p class="ex">最长匹配：字母开头一直读到不是字母数字为止，while1 不在关键字名单上。</p></div>
+        <div class="qq" data-a="0"><p><code>a&lt;=b</code> 里的 <code>&lt;=</code> 是？</p><ol><li>一个记号</li><li>两个记号 &lt; 和 =</li><li>三个记号</li></ol><p class="ex">能多吃就多吃。</p></div>
+        <div class="qq" data-a="2"><p>注释在词法分析以后会怎样？</p><ol><li>变成一个记号</li><li>变成字符串</li><li>被扔掉</li></ol><p class="ex">注释写给人看，和空格一样扔掉。</p></div>
+        <div class="qq" data-a="1"><p><code>x + + ;</code> 这个错误，词法分析器能发现吗？</p><ol><li>能</li><li>不能：每个记号都认识，只是排得不对</li></ol><p class="ex">排列对不对，是下一步语法分析的事。</p></div>
+        <div class="qq" data-in="97"><p><code>'a'</code> 这个记号的值是多少？</p><p class="ex">字母 a 在 ASCII 表里的编号是 97。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c1-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 词法分析</span><span class="tm">约 40 分钟</span><span class="sum">记号、词素、模式和属性；词法分析器和语法分析器的接口；向前看、双缓冲区和哨兵；保留字和标识符；最长匹配的几个坑；词法错误的恢复；数记号的典型题。</span></div>
+    <div class="lyb">
+      <h3>三个名词</h3>
+      <ul class="plain">
+        <li><b>记号</b>（token）：一类东西的名字，比如 <code>NUM</code>、<code>NAME</code>、<code>while</code>、<code>&lt;=</code>。语法分析器只关心这个。</li>
+        <li><b>词素</b>（lexeme）：源程序里实际的那一串字，比如 <code>0x1F</code>、<code>fib</code>。</li>
+        <li><b>模式</b>（pattern）：描述某种记号的词素长什么样的规则，比如“字母开头，后跟字母数字”。下一章用正则表达式来写模式。</li>
+      </ul>
+      <p>记号往往带一个<b>属性</b>：数带它的值（<code>0x1F</code> 的属性是 31），名字带它在符号表里的位置或者它的文字。主线里的 <code>Token</code> 存了种类、原文、值、行号、列号五样东西。</p>
+      <p>词法分析器通常不一次切完整个文件，而是作为语法分析器的子程序：语法分析器每要一个记号就调一次 <code>next_token()</code>。主线为了好看，一次切成列表。</p>
+      <h3>向前看和缓冲区</h3>
+      <p>为了最长匹配，词法分析器常常要多看几个字再决定（看到 <code>&lt;</code> 要再看一个字）。如果多看的字不属于当前记号，还要“退回去”。教科书里的经典做法是<b>双缓冲区</b>：两块各 <i>N</i> 字节的缓冲区轮流从磁盘装数据，两个指针 lexemeBegin 和 forward 夹住当前的词素；每块末尾放一个<b>哨兵</b>字符（比如 EOF），这样内层循环每读一个字只要判断一次“是不是哨兵”，不必再判断“是不是到了缓冲区末尾”。今天的文件一般整个读进内存，但哨兵这个技巧仍然常用（clang 的词法分析器就依赖源文件末尾补的一个 0 字符）。</p>
+      <h3>保留字</h3>
+      <p>关键字和名字的模式是重叠的：<code>while</code> 也符合“字母开头”。常见做法是统一按名字切，再查一张关键字表；关键字不能拿来当变量名，叫<b>保留字</b>。也有语言的关键字不保留（早期 FORTRAN、PL/I 里 <code>IF IF = THEN THEN …</code> 是合法的），那样词法分析就要看上下文，麻烦得多。</p>
+      <h3>最长匹配的坑</h3>
+      <ul class="plain">
+        <li>C 里 <code>x+++++y</code> 按最长匹配切成 <code>x ++ ++ + y</code>，于是编译不过（<code>x++</code> 不能再 ++），尽管 <code>x++ + ++y</code> 是合法的。</li>
+        <li>C++ 的模板 <code>vector&lt;vector&lt;int&gt;&gt;</code>：老标准里末尾的 <code>&gt;&gt;</code> 被切成右移，必须写成 <code>&gt; &gt;</code>；C++11 起规定在这种位置把 <code>&gt;&gt;</code> 当成两个 <code>&gt;</code>。</li>
+        <li>岛语里 <code>x--1</code> 切成 <code>x - - 1</code>（岛语没有 <code>--</code> 运算符），意思是 x 减负 1。</li>
+      </ul>
+      <h3>出错了怎么办</h3>
+      <p>词法错误很少，常见的恢复办法是“删掉一个字接着切”（恐慌模式），或者在报错后跳到下一个空白。好的编译器不会因为一个怪字就停下，而是记下错误、继续往后，以便一次报出更多问题。主线为了简单，遇到第一个词法错误就停。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）C 语句 <code>if (x &gt;= 0x1F) y = x-- - 1;</code> 有几个记号？（2）写出岛语里“名字”和“十六进制数”的模式（用文字或正则）。（3）为什么关键字通常不单独写模式，而是查表？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）<code>if ( x &gt;= 0x1F ) y = x -- - 1 ;</code>，共 12 个。<code>&gt;=</code>、<code>--</code> 各算一个。</p>
+          <p>（2）名字：<code>[A-Za-z_][A-Za-z0-9_]*</code>；十六进制：<code>0x[0-9a-fA-F]+</code>。</p>
+          <p>（3）关键字的模式是名字模式的子集，单独写会让自动机多出很多状态（每个关键字一串），而查一张散列表很便宜；关键字增减时也只要改表。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：看 Python 和 clang 怎样切记号</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+          <p>Python 自带 <code>tokenize</code> 模块。新建 <code>t.py</code>，写两行带缩进的代码，然后：</p>
+<pre class="sh">% python3 -m tokenize t.py</pre>
+          <p>你会看到 <code>NAME</code>、<code>OP</code>、<code>NUMBER</code>，还有 <code>INDENT</code>、<code>DEDENT</code> 这两个特别的记号（第三层讲）。clang 也可以只做词法分析：</p>
+<pre class="sh">% clang -fsyntax-only -Xclang -dump-tokens hello.c 2&gt;&amp;1 | head</pre>
+          <p>每行一个记号，带着它的种类、文字和位置，比如 <code>int 'int' [StartOfLine] Loc=&lt;hello.c:1:1&gt;</code>。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么要把词法分析和语法分析分开，不用一个文法从字符开始一路描述到底？</p>
+        <details><summary>看要点</summary><div><p>（1）简单：空白、注释、长短不一的标识符在词法层就处理掉，文法因此小得多。（2）效率：词法分析是整个编译里唯一要碰每个字符的阶段，用有限自动机能做到每个字符常数时间，可以单独优化（缓冲、查表）。（3）可移植：字符集、换行的差别局限在词法分析器里。（4）理论上，记号的结构是正则的，用有限自动机就够了；句子的结构需要上下文无关文法，混在一起会让强的工具去做弱的活。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q1b">
+        <div class="qq" data-a="1"><p>源程序里的 <code>fib</code> 这三个字母叫？</p><ol><li>记号</li><li>词素</li><li>模式</li></ol><p class="ex">记号是 NAME，词素是 fib，模式是“字母开头……”。</p></div>
+        <div class="qq" data-in="12"><p><code>if (x &gt;= 0x1F) y = x-- - 1;</code> 有几个记号？</p><p class="ex">if ( x &gt;= 0x1F ) y = x -- - 1 ;</p></div>
+        <div class="qq" data-a="0"><p>缓冲区末尾放哨兵的好处是？</p><ol><li>内层循环每读一个字只要判断一次</li><li>文件可以更大</li><li>能发现更多错误</li></ol><p class="ex">把“到末尾了吗”和“是 EOF 吗”合成一次判断。</p></div>
+        <div class="qq" data-a="2"><p>C 里 <code>x+++++y</code> 为什么编译不过？</p><ol><li>+ 太多了，词法错误</li><li>y 没定义</li><li>最长匹配切成 x ++ ++ + y，x++ 不能再 ++</li></ol><p class="ex">词法分析不看后面的语法，只管切得最长。</p></div>
+        <div class="qq" data-a="1"><p>岛语里 <code>x--1</code> 等于？</p><ol><li>语法错误</li><li>x + 1</li><li>x − 1</li></ol><p class="ex">切成 x - - 1，即 x 减去负 1。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c1-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实语言里的词法难题</span><span class="tm">约 20 分钟</span><span class="sum">C 的 typedef 名字要靠符号表才能切对；Python 用一个缩进栈产生 INDENT 和 DEDENT；Go 和 JavaScript 自动补分号；JavaScript 的斜杠是除号还是正则；手写词法分析器为什么流行。</span></div>
+    <div class="lyb">
+      <h3>C：词法分析要问符号表</h3>
+      <p>C 语句 <code>T * x;</code> 是什么？如果 <code>T</code> 是用 <code>typedef</code> 定义过的类型名，这是“声明一个指向 T 的指针 x”；如果 <code>T</code> 是变量，这是“T 乘以 x”。单看记号分不出来。C 编译器的传统解法叫 <b>lexer hack</b>：词法分析器切出一个名字时，去查符号表，如果它是 typedef 过的，就把它报告成 <code>TYPE_NAME</code> 而不是 <code>IDENTIFIER</code>。这样词法分析和语义分析就搅在一起了，这是 C 的文法“不干净”的一个著名例子。</p>
+      <h3>Python：缩进变成记号</h3>
+      <p>Python 用缩进表示代码块，可文法需要像大括号一样的开始和结束标记。它的词法分析器维护一个<b>缩进栈</b>，栈底是 0：每读到一个新的逻辑行，量一量开头有几个空格；比栈顶多，就压栈并产生一个 <code>INDENT</code>；比栈顶少，就一直弹栈、每弹一次产生一个 <code>DEDENT</code>，直到和栈顶相等，如果对不上任何一层，就报 <code>IndentationError</code>。括号里面的换行不算新行。这样语法分析器看到的，就和带大括号的语言一样了。</p>
+      <div class="story"><h5>自动补分号</h5><p>Go 的规范写明：一行的最后一个记号如果是名字、字面量、<code>break</code>、<code>continue</code>、<code>fallthrough</code>、<code>return</code>、<code>++</code>、<code>--</code>、<code>)</code>、<code>]</code>、<code>}</code>，词法分析器就在换行处自动插入一个分号。所以 Go 的左大括号不能另起一行（否则 <code>if x</code> 后面就被补了分号）。JavaScript 也有“自动分号插入”，但规则是在语法分析出错时才补，更难预测，比如 <code>return</code> 后面换行，函数就返回 undefined。</p></div>
+      <h3>JavaScript 的斜杠</h3>
+      <p><code>a / b / c</code> 里的斜杠是除号，<code>x = /ab+c/g</code> 里的斜杠是正则表达式的开头。词法分析器只能根据上一个记号猜：上一个记号是名字、数、右括号，斜杠就是除号；否则是正则。这个“猜”在少数情况下会错，所以 JavaScript 的引擎都把词法分析器和语法分析器写得紧紧耦合。</p>
+      <h3>手写还是生成</h3>
+      <p>教科书喜欢用生成器（下一章的 lex、flex），可很多大型编译器的词法分析器是手写的：clang、GCC 的 C 前端、Go、V8、CPython 都是。原因是手写的更快（可以针对常见情况做特殊处理）、报错更友好、更容易处理上面这些上下文相关的怪规则。下一章会看到，生成器背后的理论仍然有用：它保证了“记号的结构是正则的”这件事，也是我们判断手写的词法分析器有没有漏掉情况的尺子。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>龙书第三章（词法分析）；《Python 语言参考》第二章“词法分析”（Indentation 一节）。</li>
+          <li><i>The Go Programming Language Specification</i>，Semicolons 一节；ECMAScript 规范的 Automatic Semicolon Insertion 一节。</li>
+          <li>clang 源码 <code>clang/lib/Lex/Lexer.cpp</code>；CPython 源码 <code>Parser/tokenizer.c</code>。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q1c">
+        <div class="qq" data-a="1"><p>C 的 lexer hack 是指？</p><ol><li>词法分析器跳过所有类型名</li><li>词法分析器查符号表，把 typedef 过的名字报告成类型名</li><li>用正则表达式切类型名</li></ol><p class="ex">T * x; 是声明还是乘法，要看 T 是不是类型。</p></div>
+        <div class="qq" data-a="0"><p>Python 的词法分析器怎样产生 DEDENT？</p><ol><li>新行的缩进比栈顶少，就弹栈，每弹一次产生一个</li><li>遇到冒号就产生</li><li>遇到 return 就产生</li></ol><p class="ex">缩进栈：多了压栈产生 INDENT，少了弹栈产生 DEDENT。</p></div>
+        <div class="qq" data-a="2"><p>Go 的左大括号为什么不能另起一行写在 if 下面？</p><ol><li>风格规定</li><li>语法分析器不认</li><li>词法分析器会在上一行末尾自动补一个分号</li></ol><p class="ex">if x 这一行以名字结尾，换行处被补了分号。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="1">
+    <div class="mh"><b>主线 · 第 1 步</b><span>手写词法分析器</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>Token、lex：把岛语切成记号，报出行号和列号</i></p>
+      <p><code>lex</code> 一个字一个字往前看：空白和 <code>//</code> 注释跳过；数字一直读到不是数字为止（<code>0x</code> 开头读十六进制）；字母开头一直读到不是字母数字，再查一下是不是关键字；<code>'a'</code> 变成数 97；两个字的符号（<code>==</code>、<code>-&gt;</code>）先于一个字的。每个记号记下种类、原文、值、行号和列号。SAMPLE 切出 72 个记号；四个写错的例子各报出一句带行列号的错误。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 dao.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>给 <code>lex</code> 加上块注释 <code>/* … */</code>（可以跨行，没结束要报错），再加 <code>&amp;&amp;</code>、<code>||</code> 当成 <code>and</code>、<code>or</code> 的别名；写十个测试，包括 <code>a--b</code>、<code>x&lt;=-1</code> 这种容易切错的。用 <code>time.perf_counter</code> 量一量切一万行要多久。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>记号 <span class="en" data-say="token">token</span></b>程序里有意义的最小一块：关键字、名字、数、符号、字符串。</div>
+    <div data-l="1"><b>词法分析 <span class="en" data-say="lexical analysis">lexical analysis</span></b>把一串字切成记号。</div>
+    <div data-l="1"><b>关键字 <span class="en" data-say="keyword">keyword</span></b>语言自己用的词，比如 while、fn。</div>
+    <div data-l="1"><b>最长匹配 <span class="en" data-say="maximal munch">maximal munch</span></b>每次切出尽可能长的记号。</div>
+    <div data-l="2"><b>词素 <span class="en" data-say="lexeme">lexeme</span></b>记号在源程序里实际的那一串字。</div>
+    <div data-l="2"><b>哨兵 <span class="en" data-say="sentinel">sentinel</span></b>放在缓冲区末尾的特殊字符，省掉一次判断。</div>
+    <div data-l="2"><b>保留字 <span class="en" data-say="reserved word">reserved word</span></b>不能拿来当名字的关键字。</div>
+    <div data-l="3"><b>缩进记号 <span class="en" data-say="indent, dedent">INDENT / DEDENT</span></b>Python 的词法分析器用缩进栈产生的块开始和结束标记。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>先切记号；空白注释扔掉；能多吃就多吃；每个记号记住自己在第几行第几列。</div>
+    <div><i>第二层带走</i>记号、词素、模式、属性；向前看要能退回；哨兵省判断；关键字查表；最长匹配有坑。</div>
+    <div><i>第三层带走</i>真实语言的词法常常要看上下文：typedef、缩进、自动分号、斜杠。所以很多编译器手写词法分析器。</div>
+  </div>
+</section>

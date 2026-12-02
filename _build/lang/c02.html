@@ -1,0 +1,213 @@
+<section class="chap" id="c15" data-vol="卷五 · 中">
+  <div class="chead">
+    <div class="big">跳</div>
+    <div>
+      <div class="no">卷五 · 第十五章</div>
+      <h2>控制流和回填</h2>
+      <dl><dt>讲什么</dt><dd>if 和 while 变成标号和跳转；短路：左边已经能决定结果，右边就不算；布尔表达式的两种翻译；真出口和假出口；回填：先空着、后填上；break 和 continue；switch；goto 有害论、不可归约的流图、WebAssembly 的 Relooper；主线第 15 步</dd><dt>装置</dt><dd>短路的跳转；回填一步一步</dd></dl>
+      <div class="crs" data-c="编译 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c15-1">第一层 · 35 分钟</a><a data-l="2" href="#c15-2">第二层 · 60 分钟</a><a data-l="3" href="#c15-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>小芯没有 if 和 while 这样的指令啊。</span></div>
+    <div class="l"><i class="j">舅</i><span>它只有“跳到哪儿”。所有的 if、while、and、or，最后都要变成跳来跳去。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>把 if、if-else、while 翻译成标号和跳转。</li>
+      <li><span class="lg lg1">一</span>说出“短路”是什么意思，为什么 <code>i &lt; 10 and a[i] &gt; 0</code> 不会越界。</li>
+      <li><span class="lg lg1">一</span>说出“回填”为什么需要：跳转的目标常常还没生成出来。</li>
+      <li><span class="lg lg2">二</span>写出布尔表达式和控制语句的翻译方案（继承属性 true/false/next）；用 truelist、falselist、nextlist 做回填，手算龙书式的四元式编号。</li>
+      <li><span class="lg lg3">三</span>说出“goto 有害”之争、不可归约的流图，以及没有 goto 的 WebAssembly 怎样表示任意的跳转。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c15-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：上一章；第十三章的 JF 和 JMP</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>只会跳的机器</h3>
+      <p>有一种书叫“选择你自己的冒险”：读到第 3 页，书上写“如果你想进山洞，翻到第 12 页；否则翻到第 20 页”。小芯就是这样读程序的：它没有 if，只有“如果……就跳到某处”和“直接跳到某处”。所以：</p>
+<pre class="out">if x &lt; 10 { A } else { B }              while i &lt; 10 { C }
+        if x &gt;= 10 goto 否则                 开头:   if i &gt;= 10 goto 结束
+        A                                            C
+        goto 完了                                    goto 开头
+否则:   B                                    结束:
+完了:</pre>
+      <p>“否则”“完了”“开头”这些是<b>标号</b>，给某一条指令起个名字，好让跳转指着它。注意 if 那一行把条件反过来了（<code>&lt;</code> 变成 <code>&gt;=</code>）：条件成立就“掉下去”接着执行 A，不成立才跳走。</p>
+
+      <h3>短路</h3>
+      <p><code>a and b</code>：只要 a 是假的，不管 b 是什么，结果都是假。所以编译器先看 a，a 假就直接跳走，<b>根本不去算 b</b>。<code>a or b</code> 反过来：a 真就直接算真。这叫<b>短路</b>。</p>
+      <p>短路不只是为了快，有时是为了不出错：</p>
+<pre class="code">while i &lt; 10 and a[i] &gt; 0 { … }</pre>
+      <p>数组 a 只有 10 格。i 到了 10 时，<code>i &lt; 10</code> 已经是假，<code>a[10]</code> 就不会被读，不会越界。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>我的世界的命令方块有一种叫“条件制约”：连在一串里的命令方块，只有前一个成功了，它才会执行。这正是 and 的短路：前一个失败（假），后面的就不做了。</p>
+      </div>
+      <div class="fig" id="jumpFig">
+        <div class="fig-label">装置 · 第十五章 · 一</div>
+        <h4>短路的跳转</h4>
+        <p class="how">写一个条件（可以用 and、or、not、比较），给变量填上数。左边是编译器翻译出来的跳转代码；点“执行”，走过的行会亮起来，没亮的比较根本没被算。</p>
+        <input class="tx" type="text" value="a &lt; b or c &lt; d and e &lt; f" aria-label="条件" spellcheck="false">
+        <div class="row" data-k="vars"></div>
+        <div class="grid2"><div class="asm" data-k="code"></div><div class="say" data-k="res"></div></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>回填：先空着，后填上</h3>
+      <p>翻译 <code>if</code> 的时候有个麻烦：写到那条“条件不成立就跳到否则”的时候，“否则”那一段还没翻译出来，不知道它在第几条。怎么办？<b>先空着</b>，写成“跳到 ___”，把这条记在一张清单上；等翻译到“否则”那里、知道了它的位置，再回头把空填上。这叫<b>回填</b>。</p>
+      <p>就像写一本书时，正文里写“详见第 ___ 页”，等全书排好版、知道页码了，再回去填。</p>
+      <div class="fig" id="bpFig">
+        <div class="fig-label">装置 · 第十五章 · 二</div>
+        <h4>回填一步一步</h4>
+        <p class="how">一个条件翻译成编号从 100 开始的跳转（这是课本的写法）。点“下一步”：先生成带空的跳转（下划线），再在知道目标时回头填上。最后还剩两张清单：条件为真时要跳到哪儿、为假时要跳到哪儿，交给外面的 if 或 while 去填。</p>
+        <div class="row"><select aria-label="条件"><option>a &lt; b or c &lt; d and e &lt; f</option><option>a &lt; b and c &lt; d</option><option>not (a &lt; b) or c &lt; d</option><option>a &lt; b and (c &lt; d or e &lt; f)</option></select><button class="btn pri" data-x="step">下一步</button><button class="btn" data-x="all">全部</button></div>
+        <div class="asm" data-k="code"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="lang-t15a">
+        <div class="th"><b>翻译一个 while</b></div>
+        <div class="tb"><p>在纸上把这段翻译成带标号和跳转的三地址码：<br><code>while i &lt; n and s &lt; 100 { s = s + i; i = i + 1; }</code><br>要求 and 是短路的。然后下载主线第 15 步，把它写进一个 <code>main</code> 里，用 <code>show_tac</code> 打出来和你的比一比。</p></div>
+      </div>
+      <div class="pass" data-id="lang-q15a">
+        <div class="qq" data-a="1"><p>小芯怎样实现 if？</p><ol><li>有一条 IF 指令</li><li>用“如果……就跳”和“直接跳”</li><li>做不到</li></ol><p class="ex">只会跳。</p></div>
+        <div class="qq" data-a="0"><p><code>a and b</code>，a 是假的，b 会被算吗？</p><ol><li>不会：结果已经确定是假</li><li>会</li><li>看 b 是什么</li></ol><p class="ex">短路。</p></div>
+        <div class="qq" data-a="2"><p><code>a or b</code>，什么时候不算 b？</p><ol><li>a 假的时候</li><li>永远都算</li><li>a 真的时候</li></ol><p class="ex">a 真，整个就真。</p></div>
+        <div class="qq" data-a="1"><p>while 循环靠什么回到开头？</p><ol><li>if</li><li>一条往回跳的 goto</li><li>return</li></ol><p class="ex">循环体最后 goto 开头。</p></div>
+        <div class="qq" data-a="0"><p>为什么要“回填”？</p><ol><li>写跳转时，目标那一段还没生成，不知道在第几条</li><li>为了跑得快</li><li>为了少用寄存器</li></ol><p class="ex">先空着，知道了再填。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c15-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 布尔表达式和控制流的翻译、回填</span><span class="tm">约 60 分钟</span><span class="sum">布尔表达式的数值翻译和跳转翻译；用继承属性 B.true、B.false、S.next 的翻译方案；避免多余的 goto（掉下去）；回填的三个函数和标记 M；if、if-else、while 语句的回填方案；一道 while 嵌套 if-else 的完整例题；switch 和 break。</span></div>
+    <div class="lyb">
+      <h3>两种翻译</h3>
+      <p><b>数值翻译</b>：把 <code>a &lt; b</code> 算成 1 或 0 放进临时变量，再按普通的算术去算 and、or。<b>跳转翻译</b>（控制流翻译）：布尔表达式不算出值，而是直接变成跳转，“真”和“假”是两个出口。用在 if、while 的条件里时，跳转翻译又快又自然地实现了短路；需要一个值时（<code>ok = a &lt; b and c</code>），主线先用跳转、再在两个出口分别给临时变量赋 1 和 0（<code>TacGen2.expr</code>）。</p>
+      <h3>用继承属性的翻译方案</h3>
+      <p>给布尔表达式 <i>B</i> 两个继承属性 <i>B</i>.true、<i>B</i>.false（为真、为假时跳去的标号），给语句 <i>S</i> 一个 <i>S</i>.next（执行完以后去哪儿）：</p>
+<pre class="code">B → B1 or B2    B1.true = B.true;  B1.false = newlabel();  B2.true = B.true;  B2.false = B.false
+                code = B1.code || label(B1.false) || B2.code
+B → B1 and B2   B1.true = newlabel();  B1.false = B.false;  B2.true = B.true;  B2.false = B.false
+                code = B1.code || label(B1.true) || B2.code
+B → not B1      B1.true = B.false;  B1.false = B.true
+B → E1 rel E2   code = E1.code || E2.code || gen('if' E1.addr rel E2.addr 'goto' B.true) || gen('goto' B.false)
+S → while B S1  begin = newlabel();  B.true = newlabel();  B.false = S.next;  S1.next = begin
+                code = label(begin) || B.code || label(B.true) || S1.code || gen('goto' begin)</pre>
+      <p>照抄这个方案会生成很多“跳到下一条”的 goto。主线的 <code>cond(e, lt, lf)</code> 允许 lt 或 lf 是“掉下去”（None），比较时按需要把关系反过来，生成的代码短得多。</p>
+      <h3>回填</h3>
+      <p>如果要一遍就生成编号确定的四元式（不用符号标号），就要回填。三个函数：<code>makelist(i)</code> 建一个只含第 i 条的清单；<code>merge(p1, p2)</code> 合并两张清单；<code>backpatch(p, i)</code> 把清单 p 里每一条的目标填成 i。布尔表达式有综合属性 <i>B</i>.truelist、<i>B</i>.falselist（目标待填的跳转）；文法里插一个标记 <i>M</i> → ε {<i>M</i>.instr = nextinstr}，记下“下一条的编号”：</p>
+<pre class="code">B → B1 or M B2    { backpatch(B1.falselist, M.instr); B.truelist = merge(B1.truelist, B2.truelist); B.falselist = B2.falselist }
+B → B1 and M B2   { backpatch(B1.truelist, M.instr); B.truelist = B2.truelist; B.falselist = merge(B1.falselist, B2.falselist) }
+B → not B1        { B.truelist = B1.falselist; B.falselist = B1.truelist }
+B → E1 rel E2     { B.truelist = makelist(nextinstr); B.falselist = makelist(nextinstr + 1);
+                    gen('if' E1.addr rel E2.addr 'goto _'); gen('goto _') }
+S → while M1 B do M2 S1  { backpatch(S1.nextlist, M1.instr); backpatch(B.truelist, M2.instr);
+                           S.nextlist = B.falselist; gen('goto' M1.instr) }</pre>
+      <p>主线的 <code>backpatch_demo</code> 照这个方案翻译 <code>a &lt; b or c &lt; d and e &lt; f</code>，得到龙书里的那六条：</p>
+<pre class="out">100: if a &lt; b goto _
+101: goto 102
+102: if c &lt; d goto 104
+103: goto _
+104: if e &lt; f goto _
+105: goto _
+truelist = [100, 104]，falselist = [103, 105]</pre>
+      <div class="exam">
+        <div class="eh">典型题 · 经典</div>
+        <p>用回填的方法翻译 <code>while a &lt; b do if c &lt; d then x = y + z else x = y - z</code>，四元式从 100 开始编号。</p>
+        <details><summary>看解答</summary><div>
+<pre class="out">100: if a &lt; b goto 102
+101: goto 110
+102: if c &lt; d goto 104
+103: goto 107
+104: t1 = y + z
+105: x = t1
+106: goto 100
+107: t2 = y - z
+108: x = t2
+109: goto 100
+110: …</pre>
+          <p>过程：<i>M</i><sub>1</sub>.instr = 100；<i>B</i>（100、101）的 truelist 回填成 <i>M</i><sub>2</sub>.instr = 102；内层 if 的条件（102、103），真出口填 104（then 开始），假出口填 107（else 开始）；then 末尾的 106 是 <i>N</i> → ε 生成的 <code>goto _</code>，属于 if 的 nextlist，和 else 的 nextlist 合并后作为 <i>S</i><sub>1</sub>.nextlist，被 while 回填成 100；while 最后生成 109 <code>goto 100</code>；外层 <i>B</i> 的 falselist（101）成为整个 while 的 nextlist，等后面的语句生成时填成 110。</p>
+        </div></details>
+      </div>
+      <h3>break 和 switch</h3>
+      <p><b>break</b> 跳到最近一层循环的出口，<b>continue</b> 跳到它的开头：主线用一个栈记住每层循环的这两个标号（<code>self.loops</code>）；回填版本里 break 生成一条 <code>goto _</code>，加进循环的 nextlist。<b>switch</b> 有两种翻译：分支少或者值很分散时，翻译成一串 if；值密集时，用一张<b>跳转表</b>：先检查范围，再用 <code>goto table[x − low]</code> 一步跳到对应的分支（《芯》第十六章讲过跳转表的汇编）。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：看 clang 怎样翻译短路</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">int f(int *a, int i) {
+    if (i &lt; 10 &amp;&amp; a[i] &gt; 0) return 1;
+    return 0;
+}</pre>
+<pre class="sh">% clang -S -O0 sc.c -o - | grep -E "cmp|b\.|ldr" </pre>
+          <p>在 <code>-O0</code> 下能看到先比较 <code>i</code>、条件跳转（<code>b.ge</code> 之类）跳过读数组的那几条，正是短路。换成 <code>-O1</code>，编译器可能用 <code>ccmp</code>（条件比较）或 <code>csel</code>（条件选择）把跳转消掉：对于不会出错的部分，它有时会选择两边都算、不跳转（第三层）。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>C 里 <code>&amp;</code> 和 <code>&amp;&amp;</code> 都能用在条件里，有什么区别？什么时候编译器可以把 <code>&amp;&amp;</code> 当成 <code>&amp;</code> 来编译？</p>
+        <details><summary>看要点</summary><div><p><code>&amp;&amp;</code> 有短路语义，保证左边为假时不求右边；<code>&amp;</code> 是按位与，两边都求值。当右边没有副作用、也不可能出错（不读可能无效的内存、不除以零）时，编译器可以照“两边都算”来生成无分支的代码，这在分支难以预测时更快（避免流水线清空，《芯》第二十二章）。<code>a[i] &gt; 0</code> 在 <code>i</code> 可能越界时不能这样做。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q15b">
+        <div class="qq" data-a="1"><p>B → B1 and B2 的方案里，B1.false 等于？</p><ol><li>一个新标号</li><li>B.false</li><li>B.true</li></ol><p class="ex">B1 假，整个就假。</p></div>
+        <div class="qq" data-a="0"><p>B → B1 or M B2 回填时，B1 的哪张清单填成 M.instr？</p><ol><li>falselist</li><li>truelist</li><li>nextlist</li></ol><p class="ex">B1 假才去算 B2。</p></div>
+        <div class="qq" data-in="110"><p>典型题里第 101 条最后跳到哪儿？</p><p class="ex">外层 B 的假出口：while 之后的第一条。</p></div>
+        <div class="qq" data-a="2"><p>not B1 的 truelist 是？</p><ol><li>B1.truelist</li><li>空</li><li>B1.falselist</li></ol><p class="ex">真假出口对调。</p></div>
+        <div class="qq" data-a="1"><p>值密集的 switch 通常翻译成？</p><ol><li>一长串 if</li><li>跳转表</li><li>递归</li></ol><p class="ex">一步跳到对应分支。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c15-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">goto 之争、不可归约、结构化的跳转</span><span class="tm">约 15 分钟</span><span class="sum">迪杰斯特拉 1968 年的信和结构化程序设计；克努特 1974 年为 goto 辩护；可归约和不可归约的流图；WebAssembly 只有结构化的块，Emscripten 用 Relooper 把任意流图变回 if 和循环。</span></div>
+    <div class="lyb">
+      <h3>goto 有害吗</h3>
+      <p>1968 年，迪杰斯特拉给《ACM 通讯》写了一封信，编辑给它加了个标题《goto 语句被认为是有害的》。他的论点是：程序的文本结构应该和执行的过程对应，乱跳的 goto 让人很难推断程序在某一点的状态。这推动了结构化程序设计：只用顺序、选择、循环（博姆和雅科皮尼 1966 年证明这三种就够表达任何流程）。1974 年，克努特写了《带 goto 的结构化程序设计》，指出有些情况（跳出多层循环、错误处理）goto 反而更清楚，今天 C 的 Linux 内核里仍大量用 <code>goto err</code> 做清理。</p>
+      <h3>可归约的流图</h3>
+      <p>只用 if、while、break 写出来的程序，控制流图都是<b>可归约</b>的：每个循环只有一个入口（循环头）。用 goto 跳进循环中间，就会出现有两个入口的“循环”，叫不可归约的流图。很多优化（第二十一章的循环优化）和分析的快速算法假设流图可归约；遇到不可归约的，可以复制一部分代码（结点分裂）把它变成可归约的。</p>
+      <div class="story"><h5>没有 goto 的 WebAssembly</h5><p>WebAssembly 只有成对的 <code>block</code>、<code>loop</code>、<code>if</code> 和“跳出第几层”的 <code>br</code>。可 C 程序编译到 LLVM IR 以后是一张任意的流图。Emscripten 的作者阿隆·扎凯 2011 年设计了 <b>Relooper</b> 算法，把任意的流图重新组织成嵌套的块和循环；实在不行的地方（不可归约），用一个“标签变量”加一个大循环模拟跳转。后来 LLVM 的 WebAssembly 后端换成了一种叫 Stackifier 的方法。“把跳转变回结构”正好是这一章的反方向。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>E. W. Dijkstra, “Go To Statement Considered Harmful”, <i>CACM</i>, 1968；D. E. Knuth, “Structured Programming with go to Statements”, <i>Computing Surveys</i>, 1974。</li>
+          <li>C. Böhm, G. Jacopini, “Flow Diagrams, Turing Machines and Languages with Only Two Formation Rules”, <i>CACM</i>, 1966。</li>
+          <li>A. Zakai, “Emscripten: An LLVM-to-JavaScript Compiler”, OOPSLA Companion, 2011。龙书 6.6—6.7 节（控制流和回填）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q15c">
+        <div class="qq" data-a="0"><p>博姆和雅科皮尼证明了什么？</p><ol><li>顺序、选择、循环三种结构就能表达任何流程</li><li>goto 能被完全删除而不改变效率</li><li>流图都是可归约的</li></ol><p class="ex">结构化程序设计的理论依据。</p></div>
+        <div class="qq" data-a="2"><p>不可归约的流图里，“循环”有什么特点？</p><ol><li>没有出口</li><li>只有一个结点</li><li>有不止一个入口</li></ol><p class="ex">goto 跳进了循环中间。</p></div>
+        <div class="qq" data-a="1"><p>Relooper 算法做什么？</p><ol><li>把循环展开</li><li>把任意流图重新组织成嵌套的块和循环</li><li>删除死代码</li></ol><p class="ex">为了编译到只有结构化跳转的目标。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="15">
+    <div class="mh"><b>主线 · 第 15 步</b><span>控制流和回填</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>TacGen2：if、while、break、continue、短路的 and/or、函数；run_tac；回填演示</i></p>
+      <p><code>TacGen2.cond(e, 真去哪, 假去哪)</code> 把条件翻译成跳转，None 表示“掉下去”，比较需要时反过来（&lt; 变 &gt;=）；and、or 是短路的；要值的时候用跳转给临时变量赋 1 或 0。if 和 while 变成标号和 goto；break、continue 用一个栈记住每层循环的两个标号。<code>run_tac</code> 是一个三地址码的解释器：SAMPLE、PRIMES 跑出的和树遍历解释器一样。<code>backpatch_demo</code> 照龙书的方案（truelist、falselist、标记 M）生成从 100 编号的四元式。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>实现 switch：值密集时生成跳转表、稀疏时生成一串 if；把 <code>backpatch_demo</code> 扩展到 if、while 语句（nextlist），生成典型题里 while 嵌套 if-else 的那 11 条。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>标号 <span class="en" data-say="label">label</span></b>给某条指令起的名字，让跳转指着它。</div>
+    <div data-l="1"><b>跳转 <span class="en" data-say="jump, goto">goto</span></b>改变下一条要执行的指令。</div>
+    <div data-l="1"><b>短路 <span class="en" data-say="short circuit">short-circuit</span></b>左边已经能决定结果，右边就不算。</div>
+    <div data-l="1"><b>回填 <span class="en" data-say="backpatching">backpatching</span></b>跳转的目标先空着，知道了再填上。</div>
+    <div data-l="2"><b>真出口和假出口 <span class="en" data-say="true list, false list">truelist / falselist</span></b>条件为真、为假时要跳去的、目标待填的跳转。</div>
+    <div data-l="2"><b>跳转表 <span class="en" data-say="jump table">jump table</span></b>按值一步跳到对应分支的地址表。</div>
+    <div data-l="3"><b>可归约 <span class="en" data-say="reducible">reducible</span></b>每个循环只有一个入口的流图。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>小芯只会跳；if 是“条件不成立就跳走”，while 是“末尾跳回开头”；and、or 会短路；目标不知道就先空着、后填上。</div>
+    <div><i>第二层带走</i>跳转翻译 + 继承属性 true/false/next；回填用 makelist、merge、backpatch 和标记 M；and 填 truelist，or 填 falselist，not 对调。</div>
+    <div><i>第三层带走</i>goto 之争推动了结构化程序设计；可归约的流图让分析变简单；没有 goto 的目标要用 Relooper 把结构找回来。</div>
+  </div>
+</section>

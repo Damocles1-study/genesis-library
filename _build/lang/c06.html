@@ -1,0 +1,200 @@
+<section class="chap" id="c19" data-vol="卷六 · 存">
+  <div class="chead">
+    <div class="big">块</div>
+    <div>
+      <div class="no">卷六 · 第十九章</div>
+      <h2>基本块和流图</h2>
+      <dl><dt>讲什么</dt><dd>一段直直的路（基本块）；找首领；块和块连成控制流图；在一块里面放心地整理：同样的计算只做一次（有向无环图和值编号）、能算的先算掉；窥孔：只看相邻几行；第一次让小芯少跑了五百多条指令；InstCombine 和 Alive；主线第 19 步</dd><dt>装置</dt><dd>切成基本块；窥孔前后</dd></dl>
+      <div class="crs" data-c="编译 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c19-1">第一层 · 30 分钟</a><a data-l="2" href="#c19-2">第二层 · 55 分钟</a><a data-l="3" href="#c19-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>想让小芯跑得快一点，从哪儿下手？</span></div>
+    <div class="l"><i class="j">舅</i><span>先把程序切成一段一段“直直的路”。在一段直路上，你一眼就能看出哪些是白干的活。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用三条规则找出“首领”，把三地址码切成基本块，画出控制流图。</li>
+      <li><span class="lg lg1">一</span>在一个基本块里找出重复的计算和能提前算好的常量。</li>
+      <li><span class="lg lg1">一</span>说出窥孔优化会删掉哪几种多余的汇编。</li>
+      <li><span class="lg lg2">二</span>为一个基本块构造有向无环图（DAG），用它删除公共子表达式和死代码，再写回优化后的代码；说出数组和指针给局部优化带来的麻烦；列举常见的窥孔优化。</li>
+      <li><span class="lg lg3">三</span>说出 LLVM 的 SimplifyCFG 和 InstCombine，以及 Alive 怎样用求解器检查窥孔规则。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c19-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十五章的标号和跳转；《链与树》第十六章的图</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>一段直直的路</h3>
+      <p>三地址码里到处是跳转。可在两个跳转之间，总有一段“直直的路”：从第一行进去，一定一行一行走到最后一行出来，中间没有人跳进来，也不会跳出去。这样的一段叫<b>基本块</b>。</p>
+      <p>切块的办法是先找每一块的第一行，叫<b>首领</b>。三条规则：</p>
+      <ol class="plain">
+        <li>整个函数的第一行是首领。</li>
+        <li>每个标号是首领（别人可能跳到这里来）。</li>
+        <li>每条跳转（goto、if、return）的<b>下一行</b>是首领（跳走以后，下一行是另一条路的开始）。</li>
+      </ol>
+      <p>从一个首领到下一个首领之前，就是一块。再把块和块用箭头连起来：块的最后一行跳到哪儿，或者顺着往下走到哪儿，就画一个箭头。这张图叫<b>控制流图</b>。循环在图上一眼就能看出来：一个往回指的箭头。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《链与树》第十六章把方格岛上的地点画成点、路画成线，变成一张图。控制流图也是这样：基本块是点，跳转是线。第十六章学过的那些图的算法（深度优先、找环、拓扑排序），第二十章开始都要用在这张图上。</p>
+      </div>
+      <div class="fig" id="leaderFig">
+        <div class="fig-label">装置 · 第十九章 · 一</div>
+        <h4>切成基本块</h4>
+        <p class="how">这是第十五章那个有 while、if、and、or、break 的程序的三地址码。点“下一条规则”，看每条规则找出了哪些首领；最后画出控制流图（往回的箭头是循环）。</p>
+        <div class="row"><button class="btn pri" data-x="step">下一条规则</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="grid2"><div class="asm" data-k="code"></div><div class="scroll-x"><svg class="cv" role="img" aria-label="控制流图"></svg></div></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>在一块里面整理</h3>
+      <p>在一个基本块里，代码是一行接一行老老实实执行的，没有意外。所以可以放心地整理：</p>
+      <ul class="plain">
+        <li><b>同样的计算只做一次</b>：<code>t1 = i * 4</code> 后面又有 <code>t3 = i * 4</code>，而中间 i 没变，那 t3 直接等于 t1。</li>
+        <li><b>能算的先算掉</b>：<code>t6 = 2 * 8</code> 编译时就知道是 16（常量折叠，第十章见过）。</li>
+        <li><b>没人用的就删掉</b>：算出来的临时变量以后没人用，这一行白算。</li>
+      </ul>
+      <p>主线第 19 步给每一块做这三件事（“值编号”），一个小例子从 18 条三地址码变成了 14 条。</p>
+
+      <h3>透过窥孔看</h3>
+      <p>生成汇编以后，再用一个小小的“窥孔”从头到尾扫一遍：每次只看相邻的两三行，把明显多余的删掉：</p>
+      <ul class="plain">
+        <li>刚把 r1 存进某一格，下一条又从同一格读回 r1：读那一条不要了。</li>
+        <li>跳到紧挨着的下一行：不用跳。</li>
+        <li>r4 里已经是某个地址了，又 SET 一遍同一个地址：第二次不要了。</li>
+      </ul>
+      <div class="fig" id="peepFig">
+        <div class="fig-label">装置 · 第十九章 · 二</div>
+        <h4>窥孔前后</h4>
+        <p class="how">fib 的汇编（已经做过块内整理），红色划掉的是窥孔删掉的行，绿色是新加的。</p>
+        <div class="asm" data-k="code" style="max-height:26em;overflow:auto"></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <p>块内整理加上窥孔，SAMPLE 在小芯上从 8451 条指令降到 7896 条，少了约 6.6%。不多，因为每个变量还是要从内存搬来搬去。真正的大头在第四部。</p>
+      <div class="task" data-id="lang-t19a">
+        <div class="th"><b>切一个自己的程序</b></div>
+        <div class="tb"><p>写一个有 if-else 嵌在 while 里的岛语函数，用主线第 15 步的 <code>tac</code> 和 <code>show_tac</code> 打出三地址码，在纸上找首领、切块、画流图。然后用第 19 步的 <code>show_cfg(blocks(...))</code> 检查。数一数有几个块、几条箭头、几条往回的箭头。</p></div>
+      </div>
+      <div class="pass" data-id="lang-q19a">
+        <div class="qq" data-a="1"><p>基本块的特点是？</p><ol><li>里面没有加法</li><li>只能从第一行进、从最后一行出</li><li>只有一行</li></ol><p class="ex">一段直直的路。</p></div>
+        <div class="qq" data-a="2"><p>哪一行不一定是首领？</p><ol><li>函数的第一行</li><li>一个标号</li><li>一条加法</li></ol><p class="ex">只有跳转后面的那一行才是。</p></div>
+        <div class="qq" data-a="0"><p>控制流图里，循环看起来像？</p><ol><li>一个往回指的箭头</li><li>一个特别大的块</li><li>没有箭头的块</li></ol><p class="ex">从循环末尾指回循环开头。</p></div>
+        <div class="qq" data-in="16"><p><code>t6 = 2 * 8</code> 常量折叠以后，t6 等于几？</p><p class="ex">编译时就算好。</p></div>
+        <div class="qq" data-a="1"><p>“刚存进去又读出来”是哪种优化删掉的？</p><ol><li>常量折叠</li><li>窥孔</li><li>垃圾回收</li></ol><p class="ex">只看相邻几行就能发现。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c19-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 基本块、流图、局部优化、窥孔优化</span><span class="tm">约 55 分钟</span><span class="sum">划分基本块的算法；流图、前驱和后继；用有向无环图表示基本块；公共子表达式、死代码、代数恒等式；数组和指针让 DAG 变复杂；从 DAG 写回代码；值编号；窥孔优化的几类；一道经典的 DAG 题。</span></div>
+    <div class="lyb">
+      <h3>流图</h3>
+      <p>按首领切块（主线 <code>blocks</code>）。流图的结点是基本块，从 B 到 C 有边，当且仅当 C 的第一条可能紧接着 B 的最后一条执行：B 的最后一条跳到 C 的首领，或者 B 不以无条件跳转结尾而 C 紧跟在 B 后面。B 是 C 的<b>前驱</b>，C 是 B 的<b>后继</b>。常加一个入口和一个出口结点。所有的“全局”优化（跨块）都在这张图上做。</p>
+      <h3>基本块的 DAG</h3>
+      <p>对一个基本块构造有向无环图：叶子是变量的<b>初值</b>（记作 b₀、c₀）和常量；每条 <code>x = y op z</code>，先找有没有一个运算符是 op、孩子正好是 y、z 当前结点的结点：有，就把 x 贴到那个结点上（公共子表达式）；没有，就新建一个结点，再把 x 从它原来贴着的结点上撕下来。构造完以后：</p>
+      <ul class="plain">
+        <li>贴着多个变量的结点，只要算一次；</li>
+        <li>没有贴着活跃变量、又不被别的结点用的根结点，可以删掉（死代码）；</li>
+        <li>孩子都是常量的结点，编译时算掉（常量折叠）；<code>x + 0</code>、<code>x * 1</code> 这样的代数恒等式也可以在建结点时化简。</li>
+      </ul>
+      <p><b>数组和指针</b>：<code>x = a[i]</code>、<code>a[j] = y</code>、<code>z = a[i]</code>，后两个 <code>a[i]</code> 不能当成公共子表达式，因为 j 可能等于 i。办法是：给数组赋值的结点“杀掉”所有依赖这个数组的结点（主线：遇到 <code>store</code> 和 <code>call</code> 就清掉所有记下的 load）。通过指针赋值 <code>*p = y</code> 更糟，如果不知道 p 指向哪儿，它能杀掉一切，这就是为什么<b>别名分析</b>对优化那么重要。</p>
+      <p><b>值编号</b>是不画图、直接用散列表实现同一件事：把 (op, 左边的值号, 右边的值号) 映射到一个值号，第二次遇到同样的三元组就复用（主线 <code>local_opt</code>）。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 经典</div>
+        <p>基本块：</p>
+<pre class="out">a = b + c
+b = a - d
+c = b + c
+d = a - d</pre>
+        <p>构造 DAG。如果出口处 a、b、c、d 都是活跃的，优化后的代码是什么？如果 b 在出口处不活跃呢？</p>
+        <details><summary>看解答</summary><div>
+          <p>结点 n1 = b₀ + c₀，贴 a。n2 = n1 − d₀，贴 b。<code>c = b + c</code>：b 的当前结点是 n2，c 的是 c₀，新建 n3 = n2 + c₀，贴 c。<code>d = a - d</code>：运算符 −，孩子 n1 和 d₀，正好是 n2！把 d 也贴到 n2 上。所以 b 和 d 的值相同。</p>
+          <p>都活跃时：<code>a = b + c</code>，<code>d = a - d</code>，<code>b = d</code>，<code>c = d + c</code>（四条，但少算了一次减法）。b 不活跃时：去掉 <code>b = d</code>，只剩三条。注意 <code>c = d + c</code> 里的 c 是旧值 c₀，要保证在 c 被改之前用到它：从 DAG 写回代码时，结点的顺序必须是拓扑序。</p>
+        </div></details>
+      </div>
+      <h3>窥孔优化</h3>
+      <ul class="plain">
+        <li><b>冗余的读写</b>：<code>SW r1, x</code> 后紧跟 <code>LW r1, x</code>（中间没有标号），删掉读。</li>
+        <li><b>不可达代码</b>：无条件跳转后面、没有标号的指令永远执行不到。</li>
+        <li><b>控制流</b>：跳到下一行的跳转删掉；“跳到一条跳转”改成直接跳到最终目标；“条件跳过一条无条件跳转”改成反过来的条件跳转。</li>
+        <li><b>代数化简和强度削弱</b>：<code>x * 2</code> 换成 <code>x + x</code> 或左移一位；<code>x * 1</code>、<code>x + 0</code> 删掉。</li>
+        <li><b>利用机器的习惯用法</b>：有专门的自增、乘加指令就用它。</li>
+      </ul>
+      <p>窥孔可以反复做，一次删除可能创造出新的机会。主线的 <code>peephole</code> 只做前两类中最简单的几种，在 SAMPLE 上删了 9 行。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：看 LLVM 切的块</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% clang -S -emit-llvm -O0 -Xclang -disable-O0-optnone fib.c -o fib.ll
+% opt -passes=simplifycfg -S fib.ll -o - | less</pre>
+          <p>LLVM IR 里每个以 <code>标号:</code> 开头、以 <code>br</code> 或 <code>ret</code> 结尾的段落就是一个基本块，<code>preds = %1, %5</code> 这样的注释列出了它的前驱。<code>simplifycfg</code> 会合并能合并的块、删掉空块。如果系统里没有 <code>opt</code>（苹果的命令行工具不一定带），只看第一步生成的 <code>.ll</code> 也能看到块和前驱。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>局部的公共子表达式删除为什么必须考虑“中间有没有改过”？举一个指针造成的反例。</p>
+        <details><summary>看要点</summary><div><p><code>t1 = *p + 1; *q = 5; t2 = *p + 1;</code> 如果 q 和 p 指向同一个地方，第二个 <code>*p + 1</code> 的值已经变了，不能复用 t1。编译器只有在证明 p、q 不可能指向同一处（别名分析，或者 C 的 <code>restrict</code>、严格别名规则允许它这样假设）时，才能删掉第二次计算。这也是 Fortran 的数组代码常常比 C 更好优化的原因之一：Fortran 规定参数数组之间没有别名。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q19b">
+        <div class="qq" data-a="0"><p>DAG 里一个结点贴着两个变量，说明？</p><ol><li>这两个变量的值相同，只要算一次</li><li>出错了</li><li>两个变量都要删掉</li></ol><p class="ex">公共子表达式。</p></div>
+        <div class="qq" data-a="2"><p>经典题里哪两个变量的值相同？</p><ol><li>a 和 c</li><li>a 和 d</li><li>b 和 d</li></ol><p class="ex">都等于 a − d₀。</p></div>
+        <div class="qq" data-a="1"><p>为什么 <code>a[j] = y</code> 之后不能复用前面的 <code>a[i]</code>？</p><ol><li>数组太大</li><li>j 可能等于 i</li><li>a 是全局的</li></ol><p class="ex">要杀掉依赖这个数组的结点。</p></div>
+        <div class="qq" data-a="0"><p>“跳到一条跳转”的窥孔优化是？</p><ol><li>改成直接跳到最终目标</li><li>删掉两条跳转</li><li>加一条标号</li></ol><p class="ex">控制流优化。</p></div>
+        <div class="qq" data-in="7896"><p>主线第 19 步以后，SAMPLE 在小芯上执行多少条指令？</p><p class="ex">见“应该看到”。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c19-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实编译器里的局部整理</span><span class="tm">约 15 分钟</span><span class="sum">LLVM 的 SimplifyCFG 和 InstCombine；几千条窥孔规则怎样保证不写错：Alive 用 SMT 求解器证明每条规则；汇编器和链接器里的窥孔。</span></div>
+    <div class="lyb">
+      <h3>两个“打扫卫生”的遍</h3>
+      <p>LLVM 里有两个被反复调用的遍。<b>SimplifyCFG</b> 整理流图：合并只有一个前驱和后继的块、删除不可达的块、把简单的 if 改成选择指令（select）、把跳到跳转的跳转接通。<b>InstCombine</b> 是 IR 层面的窥孔优化，有成千上万条规则，比如把 <code>(x + 1) - 1</code> 变成 <code>x</code>、把乘以 2 的幂变成移位。它们在优化流水线里被安排了很多次，因为别的优化常常会留下新的“垃圾”。</p>
+      <div class="story"><h5>窥孔规则也会写错</h5><p>窥孔规则看起来简单，可是加上溢出、未定义的值、毒值（poison）这些边角情况，人很容易写错。2015 年，洛佩斯等人做了一个叫 Alive 的工具：用一种小语言写下窥孔规则，交给 SMT 求解器（《算筹》第一、二章的可满足性求解的加强版）去证明“对所有输入，改写前后结果相同”。他们检查了 InstCombine 里的几百条规则，找出了一些真实的错误。后来的 Alive2 能直接检查 LLVM 优化前后的整段 IR。</p></div>
+      <p>窥孔不只出现在编译器里：汇编器会把长跳转缩短成短跳转（反复几遍，因为缩短一条会让别的跳转变近），链接器在知道最终地址以后还能做“链接时松弛”，把绕远的调用序列换成更短的。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>龙书 8.4—8.7 节（基本块、流图、DAG、窥孔优化）；W. M. McKeeman, “Peephole Optimization”, <i>CACM</i>, 1965。</li>
+          <li>N. P. Lopes, D. Menendez, S. Nagarakatte, J. Regehr, “Provably Correct Peephole Optimizations with Alive”, PLDI 2015。</li>
+          <li>LLVM 源码 <code>lib/Transforms/Utils/SimplifyCFG.cpp</code>、<code>lib/Transforms/InstCombine/</code>。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q19c">
+        <div class="qq" data-a="1"><p>InstCombine 是什么？</p><ol><li>寄存器分配器</li><li>LLVM IR 层面的窥孔优化</li><li>词法分析器</li></ol><p class="ex">成千上万条改写规则。</p></div>
+        <div class="qq" data-a="0"><p>Alive 怎样检查窥孔规则？</p><ol><li>交给 SMT 求解器证明对所有输入都等价</li><li>跑一万个随机测试</li><li>人工审查</li></ol><p class="ex">找出了真实的错误。</p></div>
+        <div class="qq" data-a="2"><p>为什么 SimplifyCFG、InstCombine 要在流水线里跑很多次？</p><ol><li>为了更慢</li><li>它们第一次跑不完</li><li>别的优化会留下新的整理机会</li></ol><p class="ex">一次删除常常创造新的机会。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="19">
+    <div class="mh"><b>主线 · 第 19 步</b><span>基本块和窥孔</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>blocks（首领和流图）、local_opt（每块值编号、常量折叠、删没人用的临时变量）、peephole</i></p>
+      <p><code>blocks</code> 按三条规则找首领，切出基本块，连好前驱和后继。<code>local_opt</code> 在每块里做值编号：同样的 (运算, 操作数) 第二次出现就改成复制；临时变量等于常量或别的变量时直接替换；能算的常量算掉；最后删掉没人用的临时变量（小例子 18 条变 14 条）。<code>peephole</code> 删掉“刚存进去又读出来”、重复的 SET r4 和跳到下一行的跳转。SAMPLE 在小芯上从 8451 条降到 7896 条。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 dao.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>给窥孔加上“跳到跳转”和“条件跳转跳过一条无条件跳转”两条规则；用龙书的 DAG 方法重写 <code>local_opt</code>，并处理 <code>a[i]</code> 被 <code>a[j] = …</code> 杀掉的情况；随机生成一千个小程序，检查优化前后输出相同。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>基本块 <span class="en" data-say="basic block">basic block</span></b>只能从第一行进、从最后一行出的一段代码。</div>
+    <div data-l="1"><b>首领 <span class="en" data-say="leader">leader</span></b>基本块的第一行。</div>
+    <div data-l="1"><b>控制流图 <span class="en" data-say="control flow graph">CFG</span></b>基本块是点、跳转是线的图。</div>
+    <div data-l="1"><b>窥孔优化 <span class="en" data-say="peephole optimization">peephole optimization</span></b>只看相邻几行，删掉明显多余的指令。</div>
+    <div data-l="2"><b>有向无环图 <span class="en" data-say="directed acyclic graph">DAG</span></b>把相同的子表达式合并成一个结点的图。</div>
+    <div data-l="2"><b>值编号 <span class="en" data-say="value numbering">value numbering</span></b>用散列表给每个值编号，找出重复的计算。</div>
+    <div data-l="2"><b>别名 <span class="en" data-say="alias">alias</span></b>两个名字（指针）指向同一块内存。</div>
+    <div data-l="3"><b>SMT 求解器 <span class="en" data-say="S M T solver">SMT solver</span></b>能判断带算术和位运算的逻辑式子是否可满足的程序。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>三条规则找首领，切出一段段直路，连成流图；在直路上放心整理：重复的只算一次、能算的先算、没用的删掉；窥孔只看相邻几行。</div>
+    <div><i>第二层带走</i>DAG 合并相同结点、拓扑序写回；数组和指针要“杀掉”相关结点，别名分析是关键；窥孔：冗余读写、不可达、跳到跳转、强度削弱。</div>
+    <div><i>第三层带走</i>LLVM 反复跑 SimplifyCFG 和 InstCombine；窥孔规则也会错，Alive 用求解器证明；汇编器和链接器也在做窥孔。</div>
+  </div>
+</section>

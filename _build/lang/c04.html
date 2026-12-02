@@ -1,0 +1,197 @@
+<section class="chap" id="c17" data-vol="卷五 · 中">
+  <div class="chead">
+    <div class="big">生</div>
+    <div>
+      <div class="no">卷五 · 第十七章</div>
+      <h2>生成小芯汇编</h2>
+      <dl><dt>讲什么</dt><dd>一条三地址码变几条小芯指令；读进寄存器、算、写回内存；比较、跳转、调用、数组；跳得太远怎么办；岛语第一次在小芯上跑通；代码生成器要回答的三个问题；寄存器描述和地址描述；树的铺瓷砖和指令选择；塞西-乌尔曼编号；超优化；主线第 17 步</dd><dt>装置</dt><dd>一条三地址码变几条；要几个寄存器</dd></dl>
+      <div class="crs" data-c="编译 组成"></div>
+      <div class="lvs"><a data-l="1" href="#c17-1">第一层 · 35 分钟</a><a data-l="2" href="#c17-2">第二层 · 55 分钟</a><a data-l="3" href="#c17-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>三地址码已经很像小芯的指令了，还差什么？</span></div>
+    <div class="l"><i class="j">舅</i><span>小芯只会在寄存器之间算，变量却在内存里。所以每一步都要先“搬进来”，算完再“搬回去”。这一章写完，岛语就真的在小芯上跑了。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>把 <code>t = a + b</code>、<code>if a &lt; b goto L</code>、<code>return x</code> 这几种三地址码翻译成小芯汇编。</li>
+      <li><span class="lg lg1">一</span>在装置里找到 fib 的每一条三地址码变成了哪几条指令，说出最笨的翻译浪费在哪里。</li>
+      <li><span class="lg lg2">二</span>说出代码生成要解决的指令选择、寄存器分配、计算顺序三个问题；用寄存器描述和地址描述做简单的代码生成；用塞西-乌尔曼编号算出一棵表达式树最少要几个寄存器。</li>
+      <li><span class="lg lg3">三</span>说出树文法和 BURS、LLVM 的 SelectionDAG 和 TableGen、超优化器的思路。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c17-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十四至十六章；《芯》第十五章的小芯指令</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>搬进来，算，搬回去</h3>
+      <p>小芯只能在寄存器里做加减乘除，而 a、b、t1 这些变量住在内存里（上一章的桌子上）。所以最老实的翻译是：每条三地址码，先把用到的变量从内存读进寄存器，算完，再把结果写回内存。</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>三地址码</th><th>小芯汇编</th></tr>
+          <tr><td><code>t = a + b</code></td><td><code>LW r1, a</code>　<code>LW r2, b</code>　<code>ADD r1, r1, r2</code>　<code>SW r1, t</code></td></tr>
+          <tr><td><code>if a &lt; b goto L</code></td><td><code>LW r1, a</code>　<code>LW r2, b</code>　<code>CMP r1, r2</code>　<code>BLT L</code></td></tr>
+          <tr><td><code>t = a[i]</code></td><td>把 a 的地址放进 r1，<code>LW r2, i</code>，<code>ADD r1, r1, r2</code>，<code>LW r1, 0(r1)</code>，<code>SW r1, t</code></td></tr>
+          <tr><td><code>t = call f, 1</code></td><td>把参数 <code>PUSH</code> 进栈，<code>CALL f</code>，<code>ADDI r6, r6, 1</code>，<code>SW r1, t</code></td></tr>
+          <tr><td><code>return x</code></td><td><code>LW r1, x</code>，跳到函数末尾撤桌子的地方</td></tr>
+        </table>
+      </div>
+      <p>这里的 “<code>LW r1, a</code>” 是简写：a 是局部变量时写成 <code>LW r1, 2(r5)</code>（fp 加偏移），是全局变量时先 <code>SET r4, g_a</code> 拿到它的地址再读。<code>print(x)</code> 不用调用函数，直接把 x 写到地址 FFF0 就行。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《芯》里的小芯有 8 个寄存器，r0 永远是 0。现在它们有了固定的分工：r1、r2 放运算对象，r3、r4 临时帮忙（比如算地址），r5 是帧指针，r6 是栈指针，r7 放返回地址。《地基》第十四章的汇编器把这些汇编变成 16 位的机器码，主线第 0 步就搬来了它。</p>
+      </div>
+      <div class="fig" id="mapFig">
+        <div class="fig-label">装置 · 第十七章 · 一</div>
+        <h4>一条三地址码变几条</h4>
+        <p class="how">左边是 fib 的三地址码，右边是主线编译器生成的小芯汇编。点左边任何一条，右边会亮出它变成的那几条指令。</p>
+        <div class="row"><select aria-label="函数"><option value="fib">fib</option><option value="main">main</option></select></div>
+        <div class="grid2"><div class="asm" data-k="tac" style="cursor:pointer"></div><div class="asm" data-k="asm" style="max-height:26em;overflow:auto"></div></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>第一次跑通</h3>
+      <p>把每个函数都这样翻译，前面加上“开头”（把栈指针设好、调用 main、停机），后面附上一小段“运行时”（打印字符串的 <code>__puts</code>、分配内存的 <code>__new</code>）和全局变量、字符串，就是一个完整的小芯程序。主线第 17 步把岛语的第一个程序编译成 128 个字的机器码，在小芯上跑了 8451 条指令，打出：</p>
+<pre class="out">0 1 1 2 3 5 8 13 21 34 done</pre>
+      <p>和第十一章的解释器打出的一字不差。从第零章的“人肉编译”到这里，翻译官终于能自己干活了。可是看看装置一：<code>t1 = n - 1</code> 刚写进内存，下一条又把它读出来；同一个 n 读了三遍。这些浪费，第十九章到第二十四章会一点一点去掉。</p>
+
+      <h3>跳得太远</h3>
+      <p>小芯的条件跳转只能往前后跳 256 条以内。程序长了，跳不到怎么办？编译器先按“近跳”生成；如果汇编器报告“分支偏移超出范围”，就换一种写法再来一遍：把“如果 a &lt; b 就跳到 L”改成“如果 a &gt;= b 就跳过下一条；JAL L”。JAL 能跳 ±2047 条，代价是多一条指令。</p>
+
+      <h3>要几个寄存器</h3>
+      <p>如果不把中间结果写回内存，而是一直放在寄存器里，那一个算式最少要几个寄存器？看 <code>(a + b) * (c - (d + e))</code>：先算右边那一半（难的一半），再算左边，可以少占一个寄存器。窍门是<b>先算难的那一边</b>。</p>
+      <div class="fig" id="suFig">
+        <div class="fig-label">装置 · 第十七章 · 二</div>
+        <h4>要几个寄存器</h4>
+        <p class="how">写一个算式。树上每个结点旁的数字是“算它最少要几个寄存器”（塞西-乌尔曼编号，第二层讲规则）。下面是按“先算难的那边”生成的代码，和“总是先算左边”的代码比一比用了几个寄存器。</p>
+        <input class="tx" type="text" value="(a + b) * (c - (d + e))" aria-label="算式" spellcheck="false">
+        <div class="scroll-x"><svg class="tree"></svg></div>
+        <div class="grid2"><div><b style="font-size:13px">先算难的那边</b><div class="asm" data-k="good"></div></div><div><b style="font-size:13px">总是先算左边</b><div class="asm" data-k="bad"></div></div></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="lang-t17a">
+        <div class="th"><b>写一个岛语程序，在小芯上跑</b></div>
+        <div class="tb"><p>下载主线第 17 步，写一个岛语程序：用 while 算 1 + 2 + … + 100，打印结果。用 <code>run_dao(你的程序)</code> 编译并在小芯上运行，记下小芯执行了多少条指令。再用 <code>print(compile_dao(你的程序)[0])</code> 打出汇编，数一数循环里有几条指令。第二十三章做完寄存器分配后再来量一次。</p></div>
+      </div>
+      <div class="pass" data-id="lang-q17a">
+        <div class="qq" data-a="1"><p>最老实的翻译，每条三地址码都要？</p><ol><li>直接在内存里算</li><li>先把变量读进寄存器，算完写回内存</li><li>只用 r0</li></ol><p class="ex">小芯只能在寄存器里算。</p></div>
+        <div class="qq" data-in="FFF0|0xFFF0"><p>小芯版的 print 把数写到哪个地址？（十六进制）</p><p class="ex">往 FFF0 写一个数就打印出来。</p></div>
+        <div class="qq" data-in="8451"><p>主线第 17 步，SAMPLE 在小芯上执行了多少条指令？</p><p class="ex">见“应该看到”。</p></div>
+        <div class="qq" data-a="2"><p>条件跳转跳不到太远的地方，编译器怎么办？</p><ol><li>报错放弃</li><li>把程序删短</li><li>反过来条件跳过下一条，再用能跳更远的 JAL</li></ol><p class="ex">多一条指令。</p></div>
+        <div class="qq" data-a="0"><p>想少用寄存器，应该先算哪一边？</p><ol><li>难的那一边（要寄存器多的）</li><li>永远先算左边</li><li>永远先算右边</li></ol><p class="ex">先把难的算完，只剩一个结果占着寄存器。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c17-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 代码生成</span><span class="tm">约 55 分钟</span><span class="sum">代码生成器的输入和三个问题；目标机器的指令代价；一个简单的代码生成算法：寄存器描述、地址描述和 getReg；指令选择是在树上铺瓷砖；塞西-乌尔曼编号和最优的计算顺序；一道编号的典型题；看 clang 的 -O0 和 -O1。</span></div>
+    <div class="lyb">
+      <h3>三个问题</h3>
+      <ol class="plain">
+        <li><b>指令选择</b>：同一件事有好几种指令序列（<code>x + 1</code> 可以 <code>ADDI</code>，也可以先 <code>LLI</code> 再 <code>ADD</code>），选代价最小的。</li>
+        <li><b>寄存器分配</b>：哪些值放寄存器、放哪一个（第二十三章）。</li>
+        <li><b>计算顺序</b>：先算哪个子表达式，影响要几个寄存器（下面的编号）。</li>
+      </ol>
+      <p>三者互相影响，一起求最优是 NP 难的，编译器分开、近似地做。主线的第 17 步三件事都做得最笨：指令按固定模板选，每个值都放内存，按三地址码的原样顺序。</p>
+      <h3>寄存器描述和地址描述</h3>
+      <p>龙书的“简单代码生成器”在一个基本块里维护两张表：<b>寄存器描述</b>（每个寄存器里现在放的是哪些变量的值）和<b>地址描述</b>（每个变量的当前值在哪儿：内存、某个寄存器，或者都有）。翻译 <code>x = y op z</code> 时，用 <code>getReg</code> 选寄存器：y 已经在某个寄存器里就直接用；否则找一个空的；都不空就挑一个“它的值在内存里也有一份”的寄存器，或者把一个寄存器的值写回内存（溢出）。块结束时，把仍然活跃、只在寄存器里的变量写回内存。这样“刚写进去马上又读出来”的浪费就没有了。第十九章的窥孔和第二十三章的寄存器分配从两个方向解决同一个问题。</p>
+      <h3>指令选择：铺瓷砖</h3>
+      <p>把中间表示看成一棵树，每条机器指令是一块“瓷砖”，能盖住树上一小块形状。比如小芯的 <code>LW r1, 2(r5)</code> 能一次盖住“fp 加 2，再从那个地址读”这三个结点。指令选择就是用瓷砖把整棵树铺满，让总代价最小。<b>最大吞噬</b>：从根开始，每次选能盖住最大一块的瓷砖（贪心，简单，通常够好）；<b>动态规划</b>（阿霍和约翰逊 1976）：从叶子往上，算出每个结点用各种瓷砖的最小代价，得到真正的最优铺法。</p>
+      <h3>塞西-乌尔曼编号</h3>
+      <p>对表达式树（没有公共子表达式）从下往上标号：叶子标 1；内部结点的两个孩子标号不同，取大的；相同，取它加一。结点的标号就是在不把中间结果存回内存的前提下算它最少要的寄存器个数。生成代码时，先算标号大的孩子（标号相同时随便）。如果只有 <i>r</i> 个寄存器，而某个结点要的比 <i>r</i> 多，就先算出标号大的那个孩子、存回内存，再算另一个。这个方法 1970 年由塞西和乌尔曼给出，对这类树是最优的。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>给 <code>(a - b) + e * (c + d)</code> 的表达式树标上塞西-乌尔曼编号，并写出只用两个寄存器 R1、R2 的代码（指令格式：<code>LD R, x</code>，<code>OP R, R, R</code>）。</p>
+        <details><summary>看解答</summary><div>
+          <p>叶子都是 1。<code>a − b</code>：1 和 1 相同，标 2。<code>c + d</code>：2。<code>e * (c + d)</code>：1 和 2 不同，取 2。根 <code>+</code>：两个孩子都是 2，标 3。根要 3 个寄存器，只有 2 个，所以要存一次：</p>
+<pre class="out">LD  R1, c
+LD  R2, d
+ADD R1, R1, R2      ; c + d
+LD  R2, e
+MUL R1, R2, R1      ; e * (c + d)
+ST  t, R1           ; 存回内存
+LD  R1, a
+LD  R2, b
+SUB R1, R1, R2      ; a - b
+LD  R2, t
+ADD R1, R1, R2</pre>
+          <p>如果有 3 个寄存器就不用存 t。装置二能检查前半段的编号。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：最笨的编译和像样的编译</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% clang -O0 -S fib.c -o O0.s &amp;&amp; clang -O1 -S fib.c -o O1.s
+% grep -cE '^\s+[a-z]' O0.s O1.s
+% grep -E 'ldr|str' O0.s | head</pre>
+          <p><code>-O0</code> 的 arm64 代码和主线第 17 步很像：每个变量都放在栈上，用一下读一下（<code>ldur w8, [x29, #-8]</code>），算完马上写回（<code>stur</code>），这样调试器在任何时候都能看到变量的值。<code>-O1</code> 把变量放进寄存器，指令少了一大截。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么调试时通常用 <code>-O0</code> 编译？优化过的程序调试起来有什么怪事？</p>
+        <details><summary>看要点</summary><div><p><code>-O0</code> 下源代码的每一行、每个变量都老老实实对应到内存里的固定位置和一段指令，单步、打断点、看变量都准。优化以后：变量可能只活在寄存器里，或者被算掉了（调试器显示 optimized out，《地基》第二十四章）；几行代码被合并、重排，单步时会“跳回去”；函数被内联，调用栈里少了一层；没用的代码被删了，断点打不上。所以常见的折中是 <code>-Og</code> 或 <code>-O1 -g</code>。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q17b">
+        <div class="qq" data-a="2"><p>代码生成的三个问题不包括？</p><ol><li>指令选择</li><li>计算顺序</li><li>词法分析</li></ol><p class="ex">另一个是寄存器分配。</p></div>
+        <div class="qq" data-a="1"><p>地址描述记录的是？</p><ol><li>每个寄存器里放着谁</li><li>每个变量的当前值在哪儿（内存、寄存器）</li><li>每条指令的地址</li></ol><p class="ex">寄存器描述是反过来的那张表。</p></div>
+        <div class="qq" data-in="3"><p>典型题里根结点的塞西-乌尔曼编号是几？</p><p class="ex">两个孩子都是 2。</p></div>
+        <div class="qq" data-a="0"><p>最大吞噬的指令选择是？</p><ol><li>每次选能盖住最大一块的瓷砖</li><li>动态规划求最优</li><li>随便选</li></ol><p class="ex">贪心。</p></div>
+        <div class="qq" data-a="1"><p>两个孩子标号相同（都是 k），父结点标？</p><ol><li>k</li><li>k + 1</li><li>2k</li></ol><p class="ex">先算的那个结果要占着一个寄存器。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c17-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实的指令选择</span><span class="tm">约 15 分钟</span><span class="sum">树文法和 BURS、iburg；GCC 的机器描述文件；LLVM 的 SelectionDAG、TableGen 和 GlobalISel；马萨林的超优化器和 STOKE。</span></div>
+    <div class="lyb">
+      <h3>从机器描述生成</h3>
+      <p>手写每种指令的模板很累，换一种机器就要重写。所以真实的编译器把“这台机器有哪些指令、各自能盖住什么样的树、代价多少”写成一份<b>机器描述</b>，再由工具生成指令选择器。1990 年代初，弗雷泽、汉森和普罗布斯廷的 iburg、BURS（自底向上的重写系统）用树文法描述瓷砖，生成的选择器在编译时只做一遍动态规划。GCC 的每个后端有一个 <code>.md</code> 文件（机器描述），里面是 RTL 的匹配模式。</p>
+      <p>LLVM 的传统路线是 <b>SelectionDAG</b>：把每个基本块变成一张有向无环图，合法化（把目标机器不支持的类型和操作拆开），再用 <b>TableGen</b> 从 <code>.td</code> 文件生成的模式匹配器选指令。它一次只看一个基本块，速度也一般，于是又有了 <b>GlobalISel</b>：直接在整个函数的通用机器指令上做选择，AArch64 在 <code>-O0</code> 下已经默认用它。</p>
+      <div class="story"><h5>超优化</h5><p>1987 年，亨利·马萨林写了一个“超优化器”：对一小段功能（比如求符号函数），按长度从短到长穷举所有的指令序列，找出最短的那一个。它找到了一些人想不到的妙招，比如用进位标志实现无分支的符号函数。穷举只能用在几条指令以内；2013 年斯坦福的 STOKE 改用随机搜索（马尔可夫链蒙特卡洛，《算筹》第二十一章），能处理更长的片段。LLVM 的一些窥孔规则（InstCombine）就是用这类工具找到再人工验证的。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>R. Sethi, J. D. Ullman, “The Generation of Optimal Code for Arithmetic Expressions”, <i>JACM</i>, 1970；A. V. Aho, S. C. Johnson, “Optimal Code Generation for Expression Trees”, <i>JACM</i>, 1976。</li>
+          <li>C. W. Fraser, D. R. Hanson, T. A. Proebsting, “Engineering a Simple, Efficient Code-Generator Generator”, 1992（iburg）。</li>
+          <li>H. Massalin, “Superoptimizer: A Look at the Smallest Program”, ASPLOS 1987；E. Schkufza 等, “Stochastic Superoptimization”, ASPLOS 2013。</li>
+          <li>LLVM 文档 “The LLVM Target-Independent Code Generator”、“GlobalISel”。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q17c">
+        <div class="qq" data-a="1"><p>LLVM 的 TableGen 用来做什么？</p><ol><li>写测试</li><li>从 .td 机器描述生成模式匹配器等代码</li><li>做类型推断</li></ol><p class="ex">指令选择的瓷砖从这里来。</p></div>
+        <div class="qq" data-a="0"><p>马萨林的超优化器怎样找最短的指令序列？</p><ol><li>按长度从短到长穷举</li><li>随机搜索</li><li>问程序员</li></ol><p class="ex">STOKE 才用随机搜索。</p></div>
+        <div class="qq" data-a="2"><p>SelectionDAG 一次看多大的范围？</p><ol><li>整个程序</li><li>一条指令</li><li>一个基本块</li></ol><p class="ex">GlobalISel 才看整个函数。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="17">
+    <div class="mh"><b>主线 · 第 17 步</b><span>生成小芯汇编</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>CodeGen、RT（__puts、__new）、compile_dao、run_dao：岛语第一次在小芯上跑通</i></p>
+      <p><code>CodeGen</code> 把每条三地址码翻译成几条小芯汇编：运算对象读进 r1、r2，算完写回内存；比较的结果用 CMP 加条件跳转得到 1 或 0；if 用 CMP 加 BLT/BGE/BEQ/BNE（&gt; 和 &lt;= 交换操作数）；调用把参数倒序 PUSH 再 CALL；print 直接写 FFF0，puts 和 new 调用运行时。分支跳不到时 <code>compile_dao</code> 自动换成远跳转（JAL）再来一遍。SAMPLE 编译成 128 个字，在小芯上跑 8451 条指令，打出和解释器一样的结果。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>加上龙书的“寄存器描述和地址描述”：在一个基本块里记住哪个变量在哪个寄存器，块结束时再写回，量一量 SAMPLE 少了多少条 LW、SW；把 <code>print</code> 支持负数以外的格式（十六进制）。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>代码生成 <span class="en" data-say="code generation">code generation</span></b>把中间代码翻译成目标机器的指令。</div>
+    <div data-l="1"><b>汇编 <span class="en" data-say="assembly">assembly</span></b>用文字写的机器指令。</div>
+    <div data-l="1"><b>运行时 <span class="en" data-say="runtime">runtime</span></b>编译器附在程序里的一小段公用代码，比如打印、分配内存。</div>
+    <div data-l="2"><b>指令选择 <span class="en" data-say="instruction selection">instruction selection</span></b>用哪些机器指令实现中间代码。</div>
+    <div data-l="2"><b>寄存器描述 / 地址描述 <span class="en" data-say="register descriptor, address descriptor">descriptors</span></b>记录寄存器里放着谁、变量的值在哪儿。</div>
+    <div data-l="2"><b>塞西-乌尔曼编号 <span class="en" data-say="Sethi Ullman numbering">Sethi–Ullman numbering</span></b>算一棵表达式树最少要几个寄存器的编号。</div>
+    <div data-l="3"><b>超优化 <span class="en" data-say="superoptimization">superoptimization</span></b>搜索真正最短的指令序列。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>变量在内存、计算在寄存器：搬进来、算、搬回去；最老实的翻译能跑，但浪费很多；跳不到就换远跳；先算难的那边省寄存器。</div>
+    <div><i>第二层带走</i>指令选择、寄存器分配、计算顺序；寄存器描述和地址描述去掉多余的读写；铺瓷砖：最大吞噬或动态规划；塞西-乌尔曼：相同加一、不同取大。</div>
+    <div><i>第三层带走</i>真实编译器从机器描述生成选择器；SelectionDAG 看一块，GlobalISel 看一个函数；超优化器用搜索找人想不到的短序列。</div>
+  </div>
+</section>

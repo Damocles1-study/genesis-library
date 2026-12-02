@@ -2692,7 +2692,7 @@ const grp = (s, k) => s.replace(new RegExp('(.{' + (k || 4) + '})(?=.)', 'g'), '
 const BOOK = 'lang';   // 系列共用的本机记录里，id 前缀是 lang-
 const PFILE = ['index', 'two', 'three', 'four'];
 const PAGE = (() => { const m = location.pathname.match(/\/(two|three|four)\.html/); return m ? PFILE.indexOf(m[1]) + 1 : 1; })();
-const READY = 2; // 已经写好的部数
+const READY = 3; // 已经写好的部数
 const PURL = {}; PFILE.forEach((f, i) => PURL[i + 1] = i ? f + '.html' : './');
 const PARTS = [
   {k: '读', s: '词法分析、正则和自动机、文法、自顶向下和自底向上的分析、语法树 · 七章'},
@@ -3381,6 +3381,33 @@ dev('#coverFig2', fig => {
   $('[data-x="run"]', fig).addEventListener('click', go);
   $('[data-k="dyn"]', fig).addEventListener('change', go);
   ta.value = DAO_PROGS.fib; go();
+});
+
+/* 由 _build/lang/main/export3.py 从主线第 20 步的真实输出生成，别手改 */
+const LANG3 = {"progs": {"SAMPLE": {"src": "// 岛语的第一个程序：数一数斐波那契数\nfn fib(n: int) -> int {\n    if n < 2 { return n; }\n    return fib(n - 1) + fib(n - 2);\n}\n\nfn main() {\n    var i = 0;\n    while i < 10 {\n        print(fib(i));\n        i = i + 1;\n    }\n    puts(\"done\");\n}", "tac": {"__init": ["return"], "fib": ["if n >= 2 goto L1", "return n", "L1:", "t1 = n - 1", "param t1", "t2 = call fib, 1", "t3 = n - 2", "param t3", "t4 = call fib, 1", "t5 = t2 + t4", "return t5"], "main": ["i = 0", "L1:", "if i >= 10 goto L2", "param i", "t1 = call fib, 1", "param t1", "call print, 1", "t2 = i + 1", "i = t2", "goto L1", "L2:", "t3 = &s1", "param t3", "call puts, 1", "return"]}, "asm": "start:  SET  r6, 0xF000         ; 栈从 F000 往下长\n        CALL f___init\n        CALL f_main\n        HALT\n\n; ---------- fn __init ----------\nf___init:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n                                ; return\n        B    f___init.ret\nf___init.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\n\n; ---------- fn fib ----------\nf_fib:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n        ADDI r6, r6, -5\n                                ; if n >= 2 goto L1\n        LW   r1, 2(r5)        ; n\n        LLI  r2, 2\n        CMP  r1, r2\n        BGE  f_fib.L1\n                                ; return n\n        LW   r1, 2(r5)        ; n\n        B    f_fib.ret\nf_fib.L1:\n                                ; t1 = n - 1\n        LW   r1, 2(r5)        ; n\n        LLI  r2, 1\n        SUB  r1, r1, r2\n        SW   r1, -1(r5)        ; t1\n                                ; param t1\n                                ; t2 = call fib, 1\n        LW   r1, -1(r5)        ; t1\n        PUSH r1\n        CALL f_fib\n        ADDI r6, r6, 1\n        SW   r1, -2(r5)        ; t2\n                                ; t3 = n - 2\n        LW   r1, 2(r5)        ; n\n        LLI  r2, 2\n        SUB  r1, r1, r2\n        SW   r1, -3(r5)        ; t3\n                                ; param t3\n                                ; t4 = call fib, 1\n        LW   r1, -3(r5)        ; t3\n        PUSH r1\n        CALL f_fib\n        ADDI r6, r6, 1\n        SW   r1, -4(r5)        ; t4\n                                ; t5 = t2 + t4\n        LW   r1, -2(r5)        ; t2\n        LW   r2, -4(r5)        ; t4\n        ADD  r1, r1, r2\n        SW   r1, -5(r5)        ; t5\n                                ; return t5\n        LW   r1, -5(r5)        ; t5\n        B    f_fib.ret\nf_fib.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\n\n; ---------- fn main ----------\nf_main:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n        ADDI r6, r6, -4\n                                ; i = 0\n        LLI  r1, 0\n        SW   r1, -1(r5)        ; i\nf_main.L1:\n                                ; if i >= 10 goto L2\n        LW   r1, -1(r5)        ; i\n        LLI  r2, 10\n        CMP  r1, r2\n        BGE  f_main.L2\n                                ; param i\n                                ; t1 = call fib, 1\n        LW   r1, -1(r5)        ; i\n        PUSH r1\n        CALL f_fib\n        ADDI r6, r6, 1\n        SW   r1, -2(r5)        ; t1\n                                ; param t1\n                                ; call print, 1\n        LW   r1, -2(r5)        ; t1\n        SET  r4, 0xFFF0\n        SW   r1, 0(r4)\n                                ; t2 = i + 1\n        LW   r1, -1(r5)        ; i\n        LLI  r2, 1\n        ADD  r1, r1, r2\n        SW   r1, -3(r5)        ; t2\n                                ; i = t2\n        LW   r1, -3(r5)        ; t2\n        SW   r1, -1(r5)        ; i\n                                ; goto L1\n        B    f_main.L1\nf_main.L2:\n                                ; t3 = &s1\n        SET  r1, s1\n        SW   r1, -4(r5)        ; t3\n                                ; param t3\n                                ; call puts, 1\n        LW   r1, -4(r5)        ; t3\n        CALL __puts\n                                ; return\n        B    f_main.ret\nf_main.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\n\n; ---------- 运行时：岛语自带的几个函数 ----------\n__puts: LW   r2, 0(r1)          ; r1 指着字符串，一个字一个字打，遇到 0 停\n        CMP  r2, r0\n        BEQ  __puts.end\n        SET  r4, 0xFFF1\n        SW   r2, 0(r4)\n        ADDI r1, r1, 1\n        B    __puts\n__puts.end:\n        LLI  r2, 10             ; 最后打一个换行\n        SET  r4, 0xFFF1\n        SW   r2, 0(r4)\n        RET\n__new:  SET  r4, __heap         ; 堆：从 __heap 指着的地方切 r1 格出去（只切不还，第 18 步讲回收）\n        LW   r2, 0(r4)\n        ADD  r3, r2, r1\n        SW   r3, 0(r4)\n        MOV  r1, r2\n        RET\n__heap: .word 0x8000\n\n; ---------- 数据 ----------\ns1: .word 100, 111, 110, 101, 0", "out": "0 1 1 2 3 5 8 13 21 34 done\n", "steps": 8451, "size": 128, "steps19": 7896, "size19": 119, "frames": {"__init": [], "fib": [["n", 2], ["t1", -1], ["t2", -2], ["t3", -3], ["t4", -4], ["t5", -5]], "main": [["i", -1], ["t1", -2], ["t2", -3], ["t3", -4]]}, "fsize": {"__init": 0, "fib": 5, "main": 4}}, "PRIMES": {"src": "// 用筛法找出 100 以内的质数\nvar mark: [int; 100];\nfn main() {\n    var n = 2;\n    var count = 0;\n    while n < 100 {\n        if mark[n] == 0 {\n            print(n);\n            count = count + 1;\n            var k = n * n;\n            while k < 100 { mark[k] = 1; k = k + n; }\n        }\n        n = n + 1;\n    }\n    puts(\"\");\n    print(count);\n}", "tac": {"__init": ["return"], "main": ["n = 2", "count = 0", "L1:", "if n >= 100 goto L2", "t1 = mark[n]", "if t1 != 0 goto L3", "param n", "call print, 1", "t2 = count + 1", "count = t2", "t3 = n * n", "k = t3", "L5:", "if k >= 100 goto L6", "mark[k] = 1", "t4 = k + n", "k = t4", "goto L5", "L6:", "L3:", "t5 = n + 1", "n = t5", "goto L1", "L2:", "t6 = &s1", "param t6", "call puts, 1", "param count", "call print, 1", "return"]}, "asm": "start:  SET  r6, 0xF000         ; 栈从 F000 往下长\n        CALL f___init\n        CALL f_main\n        HALT\n\n; ---------- fn __init ----------\nf___init:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n                                ; return\n        B    f___init.ret\nf___init.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\n\n; ---------- fn main ----------\nf_main:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n        ADDI r6, r6, -9\n                                ; n = 2\n        LLI  r1, 2\n        SW   r1, -1(r5)        ; n\n                                ; count = 0\n        LLI  r1, 0\n        SW   r1, -2(r5)        ; count\nf_main.L1:\n                                ; if n >= 100 goto L2\n        LW   r1, -1(r5)        ; n\n        LLI  r2, 100\n        CMP  r1, r2\n        BGE  f_main.L2\n                                ; t1 = mark[n]\n        SET  r1, g_mark\n        LW   r2, -1(r5)        ; n\n        ADD  r1, r1, r2\n        LW   r1, 0(r1)\n        SW   r1, -3(r5)        ; t1\n                                ; if t1 != 0 goto L3\n        LW   r1, -3(r5)        ; t1\n        LLI  r2, 0\n        CMP  r1, r2\n        BNE  f_main.L3\n                                ; param n\n                                ; call print, 1\n        LW   r1, -1(r5)        ; n\n        SET  r4, 0xFFF0\n        SW   r1, 0(r4)\n                                ; t2 = count + 1\n        LW   r1, -2(r5)        ; count\n        LLI  r2, 1\n        ADD  r1, r1, r2\n        SW   r1, -4(r5)        ; t2\n                                ; count = t2\n        LW   r1, -4(r5)        ; t2\n        SW   r1, -2(r5)        ; count\n                                ; t3 = n * n\n        LW   r1, -1(r5)        ; n\n        LW   r2, -1(r5)        ; n\n        MUL  r1, r1, r2\n        SW   r1, -6(r5)        ; t3\n                                ; k = t3\n        LW   r1, -6(r5)        ; t3\n        SW   r1, -5(r5)        ; k\nf_main.L5:\n                                ; if k >= 100 goto L6\n        LW   r1, -5(r5)        ; k\n        LLI  r2, 100\n        CMP  r1, r2\n        BGE  f_main.L6\n                                ; mark[k] = 1\n        SET  r1, g_mark\n        LW   r2, -5(r5)        ; k\n        ADD  r1, r1, r2\n        LLI  r2, 1\n        SW   r2, 0(r1)\n                                ; t4 = k + n\n        LW   r1, -5(r5)        ; k\n        LW   r2, -1(r5)        ; n\n        ADD  r1, r1, r2\n        SW   r1, -7(r5)        ; t4\n                                ; k = t4\n        LW   r1, -7(r5)        ; t4\n        SW   r1, -5(r5)        ; k\n                                ; goto L5\n        B    f_main.L5\nf_main.L6:\nf_main.L3:\n                                ; t5 = n + 1\n        LW   r1, -1(r5)        ; n\n        LLI  r2, 1\n        ADD  r1, r1, r2\n        SW   r1, -8(r5)        ; t5\n                                ; n = t5\n        LW   r1, -8(r5)        ; t5\n        SW   r1, -1(r5)        ; n\n                                ; goto L1\n        B    f_main.L1\nf_main.L2:\n                                ; t6 = &s1\n        SET  r1, s1\n        SW   r1, -9(r5)        ; t6\n                                ; param t6\n                                ; call puts, 1\n        LW   r1, -9(r5)        ; t6\n        CALL __puts\n                                ; param count\n                                ; call print, 1\n        LW   r1, -2(r5)        ; count\n        SET  r4, 0xFFF0\n        SW   r1, 0(r4)\n                                ; return\n        B    f_main.ret\nf_main.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\n\n; ---------- 运行时：岛语自带的几个函数 ----------\n__puts: LW   r2, 0(r1)          ; r1 指着字符串，一个字一个字打，遇到 0 停\n        CMP  r2, r0\n        BEQ  __puts.end\n        SET  r4, 0xFFF1\n        SW   r2, 0(r4)\n        ADDI r1, r1, 1\n        B    __puts\n__puts.end:\n        LLI  r2, 10             ; 最后打一个换行\n        SET  r4, 0xFFF1\n        SW   r2, 0(r4)\n        RET\n__new:  SET  r4, __heap         ; 堆：从 __heap 指着的地方切 r1 格出去（只切不还，第 18 步讲回收）\n        LW   r2, 0(r4)\n        ADD  r3, r2, r1\n        SW   r3, 0(r4)\n        MOV  r1, r2\n        RET\n__heap: .word 0x8000\n\n; ---------- 数据 ----------\ng_mark: .space 100\ns1: .word 0", "out": "2 3 5 7 11 13 17 19 23 29 31 37 41 43 47 53 59 61 67 71 73 79 83 89 97 \n25 ", "steps": 4347, "size": 219, "steps19": 3996, "size19": 211, "frames": {"__init": [], "main": [["n", -1], ["count", -2], ["t1", -3], ["t2", -4], ["k", -5], ["t3", -6], ["t4", -7], ["t5", -8], ["t6", -9]]}, "fsize": {"__init": 0, "main": 9}}, "IFWHILE": {"src": "fn main() {\n    var i = 0;\n    var s = 0;\n    while i < 10 {\n        if i % 3 == 0 or i == 7 {\n            s = s + i;\n        } else {\n            if i > 8 and not (s > 20) { break; }\n        }\n        i = i + 1;\n    }\n    print(s);\n}", "tac": {"__init": ["return"], "main": ["i = 0", "s = 0", "L1:", "if i >= 10 goto L2", "t1 = i % 3", "if t1 == 0 goto L5", "if i != 7 goto L3", "L5:", "t2 = s + i", "s = t2", "goto L4", "L3:", "if i <= 8 goto L6", "if s > 20 goto L6", "goto L2", "L6:", "L4:", "t3 = i + 1", "i = t3", "goto L1", "L2:", "param s", "call print, 1", "return"]}, "asm": "start:  SET  r6, 0xF000         ; 栈从 F000 往下长\n        CALL f___init\n        CALL f_main\n        HALT\n\n; ---------- fn __init ----------\nf___init:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n                                ; return\n        B    f___init.ret\nf___init.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\n\n; ---------- fn main ----------\nf_main:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n        ADDI r6, r6, -5\n                                ; i = 0\n        LLI  r1, 0\n        SW   r1, -1(r5)        ; i\n                                ; s = 0\n        LLI  r1, 0\n        SW   r1, -2(r5)        ; s\nf_main.L1:\n                                ; if i >= 10 goto L2\n        LW   r1, -1(r5)        ; i\n        LLI  r2, 10\n        CMP  r1, r2\n        BGE  f_main.L2\n                                ; t1 = i % 3\n        LW   r1, -1(r5)        ; i\n        LLI  r2, 3\n        REM  r1, r1, r2\n        SW   r1, -3(r5)        ; t1\n                                ; if t1 == 0 goto L5\n        LW   r1, -3(r5)        ; t1\n        LLI  r2, 0\n        CMP  r1, r2\n        BEQ  f_main.L5\n                                ; if i != 7 goto L3\n        LW   r1, -1(r5)        ; i\n        LLI  r2, 7\n        CMP  r1, r2\n        BNE  f_main.L3\nf_main.L5:\n                                ; t2 = s + i\n        LW   r1, -2(r5)        ; s\n        LW   r2, -1(r5)        ; i\n        ADD  r1, r1, r2\n        SW   r1, -4(r5)        ; t2\n                                ; s = t2\n        LW   r1, -4(r5)        ; t2\n        SW   r1, -2(r5)        ; s\n                                ; goto L4\n        B    f_main.L4\nf_main.L3:\n                                ; if i <= 8 goto L6\n        LW   r1, -1(r5)        ; i\n        LLI  r2, 8\n        CMP  r2, r1\n        BGE  f_main.L6\n                                ; if s > 20 goto L6\n        LW   r1, -2(r5)        ; s\n        LLI  r2, 20\n        CMP  r2, r1\n        BLT  f_main.L6\n                                ; goto L2\n        B    f_main.L2\nf_main.L6:\nf_main.L4:\n                                ; t3 = i + 1\n        LW   r1, -1(r5)        ; i\n        LLI  r2, 1\n        ADD  r1, r1, r2\n        SW   r1, -5(r5)        ; t3\n                                ; i = t3\n        LW   r1, -5(r5)        ; t3\n        SW   r1, -1(r5)        ; i\n                                ; goto L1\n        B    f_main.L1\nf_main.L2:\n                                ; param s\n                                ; call print, 1\n        LW   r1, -2(r5)        ; s\n        SET  r4, 0xFFF0\n        SW   r1, 0(r4)\n                                ; return\n        B    f_main.ret\nf_main.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\n\n; ---------- 运行时：岛语自带的几个函数 ----------\n__puts: LW   r2, 0(r1)          ; r1 指着字符串，一个字一个字打，遇到 0 停\n        CMP  r2, r0\n        BEQ  __puts.end\n        SET  r4, 0xFFF1\n        SW   r2, 0(r4)\n        ADDI r1, r1, 1\n        B    __puts\n__puts.end:\n        LLI  r2, 10             ; 最后打一个换行\n        SET  r4, 0xFFF1\n        SW   r2, 0(r4)\n        RET\n__new:  SET  r4, __heap         ; 堆：从 __heap 指着的地方切 r1 格出去（只切不还，第 18 步讲回收）\n        LW   r2, 0(r4)\n        ADD  r3, r2, r1\n        SW   r3, 0(r4)\n        MOV  r1, r2\n        RET\n__heap: .word 0x8000\n\n; ---------- 数据 ----------", "out": "25 ", "steps": 311, "size": 98, "steps19": 284, "size19": 93, "frames": {"__init": [], "main": [["i", -1], ["s", -2], ["t1", -3], ["t2", -4], ["t3", -5]]}, "fsize": {"__init": 0, "main": 5}}, "MISC17": {"src": "fn sq(x: int) -> int { return x * x; }\nfn twice(f: fn(int) -> int, x: int) -> int { return f(f(x)); }\nfn sum(a: [int], n: int) -> int {\n    var s = 0;\n    var i = 0;\n    while i < n { s = s + a[i]; i = i + 1; }\n    return s;\n}\nfn main() {\n    var g = sq;\n    print(g(5));\n    print(twice(sq, 3));\n    var a = new(3);\n    a[2] = 7;\n    var b: [int; 4];\n    b[1] = 30;\n    b[3] = 12;\n    print(sum(a, 3) + sum(b, 4));\n    print(-300 / 7);\n}", "tac": {"__init": ["return"], "sq": ["t1 = x * x", "return t1"], "twice": ["param x", "t1 = call *f, 1", "param t1", "t2 = call *f, 1", "return t2"], "sum": ["s = 0", "i = 0", "L1:", "if i >= n goto L2", "t1 = a[i]", "t2 = s + t1", "s = t2", "t3 = i + 1", "i = t3", "goto L1", "L2:", "return s"], "main": ["t1 = &sq", "g = t1", "param 5", "t2 = call *g, 1", "param t2", "call print, 1", "t3 = &sq", "param t3", "param 3", "t4 = call twice, 2", "param t4", "call print, 1", "param 3", "t5 = call new, 1", "a = t5", "a[2] = 7", "clear b, 4", "b[1] = 30", "b[3] = 12", "param a", "param 3", "t6 = call sum, 2", "param b", "param 4", "t7 = call sum, 2", "t8 = t6 + t7", "param t8", "call print, 1", "t9 = -300", "t10 = t9 / 7", "param t10", "call print, 1", "return"]}, "asm": "start:  SET  r6, 0xF000         ; 栈从 F000 往下长\n        CALL f___init\n        CALL f_main\n        HALT\n\n; ---------- fn __init ----------\nf___init:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n                                ; return\n        B    f___init.ret\nf___init.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\n\n; ---------- fn sq ----------\nf_sq:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n        ADDI r6, r6, -1\n                                ; t1 = x * x\n        LW   r1, 2(r5)        ; x\n        LW   r2, 2(r5)        ; x\n        MUL  r1, r1, r2\n        SW   r1, -1(r5)        ; t1\n                                ; return t1\n        LW   r1, -1(r5)        ; t1\n        B    f_sq.ret\nf_sq.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\n\n; ---------- fn twice ----------\nf_twice:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n        ADDI r6, r6, -2\n                                ; param x\n                                ; t1 = call *f, 1\n        LW   r1, 3(r5)        ; x\n        PUSH r1\n        LW   r3, 2(r5)        ; f\n        SET  r7, f_twice.back1\n        JR   r3\nf_twice.back1:\n        ADDI r6, r6, 1\n        SW   r1, -1(r5)        ; t1\n                                ; param t1\n                                ; t2 = call *f, 1\n        LW   r1, -1(r5)        ; t1\n        PUSH r1\n        LW   r3, 2(r5)        ; f\n        SET  r7, f_twice.back2\n        JR   r3\nf_twice.back2:\n        ADDI r6, r6, 1\n        SW   r1, -2(r5)        ; t2\n                                ; return t2\n        LW   r1, -2(r5)        ; t2\n        B    f_twice.ret\nf_twice.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\n\n; ---------- fn sum ----------\nf_sum:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n        ADDI r6, r6, -5\n                                ; s = 0\n        LLI  r1, 0\n        SW   r1, -1(r5)        ; s\n                                ; i = 0\n        LLI  r1, 0\n        SW   r1, -2(r5)        ; i\nf_sum.L1:\n                                ; if i >= n goto L2\n        LW   r1, -2(r5)        ; i\n        LW   r2, 3(r5)        ; n\n        CMP  r1, r2\n        BGE  f_sum.L2\n                                ; t1 = a[i]\n        LW   r1, 2(r5)        ; a\n        LW   r2, -2(r5)        ; i\n        ADD  r1, r1, r2\n        LW   r1, 0(r1)\n        SW   r1, -3(r5)        ; t1\n                                ; t2 = s + t1\n        LW   r1, -1(r5)        ; s\n        LW   r2, -3(r5)        ; t1\n        ADD  r1, r1, r2\n        SW   r1, -4(r5)        ; t2\n                                ; s = t2\n        LW   r1, -4(r5)        ; t2\n        SW   r1, -1(r5)        ; s\n                                ; t3 = i + 1\n        LW   r1, -2(r5)        ; i\n        LLI  r2, 1\n        ADD  r1, r1, r2\n        SW   r1, -5(r5)        ; t3\n                                ; i = t3\n        LW   r1, -5(r5)        ; t3\n        SW   r1, -2(r5)        ; i\n                                ; goto L1\n        B    f_sum.L1\nf_sum.L2:\n                                ; return s\n        LW   r1, -1(r5)        ; s\n        B    f_sum.ret\nf_sum.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\n\n; ---------- fn main ----------\nf_main:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n        ADDI r6, r6, -16\n                                ; t1 = &sq\n        SET  r1, f_sq\n        SW   r1, -2(r5)        ; t1\n                                ; g = t1\n        LW   r1, -2(r5)        ; t1\n        SW   r1, -1(r5)        ; g\n                                ; param 5\n                                ; t2 = call *g, 1\n        LLI  r1, 5\n        PUSH r1\n        LW   r3, -1(r5)        ; g\n        SET  r7, f_main.back1\n        JR   r3\nf_main.back1:\n        ADDI r6, r6, 1\n        SW   r1, -3(r5)        ; t2\n                                ; param t2\n                                ; call print, 1\n        LW   r1, -3(r5)        ; t2\n        SET  r4, 0xFFF0\n        SW   r1, 0(r4)\n                                ; t3 = &sq\n        SET  r1, f_sq\n        SW   r1, -4(r5)        ; t3\n                                ; param t3\n                                ; param 3\n                                ; t4 = call twice, 2\n        LLI  r1, 3\n        PUSH r1\n        LW   r1, -4(r5)        ; t3\n        PUSH r1\n        CALL f_twice\n        ADDI r6, r6, 2\n        SW   r1, -5(r5)        ; t4\n                                ; param t4\n                                ; call print, 1\n        LW   r1, -5(r5)        ; t4\n        SET  r4, 0xFFF0\n        SW   r1, 0(r4)\n                                ; param 3\n                                ; t5 = call new, 1\n        LLI  r1, 3\n        CALL __new\n        SW   r1, -7(r5)        ; t5\n                                ; a = t5\n        LW   r1, -7(r5)        ; t5\n        SW   r1, -6(r5)        ; a\n                                ; a[2] = 7\n        LW   r1, -6(r5)        ; a\n        LLI  r2, 2\n        ADD  r1, r1, r2\n        LLI  r2, 7\n        SW   r2, 0(r1)\n                                ; clear b, 4\n        ADDI r1, r5, -11\n        LLI  r2, 4\nf_main.z2:\n        SW   r0, 0(r1)\n        ADDI r1, r1, 1\n        ADDI r2, r2, -1\n        BNE  f_main.z2\n                                ; b[1] = 30\n        ADDI r1, r5, -11\n        LLI  r2, 1\n        ADD  r1, r1, r2\n        LLI  r2, 30\n        SW   r2, 0(r1)\n                                ; b[3] = 12\n        ADDI r1, r5, -11\n        LLI  r2, 3\n        ADD  r1, r1, r2\n        LLI  r2, 12\n        SW   r2, 0(r1)\n                                ; param a\n                                ; param 3\n                                ; t6 = call sum, 2\n        LLI  r1, 3\n        PUSH r1\n        LW   r1, -6(r5)        ; a\n        PUSH r1\n        CALL f_sum\n        ADDI r6, r6, 2\n        SW   r1, -12(r5)        ; t6\n                                ; param b\n                                ; param 4\n                                ; t7 = call sum, 2\n        LLI  r1, 4\n        PUSH r1\n        ADDI r1, r5, -11\n        PUSH r1\n        CALL f_sum\n        ADDI r6, r6, 2\n        SW   r1, -13(r5)        ; t7\n                                ; t8 = t6 + t7\n        LW   r1, -12(r5)        ; t6\n        LW   r2, -13(r5)        ; t7\n        ADD  r1, r1, r2\n        SW   r1, -14(r5)        ; t8\n                                ; param t8\n                                ; call print, 1\n        LW   r1, -14(r5)        ; t8\n        SET  r4, 0xFFF0\n        SW   r1, 0(r4)\n                                ; t9 = -300\n        SET  r1, 300\n        SUB  r1, r0, r1\n        SW   r1, -15(r5)        ; t9\n                                ; t10 = t9 / 7\n        LW   r1, -15(r5)        ; t9\n        LLI  r2, 7\n        DIV  r1, r1, r2\n        SW   r1, -16(r5)        ; t10\n                                ; param t10\n                                ; call print, 1\n        LW   r1, -16(r5)        ; t10\n        SET  r4, 0xFFF0\n        SW   r1, 0(r4)\n                                ; return\n        B    f_main.ret\nf_main.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\n\n; ---------- 运行时：岛语自带的几个函数 ----------\n__puts: LW   r2, 0(r1)          ; r1 指着字符串，一个字一个字打，遇到 0 停\n        CMP  r2, r0\n        BEQ  __puts.end\n        SET  r4, 0xFFF1\n        SW   r2, 0(r4)\n        ADDI r1, r1, 1\n        B    __puts\n__puts.end:\n        LLI  r2, 10             ; 最后打一个换行\n        SET  r4, 0xFFF1\n        SW   r2, 0(r4)\n        RET\n__new:  SET  r4, __heap         ; 堆：从 __heap 指着的地方切 r1 格出去（只切不还，第 18 步讲回收）\n        LW   r2, 0(r4)\n        ADD  r3, r2, r1\n        SW   r3, 0(r4)\n        MOV  r1, r2\n        RET\n__heap: .word 0x8000\n\n; ---------- 数据 ----------", "out": "25 81 49 -42 ", "steps": 431, "size": 239, "steps19": 394, "size19": 219, "frames": {"__init": [], "sq": [["x", 2], ["t1", -1]], "twice": [["x", 3], ["f", 2], ["t1", -1], ["t2", -2]], "sum": [["n", 3], ["a", 2], ["s", -1], ["i", -2], ["t1", -3], ["t2", -4], ["t3", -5]], "main": [["g", -1], ["t1", -2], ["t2", -3], ["t3", -4], ["t4", -5], ["a", -6], ["t5", -7], ["b", -11], ["t6", -12], ["t7", -13], ["t8", -14], ["t9", -15], ["t10", -16]]}, "fsize": {"__init": 0, "sq": 1, "twice": 2, "sum": 5, "main": 16}}, "FIB3": {"src": "fn fib(n: int) -> int {\n    if n < 2 { return n; }\n    return fib(n - 1) + fib(n - 2);\n}\nfn main() { print(fib(3)); }", "tac": {"__init": ["return"], "fib": ["if n >= 2 goto L1", "return n", "L1:", "t1 = n - 1", "param t1", "t2 = call fib, 1", "t3 = n - 2", "param t3", "t4 = call fib, 1", "t5 = t2 + t4", "return t5"], "main": ["param 3", "t1 = call fib, 1", "param t1", "call print, 1", "return"]}, "asm": "start:  SET  r6, 0xF000         ; 栈从 F000 往下长\n        CALL f___init\n        CALL f_main\n        HALT\n\n; ---------- fn __init ----------\nf___init:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n                                ; return\n        B    f___init.ret\nf___init.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\n\n; ---------- fn fib ----------\nf_fib:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n        ADDI r6, r6, -5\n                                ; if n >= 2 goto L1\n        LW   r1, 2(r5)        ; n\n        LLI  r2, 2\n        CMP  r1, r2\n        BGE  f_fib.L1\n                                ; return n\n        LW   r1, 2(r5)        ; n\n        B    f_fib.ret\nf_fib.L1:\n                                ; t1 = n - 1\n        LW   r1, 2(r5)        ; n\n        LLI  r2, 1\n        SUB  r1, r1, r2\n        SW   r1, -1(r5)        ; t1\n                                ; param t1\n                                ; t2 = call fib, 1\n        LW   r1, -1(r5)        ; t1\n        PUSH r1\n        CALL f_fib\n        ADDI r6, r6, 1\n        SW   r1, -2(r5)        ; t2\n                                ; t3 = n - 2\n        LW   r1, 2(r5)        ; n\n        LLI  r2, 2\n        SUB  r1, r1, r2\n        SW   r1, -3(r5)        ; t3\n                                ; param t3\n                                ; t4 = call fib, 1\n        LW   r1, -3(r5)        ; t3\n        PUSH r1\n        CALL f_fib\n        ADDI r6, r6, 1\n        SW   r1, -4(r5)        ; t4\n                                ; t5 = t2 + t4\n        LW   r1, -2(r5)        ; t2\n        LW   r2, -4(r5)        ; t4\n        ADD  r1, r1, r2\n        SW   r1, -5(r5)        ; t5\n                                ; return t5\n        LW   r1, -5(r5)        ; t5\n        B    f_fib.ret\nf_fib.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\n\n; ---------- fn main ----------\nf_main:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n        ADDI r6, r6, -1\n                                ; param 3\n                                ; t1 = call fib, 1\n        LLI  r1, 3\n        PUSH r1\n        CALL f_fib\n        ADDI r6, r6, 1\n        SW   r1, -1(r5)        ; t1\n                                ; param t1\n                                ; call print, 1\n        LW   r1, -1(r5)        ; t1\n        SET  r4, 0xFFF0\n        SW   r1, 0(r4)\n                                ; return\n        B    f_main.ret\nf_main.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\n\n; ---------- 运行时：岛语自带的几个函数 ----------\n__puts: LW   r2, 0(r1)          ; r1 指着字符串，一个字一个字打，遇到 0 停\n        CMP  r2, r0\n        BEQ  __puts.end\n        SET  r4, 0xFFF1\n        SW   r2, 0(r4)\n        ADDI r1, r1, 1\n        B    __puts\n__puts.end:\n        LLI  r2, 10             ; 最后打一个换行\n        SET  r4, 0xFFF1\n        SW   r2, 0(r4)\n        RET\n__new:  SET  r4, __heap         ; 堆：从 __heap 指着的地方切 r1 格出去（只切不还，第 18 步讲回收）\n        LW   r2, 0(r4)\n        ADD  r3, r2, r1\n        SW   r3, 0(r4)\n        MOV  r1, r2\n        RET\n__heap: .word 0x8000\n\n; ---------- 数据 ----------", "out": "2 ", "steps": 178, "size": 105, "steps19": 167, "size19": 98, "frames": {"__init": [], "fib": [["n", 2], ["t1", -1], ["t2", -2], ["t3", -3], ["t4", -4], ["t5", -5]], "main": [["t1", -1]]}, "fsize": {"__init": 0, "fib": 5, "main": 1}}}, "cfg": [{"k": 0, "label": null, "code": ["i = 0", "s = 0"], "succ": [1]}, {"k": 1, "label": "L1", "code": ["if i >= 10 goto L2"], "succ": [10, 2]}, {"k": 2, "label": null, "code": ["t1 = i % 3", "if t1 == 0 goto L5"], "succ": [4, 3]}, {"k": 3, "label": null, "code": ["if i != 7 goto L3"], "succ": [5, 4]}, {"k": 4, "label": "L5", "code": ["t2 = s + i", "s = t2", "goto L4"], "succ": [9]}, {"k": 5, "label": "L3", "code": ["if i <= 8 goto L6"], "succ": [8, 6]}, {"k": 6, "label": null, "code": ["if s > 20 goto L6"], "succ": [8, 7]}, {"k": 7, "label": null, "code": ["goto L2"], "succ": [10]}, {"k": 8, "label": "L6", "code": [], "succ": [9]}, {"k": 9, "label": "L4", "code": ["t3 = i + 1", "i = t3", "goto L1"], "succ": [1]}, {"k": 10, "label": "L2", "code": ["param s", "call print, 1", "return"], "succ": []}], "cfgCode": ["i = 0", "s = 0", "L1:", "if i >= 10 goto L2", "t1 = i % 3", "if t1 == 0 goto L5", "if i != 7 goto L3", "L5:", "t2 = s + i", "s = t2", "goto L4", "L3:", "if i <= 8 goto L6", "if s > 20 goto L6", "goto L2", "L6:", "L4:", "t3 = i + 1", "i = t3", "goto L1", "L2:", "param s", "call print, 1", "return"], "peep": [[0, "f_fib:"], [0, "        PUSH r7"], [0, "        PUSH r5"], [0, "        MOV  r5, r6"], [0, "        ADDI r6, r6, -5"], [0, "        LW   r1, 2(r5)        ; n"], [0, "        LLI  r2, 2"], [0, "        CMP  r1, r2"], [0, "        BGE  f_fib.L1"], [0, "        LW   r1, 2(r5)        ; n"], [0, "        B    f_fib.ret"], [0, "f_fib.L1:"], [0, "        LW   r1, 2(r5)        ; n"], [0, "        LLI  r2, 1"], [0, "        SUB  r1, r1, r2"], [0, "        SW   r1, -1(r5)        ; t1"], [-1, "        LW   r1, -1(r5)        ; t1"], [0, "        PUSH r1"], [0, "        CALL f_fib"], [0, "        ADDI r6, r6, 1"], [0, "        SW   r1, -2(r5)        ; t2"], [0, "        LW   r1, 2(r5)        ; n"], [0, "        LLI  r2, 2"], [0, "        SUB  r1, r1, r2"], [0, "        SW   r1, -3(r5)        ; t3"], [-1, "        LW   r1, -3(r5)        ; t3"], [0, "        PUSH r1"], [0, "        CALL f_fib"], [0, "        ADDI r6, r6, 1"], [0, "        SW   r1, -4(r5)        ; t4"], [0, "        LW   r1, -2(r5)        ; t2"], [0, "        LW   r2, -4(r5)        ; t4"], [0, "        ADD  r1, r1, r2"], [0, "        SW   r1, -5(r5)        ; t5"], [-1, "        LW   r1, -5(r5)        ; t5"], [-1, "        B    f_fib.ret"], [0, "f_fib.ret:"], [0, "        MOV  r6, r5"], [0, "        POP  r5"], [0, "        POP  r7"], [0, "        RET"]], "flow": {"src": "fn f(n: int) -> int {\n    var a = 0;\n    var b = 1;\n    var i = 0;\n    var unused = n * 2;\n    while i < n {\n        var t = a + b;\n        a = b;\n        b = t;\n        i = i + 1;\n    }\n    var k = n + 1;\n    k = a * 2;\n    return a + n * 2;\n}\nfn main() { print(f(10)); }", "blocks": [{"k": 0, "label": null, "ins": [{"s": "a = 0", "d": ["a"], "u": [], "e": null}, {"s": "b = 1", "d": ["b"], "u": [], "e": null}, {"s": "i = 0", "d": ["i"], "u": [], "e": null}, {"s": "t1 = n * 2", "d": ["t1"], "u": ["n"], "e": ["*", "n", "2"]}, {"s": "unused = t1", "d": ["unused"], "u": ["t1"], "e": null}], "succ": [1], "pred": []}, {"k": 1, "label": "L1", "ins": [{"s": "if i >= n goto L2", "d": [], "u": ["i", "n"], "e": null}], "succ": [3, 2], "pred": [0, 2]}, {"k": 2, "label": null, "ins": [{"s": "t2 = a + b", "d": ["t2"], "u": ["a", "b"], "e": ["+", "a", "b"]}, {"s": "t = t2", "d": ["t"], "u": ["t2"], "e": null}, {"s": "a = b", "d": ["a"], "u": ["b"], "e": null}, {"s": "b = t", "d": ["b"], "u": ["t"], "e": null}, {"s": "t3 = i + 1", "d": ["t3"], "u": ["i"], "e": ["+", "i", "1"]}, {"s": "i = t3", "d": ["i"], "u": ["t3"], "e": null}, {"s": "goto L1", "d": [], "u": [], "e": null}], "succ": [1], "pred": [1]}, {"k": 3, "label": "L2", "ins": [{"s": "t4 = n + 1", "d": ["t4"], "u": ["n"], "e": ["+", "n", "1"]}, {"s": "k = t4", "d": ["k"], "u": ["t4"], "e": null}, {"s": "t5 = a * 2", "d": ["t5"], "u": ["a"], "e": ["*", "a", "2"]}, {"s": "k = t5", "d": ["k"], "u": ["t5"], "e": null}, {"s": "t6 = n * 2", "d": ["t6"], "u": ["n"], "e": ["*", "n", "2"]}, {"s": "t7 = a + t6", "d": ["t7"], "u": ["a", "t6"], "e": ["+", "a", "t6"]}, {"s": "return t7", "d": [], "u": ["t7"], "e": null}], "succ": [], "pred": [1]}], "params": ["n"]}, "gc": [{"name": "引用计数", "made": 4000, "state": "完成", "work": 8575, "pause": 15, "left": 130, "gcs": 0, "minor": 0, "major": 0}, {"name": "标记—清除", "made": 4000, "state": "完成", "work": 4247, "pause": 553, "left": 0, "gcs": 8, "minor": 0, "major": 0}, {"name": "复制", "made": 4000, "state": "完成", "work": 2395, "pause": 195, "left": 0, "gcs": 18, "minor": 0, "major": 0}, {"name": "分代", "made": 4000, "state": "完成", "work": 1475, "pause": 78, "left": 0, "gcs": 0, "minor": 32, "major": 0}]};
+
+/* ---------- 第三部封面：从岛语到小芯（数据来自 03data.js：主线第 17 步的真实输出） ---------- */
+const asmHtml = (text, hi) => esc(text).split('\n').map((l, i) => '<div' + (hi && hi(i, l) ? ' class="hi"' : '') + '>' + l.replace(/(;.*)$/, '<span class="c">$1</span>').replace(/^([\w.$]+:)/, '<span class="lb">$1</span>') + '</div>').join('');
+const tacHtml = lines => lines.map(l => /:$/.test(l) ? '<div class="lb">' + esc(l) + '</div>' : '<div>    ' + esc(l) + '</div>').join('');
+dev('#coverFig3', fig => {
+  const sel = $('select', fig), st = $('.stages', fig), view = $('[data-k="view"]', fig), say = $('.say', fig);
+  const STG = [['源程序', '岛语'], ['三地址码', '第十四、十五章'], ['小芯汇编', '第十七章'], ['在小芯上跑', '机器码']];
+  let stage = 0;
+  st.innerHTML = STG.map((s, i) => '<button data-i="' + i + '"' + (i ? '' : ' class="on"') + '>' + s[0] + '<small>' + s[1] + '</small></button>').join('');
+  st.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; stage = +b.dataset.i; $$('button', st).forEach(x => x.classList.toggle('on', x === b)); draw(); });
+  const draw = () => {
+    const P = LANG3.progs[sel.value];
+    if (stage === 0) { view.innerHTML = '<div class="src">' + daoHighlight(P.src) + '</div>'; say.textContent = '源程序 ' + P.src.split('\n').length + ' 行。'; }
+    if (stage === 1) { const fs = Object.keys(P.tac).filter(f => f !== '__init' || P.tac[f].length > 1); view.innerHTML = fs.map(f => '<div class="asm"><div class="lb">fn ' + esc(f) + '</div>' + tacHtml(P.tac[f]) + '</div>').join('');
+      say.textContent = '三地址码一共 ' + fs.reduce((s, f) => s + P.tac[f].filter(l => !/:$/.test(l)).length, 0) + ' 条。每条最多一个运算；if 和 while 变成了标号和跳转。'; }
+    if (stage === 2) { const n = P.asm.split('\n').filter(l => l.split(';')[0].trim() && !/^\s*$/.test(l)).length; view.innerHTML = '<div class="asm" style="max-height:28em;overflow:auto">' + asmHtml(P.asm) + '</div>';
+      say.textContent = '汇编一共约 ' + n + ' 行（不算注释），装进小芯是 ' + P.size + ' 个字。灰色的注释是它对应的那一条三地址码。'; }
+    if (stage === 3) { let m; try { const pr = xxAssemble(P.asm); m = xxRun(xxMachine(pr, pr.labels.start), 2e6); } catch (e) { view.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+      view.innerHTML = '<pre class="out">' + esc(m.out) + '</pre><div class="regs"><span>小芯执行了 <b>' + m.steps + '</b> 条指令</span><span>机器码 ' + P.size + ' 个字</span><span>' + (m.halted ? '已经停机' : '还没停') + '</span></div>';
+      say.textContent = '这是网页里的小芯跑出来的。主线的 Python 小芯跑的是 ' + P.steps + ' 条，' + (P.steps === m.steps ? '一模一样。' : '不一样？那就是哪里写错了。') + '第四部的优化会让这个数小很多。'; }
+  };
+  sel.addEventListener('change', draw);
+  draw();
 });
 
 /* ---------- 主线：岛语和它的编译器，一章一步 ----------
@@ -4255,6 +4282,405 @@ dev('#countFig', fig => {
     kv(kvb, [['fib(' + n + ')', M.out.trim()], ['字节码一共', M.count + ' 条'], ['树遍历走的结点', R.steps + ' 个'], ['调用 fib', (R.calls - 1) + ' 次']]);
     say.textContent = '每调用一次 fib，大约要执行 ' + Math.round(M.count / Math.max(1, R.calls - 1)) + ' 条字节码。LOAD（读 n）最多：n 在函数里被用了好几次。n 每加 1，调用次数大约乘 1.6，这是斐波那契数自己的增长速度。';
   });
+});
+
+/* ---------- 第十四章：拆成三地址码；数组住在哪儿 ---------- */
+/* 把一句赋值（岛语的语法）翻译成三地址码；返回 [{op, d, a, b}] */
+function stmtTac(src){
+  const prog = daoParse('fn main() { ' + src.replace(/;\s*$/, '') + '; }');
+  const s = prog.decls[0].body.stmts[0];
+  const code = []; let n = 0;
+  const T = () => 't' + (++n);
+  const E = e => { switch (e.k) {
+    case 'Num': return String(e.v); case 'Bool': return e.v ? '1' : '0'; case 'Name': return e.id;
+    case 'Un': { const a = E(e.e); const t = T(); code.push({op: e.op === '-' ? 'minus' : 'not', a, d: t}); return t; }
+    case 'Bin': { const a = E(e.l), b = E(e.r); const t = T(); code.push({op: e.op, a, b, d: t}); return t; }
+    case 'Index': { const a = E(e.arr), i = E(e.idx); const t = T(); code.push({op: '=[]', a, b: i, d: t}); return t; }
+    default: throw new Error('这个装置只拆赋值和算式'); } };
+  if (s.k === 'Assign') { if (s.target.k === 'Index') { const a = E(s.target.arr), i = E(s.target.idx), v = E(s.value); code.push({op: '[]=', a, b: i, v}); } else { const v = E(s.value); code.push({op: '=', a: v, d: s.target.id}); } }
+  else if (s.k === 'ExprStmt') E(s.expr);
+  else throw new Error('写一句赋值，比如 x = a + b');
+  return code;
+}
+const tacLine = c => c.op === '[]=' ? c.a + '[' + c.b + '] = ' + c.v : c.op === '=[]' ? c.d + ' = ' + c.a + '[' + c.b + ']' : c.op === '=' ? c.d + ' = ' + c.a : c.b === undefined ? c.d + ' = ' + (c.op === 'minus' ? '-' : 'not ') + c.a : c.d + ' = ' + c.a + ' ' + c.op + ' ' + c.b;
+dev('#tacFig', fig => {
+  const inp = $('input', fig), view = $('[data-k="view"]', fig), say = $('.say', fig), st = $('.stages', fig);
+  const EX = ['a[i] = b * -c + b * -c', 'x = (a + b) * (a - c)', 'y = (x * x + 1) * (x * x - 1)', 'm[y * 16 + x] = m[y * 16 + x] + 1', 'ok = a < b and not done'];
+  let ex = 0, v = 0;
+  st.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; v = +b.dataset.v; $$('button', st).forEach(x => x.classList.toggle('on', x === b)); draw(); });
+  const draw = () => {
+    let code; try { code = stmtTac(inp.value); } catch (e) { view.innerHTML = ''; say.innerHTML = '<span class="err">' + esc(e.message) + '</span>'; return; }
+    const temps = code.filter(c => c.d && /^t\d+$/.test(c.d)).length;
+    if (v === 0) { view.innerHTML = '<div class="asm">' + code.map((c, i) => '<div><span class="a">' + String(i + 1).padStart(2) + '  </span>' + esc(tacLine(c)) + '</div>').join('') + '</div>'; say.textContent = code.length + ' 条三地址码，用了 ' + temps + ' 个临时变量。'; }
+    if (v === 1) { view.innerHTML = '<div class="tbl"><table class="t"><tr><th></th><th>运算符</th><th>对象 1</th><th>对象 2</th><th>结果</th></tr>' + code.map((c, i) => '<tr><td>(' + i + ')</td><td>' + esc(c.op) + '</td><td>' + esc(c.op === '[]=' ? c.b : c.a) + '</td><td>' + esc(c.op === '[]=' ? c.v : c.b === undefined ? '_' : c.b) + '</td><td>' + esc(c.op === '[]=' ? c.a : c.d) + '</td></tr>').join('') + '</table></div>'; say.textContent = '四元式：每条都写着结果的名字。'; }
+    if (v === 2) { const where = {}, rows = []; const ref = x => where[x] !== undefined ? '(' + where[x] + ')' : x;
+      code.forEach(c => { if (c.op === '[]=') { rows.push(['[]=', ref(c.a), ref(c.b)]); rows.push(['=', '(' + (rows.length - 1) + ')', ref(c.v)]); }
+        else if (c.op === '=') rows.push(['=', c.d, ref(c.a)]); else { rows.push([c.op, ref(c.a), c.b === undefined ? '_' : ref(c.b)]); where[c.d] = rows.length - 1; } });
+      view.innerHTML = '<div class="tbl"><table class="t"><tr><th></th><th>运算符</th><th>对象 1</th><th>对象 2</th></tr>' + rows.map((r, i) => '<tr><td>(' + i + ')</td><td>' + esc(r[0]) + '</td><td>' + esc(r[1]) + '</td><td>' + esc(r[2]) + '</td></tr>').join('') + '</table></div>'; say.textContent = '三元式：不写结果，用编号 (0)、(1) 指代前面某一条的结果。临时变量的名字都不见了。'; }
+  };
+  inp.addEventListener('input', draw);
+  $('[data-ex]', fig).addEventListener('click', () => { ex = (ex + 1) % EX.length; inp.value = EX[ex]; draw(); });
+  draw();
+});
+dev('#arrFig', fig => {
+  const R = $('[data-k="r"]', fig), C = $('[data-k="c"]', fig), W = $('[data-k="w"]', fig), O = $('[data-k="o"]', fig), grid = $('[data-k="grid"]', fig), line = $('[data-k="line"]', fig), say = $('.say', fig);
+  let pick = [1, 2];
+  const draw = () => {
+    const r = Math.max(1, Math.min(6, +R.value || 1)), c = Math.max(1, Math.min(8, +C.value || 1)), w = +W.value, row = O.value === 'r';
+    pick = [Math.min(pick[0], r - 1), Math.min(pick[1], c - 1)];
+    const idx = (i, j) => row ? i * c + j : j * r + i;
+    let h = '<table class="gtab"><tr><th></th>' + Array.from({length: c}, (_, j) => '<th>列 ' + j + '</th>').join('') + '</tr>';
+    for (let i = 0; i < r; i++) { h += '<tr><th>行 ' + i + '</th>'; for (let j = 0; j < c; j++) h += '<td data-i="' + i + '" data-j="' + j + '" style="cursor:pointer" class="' + (pick[0] === i && pick[1] === j ? 'hi' : '') + '">' + (1000 + idx(i, j) * w) + '</td>'; h += '</tr>'; }
+    grid.innerHTML = h + '</table>';
+    const k = idx(pick[0], pick[1]);
+    line.innerHTML = Array.from({length: r * c}, (_, q) => '<i class="' + (q === k ? 'on' : q < k ? 'al' : '') + '">' + (1000 + q * w) + '</i>').join('');
+    const [i, j] = pick;
+    say.innerHTML = '第 ' + i + ' 行第 ' + j + ' 列：' + (row ? '1000 + (' + i + ' × ' + c + ' + ' + j + ')' : '1000 + (' + j + ' × ' + r + ' + ' + i + ')') + (w > 1 ? ' × ' + w : '') + ' = <b>' + (1000 + k * w) + '</b>。下面那一排是内存里真正的样子：' + (row ? '按行存放，一行接一行。' : '按列存放，一列接一列。') + '绿色的格子排在它前面。';
+  };
+  grid.addEventListener('click', e => { const td = e.target.closest('td[data-i]'); if (!td) return; pick = [+td.dataset.i, +td.dataset.j]; draw(); });
+  [R, C, W, O].forEach(x => x.addEventListener('input', draw));
+  [W, O].forEach(x => x.addEventListener('change', draw));
+  draw();
+});
+
+/* ---------- 第十五章：短路的跳转；回填一步一步 ---------- */
+const NEGREL = {'<': '>=', '>=': '<', '>': '<=', '<=': '>', '==': '!=', '!=': '=='};
+/* 和主线 TacGen2.cond 一样的跳转翻译：lt / lf 为 null 表示“掉下去” */
+function jumpCode(e){
+  const code = []; let n = 0; const L = () => 'L' + (++n);
+  const ex = x => x.num !== undefined ? String(x.num) : x.name;
+  const cond = (e, lt, lf) => {
+    if (e.op && ['<', '<=', '>', '>=', '==', '!='].includes(e.op)) {
+      if (e.l.op || e.r.op) throw new Error('比较的两边只能是名字或数');
+      const a = ex(e.l), b = ex(e.r);
+      if (lt && lf) { code.push({k: 'if', a, rel: e.op, b, to: lt}); code.push({k: 'goto', to: lf}); }
+      else if (lt) code.push({k: 'if', a, rel: e.op, b, to: lt});
+      else code.push({k: 'if', a, rel: NEGREL[e.op], b, to: lf});
+    } else if (e.op === 'and') { if (lf) { cond(e.l, null, lf); cond(e.r, lt, lf); } else { const s = L(); cond(e.l, null, s); cond(e.r, lt, null); code.push({k: 'label', to: s}); } }
+    else if (e.op === 'or') { if (lt) { cond(e.l, lt, null); cond(e.r, lt, lf); } else { const s = L(); cond(e.l, s, null); cond(e.r, null, lf); code.push({k: 'label', to: s}); } }
+    else if (e.op === 'not') cond(e.e, lf, lt);
+    else throw new Error('条件里只能有比较、and、or、not');
+  };
+  cond(e, null, '假');
+  code.push({k: 'body', s: '（条件为真：执行 then 那一段）'}); code.push({k: 'goto', to: '完了'});
+  code.push({k: 'label', to: '假'}); code.push({k: 'body', s: '（条件为假：执行 else 那一段）'}); code.push({k: 'label', to: '完了'});
+  return code;
+}
+dev('#jumpFig', fig => {
+  const inp = $('input', fig), varsB = $('[data-k="vars"]', fig), codeB = $('[data-k="code"]', fig), res = $('[data-k="res"]', fig), say = $('.say', fig);
+  const vals = {a: 1, b: 2, c: 5, d: 3, e: 4, f: 6};
+  const draw = () => {
+    let e, code; try { e = exprParse(inp.value); code = jumpCode(e); } catch (err) { codeB.innerHTML = ''; res.innerHTML = ''; say.innerHTML = '<span class="err">' + esc(err.message) + '</span>'; return; }
+    const names = [...new Set((inp.value.match(/[A-Za-z_]\w*/g) || []).filter(x => !['and', 'or', 'not', 'true', 'false'].includes(x)))];
+    varsB.innerHTML = names.map(n => '<label style="font-family:var(--f-mono)">' + n + ' = <input type="number" data-n="' + n + '" value="' + (vals[n] ?? 0) + '" style="width:4em"></label>').join('');
+    const lab = {}; code.forEach((c, i) => { if (c.k === 'label') lab[c.to] = i; });
+    const env = {}; names.forEach(n => env[n] = vals[n] ?? 0);
+    const val = x => /^-?\d+$/.test(x) ? +x : env[x];
+    const hit = new Set(); let pc = 0, steps = 0, evals = 0, branch = '';
+    while (pc < code.length && steps++ < 100) { hit.add(pc); const c = code[pc];
+      if (c.k === 'if') { evals++; const A = val(c.a), B = val(c.b); const ok = {'<': A < B, '<=': A <= B, '>': A > B, '>=': A >= B, '==': A === B, '!=': A !== B}[c.rel]; pc = ok ? lab[c.to] : pc + 1; }
+      else if (c.k === 'goto') pc = lab[c.to]; else { if (c.k === 'body') branch = c.s; pc++; } }
+    codeB.innerHTML = code.map((c, i) => { const s = c.k === 'if' ? '    if ' + c.a + ' ' + c.rel + ' ' + c.b + ' goto ' + c.to : c.k === 'goto' ? '    goto ' + c.to : c.k === 'label' ? c.to + ':' : '    ' + c.s;
+      return '<div' + (hit.has(i) ? ' class="hi"' : '') + '>' + (c.k === 'label' ? '<span class="lb">' + esc(s) + '</span>' : esc(s)) + '</div>'; }).join('');
+    let truth; try { truth = exprEval(e, env); } catch (er) { truth = null; }
+    const cmps = code.filter(c => c.k === 'if').length;
+    res.innerHTML = '结果：<b>' + (truth ? '真' : '假') + '</b><br>' + esc(branch) + '<br>一共 ' + cmps + ' 个比较，实际算了 <b>' + evals + '</b> 个。';
+    say.textContent = evals < cmps ? '有 ' + (cmps - evals) + ' 个比较根本没有执行：前面的结果已经决定了一切（短路）。' : '这一次每个比较都算了。改改数，看哪一个比较会被跳过。';
+  };
+  inp.addEventListener('input', draw);
+  varsB.addEventListener('input', e => { const x = e.target.closest('[data-n]'); if (!x) return; vals[x.dataset.n] = +x.value; draw(); });
+  draw();
+});
+/* 回填：和主线 backpatch_demo 同一个方案，记下每一步 */
+function bpEvents(src){
+  const e = exprParse(src); const code = [], ev = [];
+  const ex = x => x.num !== undefined ? String(x.num) : x.name;
+  const snap = msg => ev.push({code: code.map(c => c.slice()), msg});
+  const B = e => {
+    if (e.op === 'or') { const [t1, f1] = B(e.l); const m = 100 + code.length; const [t2, f2] = B(e.r); f1.forEach(q => code[q - 100][1] = m); snap('or：左边为假时去算右边，把左边的假出口 {' + f1.join(', ') + '} 填成 ' + m + '。'); return [t1.concat(t2), f2]; }
+    if (e.op === 'and') { const [t1, f1] = B(e.l); const m = 100 + code.length; const [t2, f2] = B(e.r); t1.forEach(q => code[q - 100][1] = m); snap('and：左边为真时去算右边，把左边的真出口 {' + t1.join(', ') + '} 填成 ' + m + '。'); return [t2, f1.concat(f2)]; }
+    if (e.op === 'not') { const [t, f] = B(e.e); snap('not：真出口和假出口对调。'); return [f, t]; }
+    if (!['<', '<=', '>', '>=', '==', '!='].includes(e.op)) throw new Error('只能用比较、and、or、not');
+    const i = 100 + code.length; code.push(['if ' + ex(e.l) + ' ' + e.op + ' ' + ex(e.r) + ' goto', null]); code.push(['goto', null]);
+    snap('比较 ' + ex(e.l) + ' ' + e.op + ' ' + ex(e.r) + '：生成 ' + i + '（真就跳）和 ' + (i + 1) + '（假就跳），目标都先空着。'); return [[i], [i + 1]];
+  };
+  const [t, f] = B(e); snap('完成。真出口 truelist = {' + t.join(', ') + '}，假出口 falselist = {' + f.join(', ') + '}：交给外面的 if 或 while 去填。');
+  return ev;
+}
+dev('#bpFig', fig => {
+  const sel = $('select', fig), codeB = $('[data-k="code"]', fig), say = $('.say', fig);
+  let ev = [], k = 0;
+  const reset = () => { ev = bpEvents(sel.value); k = 0; draw(); };
+  const draw = () => { const E = k ? ev[k - 1] : {code: [], msg: '点“下一步”。'};
+    const prev = k > 1 ? ev[k - 2].code : [];
+    codeB.innerHTML = E.code.map((c, i) => '<div' + (!prev[i] || prev[i][1] !== c[1] ? ' class="hi"' : '') + '><span class="a">' + (100 + i) + ':  </span>' + esc(c[0]) + ' ' + (c[1] === null ? '___' : c[1]) + '</div>').join('') || '<div class="c">（还没有）</div>';
+    say.textContent = E.msg; };
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; k = b.dataset.x === 'all' ? ev.length : (k < ev.length ? k + 1 : 0); draw(); });
+  sel.addEventListener('change', reset);
+  reset();
+});
+
+/* ---------- 第十六章：栈帧一层一层；调用约定排排队 ---------- */
+dev('#frameFig', fig => {
+  const P = LANG3.progs.FIB3, pr = xxAssemble(P.asm);
+  const regs = $('[data-k="regs"]', fig), codeB = $('[data-k="code"]', fig), stackB = $('[data-k="stack"]', fig), say = $('.say', fig);
+  const funs = Object.entries(pr.labels).filter(([n]) => /^f_[A-Za-z_]+$/.test(n)).map(([n, a]) => [n.slice(2), a]).sort((x, y) => x[1] - y[1]);
+  const owner = a => { let r = '?'; funs.forEach(([n, x]) => { if (x <= a) r = n; }); return a >= (pr.labels.__puts || 1e9) ? '运行时' : r; };
+  const hx = v => v.toString(16).toUpperCase().padStart(4, '0');
+  let m, prevSP;
+  const reset = () => { m = xxMachine(pr, pr.labels.start); prevSP = m.r[6]; draw('从 start 开始。栈指针 r6 = F000，栈是空的。'); };
+  const draw = msg => {
+    const cur = pr.where[m.pc];
+    const lines = P.asm.split('\n');
+    codeB.innerHTML = lines.map((l, i) => '<div' + (cur && !m.halted && cur.ln === i ? ' class="hi" data-cur="1"' : '') + '>' + esc(l).replace(/(;.*)$/, '<span class="c">$1</span>').replace(/^([\w.$]+:)/, '<span class="lb">$1</span>') + '</div>').join('');
+    const c = $('[data-cur]', codeB); if (c) codeB.scrollTop = c.offsetTop - codeB.offsetTop - 80;
+    regs.innerHTML = [['pc', hx(m.pc) + '（' + owner(m.pc) + '）'], ['r1', xxS(m.r[1])], ['r5 fp', hx(m.r[5])], ['r6 sp', hx(m.r[6])], ['r7 lr', hx(m.r[7])], ['已打印', m.out.trim() || '—'], ['执行了', m.steps + ' 条']].map(x => '<span>' + x[0] + ' = <b>' + esc(String(x[1])) + '</b></span>').join('');
+    // 沿着帧指针链给栈上的格子做注释
+    const note = {}, who = {};
+    let fp = m.r[5], fn = owner(m.pc), guard = 0;
+    while (fp && fp < 0xF000 && guard++ < 50) {
+      const fr = P.frames[fn]; if (!fr) break;
+      note[fp] = '旧的 fp'; note[fp + 1] = '返回地址 → 回到 ' + owner(m.mem[fp + 1]);
+      fr.forEach(([n, o]) => { note[fp + o] = (o > 0 ? '参数 ' : '') + n; });
+      for (let a = fp - P.fsize[fn]; a <= fp + 1 + fr.filter(([n, o]) => o > 0).length; a++) who[a] = fn + ' 的桌子（fp = ' + hx(fp) + '）';
+      fn = owner(m.mem[fp + 1]); fp = m.mem[fp];
+    }
+    let h = '', last = '';
+    for (let a = m.r[6]; a < 0xF000; a++) { if (who[a] !== last) { last = who[a]; h += '<div class="lb">' + esc(who[a] || '（压进去的参数 / 还没归属）') + '</div>'; }
+      h += '<div><span class="a">' + hx(a) + '  </span>' + String(xxS(m.mem[a])).padStart(6) + '  <span class="c">' + esc(note[a] || '') + '</span></div>'; }
+    stackB.innerHTML = h || '<div class="c">（栈是空的）</div>';
+    say.textContent = msg;
+  };
+  const step = () => { const w = m.mem[m.pc], op = w >> 12; xxStep(m); return op; };
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return;
+    if (b.dataset.x === 'reset') return reset();
+    if (m.halted) return draw('程序已经停了，打出 ' + m.out.trim() + '。');
+    if (b.dataset.x === 'step') { const it = pr.where[m.pc]; step(); return draw('执行了：' + (it ? it.l : '')); }
+    let n = 0, op; do { op = step(); n++; } while (!m.halted && op !== 8 && !(op === 9) && n < 5000);
+    draw(op === 8 ? '刚刚 CALL 进了 ' + owner(m.pc) + '（走了 ' + n + ' 条）。返回地址在 r7 里，它马上会被 PUSH 到新桌子上。' : op === 9 ? '刚刚 RET 回到了 ' + owner(m.pc) + '（走了 ' + n + ' 条）。被调用者的桌子已经撤掉，结果在 r1 = ' + xxS(m.r[1]) + '。' : '停机了。');
+  });
+  reset();
+});
+dev('#ccFig', fig => {
+  const S = [['调用者：把参数从最后一个到第一个 PUSH 进栈', '参数要先准备好，被调用者一开始就要用。'],
+    ['调用者：CALL f（返回地址自动放进 r7）', '参数压好了才能跳过去。'],
+    ['被调用者：PUSH r7，存好返回地址', '一进来先存 r7，不然它再调用别人时会把 r7 盖掉。'],
+    ['被调用者：PUSH r5，存好调用者的帧指针', '存好旧的 fp，才能改 r5。'],
+    ['被调用者：MOV r5, r6，再把 r6 往下挪出局部变量的地方', '新桌子在旧的 fp 和返回地址的下面。'],
+    ['被调用者：干活，把结果放进 r1', '桌子摆好了才能用局部变量。'],
+    ['被调用者：MOV r6, r5；POP r5；POP r7；RET', '撤桌子的顺序和摆桌子正好相反。'],
+    ['调用者：ADDI r6, r6, n 弹掉参数，从 r1 拿结果', '回到调用者以后，参数已经没用了。']];
+  const ops = $('[data-k="ops"]', fig), done = $('[data-k="done"]', fig), say = $('.say', fig);
+  let order, k;
+  const reset = () => { order = S.map((_, i) => i); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; } k = 0; draw(); say.textContent = '先点第一步。'; };
+  const draw = () => { ops.innerHTML = order.filter(i => i >= k).map(i => '<button class="btn" data-s="' + i + '">' + esc(S[i][0]) + '</button>').join('') + (k === S.length ? '<button class="btn" data-x="again">再来一次</button>' : '');
+    done.innerHTML = S.slice(0, k).map((s, i) => '<div>' + (i + 1) + '. ' + esc(s[0]) + '</div>').join('') || '<div class="c">（还没有）</div>'; };
+  fig.addEventListener('click', e => { if (e.target.closest('[data-x="again"]')) return reset(); const b = e.target.closest('[data-s]'); if (!b) return;
+    const i = +b.dataset.s; if (i === k) { k++; say.textContent = k === S.length ? '全对！这就是小芯的一次完整的调用。' : '对。' + S[i][1]; } else say.innerHTML = '<span class="err">还不是这一步。</span>' + esc(S[k][1]); draw(); });
+  reset();
+});
+
+/* ---------- 第十七章：一条三地址码变几条；要几个寄存器 ---------- */
+dev('#mapFig', fig => {
+  const P = LANG3.progs.SAMPLE, sel = $('select', fig), tacB = $('[data-k="tac"]', fig), asmB = $('[data-k="asm"]', fig), say = $('.say', fig);
+  const all = P.asm.split('\n');
+  let groups = [], pick = 0;
+  const build = () => {
+    const fn = sel.value, a = all.indexOf('f_' + fn + ':'); let b = all.indexOf('f_' + fn + '.ret:', a) + 5;
+    const lines = all.slice(a, b); groups = [{t: '（开头：摆桌子）', lines: []}];
+    lines.forEach(l => { const m = l.match(/^\s+; (.*)$/);
+      if (m) groups.push({t: m[1], lines: []});
+      else if (/^f_\w+\.(L\d+):/.test(l)) groups.push({t: l.match(/\.(L\d+):/)[1] + ':', lines: [l], label: true});
+      else if (/^f_\w+\.ret:/.test(l)) groups.push({t: '（结尾：撤桌子，回去）', lines: [l]});
+      else groups[groups.length - 1].lines.push(l); });
+    pick = 0; draw(); };
+  const draw = () => {
+    tacB.innerHTML = groups.map((g, i) => '<div data-g="' + i + '"' + (i === pick ? ' class="hi"' : '') + '>' + (g.label ? '<span class="lb">' + esc(g.t) + '</span>' : '    ' + esc(g.t)) + '</div>').join('');
+    let h = ''; groups.forEach((g, i) => g.lines.forEach(l => { h += '<div' + (i === pick ? ' class="hi"' : '') + '>' + esc(l).replace(/(;.*)$/, '<span class="c">$1</span>').replace(/^([\w.$]+:)/, '<span class="lb">$1</span>') + '</div>'; }));
+    asmB.innerHTML = h;
+    const g = groups[pick], n = g.lines.filter(l => l.trim() && !/:$/.test(l.trim())).length;
+    const words = g.lines.reduce((s, l) => s + (/^\s+(SET|PUSH|POP)\b/.test(l) ? 2 : /^\s+[A-Z]/.test(l) ? 1 : 0), 0);
+    say.textContent = '“' + g.t + '”变成了 ' + n + ' 条汇编（' + words + ' 个字的机器码，SET、PUSH、POP 各占两个字）。一共 ' + groups.length + ' 组。';
+    const hi = $('.hi', asmB.lastElementChild ? asmB : asmB); const first = asmB.querySelector('.hi'); if (first) asmB.scrollTop = first.offsetTop - asmB.offsetTop - 40;
+  };
+  tacB.addEventListener('click', e => { const d = e.target.closest('[data-g]'); if (!d) return; pick = +d.dataset.g; draw(); });
+  sel.addEventListener('change', build);
+  build();
+});
+dev('#suFig', fig => {
+  const inp = $('input', fig), svg = $('svg', fig), good = $('[data-k="good"]', fig), bad = $('[data-k="bad"]', fig), say = $('.say', fig);
+  const OPN = {'+': 'ADD', '-': 'SUB', '*': 'MUL', '/': 'DIV', '%': 'REM'};
+  const draw = () => {
+    let e; try { e = exprParse(inp.value); } catch (err) { svg.innerHTML = ''; good.innerHTML = bad.innerHTML = ''; say.innerHTML = '<span class="err">' + esc(err.message) + '</span>'; return; }
+    const chk = n => { if (n.e) throw new Error('这个装置只认二元的 + − × ÷'); if (n.l) { if (!OPN[n.op]) throw new Error('只认 + − × ÷ %'); chk(n.l); chk(n.r); } };
+    try { chk(e); } catch (err) { svg.innerHTML = ''; good.innerHTML = bad.innerHTML = ''; say.innerHTML = '<span class="err">' + esc(err.message) + '</span>'; return; }
+    const lab = n => n.l ? (n.L = (a => a)(((x, y) => x === y ? x + 1 : Math.max(x, y))(lab(n.l), lab(n.r)))) : (n.L = 1);
+    lab(e);
+    const tree = n => ({t: (n.l ? n.op : n.num !== undefined ? n.num : n.name) + '  ' + n.L, k: n.l ? [tree(n.l), tree(n.r)] : []});
+    drawTree(svg, tree(e), {dx: 56, dy: 46});
+    let code = [], mx = 0;
+    const gen = (n, b, smart) => { mx = Math.max(mx, b);
+      if (!n.l) { code.push('LD  R' + b + ', ' + (n.num !== undefined ? n.num : n.name)); return; }
+      if (!smart || n.l.L >= n.r.L) { gen(n.l, b, smart); gen(n.r, b + 1, smart); code.push(OPN[n.op] + ' R' + b + ', R' + b + ', R' + (b + 1)); }
+      else { gen(n.r, b, smart); gen(n.l, b + 1, smart); code.push(OPN[n.op] + ' R' + b + ', R' + (b + 1) + ', R' + b); } };
+    gen(e, 1, true); const g = code, gm = mx; code = []; mx = 0; gen(e, 1, false); const bd = code, bm = mx;
+    good.innerHTML = g.map(l => '<div>' + esc(l) + '</div>').join(''); bad.innerHTML = bd.map(l => '<div>' + esc(l) + '</div>').join('');
+    say.textContent = '根的编号是 ' + e.L + '：先算难的那边，用了 ' + gm + ' 个寄存器；总是先算左边，用了 ' + bm + ' 个。' + (bm > gm ? '少用了 ' + (bm - gm) + ' 个！' : '这个算式两种顺序一样多，试试 a + (b * (c - d))。');
+  };
+  inp.addEventListener('input', draw); draw();
+});
+
+/* ---------- 第十八章：回收一步一步；四种回收比一比 ---------- */
+dev('#gcFig', fig => {
+  const sel = $('select', fig), svg = $('svg', fig), say = $('.say', fig);
+  const POS = {A: [90, 90], B: [230, 90], C: [160, 180], D: [390, 90], E: [530, 90], F: [390, 190], G: [530, 190], H: [275, 180]};
+  const EDGES = [['A', 'B'], ['B', 'C'], ['C', 'A'], ['D', 'E'], ['F', 'G'], ['G', 'F'], ['H', 'E']];
+  let roots, mode, plan, k, freed, color, copied, rc, msg;
+  const reach = () => { const seen = [], st = Object.values(roots).filter(Boolean); const out = n => EDGES.filter(e => e[0] === n).map(e => e[1]);
+    if (mode === 'cp') { const q = st.slice(); q.forEach(n => { if (!seen.includes(n)) seen.push(n); }); for (let i = 0; i < seen.length; i++) out(seen[i]).forEach(m => { if (!seen.includes(m)) seen.push(m); }); return seen; }
+    while (st.length) { const n = st.pop(); if (seen.includes(n)) continue; seen.push(n); out(n).slice().reverse().forEach(m => st.push(m)); } return seen; };
+  const reset = (keepRoots) => { mode = sel.value; if (!keepRoots) roots = {x: 'A', y: 'D'}; k = 0; freed = new Set(); color = {}; copied = []; rc = {};
+    if (mode === 'rc') { Object.keys(POS).forEach(n => rc[n] = 0); Object.values(roots).forEach(n => n && rc[n]++); EDGES.forEach(e => rc[e[1]]++); Object.keys(POS).forEach(n => { if (!rc[n]) { freed.add(n); EDGES.filter(e => e[0] === n).forEach(e => rc[e[1]]--); } }); msg = '引用计数下，每个对象上的数字是“有几个箭头指着我”。H 没有人指着，早就被收回了。点“y 不要了”。'; }
+    else { plan = reach(); msg = mode === 'ms' ? '点“下一步”：从根 x、y 出发，一个一个打记号。' : '点“下一步”：从根出发，把够得着的一个一个搬到下面“新的一半”。'; }
+    draw(); };
+  const draw = () => {
+    let h = '<defs><marker id="gcah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--ink-2)"/></marker></defs>';
+    const R = 24;
+    const line = (x1, y1, x2, y2, dim, bend) => { const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L; const b = bend || 0; const sx = x1 + ux * R, sy = y1 + uy * R, ex = x2 - ux * (R + 3), ey = y2 - uy * (R + 3), mx = (sx + ex) / 2 - uy * b, my = (sy + ey) / 2 + ux * b;
+      return '<path d="M' + sx + ',' + sy + ' Q' + mx + ',' + my + ' ' + ex + ',' + ey + '" fill="none" stroke="var(--ink-2)" stroke-width="1.5" opacity="' + (dim ? .25 : 1) + '" marker-end="url(#gcah)"/>'; };
+    Object.entries(roots).forEach(([r, n], i) => { const x = r === 'x' ? 90 : 390; h += '<rect x="' + (x - 18) + '" y="6" width="36" height="22" rx="4" fill="var(--paper-2)" stroke="var(--ter)"/>' + txt(x, 22, '根 ' + r, {s: 12, c: 'var(--ter)', halo: false}); if (n) h += line(x, 28 - R + 4, POS[n][0], POS[n][1], false); });
+    EDGES.forEach(([a, b]) => { const two = EDGES.some(e => e[0] === b && e[1] === a); h += line(POS[a][0], POS[a][1], POS[b][0], POS[b][1], freed.has(a), two ? 14 : 0); });
+    Object.entries(POS).forEach(([n, [x, y]]) => { const gone = freed.has(n), c = color[n];
+      h += '<circle cx="' + x + '" cy="' + y + '" r="' + R + '" fill="' + (c === 'black' ? 'var(--ink-2)' : c === 'gray' ? 'var(--hl)' : 'var(--card)') + '" stroke="' + (gone ? 'var(--rule)' : 'var(--main)') + '" stroke-width="1.8" opacity="' + (gone ? .35 : 1) + '"/>';
+      h += txt(x, y + 5, n, {s: 15, w: true, halo: false, c: c === 'black' ? 'var(--paper)' : 'var(--ink)'});
+      if (gone) h += '<path d="M' + (x - 16) + ',' + (y - 16) + 'L' + (x + 16) + ',' + (y + 16) + 'M' + (x + 16) + ',' + (y - 16) + 'L' + (x - 16) + ',' + (y + 16) + '" stroke="var(--red)" stroke-width="2"/>';
+      if (mode === 'rc') h += txt(x + 22, y - 18, String(Math.max(0, rc[n])), {s: 12, c: 'var(--red)', w: true}); });
+    if (mode === 'cp') { h += txt(16, 262, '新的一半：', {s: 12, a: 'start', c: 'var(--ink-3)'}); copied.forEach((n, i) => { h += '<rect x="' + (92 + i * 46) + '" y="246" width="40" height="26" rx="4" fill="var(--hl)" stroke="var(--main)"/>' + txt(112 + i * 46, 264, n, {s: 13, w: true, halo: false}); }); }
+    svg.innerHTML = h; say.textContent = msg;
+  };
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x;
+    if (x === 'reset') return reset(false);
+    if (x === 'drop') { if (!roots.y) return; if (mode === 'rc') { roots.y = null; const dec = n => { rc[n]--; if (rc[n] === 0) { freed.add(n); EDGES.filter(e => e[0] === n).forEach(e => dec(e[1])); } }; dec('D');
+        msg = 'y 不要了：D 的计数变成 0，马上收回；D 指着的 E 也跟着变成 0，收回。可是 F 和 G 互相指着，计数都是 1，谁也够不着它们，却永远收不回：这就是环。'; draw(); return; }
+      roots.y = null; reset(true); msg = 'y 不要了。现在只有根 x。点“下一步”重新回收。'; draw(); return; }
+    if (mode === 'rc') { msg = '引用计数不用“回收一遍”：计数变成 0 的那一刻就收了。点“y 不要了”试试。'; draw(); return; }
+    if (k < plan.length) { const n = plan[k++];
+      if (mode === 'ms') { color[n] = 'black'; msg = '标记 ' + n + '（第 ' + k + ' 个）。' + (k === plan.length ? '能到达的都标完了，点“下一步”清除。' : ''); }
+      else { copied.push(n); color[n] = 'gray'; msg = '把 ' + n + ' 搬到新的一半（第 ' + k + ' 个）。先搬根直接指着的，再按顺序检查每个搬过去的对象指着谁：宽度优先。'; } }
+    else if (k === plan.length) { k++; Object.keys(POS).forEach(n => { if (!plan.includes(n)) freed.add(n); });
+      msg = (mode === 'ms' ? '清除：扫一遍整个仓库，没记号的 ' : '旧的一半整个作废：没被搬走的 ') + [...freed].join('、') + ' 都收回了。' + (freed.has('F') ? 'F 和 G 虽然互相指着，但从根够不着，照样收回。' : ''); }
+    draw(); });
+  sel.addEventListener('change', () => reset(false));
+  reset(false);
+});
+dev('#gcBarFig', fig => {
+  const box = $('[data-k="bars"]', fig), say = $('.say', fig); let m = 'work';
+  const draw = () => { const G = LANG3.gc, mx = Math.max(...G.map(g => g[m]));
+    box.innerHTML = G.map(g => '<div><span>' + g.name + '</span><i class="' + (g.name === '分代' ? 't' : '') + '" style="width:' + (g[m] / mx * 100) + '%"></i><b>' + g[m] + '</b></div>').join('');
+    const rc = G[0];
+    say.textContent = m === 'work' ? '引用计数每次改指针都要加一减一，总的活最多；复制只搬活的，比标记—清除少；分代只回收新生区，最少。另外，引用计数在程序结束时还有 ' + rc.left + ' 个对象收不回来（环）。'
+      : '引用计数一次最多只连锁收回 ' + rc.pause + ' 个对象，停顿最短；标记—清除要扫整个仓库，停得最久；分代每次只收一小块，停顿也很短。'; };
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; m = b.dataset.m; $$('[data-m]', fig).forEach(x => x.classList.toggle('on', x === b)); draw(); });
+  draw();
+});
+
+/* ---------- 第十九章：切成基本块；窥孔前后 ---------- */
+/* 画一张控制流图：blocks = [{k, label, code: [行], succ: [块号]}] */
+function cfgSvg(svg, blocks, opt){
+  opt = opt || {}; const W = 250, LH = 17, X = 14;
+  let y = 10; const pos = {};
+  blocks.forEach(b => { const h = 22 + Math.max(1, b.code.length) * LH; pos[b.k] = {y, h}; y += h + 22; });
+  const H = y + 4; let lane = 0;
+  let s = '<defs><marker id="cfgah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--ink-2)"/></marker></defs>';
+  blocks.forEach(b => { const p = pos[b.k]; const hi = opt.hi && opt.hi(b);
+    s += '<rect x="' + X + '" y="' + p.y + '" width="' + W + '" height="' + p.h + '" rx="5" fill="' + (hi ? 'var(--hl)' : 'var(--card)') + '" stroke="var(--main)" stroke-width="1.4"/>';
+    s += txt(X + 8, p.y + 15, 'B' + b.k + (b.label ? '（' + b.label + '）' : '') + (opt.note ? opt.note(b) : ''), {s: 12, a: 'start', w: true, c: 'var(--main)', halo: false});
+    b.code.forEach((l, i) => { s += txt(X + 10, p.y + 31 + i * LH, esc(l.length > 30 ? l.slice(0, 29) + '…' : l), {s: 11.5, a: 'start', mono: true, halo: false}); });
+    b.succ.forEach(t => { const q = pos[t];
+      if (t === b.k + 1) s += '<path d="M' + (X + 40) + ',' + (p.y + p.h) + ' L' + (X + 40) + ',' + (q.y - 2) + '" stroke="var(--ink-2)" stroke-width="1.4" marker-end="url(#cfgah)"/>';
+      else { lane++; const lx = X + W + 10 + (lane % 6) * 11, y1 = p.y + p.h - 8, y2 = q.y + 10, back = t <= b.k;
+        s += '<path d="M' + (X + W) + ',' + y1 + ' L' + lx + ',' + y1 + ' L' + lx + ',' + y2 + ' L' + (X + W + 2) + ',' + y2 + '" fill="none" stroke="' + (back ? 'var(--red)' : 'var(--ink-2)') + '" stroke-width="1.4" marker-end="url(#cfgah)"/>'; } }); });
+  const Wt = X + W + 10 + 6 * 11 + 10;
+  svg.setAttribute('viewBox', '0 0 ' + Wt + ' ' + H); svg.style.maxWidth = Wt + 'px'; svg.style.width = '100%';
+  svg.innerHTML = s;
+}
+dev('#leaderFig', fig => {
+  const code = LANG3.cfgCode, codeB = $('[data-k="code"]', fig), svg = $('svg', fig), say = $('.say', fig);
+  const rule1 = new Set([0]), rule2 = new Set(), rule3 = new Set();
+  code.forEach((l, i) => { if (/:$/.test(l)) rule2.add(i); if (/^(goto|if|return)/.test(l) && i + 1 < code.length) rule3.add(i + 1); });
+  let k = 0;
+  const draw = () => {
+    const lead = new Set([...(k >= 1 ? rule1 : []), ...(k >= 2 ? rule2 : []), ...(k >= 3 ? rule3 : [])]);
+    const newly = k === 1 ? rule1 : k === 2 ? rule2 : k === 3 ? rule3 : new Set();
+    codeB.innerHTML = code.map((l, i) => '<div' + (newly.has(i) ? ' class="hi"' : '') + '><span class="a">' + (lead.has(i) ? '★ ' : '  ') + String(i).padStart(2) + '  </span>' + (/:$/.test(l) ? '<span class="lb">' + esc(l) + '</span>' : '    ' + esc(l)) + '</div>').join('');
+    if (k >= 4) cfgSvg(svg, LANG3.cfg); else { svg.innerHTML = ''; svg.setAttribute('viewBox', '0 0 10 10'); }
+    say.textContent = ['点“下一条规则”。', '规则一：整个函数的第一行是首领。', '规则二：每个标号是首领，因为别处可能跳到这里。', '规则三：每条 goto、if、return 的下一行是首领。现在一共 ' + lead.size + ' 个首领（★）。', '从一个首领到下一个首领之前是一块，一共 ' + LANG3.cfg.length + ' 块。红色的箭头往回指：那是 while 循环。'][k];
+  };
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; k = b.dataset.x === 'reset' ? 0 : Math.min(4, k + 1); draw(); });
+  draw();
+});
+dev('#peepFig', fig => {
+  const codeB = $('[data-k="code"]', fig), kvb = $('.kv', fig), say = $('.say', fig);
+  const D = LANG3.peep;
+  codeB.innerHTML = D.map(([t, l]) => '<div style="' + (t < 0 ? 'text-decoration:line-through;color:var(--red)' : t > 0 ? 'color:var(--l1)' : '') + '">' + (t < 0 ? '− ' : t > 0 ? '+ ' : '  ') + esc(l).replace(/(;.*)$/, '<span class="c">$1</span>') + '</div>').join('');
+  const del = D.filter(x => x[0] < 0).length, add = D.filter(x => x[0] > 0).length;
+  kv(kvb, [['删掉', del + ' 行'], ['新加', add + ' 行'], ['SAMPLE 在小芯上', LANG3.progs.SAMPLE.steps + ' → ' + LANG3.progs.SAMPLE.steps19 + ' 条']]);
+  say.textContent = '看被删掉的那几行：有的是“刚存进去又读出来”，有的是“r4 里已经是这个地址了”，有的是“跳到紧挨着的下一行”。fib 被调用 276 次，每次省下几条，加起来就是几百条。';
+});
+
+/* ---------- 第二十章：一轮一轮地传；三种分析的样子 ---------- */
+function dfSolve(F, kind){
+  const B = F.blocks, fwd = kind !== 'live';
+  const defsOf = {}; B.forEach(b => b.ins.forEach((x, i) => x.d.forEach(v => (defsOf[v] = defsOf[v] || []).push(v + '@B' + b.k + '.' + i))));
+  const allE = new Set(); B.forEach(b => b.ins.forEach(x => { if (x.e) allE.add(x.e[1] + ' ' + x.e[0] + ' ' + x.e[2]); }));
+  const transfer = (b, inp) => { let cur = new Set(inp);
+    if (kind === 'live') { for (let i = b.ins.length - 1; i >= 0; i--) { const x = b.ins[i]; x.d.forEach(v => cur.delete(v)); x.u.forEach(v => cur.add(v)); } return cur; }
+    b.ins.forEach((x, i) => {
+      if (kind === 'reach') x.d.forEach(v => { cur = new Set([...cur].filter(t => !t.startsWith(v + '@'))); cur.add(v + '@B' + b.k + '.' + i); });
+      else { if (x.e) { const key = x.e[1] + ' ' + x.e[0] + ' ' + x.e[2]; if (!x.e.slice(1).includes(x.s.split(' = ')[0])) cur.add(key); }
+        const d = x.s.includes(' = ') && !x.s.startsWith('if') ? x.s.split(' = ')[0] : null; if (d) cur = new Set([...cur].filter(e => !e.split(' ').filter((_, k) => k !== 1).includes(d))); } });
+    return cur; };
+  const init = kind === 'avail' ? allE : new Set();
+  const entry = kind === 'reach' ? new Set(F.params.map(p => p + '@入口')) : new Set();
+  const IN = {}, OUT = {}; B.forEach(b => { IN[b.k] = new Set(init); OUT[b.k] = new Set(init); });
+  const hist = [{IN: JSON.parse(JSON.stringify(Object.fromEntries(B.map(b => [b.k, [...IN[b.k]]])))), OUT: Object.fromEntries(B.map(b => [b.k, [...OUT[b.k]]])), changed: []}];
+  const meet = xs => { if (!xs.length) return new Set(); if (kind === 'avail') return new Set([...xs[0]].filter(e => xs.every(s => s.has(e)))); return new Set(xs.flatMap(s => [...s])); };
+  const eq = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
+  let changed = true, rounds = 0;
+  while (changed && rounds < 20) { changed = false; rounds++; const ch = [];
+    (fwd ? B : B.slice().reverse()).forEach(b => {
+      if (fwd) { const i = b.pred.length ? meet(b.pred.map(p => OUT[p])) : new Set(entry); const o = transfer(b, i); if (!eq(i, IN[b.k]) || !eq(o, OUT[b.k])) { IN[b.k] = i; OUT[b.k] = o; changed = true; ch.push(b.k); } }
+      else { const o = b.succ.length ? meet(b.succ.map(s => IN[s])) : new Set(entry); const i = transfer(b, o); if (!eq(i, IN[b.k]) || !eq(o, OUT[b.k])) { IN[b.k] = i; OUT[b.k] = o; changed = true; ch.push(b.k); } } });
+    hist.push({IN: Object.fromEntries(B.map(b => [b.k, [...IN[b.k]]])), OUT: Object.fromEntries(B.map(b => [b.k, [...OUT[b.k]]])), changed: ch}); }
+  return {hist, rounds};
+}
+dev('#flowFig', fig => {
+  const F = LANG3.flow, sel = $('select', fig), srcB = $('[data-k="src"]', fig), svg = $('svg', fig), say = $('.say', fig);
+  srcB.innerHTML = daoHighlight(F.src);
+  let R, k;
+  const fmt = a => '{' + a.slice().sort().map(x => x.replace(/@B(\d+)\.(\d+)/, '@B$1')).join(', ') + '}';
+  const reset = () => { R = dfSolve(F, sel.value); k = 0; draw(); };
+  const draw = () => {
+    const H = R.hist[k];
+    const blocks = F.blocks.map(b => ({k: b.k, label: b.label, code: b.ins.map(x => x.s).concat(['IN  = ' + fmt(H.IN[b.k]), 'OUT = ' + fmt(H.OUT[b.k])]), succ: b.succ}));
+    cfgSvg(svg, blocks, {hi: b => H.changed.includes(b.k)});
+    const last = k === R.hist.length - 1;
+    say.textContent = k === 0 ? '初值：' + (sel.value === 'avail' ? '可用表达式是“一定”类的问题，每块先猜“所有算式都可用”（全集），再往下收。' : '每块先猜空集。') + '点“再传一轮”。'
+      : '第 ' + k + ' 轮：' + (H.changed.length ? '这一轮 B' + H.changed.join('、B') + ' 变了（高亮）。' : '这一轮谁也没变：到了不动点，停。') + (last ? '一共 ' + R.rounds + ' 轮。' : '');
+  };
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; k = b.dataset.x === 'reset' ? 0 : Math.min(R.hist.length - 1, k + 1); draw(); });
+  sel.addEventListener('change', reset);
+  reset();
+});
+dev('#dfQuizFig', fig => {
+  const box = $('[data-k="tbl"]', fig), say = $('.say', fig);
+  const A = [['活跃变量', ['倒着', '并', '空集']], ['到达定值', ['顺着', '并', '空集']], ['可用表达式', ['顺着', '交', '全集']]];
+  const Q = [['往哪个方向传', ['顺着', '倒着']], ['几条路汇到一起时', ['并', '交']], ['开始时每块猜', ['空集', '全集']]];
+  box.innerHTML = '<div class="tbl"><table class="t"><tr><th></th>' + Q.map(q => '<th>' + q[0] + '</th>').join('') + '</tr>' + A.map((a, i) => '<tr><td>' + a[0] + '</td>' + Q.map((q, j) => '<td><select data-i="' + i + '" data-j="' + j + '"><option value="">？</option>' + q[1].map(o => '<option>' + o + '</option>').join('') + '</select></td>').join('') + '</tr>').join('') + '</table></div>';
+  const check = () => { let ok = 0, n = 0, msg = [];
+    $$('select', box).forEach(s => { const i = +s.dataset.i, j = +s.dataset.j; if (!s.value) return; n++; const right = s.value === A[i][1][j]; s.style.color = right ? 'var(--l1)' : 'var(--red)'; if (right) ok++; else msg.push(A[i][0] + '：' + Q[j][0] + '应该是“' + A[i][1][j] + '”'); });
+    say.textContent = n ? '选了 ' + n + ' 格，对了 ' + ok + ' 格。' + (msg.length ? msg[0] + '。' : ok === 9 ? '全对！记住：“可能”的问题用并、从空集长大；“一定”的问题用交、从全集往下收。' : '') : '每格选一个。'; };
+  box.addEventListener('change', check); check();
 });
 
 /* ===== 书房瘦身（_build/slim.js；build.py 自动插进每一本分部的书，别在各书里复制）=====

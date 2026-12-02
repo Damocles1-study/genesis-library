@@ -1,0 +1,201 @@
+<section class="chap" id="c16" data-vol="卷五 · 中">
+  <div class="chead">
+    <div class="big">帧</div>
+    <div>
+      <div class="no">卷五 · 第十六章</div>
+      <h2>栈帧和调用约定</h2>
+      <dl><dt>讲什么</dt><dd>每次调用一张桌子（栈帧）；桌子上放什么；帧指针加偏移找变量；调用约定：谁把什么放在哪儿；小芯的约定；活动记录的组成；静态、栈式、堆式分配；调用者保存和被调用者保存；四种传参方式；嵌套函数的访问链和显示表；arm64 的约定；尾调用；帧指针的去和留；主线第 16 步</dd><dt>装置</dt><dd>栈帧一层一层；调用约定排排队</dd></dl>
+      <div class="crs" data-c="编译 组成 系统"></div>
+      <div class="lvs"><a data-l="1" href="#c16-1">第一层 · 35 分钟</a><a data-l="2" href="#c16-2">第二层 · 60 分钟</a><a data-l="3" href="#c16-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>fib 调用 fib，那两个 n 在小芯的内存里放在哪儿？</span></div>
+    <div class="l"><i class="j">舅</i><span>每调用一次，就在栈上摆一张新桌子，n 放在这张桌子上。第十一章的“盒子”，到了小芯上就是这张桌子。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出一个栈帧里放着哪几样东西，在装置里认出它们。</li>
+      <li><span class="lg lg1">一</span>说出“帧指针加偏移”怎样找到一个变量，为什么每次调用的 n 不会打架。</li>
+      <li><span class="lg lg1">一</span>按顺序说出小芯调用一个函数时，调用者和被调用者各做什么。</li>
+      <li><span class="lg lg2">二</span>画出活动记录，区分控制链和访问链；说出调用者保存和被调用者保存的分工；算出四种传参方式下程序的输出。</li>
+      <li><span class="lg lg3">三</span>说出 x86-64 和 arm64 的调用约定、尾调用、红区，以及为什么 2023 年一些 Linux 发行版又把帧指针加了回来。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c16-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十一章的盒子；《地基》第二十章的栈</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>每次调用一张桌子</h3>
+      <p>第十一章说，每调用一次函数，就开一个新盒子放它的变量。到了小芯上，这个盒子是<b>栈</b>上的一段格子，叫<b>栈帧</b>。可以把它想成一摞桌子里的一张：调用一次，在最上面摆一张新桌子；函数结束，撤掉这张桌子。</p>
+      <p>一张桌子上放着：</p>
+      <ul class="plain">
+        <li><b>参数</b>：调用的人传进来的东西，比如 fib 的 n。</li>
+        <li><b>回去的地址</b>：函数做完以后，要回到调用它的那一条指令的后面。</li>
+        <li><b>上一张桌子在哪儿</b>：撤掉这张桌子以后，要能找回上一张。</li>
+        <li><b>局部变量和临时变量</b>：函数自己的 var，还有编译器的 t1、t2。</li>
+      </ul>
+
+      <h3>帧指针加偏移</h3>
+      <p>小芯用寄存器 r5 指着“我这张桌子”的位置，叫<b>帧指针</b>（fp）。桌子上每样东西离 fp 有固定的距离，叫<b>偏移</b>：fib 的 n 永远在 fp + 2，t1 永远在 fp − 1。所以编译器生成的指令是 <code>LW r1, 2(r5)</code>：“读 fp 往上数 2 格的那个数”。每次调用 fp 都不一样，于是 fib(4) 的 n 和 fib(3) 的 n 住在不同的格子里，不会打架。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《地基》第二十章画过阶乘 fact(3) 的栈：一层一层叠上去，再一层一层撤下来。那是“机器这一头看到的样子”；这一章是编译器怎样安排出这个样子。《调度》里内核切换进程时，要把寄存器存进进程控制块，这里每次调用也要把 r5、r7 存到桌子上，道理一样：别人要用这些寄存器，先把自己的东西收好。</p>
+      </div>
+      <div class="fig" id="frameFig">
+        <div class="fig-label">装置 · 第十六章 · 一</div>
+        <h4>栈帧一层一层</h4>
+        <p class="how">这是主线编译器把 <code>print(fib(3))</code> 编译成的小芯机器码，在网页里的小芯上一条一条跑。右边是栈：每一张桌子标着它属于哪一次调用。点“跑到下一次调用或返回”最省事，也可以一条一条走。</p>
+        <div class="row"><button class="btn pri" data-x="call">跑到下一次调用或返回</button><button class="btn" data-x="step">走一条</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="regs" data-k="regs"></div>
+        <div class="grid2"><div class="asm" data-k="code" style="max-height:24em;overflow:auto"></div><div class="asm" data-k="stack" style="max-height:24em;overflow:auto"></div></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>调用约定</h3>
+      <p>调用一个函数，是两个人的接力：<b>调用者</b>（比如 main）和<b>被调用者</b>（比如 fib）。他们要事先说好：参数放在哪儿？返回值放在哪儿？哪些寄存器谁来保管？这些规矩叫<b>调用约定</b>。小芯的约定（本书自己定的）：</p>
+      <ol class="plain">
+        <li>调用者：把参数从<b>最后一个到第一个</b>依次压进栈（这样第一个参数离被调用者的 fp 最近）。</li>
+        <li>调用者：<code>CALL f</code>，小芯把“回去的地址”放进 r7，跳到 f。</li>
+        <li>被调用者：<code>PUSH r7</code>（存好回去的地址），<code>PUSH r5</code>（存好上一张桌子的位置）。</li>
+        <li>被调用者：<code>MOV r5, r6</code>，现在的栈顶就是新桌子的 fp；再把 r6 往下挪，留出放局部变量的地方。</li>
+        <li>被调用者：干活。要交回的值放进 r1。</li>
+        <li>被调用者：<code>MOV r6, r5</code>、<code>POP r5</code>、<code>POP r7</code>、<code>RET</code>：撤桌子，回去。</li>
+        <li>调用者：把参数弹掉，从 r1 拿走结果。</li>
+      </ol>
+      <div class="fig" id="ccFig">
+        <div class="fig-label">装置 · 第十六章 · 二</div>
+        <h4>调用约定排排队</h4>
+        <p class="how">下面的步骤被打乱了。按调用发生的先后，一个一个点它们。点错了会告诉你为什么。</p>
+        <div class="row" data-k="ops"></div>
+        <div class="asm" data-k="done"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="lang-t16a">
+        <div class="th"><b>画一摞桌子</b></div>
+        <div class="tb"><p>在纸上画出 fib(3) 正在调用 fib(1) 的那一刻，栈上有哪几张桌子（main 的、fib(3) 的、fib(2) 的、fib(1) 的），每张写上 n 是几、回去的地址回到哪个函数。然后在装置一里点“跑到下一次调用或返回”，找到这一刻，对一对。</p></div>
+      </div>
+      <div class="pass" data-id="lang-q16a">
+        <div class="qq" data-a="1"><p>栈帧里不放哪一样？</p><ol><li>参数</li><li>别的函数的局部变量</li><li>回去的地址</li></ol><p class="ex">每张桌子只放自己的东西。</p></div>
+        <div class="qq" data-in="r5|fp"><p>小芯里哪个寄存器是帧指针？</p><p class="ex">r5，也写作 fp。</p></div>
+        <div class="qq" data-a="0"><p>fib(4) 和 fib(3) 的 n 为什么不会打架？</p><ol><li>两次调用的 fp 不一样，n 住在不同的格子里</li><li>它们是同一个 n</li><li>小芯有两个 n 寄存器</li></ol><p class="ex">fp + 2 是同一个偏移，fp 不同。</p></div>
+        <div class="qq" data-a="2"><p>小芯的函数把返回值放在哪儿？</p><ol><li>栈顶</li><li>r7</li><li>r1</li></ol><p class="ex">本书的约定：r1。</p></div>
+        <div class="qq" data-a="1"><p>为什么被调用者一开始要 PUSH r7？</p><ol><li>为了加快速度</li><li>它自己再调用别的函数时，CALL 会把 r7 盖掉</li><li>r7 是参数</li></ol><p class="ex">先存好回去的地址。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c16-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 运行时存储组织</span><span class="tm">约 60 分钟</span><span class="sum">存储的划分；静态、栈式、堆式分配；活动记录和活动树；调用序列和返回序列的分工；调用者保存和被调用者保存；四种参数传递方式和一道典型题；嵌套函数的访问链和显示表；变长数据；用 lldb 看 arm64 的栈帧。</span></div>
+    <div class="lyb">
+      <h3>存储的划分</h3>
+      <p>一个运行中的程序的内存通常分成：代码、静态数据（全局变量、常量）、栈（活动记录）、堆（动态分配）。<b>静态分配</b>：编译时就定好地址（全局变量；早期 Fortran 连局部变量都是静态的，所以不支持递归）。<b>栈式分配</b>：活动记录随调用压栈、随返回弹栈，支持递归。<b>堆式分配</b>：生存期不和调用嵌套的数据（第十二章的闭包、new 出来的数组），第十八章讲回收。小芯上的划分：代码和全局变量从 0 开始，堆从 8000 往上，栈从 F000 往下，F000 以上是屏幕和设备（《芯》第二十三章）。</p>
+      <h3>活动记录</h3>
+      <p>过程的一次执行叫一次<b>活动</b>，所有活动构成<b>活动树</b>（主线第 16 步打印的 fib(4) 的那棵）；控制栈上的内容正好是活动树里从根到当前结点的一条路。<b>活动记录</b>的一般组成：实际参数、返回值、<b>控制链</b>（指向调用者的活动记录，即保存的旧 fp）、<b>访问链</b>（嵌套函数用，见下）、保存的机器状态（返回地址、寄存器）、局部数据、临时变量。哪一部分放在哪儿，由调用约定决定。</p>
+      <h3>分工</h3>
+      <p>原则：调用者知道的事（参数）由调用者做；只有被调用者知道的事（局部变量有多少）由被调用者做；调用序列的代码在每个调用点都出现一次，被调用者的序言只出现一次，所以尽量让被调用者多做事，代码更短。<b>寄存器</b>分成两类：<b>调用者保存</b>（被调用者可以随便用，调用者若在调用之后还要用，就自己先存起来；小芯的 r1—r4）和<b>被调用者保存</b>（被调用者要用就得先存、返回前恢复；小芯的 r5、r6，以及存在帧里的 r7）。第二十三章分配寄存器时，这个分工会决定“跨过调用还活着的变量放哪种寄存器”。</p>
+      <h3>参数传递</h3>
+      <ul class="plain">
+        <li><b>传值</b>：把实参的值复制给形参（C、岛语的整数）。</li>
+        <li><b>传地址（引用）</b>：把实参的地址传过去，形参是实参的别名（C++ 的 <code>&amp;</code>、Pascal 的 var；岛语的数组其实也是传地址）。</li>
+        <li><b>传值结果</b>（复制—恢复）：进入时复制进来，返回时再复制回去（Ada 的 in out 对小对象常这样做）。</li>
+        <li><b>传名</b>：每次用到形参时，重新计算实参的表达式（Algol 60；实现成一个小函数“thunk”）。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+<pre class="code">procedure p(x, y) { x = x + 1; y = y + x; }
+a = 1;  p(a, a);  print(a);</pre>
+        <p>分别按传值、传地址、传值结果（返回时从左到右复制回去）、传名，写出打印的结果。</p>
+        <details><summary>看解答</summary><div>
+          <p>传值：x、y 是 a 的两份拷贝，a 不变，打印 1。</p>
+          <p>传地址：x 和 y 都是 a 的别名。x = x + 1 让 a 变成 2；y = y + x 是 a = 2 + 2，打印 4。</p>
+          <p>传值结果：x = 1、y = 1 复制进来；x 变 2，y = 1 + 2 = 3；返回时先把 x 复制回 a（a = 2），再把 y 复制回 a（a = 3），打印 3。（如果规定从右到左复制回去，就是 2：这正是传值结果的坑。）</p>
+          <p>传名：每次用 x、y 都是在用 a 本身，和传地址一样，打印 4。传名和传地址在实参是带下标的数组元素时才会不同（i 变了，<code>a[i]</code> 指的就是另一格，著名的“詹森装置”）。</p>
+        </div></details>
+      </div>
+      <h3>嵌套函数的非局部变量</h3>
+      <p>Pascal 允许函数里套函数，里面的函数要访问外面函数的局部变量，而外面那个函数的活动记录不一定就是调用者（可能隔了好几层递归）。办法：<b>访问链</b>（静态链）：每个活动记录多存一个指针，指向“写着它的那个函数”最近一次活动的记录；访问往外数第 <i>k</i> 层的变量，就沿访问链走 <i>k</i> 步。<b>显示表</b>（display）：用一个数组 d[i] 直接指向嵌套深度为 i 的当前活动记录，一步到位，代价是调用和返回时要维护这个数组。第十二章的闭包是“访问链 + 帧可能比调用活得久”。</p>
+      <p><b>变长数据</b>：大小到运行时才知道的局部数组（C99 的变长数组、<code>alloca</code>），放在帧的末尾，帧里只存一个指向它的指针，这样其他变量的偏移仍然是编译时常数。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：arm64 的栈帧</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+<pre class="code">int fib(int n) { return n &lt; 2 ? n : fib(n - 1) + fib(n - 2); }
+int main(void) { return fib(5); }</pre>
+<pre class="sh">% clang -O0 -S fib.c -o - | head -30
+% clang -O0 -g fib.c -o fib &amp;&amp; lldb ./fib
+(lldb) b fib if n == 1
+(lldb) run
+(lldb) bt
+(lldb) frame variable
+(lldb) register read fp sp lr</pre>
+          <p>汇编开头的 <code>stp x29, x30, [sp, #-32]!</code> 和 <code>mov x29, sp</code> 就是小芯的“PUSH r7、PUSH r5、MOV r5, r6”：arm64 的 x29 是帧指针，x30 是链接寄存器（返回地址），参数和返回值放在 x0—x7 和 x0（AAPCS64，《地基》第二十章）。<code>bt</code> 列出的每一行，就是沿着帧指针链往回走的一张桌子。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么递归太深会“栈溢出”？怎样不改算法就让它能跑更深？</p>
+        <details><summary>看要点</summary><div><p>每次调用占一个栈帧，栈的大小有上限（macOS 主线程默认 8 MB，其他线程常是 512 KB，《地基》第二十章），递归深度乘以帧大小超过上限就越过了栈底的保护页，触发段错误。办法：调大栈（<code>ulimit -s</code>、创建线程时指定栈大小）；减小帧（少用大的局部数组）；把尾递归写成循环，或依赖编译器的尾调用优化（第三层）；用显式的栈把递归改成迭代（《链与树》第七章）。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q16b">
+        <div class="qq" data-a="1"><p>控制链指向？</p><ol><li>写着这个函数的外层函数的活动记录</li><li>调用者的活动记录</li><li>全局数据</li></ol><p class="ex">访问链才指向外层函数。</p></div>
+        <div class="qq" data-a="2"><p>小芯的 r1—r4 属于？</p><ol><li>被调用者保存</li><li>都不是</li><li>调用者保存</li></ol><p class="ex">被调用者可以随便用。</p></div>
+        <div class="qq" data-in="3"><p>典型题按传值结果（从左到右复制回去）打印几？</p><p class="ex">先 a = 2，再 a = 3。</p></div>
+        <div class="qq" data-a="0"><p>为什么早期 Fortran 不支持递归？</p><ol><li>局部变量是静态分配的，每个函数只有一份</li><li>它没有栈指针寄存器</li><li>它不允许函数调用</li></ol><p class="ex">递归需要每次调用一份新的局部变量。</p></div>
+        <div class="qq" data-a="1"><p>显示表相比访问链的好处是？</p><ol><li>省内存</li><li>访问外层变量一步到位</li><li>不需要维护</li></ol><p class="ex">代价是调用和返回时维护数组。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c16-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实的调用约定</span><span class="tm">约 15 分钟</span><span class="sum">x86 上的 cdecl、stdcall；System V 和 Windows 的 x86-64 约定；红区；尾调用和 Scheme 的要求；栈展开和 DWARF；省掉帧指针，又加回来。</span></div>
+    <div class="lyb">
+      <h3>同一颗芯片，好几种约定</h3>
+      <p>32 位 x86 时代，参数都在栈上，但有好几种约定：cdecl（调用者清理参数，支持可变参数，C 的默认）、stdcall（被调用者清理，Windows API）、fastcall（前两个参数放寄存器）。64 位以后统一了不少：Linux 和 macOS 用 System V AMD64（前 6 个整数参数放 rdi、rsi、rdx、rcx、r8、r9），Windows 用自己的约定（前 4 个放 rcx、rdx、r8、r9，还要求调用者在栈上留 32 字节的“影子空间”）。System V 还规定了栈指针下面 128 字节的<b>红区</b>：叶子函数（不再调用别人的函数）可以直接用这块地方，省掉挪动栈指针的两条指令。不同约定的代码互相调用，必须用对约定，否则参数就“对不上”了。</p>
+      <div class="story"><h5>尾调用</h5><p>如果函数的最后一件事是调用另一个函数（<code>return g(x)</code>），它自己的帧已经没用了，可以先撤掉自己的帧再跳过去，于是递归不再越叠越高。1977 年斯蒂尔在《Lambda：终极的 GOTO》里论证了这一点；Scheme 的语言标准<b>要求</b>实现必须做到“正确的尾调用”，于是循环可以全部写成递归。C 编译器在优化时常常做尾调用优化，但不保证；Python 的作者则明确拒绝了它，理由之一是会让出错时的调用栈看不清。</p></div>
+      <h3>帧指针的去和留</h3>
+      <p>有了帧指针，调试器和性能分析工具沿着帧指针链就能列出调用栈。2000 年代起，x86-64 上的编译器默认在优化时省掉帧指针（<code>-fomit-frame-pointer</code>），多出一个通用寄存器，调用栈改用 DWARF 调用帧信息（<code>.eh_frame</code>）来展开，C++ 的异常处理也靠它。可这种展开又慢又复杂，性能分析常常拿不到完整的调用栈。2023 年起，Fedora 和 Ubuntu 等发行版重新默认开启帧指针，认为那一点点性能损失换来可靠的性能分析是值得的。苹果的 arm64 平台则一直要求保留帧指针。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>龙书第七章（运行时环境）；A. W. Appel,《现代编译原理》第六章（活动记录）。</li>
+          <li>System V Application Binary Interface, AMD64 Architecture Processor Supplement；Arm, <i>Procedure Call Standard for the Arm 64-bit Architecture</i>；Apple, “Writing ARM64 code for Apple platforms”。</li>
+          <li>G. L. Steele, “Debunking the ‘Expensive Procedure Call’ Myth, or, Procedure Call Implementations Considered Harmful, or, Lambda: The Ultimate GOTO”, 1977。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q16c">
+        <div class="qq" data-a="1"><p>System V AMD64 约定的前 6 个整数参数放在？</p><ol><li>栈上</li><li>寄存器里</li><li>堆上</li></ol><p class="ex">rdi、rsi、rdx、rcx、r8、r9。</p></div>
+        <div class="qq" data-a="0"><p>红区是给谁用的？</p><ol><li>叶子函数，可以不挪栈指针直接用</li><li>操作系统</li><li>异常处理</li></ol><p class="ex">栈指针下面 128 字节。</p></div>
+        <div class="qq" data-a="2"><p>为什么 2023 年起一些发行版重新默认保留帧指针？</p><ol><li>为了更快</li><li>为了兼容 32 位</li><li>让性能分析能可靠地拿到调用栈</li></ol><p class="ex">一点点性能换可观测性。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="16">
+    <div class="mh"><b>主线 · 第 16 步</b><span>栈帧</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>Frame：参数、局部变量、临时变量和数组在帧里的偏移；小芯的调用约定；活动树</i></p>
+      <p><code>Frame</code> 给每个函数的每个名字算出离帧指针 r5 的偏移：参数在 fp+2 起往上，局部变量、临时变量和数组在 fp−1 起往下；数组占一整段。本书给小芯定的调用约定：参数从最后一个到第一个压栈，CALL 把返回地址放进 r7；被调用者 PUSH r7、PUSH r5、MOV r5, r6、挪出局部变量的地方；结果放 r1。<code>activation_tree</code> 用三地址码解释器跑 fib(4)，打出每一次调用。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 dao.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>把调用约定改成“前两个参数放 r1、r2，其余压栈”，算一算 SAMPLE 能省多少条 PUSH；给 <code>Frame</code> 加上对齐和“同一时刻不会同时活着的变量共用一格”（要等第 20 步的活跃变量）。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>栈帧 <span class="en" data-say="stack frame">stack frame</span></b>一次调用在栈上占的那一段：参数、返回地址、局部变量。</div>
+    <div data-l="1"><b>帧指针 <span class="en" data-say="frame pointer">frame pointer</span></b>指着当前栈帧的寄存器，小芯是 r5。</div>
+    <div data-l="1"><b>返回地址 <span class="en" data-say="return address">return address</span></b>函数做完要回到的那条指令的地址。</div>
+    <div data-l="1"><b>调用约定 <span class="en" data-say="calling convention">calling convention</span></b>调用者和被调用者事先说好的分工。</div>
+    <div data-l="2"><b>活动记录 <span class="en" data-say="activation record">activation record</span></b>一次活动需要的全部信息，就是栈帧。</div>
+    <div data-l="2"><b>访问链 <span class="en" data-say="access link">access link</span></b>指向外层函数活动记录的指针。</div>
+    <div data-l="2"><b>调用者保存 <span class="en" data-say="caller saved">caller-saved</span></b>调用之后还要用就得调用者自己先存的寄存器。</div>
+    <div data-l="3"><b>尾调用 <span class="en" data-say="tail call">tail call</span></b>函数最后一件事是调用别人，可以先撤掉自己的帧。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>每次调用一张桌子；变量在 fp 加某个偏移的地方；调用是接力：参数、CALL、存 r7 和 r5、挪栈、干活、撤桌子、RET。</div>
+    <div><i>第二层带走</i>静态、栈式、堆式；活动记录里的控制链和访问链；被调用者多干活代码更短；传值、传地址、传值结果、传名。</div>
+    <div><i>第三层带走</i>同一颗芯片可以有好几种约定；红区和尾调用省掉几条指令；帧指针换来可靠的调用栈。</div>
+  </div>
+</section>

@@ -1,0 +1,210 @@
+<section class="chap" id="c20" data-vol="卷六 · 存">
+  <div class="chead">
+    <div class="big">流</div>
+    <div>
+      <div class="no">卷六 · 第二十章</div>
+      <h2>数据流分析</h2>
+      <dl><dt>讲什么</dt><dd>在整张流图上问问题；活跃变量：这个值以后还用吗；到达定值：这个值从哪儿来；可用表达式：这个算式算过了吗；顺着箭头传、反复传，直到不再变化（不动点）；方向和交汇；格和单调性；赋了值却没人用的警告；静态分析工具；主线第 20 步</dd><dt>装置</dt><dd>一轮一轮地传；三种分析的样子</dd></dl>
+      <div class="crs" data-c="编译 结构 形式"></div>
+      <div class="lvs"><a data-l="1" href="#c20-1">第一层 · 35 分钟</a><a data-l="2" href="#c20-2">第二层 · 60 分钟</a><a data-l="3" href="#c20-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>上一章只在一块里面整理。块和块之间呢？比如循环前算过的东西，循环里还能不能用？</span></div>
+    <div class="l"><i class="j">舅</i><span>那就得在整张流图上问问题。办法只有一个：把消息顺着箭头传来传去，一直传到大家都不再改口为止。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出“活跃变量”“到达定值”“可用表达式”这三个问题各在问什么。</li>
+      <li><span class="lg lg1">一</span>跟着装置一轮一轮传消息，说出为什么最后一定会停下来。</li>
+      <li><span class="lg lg2">二</span>写出三种分析的 gen/kill、方向、交汇运算和初值，手算一张流图的活跃变量；说出迭代算法为什么终止、块的顺序怎样影响轮数。</li>
+      <li><span class="lg lg3">三</span>说出基尔代尔的格框架、抽象解释，以及 clang 静态分析器、Infer、Astrée 这些工具做什么。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c20-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：上一章的流图</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>三个问题</h3>
+      <p>站在流图的某一点上，编译器常想知道三件事：</p>
+      <ul class="plain">
+        <li><b>活跃变量</b>：变量 x 的值，以后还会被用到吗？如果不会，它占着的寄存器就可以让给别人（第二十三章），给它赋值的那一句也可能是白干。</li>
+        <li><b>到达定值</b>：此刻 x 的值，可能是哪几句赋值给的？如果只可能是 <code>x = 3</code> 这一句，那 x 就是常量 3（第二十一章）。</li>
+        <li><b>可用表达式</b>：<code>n * 2</code> 是不是在每一条走到这里的路上都已经算过、而且 n 后来没变？如果是，就不用再算一遍（第二十一章）。</li>
+      </ul>
+
+      <h3>顺着箭头传消息</h3>
+      <p>难点在于循环：循环头的答案取决于循环尾，循环尾的答案又取决于循环头。办法是<b>反复地传</b>：</p>
+      <ol class="plain">
+        <li>先给每一块一个最保守的猜测（比如“谁都不活跃”）。</li>
+        <li>按规矩，每一块根据邻居的消息更新自己的答案。活跃变量是<b>倒着</b>传的（“以后用不用”要从后面问回来），到达定值和可用表达式是<b>顺着</b>传的。</li>
+        <li>一轮下来有谁改口了，就再来一轮；没人改口，就停。</li>
+      </ol>
+      <p>最后谁也不改口的那个状态叫<b>不动点</b>。为什么一定会停？因为每一轮，答案只会往一个方向变（集合只会变大，或者只会变小），而集合的大小是有限的，变不了几次就到头了。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>红石线也是这样“传消息”的：拉杆一拉，信号顺着红石一格一格传出去，每格的强度按邻居减一，传到再也没有哪一格变化为止（《一块一块》第九章）。《链与树》第五章倒水的广度优先，也是一圈一圈往外传，传不动了就停。</p>
+      </div>
+      <div class="fig" id="flowFig">
+        <div class="fig-label">装置 · 第二十章 · 一</div>
+        <h4>一轮一轮地传</h4>
+        <p class="how">这是主线第 20 步分析的那个函数。选一种分析，点“再传一轮”，看每一块的 IN（进入这一块时）和 OUT（离开这一块时）怎样变化，直到不再变化。</p>
+        <div class="row"><select aria-label="分析"><option value="live">活跃变量（倒着传）</option><option value="reach">到达定值（顺着传）</option><option value="avail">可用表达式（顺着传）</option></select><button class="btn pri" data-x="step">再传一轮</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="src" data-k="src" style="font-size:12.5px"></div>
+        <div class="scroll-x"><svg class="cv" role="img" aria-label="流图和集合"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>白干的活</h3>
+      <p>有了活跃变量，就能找出“赋了值、以后却再也没人用”的语句。主线第 20 步对那个函数报出了三处：</p>
+<pre class="out">第 12 行：给 k 赋的值以后再也没有用到
+第 13 行：给 k 赋的值以后再也没有用到
+第 5 行：给 unused 赋的值以后再也没有用到</pre>
+      <p>这样的警告能帮你发现写错的地方（是不是本来想用 k？），也是第二十一章删除死代码的依据。</p>
+      <div class="fig" id="dfQuizFig">
+        <div class="fig-label">装置 · 第二十章 · 二</div>
+        <h4>三种分析的样子</h4>
+        <p class="how">每种分析都可以用四个问题描述：往哪个方向传？几条路汇到一起时怎样合（任意一条路成立就算，还是每条路都要成立）？开始时猜什么？为每一格选一个答案。</p>
+        <div data-k="tbl"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="lang-t20a">
+        <div class="th"><b>手算一次活跃变量</b></div>
+        <div class="tb"><p>拿装置一里的函数，在纸上从最后一块往前，算出每一块的 IN 和 OUT（规则：OUT 是所有后继的 IN 合起来；IN = 这一块里“先用后赋值”的变量 + OUT 里这一块没赋值过的变量）。算完和装置的最后一轮对一对。再想一想：B0 的 IN 为什么只有 n？</p></div>
+      </div>
+      <div class="pass" data-id="lang-q20a">
+        <div class="qq" data-a="1"><p>“x 的值以后还会被用到吗”是哪种分析？</p><ol><li>到达定值</li><li>活跃变量</li><li>可用表达式</li></ol><p class="ex">活跃变量。</p></div>
+        <div class="qq" data-a="0"><p>活跃变量是往哪个方向传的？</p><ol><li>倒着传</li><li>顺着传</li><li>不传</li></ol><p class="ex">“以后用不用”要从后面问回来。</p></div>
+        <div class="qq" data-a="2"><p>为什么反复传一定会停下来？</p><ol><li>因为程序很短</li><li>因为有时间限制</li><li>答案只往一个方向变，而集合大小有限</li></ol><p class="ex">变不了几次就到头了。</p></div>
+        <div class="qq" data-a="1"><p>谁也不再改口的状态叫？</p><ol><li>死循环</li><li>不动点</li><li>基本块</li></ol><p class="ex">英文 fixed point。</p></div>
+        <div class="qq" data-in="3"><p>主线第 20 步报出了几处“赋了值却没人用”？</p><p class="ex">两处 k，一处 unused。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c20-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 数据流分析</span><span class="tm">约 60 分钟</span><span class="sum">数据流方程的一般形式；传递函数和 gen/kill；活跃变量、到达定值、可用表达式的方程、方向、交汇和初值；迭代算法和工作表；块的访问顺序；为什么终止；全部路径上的解和不动点解；定值—引用链；一道手算题。</span></div>
+    <div class="lyb">
+      <h3>一般形式</h3>
+      <p>每个基本块 B 有一个<b>传递函数</b> f<sub>B</sub>，描述“经过这一块，信息怎样变化”，通常写成 f(x) = gen<sub>B</sub> ∪ (x − kill<sub>B</sub>)。<b>正向</b>问题：IN[B] = ∧<sub>P 是前驱</sub> OUT[P]，OUT[B] = f<sub>B</sub>(IN[B])；<b>反向</b>问题：OUT[B] = ∧<sub>S 是后继</sub> IN[S]，IN[B] = f<sub>B</sub>(OUT[B])。∧ 是<b>交汇运算</b>：“可能”类问题用并（有一条路成立就算），“一定”类问题用交（每条路都要成立）。主线的 <code>solve(bs, forward, init, entry, transfer, meet)</code> 就是这个框架，三种分析只是参数不同。</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th></th><th>活跃变量</th><th>到达定值</th><th>可用表达式</th></tr>
+          <tr><td>问的是</td><td>变量以后还用吗</td><td>值可能来自哪些赋值</td><td>算式一定已经算过吗</td></tr>
+          <tr><td>方向</td><td>反向</td><td>正向</td><td>正向</td></tr>
+          <tr><td>交汇</td><td>并</td><td>并</td><td>交</td></tr>
+          <tr><td>gen</td><td>use<sub>B</sub>：先用后定值的变量</td><td>B 里每个变量最后一次定值</td><td>B 里算过、之后操作数没被改的算式</td></tr>
+          <tr><td>kill</td><td>def<sub>B</sub>：B 里定值的变量</td><td>别处对同一变量的定值</td><td>操作数在 B 里被改过的算式</td></tr>
+          <tr><td>边界</td><td>出口的 OUT = ∅</td><td>入口的 OUT = ∅（或参数的定值）</td><td>入口的 OUT = ∅</td></tr>
+          <tr><td>内部初值</td><td>∅</td><td>∅</td><td>全集</td></tr>
+        </table>
+      </div>
+      <p>可用表达式的内部初值要取<b>全集</b>：它是“一定”类问题，取交；如果初值取空集，循环头的答案会被循环尾的空集拉成空，得到一个正确但过于保守的解。</p>
+      <h3>迭代算法</h3>
+<pre class="code">for 每个块 B: OUT[B] = 初值（反向问题对 IN 做）
+changed = true
+while changed:
+    changed = false
+    for 每个块 B（正向问题按逆后序，反向问题按后序）:
+        IN[B] = 交汇(前驱的 OUT)；  新 OUT = f_B(IN[B])
+        if 新 OUT ≠ OUT[B]: OUT[B] = 新 OUT; changed = true</pre>
+      <p><b>终止</b>：交汇和传递函数都是<b>单调</b>的（输入变大，输出不会变小），所以每个 OUT 在迭代中只往一个方向变；集合的元素是有限的，变化的次数有上限。<b>块的顺序</b>：按信息流动的方向访问（正向问题用深度优先的逆后序），一轮就能把信息传过很多块，轮数约为“循环嵌套深度 + 2”。主线按块的编号顺序访问，三种分析都在 2 到 3 轮内收敛。工作表算法只重新计算前驱（或后继）变了的块，更快。</p>
+      <p><b>两种解</b>：真正想要的是“对每一条从入口到这一点的路径，沿着路径施加传递函数，再交汇所有路径”（全部路径上的解，MOP）；迭代算出的是方程的最大（或最小）不动点（MFP）。当传递函数满足分配律（gen/kill 形式的都满足）时，两者相等；常量传播这样的非分配问题，不动点解比 MOP 保守。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>对装置一里的函数 f（四个块：B0 初始化、B1 循环头 <code>if i &gt;= n goto L2</code>、B2 循环体、B3 循环后），写出每块的 use 和 def，求活跃变量的 IN 和 OUT。</p>
+        <details><summary>看解答</summary><div>
+          <p>B0：def = {a, b, i, t1, unused}，use = {n}。B1：def = ∅，use = {i, n}。B2：use = {a, b, i}（t2 = a + b 先用 a、b；t3 = i + 1 先用 i），def = {t2, t, a, b, t3, i}。B3：use = {n, a}，def = {t4, k, t5, t6, t7}。</p>
+          <p>从 B3 开始：OUT[B3] = ∅，IN[B3] = {a, n}。B2 的后继是 B1；B1 的后继是 B2、B3。迭代到不动点：IN[B1] = OUT[B1] = IN[B2] = OUT[B2] = {a, b, i, n}，OUT[B0] = {a, b, i, n}，IN[B0] = {n}。和主线的输出一样。IN[B0] 只有 n：函数开头只有参数 n 的值是“有用的”，其余变量都在用之前先被赋值了。</p>
+        </div></details>
+      </div>
+      <h3>定值—引用链</h3>
+      <p>把到达定值细化到每一条语句：对每个“引用”（用到 x 的地方），列出所有能到达它的 x 的“定值”，叫 <b>UD 链</b>；反过来，对每个定值列出它能到达的引用，叫 <b>DU 链</b>。有了它们，常量传播、复制传播都只要沿着链走。第二十二章的静态单赋值形式让每个变量只有一个定值，UD 链就变得一目了然。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：编译器的警告来自数据流分析</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">int f(int n) {
+    int x;
+    int k = n + 1;          // 赋了值，没人用
+    if (n &gt; 0) x = 1;
+    k = 2;
+    return x + k;            // n &lt;= 0 时 x 没有赋值
+}</pre>
+<pre class="sh">% clang -Wall -Wuninitialized -Wsometimes-uninitialized -c w.c
+% clang --analyze w.c</pre>
+          <p>第一条命令会警告 <code>x</code> “may be uninitialized”（某条路上没有定值到达）；第二条运行 clang 的静态分析器，会报告“Value stored to 'k' during its initialization is never read”（活跃变量分析发现的死存储）。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>怎样用数据流分析检测“变量可能在赋值前被使用”？</p>
+        <details><summary>看要点</summary><div><p>在入口处给每个局部变量放一个特殊的“未定义”定值，做到达定值分析；在每个使用点，如果能到达它的定值里含有这个“未定义”，就说明存在一条从入口到这里、途中没有给它赋值的路径，发出“可能未初始化”的警告。也可以用反向的活跃变量：入口处的 IN 里如果有局部变量（不是参数），就说明它可能先用后赋值。注意这是“可能”：那条路径在实际运行中也许永远走不到（比如两个 if 的条件相关），所以会有误报。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q20b">
+        <div class="qq" data-a="2"><p>可用表达式的交汇运算是？</p><ol><li>并</li><li>取第一个</li><li>交</li></ol><p class="ex">每条路都算过才算可用。</p></div>
+        <div class="qq" data-a="0"><p>可用表达式的内部初值为什么取全集？</p><ol><li>取空集会被循环拉成过于保守的解</li><li>为了更快</li><li>没有原因</li></ol><p class="ex">“一定”类问题从最乐观的猜测出发往下收。</p></div>
+        <div class="qq" data-a="1"><p>正向问题按什么顺序访问块收敛最快？</p><ol><li>后序</li><li>深度优先的逆后序</li><li>随机</li></ol><p class="ex">按信息流动的方向。</p></div>
+        <div class="qq" data-a="0"><p>迭代算法为什么终止？</p><ol><li>传递函数单调，集合有限</li><li>流图没有环</li><li>编译器限制了轮数</li></ol><p class="ex">单调 + 有限高度的格。</p></div>
+        <div class="qq" data-in="n"><p>典型题里 IN[B0] = ？（写一个变量名）</p><p class="ex">只有参数 n 是用之前没被赋值的。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c20-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">格、抽象解释、静态分析工具</span><span class="tm">约 20 分钟</span><span class="sum">基尔代尔 1973 年用格统一了数据流分析；单调框架；库索夫妇的抽象解释；赖斯定理和“可靠但不完备”；clang 静态分析器、Infer 和 Astrée。</span></div>
+    <div class="lyb">
+      <h3>格</h3>
+      <p>1973 年，加里·基尔代尔（后来写了 CP/M 操作系统的那位）发表论文，把各种数据流分析统一成一个框架：信息是一个<b>格</b>里的元素，交汇是格的“下确界”，传递函数在格上单调，迭代从顶开始往下走，因为格的高度有限，一定会停在最大不动点上。1977 年卡姆和乌尔曼把它推广成“单调框架”，并给出了收敛速度的分析。这本书里的三种分析，格都是“某个有限集合的所有子集”。</p>
+      <div class="story"><h5>抽象解释</h5><p>同一年，帕特里克和拉迪亚·库索把这件事说得更彻底：程序分析就是在一个<b>抽象</b>的值域上“运行”程序。比如只关心符号的分析，把整数抽象成 {负, 零, 正, 未知}，加法规则变成“正 + 正 = 正，正 + 负 = 未知”。只要抽象和具体之间满足一定的关系（伽罗瓦连接），在抽象域上算出的结论对真实的运行就一定成立（可靠）。由于停机问题和赖斯定理（《算筹》第六章），任何非平凡的程序性质都不可判定，所以静态分析只能二选一：要么可靠但会误报（说“可能有错”，其实没错），要么不误报但会漏报。</p></div>
+      <h3>工具</h3>
+      <ul class="plain">
+        <li><b>clang 静态分析器</b>：沿着程序的路径做符号执行，发现空指针、内存泄漏、死存储，Xcode 的 Analyze 就是它。</li>
+        <li><b>Infer</b>（Facebook，2015 年开源）：基于分离逻辑和双向推理，能分析几百万行的代码，在代码提交时给出空指针和资源泄漏的报告。</li>
+        <li><b>Astrée</b>：基于抽象解释，专门分析嵌入式 C 程序，被用来证明空客 A380 等飞控软件的某些部分没有运行时错误（除以零、溢出、越界）。它追求“可靠”：报出零个告警，就意味着这类错误确实不存在。</li>
+      </ul>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>G. A. Kildall, “A Unified Approach to Global Program Optimization”, POPL 1973；J. B. Kam, J. D. Ullman, “Monotone Data Flow Analysis Frameworks”, 1977。</li>
+          <li>P. Cousot, R. Cousot, “Abstract Interpretation: A Unified Lattice Model for Static Analysis of Programs”, POPL 1977。</li>
+          <li>龙书第九章（机器无关的优化）；F. Nielson, H. R. Nielson, C. Hankin,《程序分析原理》。</li>
+          <li>C. Calcagno 等, “Moving Fast with Software Verification”, 2015（Infer）；B. Blanchet 等, “A Static Analyzer for Large Safety-Critical Software”, PLDI 2003（Astrée）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q20c">
+        <div class="qq" data-a="1"><p>基尔代尔 1973 年的贡献是？</p><ol><li>发明了 SSA</li><li>用格统一了各种数据流分析</li><li>写了第一个编译器</li></ol><p class="ex">迭代从顶往下，停在最大不动点。</p></div>
+        <div class="qq" data-a="0"><p>抽象解释的核心想法是？</p><ol><li>在抽象的值域上“运行”程序</li><li>真的运行程序很多次</li><li>只检查语法</li></ol><p class="ex">比如只关心正负。</p></div>
+        <div class="qq" data-a="2"><p>Astrée 报出零个告警意味着？</p><ol><li>程序没有任何错误</li><li>它没运行</li><li>它检查的那几类运行时错误确实不存在</li></ol><p class="ex">它追求可靠。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="20">
+    <div class="mh"><b>主线 · 第 20 步</b><span>数据流分析</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>solve（通用的迭代求解）；活跃变量、到达定值、可用表达式；“赋了值却没人用”的警告</i></p>
+      <p><code>solve(块, 正向?, 初值, 边界, 传递函数, 交汇)</code> 是一个通用的迭代求解器：一轮一轮更新每块的 IN 和 OUT，直到不再变化。三种分析只是参数不同：活跃变量反向、并；到达定值正向、并；可用表达式正向、交、初值为全集。只分析函数自己的标量变量，数组和全局变量当作内存。<code>warnings</code> 用活跃变量找出赋了值却再也没人用的语句，在示例函数里报出 3 处。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>改成工作表算法，并按逆后序访问块，量一量轮数；加上“非常忙表达式”（反向、交）和常量传播（格是 未定义 / 某个常量 / 不是常量）；用到达定值做“可能未初始化”的警告。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>数据流分析 <span class="en" data-say="data flow analysis">data-flow analysis</span></b>在整张流图上回答“这一点上……”的问题。</div>
+    <div data-l="1"><b>活跃变量 <span class="en" data-say="live variable">live variable</span></b>值以后还会被用到的变量。</div>
+    <div data-l="1"><b>到达定值 <span class="en" data-say="reaching definition">reaching definition</span></b>能走到这一点、中途没被改掉的赋值。</div>
+    <div data-l="1"><b>不动点 <span class="en" data-say="fixed point">fixed point</span></b>再算一遍也不会变的状态。</div>
+    <div data-l="2"><b>可用表达式 <span class="en" data-say="available expression">available expression</span></b>每条路上都算过、操作数没被改的算式。</div>
+    <div data-l="2"><b>传递函数 <span class="en" data-say="transfer function">transfer function</span></b>描述经过一个块信息怎样变化的函数。</div>
+    <div data-l="2"><b>交汇 <span class="en" data-say="meet">meet</span></b>几条路的信息汇到一起时的合并办法：并或交。</div>
+    <div data-l="3"><b>抽象解释 <span class="en" data-say="abstract interpretation">abstract interpretation</span></b>在抽象的值域上执行程序来分析它。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>三个问题：以后还用吗、从哪儿来、算过了吗；顺着或倒着箭头一轮一轮传，没人改口就停；没人用的赋值就是白干的活。</div>
+    <div><i>第二层带走</i>gen/kill + 方向 + 交汇 + 初值，一个框架做三种分析；单调加有限保证终止；按逆后序访问收敛最快；UD 链和 DU 链。</div>
+    <div><i>第三层带走</i>格统一了分析，抽象解释统一了思想；不可判定，所以只能在误报和漏报之间选；可靠的分析器能证明一类错误不存在。</div>
+  </div>
+</section>

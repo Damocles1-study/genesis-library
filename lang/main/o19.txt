@@ -1,0 +1,68 @@
+IFWHILE 的 main 切成基本块，连成流图：
+  B0  → B1
+        i = 0
+        s = 0
+  B1 (L1)  → B10, B2
+        if i >= 10 goto L2
+  B2  → B4, B3
+        t1 = i % 3
+        if t1 == 0 goto L5
+  B3  → B5, B4
+        if i != 7 goto L3
+  B4 (L5)  → B9
+        t2 = s + i
+        s = t2
+        goto L4
+  B5 (L3)  → B8, B6
+        if i <= 8 goto L6
+  B6  → B8, B7
+        if s > 20 goto L6
+  B7  → B10
+        goto L2
+  B8 (L6)  → B9
+  B9 (L4)  → B1
+        t3 = i + 1
+        i = t3
+        goto L1
+  B10 (L2)  → 出口
+        param s
+        call print, 1
+        return
+值编号以前（18 条）：
+        clear a, 8
+        i = 3
+        t1 = i * 4
+        t2 = t1 + 1
+        t3 = i * 4
+        t4 = t3 + 1
+        t5 = t2 * t4
+        x = t5
+        t6 = 2 * 8
+        t7 = t6 + x
+        a[i] = t7
+        t8 = a[i]
+        t9 = a[i]
+        t10 = t8 + t9
+        y = t10
+        param y
+        call print, 1
+        return
+值编号以后（14 条；重复计算 3 处、常量折叠 1 处、删掉没人用的临时变量 4 条）：
+        clear a, 8
+        i = 3
+        t1 = i * 4
+        t2 = t1 + 1
+        t5 = t2 * t2
+        x = t5
+        t7 = 16 + x
+        a[i] = t7
+        t8 = a[i]
+        t10 = t8 + t8
+        y = t10
+        param y
+        call print, 1
+        return
+三地址码解释器检查： 370  = 370 
+SAMPLE   第 17 步： 8451 条指令、128 个字 → 第 19 步： 7896 条、119 个字（窥孔删了 9 行），输出一样：True
+PRIMES   第 17 步： 4347 条指令、219 个字 → 第 19 步： 3996 条、211 个字（窥孔删了 8 行），输出一样：True
+LOCAL19  第 17 步：  121 条指令、114 个字 → 第 19 步：   95 条、 88 个字（窥孔删了 11 行），输出一样：True

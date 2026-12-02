@@ -1,0 +1,44 @@
+函数 f 的流图：
+  B0  → B1
+        a = 0
+        b = 1
+        i = 0
+        t1 = n * 2
+        unused = t1
+  B1 (L1)  → B3, B2
+        if i >= n goto L2
+  B2  → B1
+        t2 = a + b
+        t = t2
+        a = b
+        b = t
+        t3 = i + 1
+        i = t3
+        goto L1
+  B3 (L2)  → 出口
+        t4 = n + 1
+        k = t4
+        t5 = a * 2
+        k = t5
+        t6 = n * 2
+        t7 = a + t6
+        return t7
+活跃变量（反向，迭代了 3 轮）：
+    B0  IN = {n}
+        OUT = {a, b, i, n}
+    B1  IN = {a, b, i, n}
+        OUT = {a, b, i, n}
+    B2  IN = {a, b, i, n}
+        OUT = {a, b, i, n}
+    B3  IN = {a, n}
+        OUT = {}
+到达定值（正向，迭代了 3 轮）：进入循环头 B1 时，a 可能来自：{('a', 0, 0), ('a', 2, 2)}
+可用表达式（正向，交，迭代了 2 轮）：
+    B0  IN = {}
+    B1  IN = {n * 2}
+    B2  IN = {n * 2}
+    B3  IN = {n * 2}
+警告：
+    第 12 行：给 k 赋的值以后再也没有用到
+    第 13 行：给 k 赋的值以后再也没有用到
+    第 5 行：给 unused 赋的值以后再也没有用到

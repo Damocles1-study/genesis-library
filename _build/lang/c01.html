@@ -1,0 +1,209 @@
+<section class="chap" id="c14" data-vol="卷五 · 中">
+  <div class="vol-h">
+    <div class="k">卷五 · 中</div>
+    <h2>走到中间</h2>
+    <p>从语法树直接跳到小芯的汇编，一步太大。编译器先在中间落一脚：把程序翻译成一种很简单、又和具体机器无关的“中间代码”。这一卷四章：三地址码，控制流怎样变成跳转，函数的变量住在哪儿，最后变成真正的小芯汇编。</p>
+  </div>
+  <div class="chead">
+    <div class="big">中</div>
+    <div>
+      <div class="no">卷五 · 第十四章</div>
+      <h2>三地址码</h2>
+      <dl><dt>讲什么</dt><dd>为什么要中间代码；每条最多三个地址；临时变量；数组元素的地址；多维数组按行存放；四元式、三元式、间接三元式；中间表示的几种样子；LLVM IR、GIMPLE 和节点之海；主线第 14 步</dd><dt>装置</dt><dd>拆成三地址码；数组住在哪儿</dd></dl>
+      <div class="crs" data-c="编译 结构 组成"></div>
+      <div class="lvs"><a data-l="1" href="#c14-1">第一层 · 30 分钟</a><a data-l="2" href="#c14-2">第二层 · 50 分钟</a><a data-l="3" href="#c14-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>为什么不直接把语法树翻译成小芯的汇编？</span></div>
+    <div class="l"><i class="j">舅</i><span>可以，但一步太大，容易摔跤。先拆成一小步一小步，每一步都简单得像小芯的一条指令，再翻译就轻松了。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>把一个长算式拆成一串三地址码，给中间结果起名 t1、t2……</li>
+      <li><span class="lg lg1">一</span>算出数组的某一格住在内存的哪个地址，包括按行存放的二维数组。</li>
+      <li><span class="lg lg2">二</span>写出赋值语句和数组引用的翻译方案；用四元式、三元式、间接三元式表示同一段代码，说出各自的优缺点。</li>
+      <li><span class="lg lg3">三</span>说出 LLVM IR、GCC 的 GIMPLE、节点之海这几种真实中间表示的样子。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c14-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第六章的语法树；《地基》第十三章的小机</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>一小步一小步</h3>
+      <p>菜谱不会写“把这一堆东西变成一盘菜”，而是写“第一步洗菜，第二步切菜，第三步下锅”。编译器也一样，先把每个算式拆成很小的步骤，每一步最多做一个运算：</p>
+      <div class="eq">x = (a + b) * (a - c)</div>
+      <p>拆成：</p>
+<pre class="out">t1 = a + b
+t2 = a - c
+t3 = t1 * t2
+x = t3</pre>
+      <p>每一行最多出现三个名字（两个运算对象、一个结果），所以叫<b>三地址码</b>。<code>t1</code>、<code>t2</code> 是编译器自己起的名字，放中间结果，叫<b>临时变量</b>。拆的办法就是在语法树上从下往上走（后序遍历），每遇到一个运算，就写一行，结果放进一个新的临时变量。</p>
+      <p>三地址码已经很像机器指令了（小芯的 <code>ADD r1, r2, r3</code> 也是三个地址），可它还不管寄存器只有几个、变量住在内存的哪儿。它是语法树和机器码<b>中间</b>的一站，所以叫<b>中间代码</b>。</p>
+      <div class="fig" id="tacFig">
+        <div class="fig-label">装置 · 第十四章 · 一</div>
+        <h4>拆成三地址码</h4>
+        <p class="how">写一句赋值（可以用数组 <code>a[i]</code>、负号、括号）。装置用后序遍历把它拆成三地址码，下面还可以换成四元式和三元式这两种写法（第二层讲）。</p>
+        <input class="tx" type="text" value="a[i] = b * -c + b * -c" aria-label="一句赋值" spellcheck="false">
+        <div class="row"><button class="btn" data-ex="0">换一个例子</button></div>
+        <div class="stages"><button class="on" data-v="0">三地址码</button><button data-v="1">四元式</button><button data-v="2">三元式</button></div>
+        <div data-k="view"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>数组住在哪儿</h3>
+      <p>一个数组在内存里占连在一起的一段格子。小芯一格放一个数，所以 <code>a</code> 的第 i 格的地址就是：</p>
+      <div class="eq">a 的地址 + i</div>
+      <p>二维的呢？比如方格岛那样 10 行 16 列的地图，内存还是一长排格子。常见的做法是<b>按行存放</b>：先放第 0 行的 16 格，再放第 1 行……于是第 y 行第 x 列的地址是：</p>
+      <div class="eq">地图的地址 + y × 16 + x</div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《链与树》第二章“地图拉成一排”就是这件事：把 16 × 10 的方格岛拉成 160 格的一长排，第 (x, y) 格是第 y × 16 + x 格。编译器翻译 <code>map[y][x]</code> 时，就是自动替你写出这个算式。</p>
+      </div>
+      <div class="fig" id="arrFig">
+        <div class="fig-label">装置 · 第十四章 · 二</div>
+        <h4>数组住在哪儿</h4>
+        <p class="how">一个二维数组，从地址 1000 开始存放。点任意一格，看它的地址怎样算出来。可以改行数、列数，可以把“每格几个字节”从 1（小芯）改成 4（Mac 上的 int），还可以换成按列存放。</p>
+        <div class="row"><label>行 <input type="number" data-k="r" value="3" min="1" max="6" style="width:3.5em"></label><label>列 <input type="number" data-k="c" value="4" min="1" max="8" style="width:3.5em"></label><label>每格 <select data-k="w"><option value="1">1 个字（小芯）</option><option value="4">4 个字节（int）</option></select></label><label>顺序 <select data-k="o"><option value="r">按行</option><option value="c">按列</option></select></label></div>
+        <div class="scroll-x" data-k="grid"></div>
+        <div class="cells" data-k="line"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="lang-t14a">
+        <div class="th"><b>纸上拆算式</b></div>
+        <div class="tb"><p>把 <code>y = (x * x + 1) * (x * x - 1)</code> 拆成三地址码，数一数用了几个临时变量。你会发现 <code>x * x</code> 算了两次：第十九章会教编译器自己发现这件事、只算一次。最后用装置一检查。</p></div>
+      </div>
+      <div class="pass" data-id="lang-q14a">
+        <div class="qq" data-a="1"><p>三地址码每一行最多做几个运算？</p><ol><li>没有限制</li><li>一个</li><li>三个</li></ol><p class="ex">“三地址”说的是最多三个名字：两个运算对象、一个结果。</p></div>
+        <div class="qq" data-a="0"><p>t1、t2 这些名字是谁起的？</p><ol><li>编译器自己起的临时变量</li><li>程序员写的</li><li>小芯的寄存器</li></ol><p class="ex">放中间结果用。</p></div>
+        <div class="qq" data-in="1005"><p>数组 a 从地址 1000 开始，小芯一格一个数，a[5] 在哪个地址？</p><p class="ex">1000 + 5。</p></div>
+        <div class="qq" data-in="1022"><p>二维数组从 1000 开始，每行 8 格，按行存放。第 2 行第 6 列（都从 0 数）在哪个地址？</p><p class="ex">1000 + 2 × 8 + 6 = 1022。</p></div>
+        <div class="qq" data-a="2"><p>为什么叫“中间”代码？</p><ol><li>它写在程序的中间</li><li>它只有一半</li><li>它在语法树和机器码的中间</li></ol><p class="ex">先落一脚，再往机器那头走。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c14-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 中间代码生成</span><span class="tm">约 50 分钟</span><span class="sum">中间表示的几种形式；三地址码的指令种类；赋值语句的翻译方案；数组元素地址的计算和多维数组；声明和偏移量；四元式、三元式、间接三元式的比较；一道数组引用的典型题。</span></div>
+    <div class="lyb">
+      <h3>中间表示有哪些</h3>
+      <ul class="plain">
+        <li><b>树形</b>：抽象语法树；把相同子树合并就成了<b>有向无环图</b>（DAG），能看出公共子表达式（第十九章）。</li>
+        <li><b>线性</b>：三地址码（本章）、栈式代码（第十三章的字节码）、后缀式（第十章）。</li>
+        <li><b>图形</b>：控制流图（第十九章）、静态单赋值形式（第二十二章）、程序依赖图。</li>
+      </ul>
+      <p>中间表示的设计取舍：离源语言近，好做高层优化（比如知道这是一个数组循环）；离机器近，好做低层优化（比如地址计算）。很多编译器有好几层中间表示，一层一层往下“降级”（lowering）。</p>
+      <h3>指令种类</h3>
+      <p>常见的三地址指令：赋值 <code>x = y op z</code>、<code>x = op y</code>、复制 <code>x = y</code>；无条件跳转 <code>goto L</code>；条件跳转 <code>if x relop y goto L</code>；过程调用 <code>param x</code> … <code>call p, n</code>、<code>return y</code>；带下标的复制 <code>x = y[i]</code>、<code>x[i] = y</code>；地址和指针 <code>x = &amp;y</code>、<code>x = *y</code>、<code>*x = y</code>。主线的 <code>I</code> 类正是这一套（加上 <code>clear</code> 用来把局部数组清零）。</p>
+      <h3>赋值语句的翻译方案</h3>
+      <p>用 S 属性的翻译方案（第十章）：每个表达式结点有综合属性 <code>addr</code>（结果放在哪儿），每条产生式生成代码：</p>
+<pre class="code">E → E1 + E2   { E.addr = newtemp(); gen(E.addr '=' E1.addr '+' E2.addr) }
+E → - E1      { E.addr = newtemp(); gen(E.addr '=' 'minus' E1.addr) }
+E → ( E1 )    { E.addr = E1.addr }
+E → id        { E.addr = lookup(id.lexeme) }
+S → id = E ;  { gen(lookup(id.lexeme) '=' E.addr) }</pre>
+      <p>主线 <code>TacGen.expr</code> 就是这几行的代码版：返回的“地址”是常量、变量名或者新的临时变量。</p>
+      <h3>数组元素的地址</h3>
+      <p>一维数组 <code>A[low..high]</code>，元素宽度 <i>w</i>，起始地址 base：<code>A[i]</code> 的地址 = base + (<i>i</i> − low) × <i>w</i> = (base − low × <i>w</i>) + <i>i</i> × <i>w</i>，括号里那一项编译时就能算好。二维数组按行存放（C、岛语）：<code>A[i1][i2]</code> 的地址 = base + (<i>i</i><sub>1</sub> × <i>n</i><sub>2</sub> + <i>i</i><sub>2</sub>) × <i>w</i>，<i>n</i><sub>2</sub> 是每行的元素个数；按列存放（Fortran、MATLAB）把两个下标的角色倒过来。<i>k</i> 维时可以用秦九韶（霍纳）式的递推：((<i>i</i><sub>1</sub> × <i>n</i><sub>2</sub> + <i>i</i><sub>2</sub>) × <i>n</i><sub>3</sub> + <i>i</i><sub>3</sub>) × … 。翻译方案里给数组引用结点加综合属性 <code>array</code>（数组的类型，带着各维的大小和宽度）和 <code>addr</code>（到目前为止算出的偏移）。</p>
+      <p><b>声明</b>决定每个局部变量在帧里的<b>相对地址</b>：按声明顺序累加宽度，<code>offset</code> 是一个继承属性往下传（第十章的类型声明例题再多一个属性）。第十六章主线的 <code>Frame</code> 做的就是这件事。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>设 <code>int a[10][20]; int b[10];</code>，int 宽 4 字节，数组按行存放。写出 <code>x = a[i][j] + b[i] * c</code> 的三地址码。</p>
+        <details><summary>看解答</summary><div>
+<pre class="out">t1 = i * 80        // 一行 20 个，每个 4 字节
+t2 = j * 4
+t3 = t1 + t2
+t4 = a[t3]         // 这里的下标是字节偏移
+t5 = i * 4
+t6 = b[t5]
+t7 = t6 * c
+t8 = t4 + t7
+x = t8</pre>
+          <p>注意 <code>i * 80</code> 和 <code>i * 4</code> 里的 <code>i</code> 没变过，第二十一章的强度削弱和公共子表达式能进一步化简（<code>t1 = t5 * 20</code>）。小芯按字编址、一格一个数，宽度是 1，所以主线里写的是 <code>t = a[i]</code>，地址计算推到了第十七章生成汇编时（<code>ADD r1, r1, r2</code>）。</p>
+        </div></details>
+      </div>
+      <h3>四元式、三元式、间接三元式</h3>
+      <ul class="plain">
+        <li><b>四元式</b>（op, arg1, arg2, result）：结果有名字（临时变量），指令可以随意移动，优化器最喜欢。代价是临时变量多，要进符号表。</li>
+        <li><b>三元式</b>（op, arg1, arg2）：不写结果，用“第几条”指代结果，比如 (3) = (1) + (2)。省空间；但移动一条指令，引用它的编号全都要改。<code>x[i] = y</code> 要两条三元式。</li>
+        <li><b>间接三元式</b>：三元式不动，另用一张“执行顺序表”列出它们的编号；优化时只调整这张表，三元式本身的编号不变。</li>
+      </ul>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：看 LLVM IR 怎样算数组地址</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">int a[10][20];
+int get(int i, int j) { return a[i][j]; }</pre>
+<pre class="sh">% clang -S -emit-llvm -O1 arr.c -o - | grep -A6 "define"</pre>
+          <p>你会看到一条 <code>getelementptr</code>（简称 GEP），带着 <code>[10 x [20 x i32]]</code> 这样的类型和两个下标：LLVM 把“按行存放的地址计算”包成了一条指令，留到后端再展开成乘法和加法。前面还有 <code>sext</code>：把 32 位的下标扩展成 64 位的地址。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么遍历二维数组时，C 里外层循环应该是行、内层是列，而 Fortran 正好相反？</p>
+        <details><summary>看要点</summary><div><p>C 按行存放，<code>a[i][j]</code> 和 <code>a[i][j+1]</code> 地址相邻；内层循环 j 变化时一直访问相邻的地址，正好用上缓存行（《芯》第十一章：按行 75% 命中、按列 0%）。Fortran 按列存放，相邻的是 <code>a(i, j)</code> 和 <code>a(i+1, j)</code>，所以内层循环要让第一个下标变化。编译器的“循环交换”优化有时会替你调整，但前提是它能证明交换不改变结果。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q14b">
+        <div class="qq" data-in="t1 = i * 80|t1=i*80"><p>典型题的第一条三地址码是？（写成 t1 = …）</p><p class="ex">一行 20 个 × 4 字节。</p></div>
+        <div class="qq" data-a="1"><p>哪种表示里移动一条指令最麻烦？</p><ol><li>四元式</li><li>三元式</li><li>间接三元式</li></ol><p class="ex">引用它的编号都要改。</p></div>
+        <div class="qq" data-a="0"><p>间接三元式多了什么？</p><ol><li>一张执行顺序表</li><li>结果的名字</li><li>类型</li></ol><p class="ex">调整顺序只改这张表。</p></div>
+        <div class="qq" data-in="1092"><p>int a[10][20] 从 1000 开始（4 字节，按行），a[1][3] 的地址？</p><p class="ex">1000 + (1 × 20 + 3) × 4。</p></div>
+        <div class="qq" data-a="2"><p>(base − low × w) 这一项为什么要单独提出来？</p><ol><li>为了好看</li><li>为了少用寄存器</li><li>它编译时就能算好，运行时只算 i × w</li></ol><p class="ex">常量部分提前算。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c14-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实编译器的中间表示</span><span class="tm">约 15 分钟</span><span class="sum">LLVM IR：带类型的三地址码，而且是 SSA；GCC 的 GENERIC、GIMPLE、RTL 三层；HotSpot 和 V8 的节点之海；MLIR 的多层方言。</span></div>
+    <div class="lyb">
+      <h3>LLVM IR</h3>
+      <p>LLVM IR 是一种带类型的三地址码：<code>%3 = add nsw i32 %1, %2</code>，每个值只被赋值一次（静态单赋值，第二十二章），有无数个虚拟寄存器，函数由基本块组成。它有三种等价的形式：内存里的数据结构、文本（<code>.ll</code>）、二进制的位码（<code>.bc</code>）。设计上它故意“够低”（没有类、没有数组下标的高层含义，只有 GEP），这样各种语言都能翻译进来。</p>
+      <h3>GCC 的三层</h3>
+      <p>GCC 的前端先生成接近语言的树（GENERIC），再“降级”成 GIMPLE：一种三地址形式的中间表示，名字来自它的前身 SIMPLE（麦吉尔大学的 McCAT 编译器），大部分与机器无关的优化在 GIMPLE 的 SSA 形式上做；最后变成 RTL（寄存器传送语言），一种像 Lisp 一样的、接近机器的表示，做指令选择、寄存器分配和调度。</p>
+      <div class="story"><h5>节点之海</h5><p>1995 年，克利夫·克利克在博士论文里提出把程序表示成一张图：每个运算是一个结点，边表示数据和控制的依赖，没有“基本块里的顺序”，只要依赖满足，结点可以浮到任何地方，叫“节点之海”。Java 的 HotSpot 服务端编译器（C2）和 V8 早期的 TurboFan 都采用了它，许多优化因此变得简单。但它也难调试、难维护；V8 团队近年把 TurboFan 的大部分换成了基于控制流图的新中间表示 Turboshaft，并公开写文章解释了离开“节点之海”的原因。中间表示的选择没有标准答案。</p></div>
+      <p>MLIR（2019 年起，LLVM 项目的一部分）更进一步：不规定一种中间表示，而是提供一套搭建中间表示的框架，各领域定义自己的“方言”（线性代数、GPU、张量），在方言之间一层一层降级，最后到 LLVM IR。很多深度学习编译器建在它上面。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>龙书 6.1—6.4 节；LLVM Language Reference Manual（getelementptr 一节和 “The Often Misunderstood GEP Instruction”）。</li>
+          <li>J. Merrill, “GENERIC and GIMPLE: A New Tree Representation for Entire Functions”, GCC 峰会, 2003。</li>
+          <li>C. Click, <i>Combining Analyses, Combining Optimizations</i>, 博士论文, 1995；V8 博客关于 Turboshaft 的文章。</li>
+          <li>C. Lattner 等, “MLIR: Scaling Compiler Infrastructure for Domain Specific Computation”, CGO 2021。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q14c">
+        <div class="qq" data-a="1"><p>LLVM IR 用哪条指令表示数组元素的地址计算？</p><ol><li>mul</li><li>getelementptr</li><li>load</li></ol><p class="ex">GEP，留到后端再展开。</p></div>
+        <div class="qq" data-a="0"><p>GCC 里大部分与机器无关的优化在哪一层做？</p><ol><li>GIMPLE</li><li>RTL</li><li>GENERIC</li></ol><p class="ex">而且是它的 SSA 形式。</p></div>
+        <div class="qq" data-a="2"><p>“节点之海”的特点是？</p><ol><li>只有一个基本块</li><li>按源代码的顺序排</li><li>没有块内的固定顺序，结点按依赖浮动</li></ol><p class="ex">克利克 1995 年提出。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="14">
+    <div class="mh"><b>主线 · 第 14 步</b><span>三地址码</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>I、TFun、TacGen：表达式、赋值和数组翻译成三地址码；四元式和三元式</i></p>
+      <p><code>I</code> 是一条三地址码（op、结果 d、运算对象 args、extra）。<code>TacGen.expr</code> 后序遍历表达式，每个运算写一条、结果放进新的临时变量，交回“地址”（常量、变量名或临时变量）；数组读写是 <code>t = a[i]</code> 和 <code>a[i] = t</code>；调用先把参数都算好，再一串 <code>param</code> 和 <code>call</code>。同名的局部变量改名成 <code>i.2</code> 这样。<code>quads</code> 和 <code>triples</code> 把同一段代码写成四元式和三元式。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 dao.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>给岛语加二维数组 <code>[int; 10][16]</code>，在三地址码里展开成 <code>t = i * 16 + j</code> 再取一格；写一个把三地址码变回岛语源代码的函数，用解释器检查往返一致。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>中间代码 <span class="en" data-say="intermediate code">intermediate code</span></b>语法树和机器码中间的一种简单表示。</div>
+    <div data-l="1"><b>三地址码 <span class="en" data-say="three address code">three-address code</span></b>每条最多两个运算对象、一个结果。</div>
+    <div data-l="1"><b>临时变量 <span class="en" data-say="temporary">temporary</span></b>编译器起名、放中间结果的变量。</div>
+    <div data-l="1"><b>按行存放 <span class="en" data-say="row major">row-major</span></b>二维数组先放完一行再放下一行。</div>
+    <div data-l="2"><b>四元式 <span class="en" data-say="quadruple">quadruple</span></b>（运算符, 对象 1, 对象 2, 结果）。</div>
+    <div data-l="2"><b>三元式 <span class="en" data-say="triple">triple</span></b>不写结果、用编号指代结果的表示。</div>
+    <div data-l="2"><b>降级 <span class="en" data-say="lowering">lowering</span></b>从高层的中间表示翻译到更接近机器的一层。</div>
+    <div data-l="3"><b>节点之海 <span class="en" data-say="sea of nodes">sea of nodes</span></b>没有块内顺序、只按依赖相连的图形中间表示。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>一大步拆成一小步一小步；中间结果起名 t1、t2；数组的地址 = 开头 + 下标；二维按行：开头 + 行 × 列数 + 列。</div>
+    <div><i>第二层带走</i>后序遍历生成三地址码；数组地址的常量部分提前算；四元式好移动，三元式省空间，间接三元式两头都顾。</div>
+    <div><i>第三层带走</i>LLVM IR 是带类型的 SSA 三地址码；GCC 三层降级；节点之海有得有失；MLIR 让每个领域有自己的方言。</div>
+  </div>
+</section>

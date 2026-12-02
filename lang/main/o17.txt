@@ -1,0 +1,42 @@
+fib 编译成的小芯汇编（前 30 行）：
+f_fib:
+        PUSH r7
+        PUSH r5
+        MOV  r5, r6
+        ADDI r6, r6, -5
+                                ; if n >= 2 goto L1
+        LW   r1, 2(r5)        ; n
+        LLI  r2, 2
+        CMP  r1, r2
+        BGE  f_fib.L1
+                                ; return n
+        LW   r1, 2(r5)        ; n
+        B    f_fib.ret
+f_fib.L1:
+                                ; t1 = n - 1
+        LW   r1, 2(r5)        ; n
+        LLI  r2, 1
+        SUB  r1, r1, r2
+        SW   r1, -1(r5)        ; t1
+                                ; param t1
+                                ; t2 = call fib, 1
+        LW   r1, -1(r5)        ; t1
+        PUSH r1
+        CALL f_fib
+        ADDI r6, r6, 1
+        SW   r1, -2(r5)        ; t2
+                                ; t3 = n - 2
+        LW   r1, 2(r5)        ; n
+        LLI  r2, 2
+        SUB  r1, r1, r2
+    ……（fib 一共 51 行）
+SAMPLE 在小芯上：机器码 128 个字，执行了 8451 条指令
+    打出：0 1 1 2 3 5 8 13 21 34 done\n
+    和树遍历解释器一样吗？ True
+PRIMES 在小芯上：机器码 219 个字，执行了 4347 条指令
+    打出：2 3 5 7 11 13 17 19 23 29 31 37 41 43 47 53 59 61 67 71 73 79 83 89 97 \n25 
+    和树遍历解释器一样吗？ True
+IFWHILE 在小芯上：机器码 98 个字，执行了 311 条指令
+    打出：25 
+    和树遍历解释器一样吗？ True
+函数当参数、间接调用、new： 25 81 49 -42 

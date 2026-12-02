@@ -1,0 +1,200 @@
+<section class="chap" id="c18" data-vol="卷六 · 存">
+  <div class="vol-h">
+    <div class="k">卷六 · 存</div>
+    <h2>内存和流</h2>
+    <p>程序跑起来了，还有两件事要管。一是内存：栈上的东西随着函数结束自动撤走，堆上 new 出来的东西却没人收拾。二是看清程序的“流”：哪里会跳到哪里、哪个值以后还要用。这一卷三章：垃圾回收、基本块和流图、数据流分析。</p>
+  </div>
+  <div class="chead">
+    <div class="big">堆</div>
+    <div>
+      <div class="no">卷六 · 第十八章</div>
+      <h2>堆和垃圾回收</h2>
+      <dl><dt>讲什么</dt><dd>堆是个大仓库；只借不还会用完；够得着的才是有用的；引用计数；标记—清除；复制；分代；手动释放的三种错；空闲链表和指针碰撞；三色标记和并发回收；Java、Go、Swift、Rust 怎样管内存；主线第 18 步</dd><dt>装置</dt><dd>回收一步一步；四种回收比一比</dd></dl>
+      <div class="crs" data-c="编译 结构 系统"></div>
+      <div class="lvs"><a data-l="1" href="#c18-1">第一层 · 35 分钟</a><a data-l="2" href="#c18-2">第二层 · 55 分钟</a><a data-l="3" href="#c18-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我在岛语里 new 了一个数组，用完以后它去哪儿了？</span></div>
+    <div class="l"><i class="j">舅</i><span>现在哪儿也没去，一直占着地方。这一章写一个“收垃圾的”，把没人要的东西找出来，还回仓库。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出“垃圾”是什么：从变量出发、顺着箭头再也够不着的东西。</li>
+      <li><span class="lg lg1">一</span>说出引用计数、标记—清除、复制三种回收办法各怎样工作，引用计数为什么收不了“环”。</li>
+      <li><span class="lg lg2">二</span>比较几种回收算法的代价（和活着的数据成正比还是和整个堆成正比）、停顿和碎片；说出分代假说、写屏障和三色标记。</li>
+      <li><span class="lg lg3">三</span>说出 Lisp 怎样发明了垃圾回收，以及 Java、Go、Swift、Rust 各自的选择。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c18-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十二章的“闭包要放在堆上”；《地基》第二十一章的堆</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>只借不还</h3>
+      <p><b>堆</b>是一个大仓库。<code>new(100)</code> 就是从仓库里借 100 格。第十七章的 <code>__new</code> 只会借，从不收回。主线这一步让小芯不停地 <code>new(100)</code> 四百次，每一圈都把上一圈借的那块扔掉不用：</p>
+<pre class="out">在小芯上不停地 new(100)，从不回收：打出 '!'，堆指针停在 DFB4
+    算一算：从 8000 到 E000 只有 24576 格，只够 new(100) 245 次，可程序要 400 次。</pre>
+      <p>明明每次只有一块在用，仓库却被借空了。得有人把“没人要的”收回来。</p>
+
+      <h3>什么是垃圾</h3>
+      <p>程序能直接拿到的东西，是变量里放着的那些（全局变量、栈上的局部变量），叫<b>根</b>。从根出发，顺着“这块指着那块”的箭头能走到的，就是<b>还有用</b>的；走不到的，程序永远也拿不到了，这就是<b>垃圾</b>。自动找出垃圾、还回仓库的程序，叫<b>垃圾回收器</b>。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>我的世界里，掉在地上的物品放着不管，大约 5 分钟后就会自己消失：游戏也要“收垃圾”，不然世界里的东西越来越多，越来越卡。不过游戏是按时间收，垃圾回收器是按“还有没有人够得着”收，更聪明。</p>
+      </div>
+
+      <h3>三种办法</h3>
+      <ul class="plain">
+        <li><b>引用计数</b>：每块东西上记一个数：有几个箭头指着我。多一个箭头加一，少一个减一，变成 0 就马上收回。简单、及时。可它有一个毛病：两块东西互相指着（一个<b>环</b>），哪怕外面谁也够不着它们，两个数都是 1，永远收不回。</li>
+        <li><b>标记—清除</b>：仓库快满时，从根出发，把能走到的都做个记号（标记）；然后把整个仓库扫一遍，没记号的全部收回（清除）。环也能收。缺点是收的时候程序要停下来等，而且收回来的空地东一块西一块（碎片）。</li>
+        <li><b>复制</b>：把仓库分成两半，只用一半。收的时候，把有用的东西一件一件搬到另一半，紧紧挨着放；原来那一半整个作废。只搬活着的，又顺便把碎片整理好了；代价是只能用一半的地方。</li>
+      </ul>
+      <div class="fig" id="gcFig">
+        <div class="fig-label">装置 · 第十八章 · 一</div>
+        <h4>回收一步一步</h4>
+        <p class="how">仓库里有 8 块东西，箭头表示“指着”。根 x、y 是变量。选一种回收办法，一步一步看它做了什么。也可以先点“y 不要了”，再回收。</p>
+        <div class="row"><select aria-label="办法"><option value="ms">标记—清除</option><option value="cp">复制</option><option value="rc">引用计数</option></select><button class="btn pri" data-x="step">下一步</button><button class="btn" data-x="drop">y 不要了</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 620 300" role="img" aria-label="堆里的对象和指针"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>大多数东西死得早</h3>
+      <p>研究者发现一个规律：大多数 new 出来的东西，用一下就不要了；活得久的，往往会活很久。于是有了<b>分代回收</b>：新东西放在一个小小的“新生区”，满了就只回收这一小块（很快，因为里面大多已经是垃圾）；活过几次的搬进“老年区”，很少去收。主线用一个“爱分配”的模拟程序比较了四种办法：</p>
+      <div class="fig" id="gcBarFig">
+        <div class="fig-label">装置 · 第十八章 · 二</div>
+        <h4>四种回收比一比</h4>
+        <p class="how">同一个程序（造 4000 个小对象，九成是用一下就扔的，一成连成长链表，偶尔连成环），仓库 2000 格。数字来自主线第 18 步的真实运行。</p>
+        <div class="row"><button class="btn on" data-m="work">回收一共干了多少活</button><button class="btn" data-m="pause">最长的一次停顿</button></div>
+        <div class="hbars" data-k="bars"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="lang-t18a">
+        <div class="th"><b>画一个仓库</b></div>
+        <div class="tb"><p>在纸上画 6 个圆圈当对象，画几个箭头，其中两个对象互相指着、但没有任何根能走到它们。分别按引用计数和标记—清除，圈出会被收回的对象。然后在装置一里选“引用计数”，点“y 不要了”，看 F 和 G 为什么一直收不回。</p></div>
+      </div>
+      <div class="pass" data-id="lang-q18a">
+        <div class="qq" data-a="1"><p>垃圾是指？</p><ol><li>值是 0 的格子</li><li>从根出发顺着箭头再也够不着的东西</li><li>很久没用的东西</li></ol><p class="ex">够不着，程序就永远拿不到了。</p></div>
+        <div class="qq" data-a="2"><p>引用计数收不了什么？</p><ol><li>很大的对象</li><li>刚 new 出来的对象</li><li>互相指着、外面够不着的环</li></ol><p class="ex">环里每个对象的计数都不是 0。</p></div>
+        <div class="qq" data-a="0"><p>复制回收的代价是？</p><ol><li>只能用一半的地方</li><li>收不了环</li><li>会产生碎片</li></ol><p class="ex">好处是只搬活的、顺便整理了碎片。</p></div>
+        <div class="qq" data-a="1"><p>标记—清除的“清除”这一步要扫多大的范围？</p><ol><li>只扫活着的</li><li>整个仓库</li><li>只扫根</li></ol><p class="ex">没记号的都要找出来收回。</p></div>
+        <div class="qq" data-a="0"><p>分代回收靠的规律是？</p><ol><li>大多数东西死得早</li><li>大东西先死</li><li>根越多越好</li></ol><p class="ex">只回收新生区就能收回大部分垃圾。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c18-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 堆管理和垃圾回收</span><span class="tm">约 55 分钟</span><span class="sum">分配：空闲链表和指针碰撞；手动释放的三种错；可达性和根集；引用计数的代价和环；标记—清除和标记—整理；切尼的复制算法；分代假说、写屏障和记忆集；三色标记和并发回收；一道典型题；看 Python 的引用计数和回收器。</span></div>
+    <div class="lyb">
+      <h3>分配</h3>
+      <p>两种基本做法：<b>空闲链表</b>：把空闲块串起来，按首次适应、最佳适应等策略找一块（《地基》第二十一章、《调度》第十五章）；<b>指针碰撞</b>：空闲区是连续的一整块，分配只是把指针往后挪（主线的 <code>__new</code>）。指针碰撞最快，但要求回收器把活对象挪到一起（复制或整理）。</p>
+      <h3>手动释放的三种错</h3>
+      <p>C 让程序员自己 <code>free</code>：忘了还（<b>泄漏</b>）、还了还在用（<b>悬空指针</b>，释放后使用）、还两次（<b>重复释放</b>）。后两种常常是安全漏洞的来源。垃圾回收的意义，就是把“什么时候可以还”交给机器判断。</p>
+      <h3>可达性和根</h3>
+      <p>根集：全局变量、每个活动记录里的指针、寄存器里的指针。回收器要能准确知道哪些格子是指针：编译器为每个函数在每个可能回收的位置生成一张“栈图”（stack map），写明哪些偏移放着指针；做不到的就用<b>保守式</b>回收：凡是看起来像堆地址的整数都当作指针（Boehm 回收器的做法），宁可多留不可错删。</p>
+      <h3>四种算法</h3>
+      <ul class="plain">
+        <li><b>引用计数</b>：每次指针赋值都要维护两个计数（写屏障的代价）；回收是增量的、停顿短（一个对象死了引起的连锁释放除外）；环收不回，要靠弱引用或者再配一个找环的回收器（CPython 就是两者都有）。主线：程序结束时还有 130 个对象收不回来。</li>
+        <li><b>标记—清除</b>：标记的代价和活数据成正比，清除的代价和整个堆成正比；不移动对象，会有碎片。<b>标记—整理</b>在标记之后把活对象滑到一边，消除碎片，代价是要多扫几遍、更新所有指针。</li>
+        <li><b>复制</b>（切尼 1970）：从根出发，把活对象复制到另一半空间，复制过去的区域本身就当作宽度优先遍历的队列（一个“扫描指针”和一个“空闲指针”），老位置上留一个“转发地址”，防止同一个对象被复制两次。代价只和活数据成正比，自带整理；要两倍的空间。</li>
+        <li><b>分代</b>：基于“弱分代假说”（大多数对象死得早）。只回收年轻代（通常用复制），老年代很少回收。难点：老对象可能指向新对象，回收年轻代时这些指针也是根。办法是<b>写屏障</b>：每次往老对象里写一个指向新对象的指针时，把它记进<b>记忆集</b>。主线：分代的总工作量 1475、最长停顿 78，都是四种里最小的。</li>
+      </ul>
+      <h3>三色标记</h3>
+      <p>为了不让程序停太久，回收器可以和程序<b>交替</b>甚至<b>同时</b>运行。用三种颜色描述标记的进度：白（还没碰到，最后还是白的就是垃圾）、灰（碰到了，但它指着的还没检查完）、黑（它和它指着的都检查完了）。危险在于：标记进行中，程序把一个白对象的指针存进了一个黑对象、又删掉了灰对象指向它的路，这个白对象就会被错删。<b>三色不变式</b>（黑对象不能直接指向白对象，或者每个被黑对象指着的白对象都还有一条从灰对象出发的路）靠写屏障维持：往黑对象里写指针时，把被指的对象涂灰（迪杰斯特拉式），或者删指针时把原来指着的对象涂灰（汤浅式的“开始时快照”）。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>堆里有对象 A—F。根指向 A 和 D；A → B，B → C，C → A，D → E，F → E，F → F。（1）引用计数下，删掉根到 A 的指针后会回收哪些？（2）标记—清除会回收哪些？（3）用切尼算法复制（根按 A、D 的顺序），活对象在新空间里的顺序是什么？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）A 的计数从 2（根和 C）变成 1，不为 0，什么都不回收：A、B、C 成了收不回的环。F 自己指着自己，计数一直是 1，本来就收不回。</p>
+          <p>（2）删掉根到 A 之后，从根（只剩 D）出发只能到 D、E。A、B、C、F 都被回收（F 虽然指着 E，但没有人指着 F）。</p>
+          <p>（3）没删根时：先复制根直接指着的 A、D；扫描 A，复制 B；扫描 D，复制 E；扫描 B，复制 C；扫描 E、C，都已复制过（C → A 只要改成 A 的新地址）。顺序是 A、D、B、E、C：宽度优先。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：CPython 的两套回收</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">import sys, gc
+a = []
+print(sys.getrefcount(a))      # 2：变量 a，加上传进 getrefcount 的那一份
+b = [a]
+print(sys.getrefcount(a))      # 3
+class Node: pass
+x = Node(); y = Node(); x.other = y; y.other = x   # 一个环
+del x, y                       # 引用计数收不了它们
+print(gc.collect())            # 找环的回收器找到了，返回它找到的不可达对象个数
+print(gc.get_threshold())      # 分代的阈值，常见是 (700, 10, 10)</pre>
+          <p>CPython 主要靠引用计数（所以 <code>del</code> 一个大对象，内存马上就还回去），再配一个分代的“找环”回收器，专门处理环。阈值的意思：新分配的容器对象比释放的多 700 个时，回收最年轻的一代；年轻代回收 10 次，再回收一次中间那代。不同版本的数字可能不同。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么复制回收配上指针碰撞分配，常常比 malloc 还快？</p>
+        <details><summary>看要点</summary><div><p>分配只是“检查够不够、指针加 n”，几条指令，不用找空闲块；对象挨着分配，缓存局部性好。回收的代价只和活对象成正比，而大多数对象死得早，所以年轻代的回收很便宜；死掉的对象根本不用碰。代价是两倍空间、复制大对象和长寿对象的开销（所以分代、大对象单独放）。malloc 要维护空闲链表、处理碎片、合并相邻块，单次分配和释放都更贵。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q18b">
+        <div class="qq" data-a="2"><p>复制回收的代价和什么成正比？</p><ol><li>整个堆的大小</li><li>死对象的个数</li><li>活对象的大小</li></ol><p class="ex">只搬活的。</p></div>
+        <div class="qq" data-a="0"><p>切尼算法的“转发地址”有什么用？</p><ol><li>防止同一个对象被复制两次，并让别的指针改到新地址</li><li>记录对象的大小</li><li>标记垃圾</li></ol><p class="ex">留在老位置上。</p></div>
+        <div class="qq" data-a="1"><p>分代回收里，写屏障记下的是？</p><ol><li>所有新对象</li><li>老对象里指向新对象的指针</li><li>所有根</li></ol><p class="ex">回收年轻代时它们也是根。</p></div>
+        <div class="qq" data-a="2"><p>三色标记里，白色的对象在标记结束时意味着？</p><ol><li>还在用</li><li>正在检查</li><li>是垃圾</li></ol><p class="ex">没被碰到过。</p></div>
+        <div class="qq" data-in="A D B E C|ADBEC|A,D,B,E,C"><p>典型题（3）里活对象在新空间的顺序？（用空格隔开）</p><p class="ex">宽度优先。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c18-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">回收器的历史和今天</span><span class="tm">约 20 分钟</span><span class="sum">麦卡锡为 Lisp 发明了标记—清除；柯林斯的引用计数；切尼和昂加尔；Java 的 G1 和 ZGC；Go 的并发回收；Swift 的自动引用计数；Rust 的所有权。</span></div>
+    <div class="lyb">
+      <h3>为 Lisp 而生</h3>
+      <p>1960 年，麦卡锡在第一篇 Lisp 论文里顺带描述了一种“回收”办法：空闲表用完时，从“基本寄存器”出发标记所有能到达的单元，再把没标记的串回空闲表。这就是标记—清除，也是垃圾回收的起点（论文里没用“垃圾回收”这个词，那是后来的叫法）。同一年，柯林斯提出了引用计数。1970 年切尼给出了只用两个指针、不用递归的复制算法；1984 年昂加尔为 Smalltalk 设计了“分代清扫”，分代回收从此成为主流。</p>
+      <h3>今天的几种选择</h3>
+      <ul class="plain">
+        <li><b>Java</b>：可以选好几种回收器。G1（2017 年的 JDK 9 起成为默认）把堆分成很多小区域，优先回收垃圾最多的区域；ZGC 和 Shenandoah 几乎全部并发进行，停顿可以压到 1 毫秒左右，代价是更多的读写屏障。</li>
+        <li><b>Go</b>：2015 年的 1.5 版起改成并发的三色标记—清除，不移动对象，不分代，追求低停顿；之后几年把停顿从几十毫秒压到了亚毫秒。</li>
+        <li><b>Swift、Objective-C</b>：自动引用计数（ARC）：编译器在需要的地方自动插入加一、减一的指令，并尽量把成对的增减优化掉；环要靠程序员用 weak、unowned 打断。没有回收停顿，代价是每次指针赋值的计数开销。</li>
+        <li><b>Rust</b>：不用回收器。编译器的借用检查器在编译时确定每块内存的唯一所有者，所有者离开作用域时自动释放；需要共享时显式地用引用计数（Rc、Arc）。</li>
+      </ul>
+      <div class="story"><h5>编译器在回收里的角色</h5><p>垃圾回收看起来是“运行时”的事，其实离不开编译器：栈图告诉回收器哪些格子是指针；写屏障、读屏障是编译器插进去的；逃逸分析决定哪些对象根本不用上堆（第十二章）；安全点（回收器能停下程序的位置）也是编译器在循环和调用处安排的。好的回收器和好的编译器是一起设计的。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>J. McCarthy（1960）；G. E. Collins, “A Method for Overlapping and Erasure of Lists”, <i>CACM</i>, 1960；C. J. Cheney, “A Nonrecursive List Compacting Algorithm”, <i>CACM</i>, 1970。</li>
+          <li>D. Ungar, “Generation Scavenging”, 1984；E. W. Dijkstra 等, “On-the-Fly Garbage Collection: An Exercise in Cooperation”, <i>CACM</i>, 1978。</li>
+          <li>R. Jones, A. Hosking, E. Moss,《垃圾回收算法手册》；Go 博客 “Getting to Go: The Journey of Go's Garbage Collector”。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q18c">
+        <div class="qq" data-a="1"><p>垃圾回收最早是为哪门语言发明的？</p><ol><li>C</li><li>Lisp</li><li>Java</li></ol><p class="ex">麦卡锡 1960。</p></div>
+        <div class="qq" data-a="0"><p>Swift 的 ARC 怎样处理环？</p><ol><li>靠程序员用 weak、unowned 打断</li><li>定期运行找环的回收器</li><li>编译器自动打断</li></ol><p class="ex">ARC 本质是引用计数。</p></div>
+        <div class="qq" data-a="2"><p>Rust 怎样不用回收器还能自动释放？</p><ol><li>它从不释放</li><li>运行时引用计数</li><li>编译时确定唯一所有者，离开作用域就释放</li></ol><p class="ex">借用检查器。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="18">
+    <div class="mh"><b>主线 · 第 18 步</b><span>垃圾回收</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>堆用完的演示；引用计数、标记—清除、复制、分代四种回收器；一个“爱分配”的程序</i></p>
+      <p>先把第 17 步的 <code>__new</code> 换成会检查的版本：小芯上 new(100) 四百次，只够 245 次就打出 ! 停机。再写一个堆的模拟器：<code>Obj</code> 是堆上的对象，四个回收器有同样的接口（alloc、write、set_root）。<code>mutator</code> 造 4000 个小对象，九成用一下就扔，一成连成链表、偶尔成环。结果：引用计数收不回 130 个连成环的对象；分代的总工作量和最长停顿都最小。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>实现标记—整理（滑动整理），和标记—清除比较碎片；给复制回收加上“大对象单独放、不复制”；把 <code>mutator</code> 的参数（临时对象的比例、链表长度）做成命令行参数，画出四种回收器的工作量随存活率变化的曲线。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>堆 <span class="en" data-say="heap">heap</span></b>new 出来的东西放的大仓库。</div>
+    <div data-l="1"><b>垃圾回收 <span class="en" data-say="garbage collection">garbage collection</span></b>自动找出够不着的东西、还回仓库。</div>
+    <div data-l="1"><b>根 <span class="en" data-say="root">root</span></b>程序能直接拿到的指针：全局变量、栈上的变量。</div>
+    <div data-l="1"><b>引用计数 <span class="en" data-say="reference counting">reference counting</span></b>每个对象记着有几个指针指着它。</div>
+    <div data-l="2"><b>标记—清除 <span class="en" data-say="mark and sweep">mark-sweep</span></b>先标记能到达的，再清除其余的。</div>
+    <div data-l="2"><b>写屏障 <span class="en" data-say="write barrier">write barrier</span></b>每次写指针时顺手做的一点记录工作。</div>
+    <div data-l="2"><b>分代 <span class="en" data-say="generational">generational</span></b>按对象年龄分开回收。</div>
+    <div data-l="3"><b>三色标记 <span class="en" data-say="tri color marking">tri-color marking</span></b>用白灰黑三种颜色描述标记进度，支持并发回收。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>只借不还会用完；够不着的才是垃圾；引用计数及时但收不了环，标记—清除要停一下，复制只用一半；大多数东西死得早。</div>
+    <div><i>第二层带走</i>指针碰撞配复制回收最快；复制只和活数据成正比；分代靠写屏障和记忆集；三色不变式让回收能和程序并发。</div>
+    <div><i>第三层带走</i>垃圾回收为 Lisp 而生；Java 追求低停顿，Go 并发不移动，Swift 用 ARC，Rust 用所有权；回收器离不开编译器。</div>
+  </div>
+</section>

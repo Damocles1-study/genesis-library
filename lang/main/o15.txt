@@ -1,0 +1,36 @@
+一个有 while、if、and、or、break 的程序，main 的三地址码：
+        i = 0
+        s = 0
+    L1:
+        if i >= 10 goto L2
+        t1 = i % 3
+        if t1 == 0 goto L5
+        if i != 7 goto L3
+    L5:
+        t2 = s + i
+        s = t2
+        goto L4
+    L3:
+        if i <= 8 goto L6
+        if s > 20 goto L6
+        goto L2
+    L6:
+    L4:
+        t3 = i + 1
+        i = t3
+        goto L1
+    L2:
+        param s
+        call print, 1
+        return
+三地址码解释器跑出来： 25  ；树遍历解释器跑出来： 25 
+SAMPLE：三地址码执行了 1715 条，输出和解释器一样吗？True
+PRIMES：三地址码执行了 1633 条，输出和解释器一样吗？True
+回填：a < b or c < d and e < f
+    100: if a < b goto _
+    101: goto 102
+    102: if c < d goto 104
+    103: goto _
+    104: if e < f goto _
+    105: goto _
+    真出口 truelist = [100, 104] ，假出口 falselist = [103, 105]

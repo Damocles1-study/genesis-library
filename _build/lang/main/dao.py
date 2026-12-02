@@ -3146,6 +3146,1709 @@ def demo():
         print('闭包呢？', e)
 
 
+#>> 14
+# ---------- 第 14 步 · 三地址码 ----------
+# 从这一步起，编译器要往“机器”那一头走了。先翻译成一种中间代码：三地址码。
+# 每一条最多三个“地址”（两个运算对象、一个结果），长算式拆成一步一步，中间结果起名 t1、t2……
+class I:
+    """一条三地址码。op 是种类，d 是结果，args 是运算对象（名字是字符串，常量是整数），extra 放运算符、标号、被调用的函数"""
+    def __init__(self, op, d=None, args=(), extra=None, line=0):
+        self.op, self.d, self.args, self.extra, self.line = op, d, list(args), extra, line
+
+    def __repr__(self):
+        a, op = self.args, self.op
+        if op == 'bin':
+            return '%s = %s %s %s' % (self.d, a[0], self.extra, a[1])
+        if op == 'un':
+            return '%s = %s%s' % (self.d, '-' if self.extra == 'neg' else 'not ', a[0])
+        if op == 'copy':
+            return '%s = %s' % (self.d, a[0])
+        if op == 'load':
+            return '%s = %s[%s]' % (self.d, a[0], a[1])
+        if op == 'store':
+            return '%s[%s] = %s' % (a[0], a[1], a[2])
+        if op == 'addr':
+            return '%s = &%s' % (self.d, self.extra)
+        if op == 'clear':
+            return 'clear %s, %d' % (self.d, self.extra)
+        if op == 'label':
+            return '%s:' % self.extra
+        if op == 'goto':
+            return 'goto %s' % self.extra
+        if op == 'if':
+            return 'if %s %s %s goto %s' % (a[0], self.extra[0], a[1], self.extra[1])
+        if op == 'param':
+            return 'param %s' % a[0]
+        if op == 'call':
+            return ('%s = ' % self.d if self.d else '') + 'call %s, %d' % self.extra
+        if op == 'ret':
+            return 'return' + (' %s' % a[0] if a else '')
+        return '%s %s %s %s' % (op, self.d, a, self.extra)
+
+
+class TFun:
+    """一个函数的三地址码：名字、参数、代码、局部变量（含数组）"""
+    def __init__(self, name, params):
+        self.name, self.params = name, params
+        self.code = []
+        self.locals = list(params)       # 这个函数自己的变量名（参数、局部变量、临时变量）
+        self.arrays = {}                 # 局部数组 → 长度
+        self.ntemp = 0
+        self.nlabel = 0
+
+
+class TacGen:
+    """把带类型的语法树翻译成三地址码（这一步只管表达式、赋值和数组）"""
+    def __init__(self, prog):
+        self.prog = prog
+        self.globals = {}               # 全局变量名 → 类型
+        self.strings = []               # 字符串常量
+        for d in prog.decls:
+            if d.kind == 'Var':
+                self.globals[d.name] = d.sym.ty
+        self.names = {}                 # Sym → 在三地址码里用的名字
+
+    def temp(self):
+        self.f.ntemp += 1
+        t = 't%d' % self.f.ntemp
+        self.f.locals.append(t)
+        return t
+
+    def emit(self, *a, **kw):
+        ins = I(*a, **kw)
+        self.f.code.append(ins)
+        return ins
+
+    def name_of(self, s):
+        if s.kind in ('global', 'fn', 'builtin'):
+            return s.name
+        if s not in self.names:                       # 局部变量：和别的名字重了就加个点和数字
+            n, k = s.name, 1
+            while n in self.f.locals or n in self.globals:
+                k += 1
+                n = '%s.%d' % (s.name, k)
+            self.names[s] = n
+            if n not in self.f.locals:
+                self.f.locals.append(n)
+        return self.names[s]
+
+    def is_array(self, name):
+        return name in self.f.arrays or (name in self.globals and isinstance(self.globals[name], tuple) and self.globals[name][0] == 'arr')
+
+    def expr(self, e):
+        """翻译一个表达式，交回放着结果的“地址”：常量、变量名或临时变量"""
+        k = e.kind
+        if k == 'Num':
+            return e.value
+        if k == 'Bool':
+            return int(e.value)
+        if k == 'Str':
+            self.strings.append(e.value)
+            t = self.temp()
+            self.emit('addr', t, extra='s%d' % len(self.strings))
+            return t
+        if k == 'Name':
+            if e.sym.kind == 'fn':
+                t = self.temp()
+                self.emit('addr', t, extra=e.id)
+                return t
+            return self.name_of(e.sym)
+        if k == 'Un':
+            a = self.expr(e.e)
+            t = self.temp()
+            self.emit('un', t, [a], 'neg' if e.op == '-' else 'not', line=e.line)
+            return t
+        if k == 'Bin':
+            a = self.expr(e.l)
+            b = self.expr(e.r)
+            t = self.temp()
+            self.emit('bin', t, [a, b], e.op, line=e.line)
+            return t
+        if k == 'Index':
+            a = self.expr(e.arr)
+            i = self.expr(e.idx)
+            t = self.temp()
+            self.emit('load', t, [a, i], line=e.line)
+            return t
+        if k == 'Call':
+            return self.call(e)
+        raise CompileError('不认识的表达式 ' + k)
+
+    def call(self, e, want=True):
+        args = [self.expr(a) for a in e.args]          # 先把参数都算好，再一个一个 param
+        if e.fn.kind == 'Name' and e.fn.sym.kind in ('fn', 'builtin'):
+            callee = e.fn.id
+        else:
+            callee = '*' + str(self.expr(e.fn))        # 函数放在变量里：间接调用
+        for a in args:
+            self.emit('param', None, [a])
+        ret = prune(e.ty) if hasattr(e, 'ty') else 'void'
+        t = self.temp() if want and ret != 'void' else None
+        self.emit('call', t, extra=(callee, len(args)), line=e.line)
+        return t
+
+    def assign(self, s):
+        t = s.target
+        if t.kind == 'Name':
+            v = self.expr(s.value)
+            self.emit('copy', self.name_of(t.sym), [v], line=s.line)
+        else:
+            a = self.expr(t.arr)
+            i = self.expr(t.idx)
+            v = self.expr(s.value)
+            self.emit('store', None, [a, i, v], line=s.line)
+
+
+def tac_of_stmts(src):
+    """第 14 步的小演示：把 main 里的一串赋值翻译成三地址码"""
+    prog = front(src)
+    g = TacGen(prog)
+    f = [d for d in prog.decls if d.kind == 'Fn' and d.name == 'main'][0]
+    g.f = TFun('main', [])
+    for s in f.body.stmts:
+        if s.kind == 'Var':
+            if isinstance(s.sym.ty, tuple) and s.sym.ty[0] == 'arr':
+                n = g.name_of(s.sym)
+                g.f.arrays[n] = s.sym.ty[1]
+            elif s.init:
+                v = g.expr(s.init)
+                g.emit('copy', g.name_of(s.sym), [v])
+        elif s.kind == 'Assign':
+            g.assign(s)
+        elif s.kind == 'ExprStmt':
+            g.expr(s.expr) if s.expr.kind != 'Call' else g.call(s.expr, want=False)
+    return g.f
+
+
+def quads(code):
+    """四元式：(运算符, 运算对象 1, 运算对象 2, 结果)"""
+    out = []
+    for ins in code:
+        a = ins.args + [None, None]
+        if ins.op == 'bin':
+            out.append((ins.extra, a[0], a[1], ins.d))
+        elif ins.op == 'un':
+            out.append(('minus' if ins.extra == 'neg' else 'not', a[0], None, ins.d))
+        elif ins.op == 'copy':
+            out.append(('=', a[0], None, ins.d))
+        elif ins.op == 'load':
+            out.append(('=[]', a[0], a[1], ins.d))
+        elif ins.op == 'store':
+            out.append(('[]=', a[1], a[2], a[0]))
+    return out
+
+
+def triples(code):
+    """三元式：不写结果的名字，用“第几条”来指代它的结果"""
+    where, out = {}, []
+    ref = lambda x: '(%d)' % where[x] if x in where else x
+    for ins in code:
+        a = [ref(x) for x in ins.args]
+        if ins.op == 'bin':
+            out.append((ins.extra, a[0], a[1]))
+        elif ins.op == 'un':
+            out.append(('minus' if ins.extra == 'neg' else 'not', a[0], None))
+        elif ins.op == 'load':
+            out.append(('=[]', a[0], a[1]))
+        elif ins.op == 'copy':
+            out.append(('=', ins.d, a[0]))
+        elif ins.op == 'store':
+            out.append(('[]=', a[0], a[1]))
+            out.append(('=', '(%d)' % (len(out) - 1), a[2]))
+        if ins.d and ins.d.startswith('t'):
+            where[ins.d] = len(out) - 1
+    return out
+
+
+EXPR14 = '''fn main() {
+    var a: [int; 10];
+    var b = 3;
+    var c = 2;
+    var i = 4;
+    a[i] = b * -c + b * -c;
+    var x = (a[i] + 1) * (a[i] - 1);
+}
+'''
+
+
+def demo():
+    f = tac_of_stmts(EXPR14)
+    print('三地址码：')
+    for k, ins in enumerate(f.code):
+        print('    %2d  %s' % (k, ins))
+    print('a[i] = b * -c + b * -c 的四元式：')
+    for k, q in enumerate(quads(f.code[3:9])):
+        print('    (%d) %s' % (k, ', '.join('_' if x is None else str(x) for x in q)))
+    print('同一句的三元式：')
+    for k, q in enumerate(triples(f.code[3:9])):
+        print('    (%d) %s' % (k, ', '.join('_' if x is None else str(x) for x in q)))
+    print('临时变量一共 %d 个：%s' % (f.ntemp, ' '.join(n for n in f.locals if n.startswith('t'))))
+
+
+#>> 15
+# ---------- 第 15 步 · 控制流和回填 ----------
+# if 和 while 变成标号和跳转；and、or 变成“短路”的跳转。翻译完整个程序，再用一个三地址码的解释器检查对不对。
+class TacGen2(TacGen):
+    def label(self):
+        self.f.nlabel += 1
+        return 'L%d' % self.f.nlabel
+
+    def program(self):
+        funs = []
+        init = TFun('__init', [])
+        self.f = init
+        for d in self.prog.decls:
+            if d.kind == 'Var':
+                if d.init:
+                    self.emit('copy', d.name, [self.expr(d.init)], line=d.line)
+        self.emit('ret')
+        funs.append(init)
+        for d in self.prog.decls:
+            if d.kind == 'Fn':
+                funs.append(self.function(d))
+        return TProg(funs, self.globals, self.strings)
+
+    def function(self, fn):
+        self.names = {}
+        self.f = TFun(fn.name, [])
+        for s in fn.syms[:len(fn.params)]:
+            self.f.params.append(self.name_of(s))
+        self.loops = []
+        self.block(fn.body)
+        if not self.f.code or self.f.code[-1].op != 'ret':
+            self.emit('ret')
+        return self.f
+
+    def block(self, b):
+        for s in b.stmts:
+            self.stmt(s)
+
+    def stmt(self, s):
+        k = s.kind
+        if k == 'Var':
+            n = self.name_of(s.sym)
+            t = s.sym.ty
+            if isinstance(t, tuple) and t[0] == 'arr':
+                self.f.arrays[n] = t[1]
+                self.emit('clear', n, extra=t[1], line=s.line)
+            else:
+                self.emit('copy', n, [self.expr(s.init) if s.init else 0], line=s.line)
+        elif k == 'Fn':
+            raise CompileError('第 %d 行：小芯版的岛语还不会编译函数里的函数（闭包）' % s.line)
+        elif k == 'Block':
+            self.block(s)
+        elif k == 'Assign':
+            self.assign(s)
+        elif k == 'ExprStmt':
+            if s.expr.kind == 'Call':
+                self.call(s.expr, want=False)
+            else:
+                self.expr(s.expr)
+        elif k == 'If':
+            lelse, lend = self.label(), self.label()
+            self.cond(s.cond, None, lelse)                    # 条件为真就“掉下去”，为假跳到 else
+            self.block(s.then)
+            if s.els:
+                self.emit('goto', extra=lend)
+                self.emit('label', extra=lelse)
+                self.stmt(s.els) if s.els.kind != 'Block' else self.block(s.els)
+                self.emit('label', extra=lend)
+            else:
+                self.emit('label', extra=lelse)
+        elif k == 'While':
+            ltop, lend = self.label(), self.label()
+            self.emit('label', extra=ltop)
+            self.cond(s.cond, None, lend)
+            self.loops.append((ltop, lend))
+            self.block(s.body)
+            self.loops.pop()
+            self.emit('goto', extra=ltop)
+            self.emit('label', extra=lend)
+        elif k == 'Break':
+            self.emit('goto', extra=self.loops[-1][1])
+        elif k == 'Continue':
+            self.emit('goto', extra=self.loops[-1][0])
+        elif k == 'Return':
+            self.emit('ret', None, [self.expr(s.value)] if s.value else [], line=s.line)
+
+    NEG = {'<': '>=', '>=': '<', '>': '<=', '<=': '>', '==': '!=', '!=': '=='}
+
+    def cond(self, e, lt, lf):
+        """把条件翻译成跳转：为真跳到 lt，为假跳到 lf；None 表示“掉下去”，接着执行下一条"""
+        if e.kind == 'Bin' and e.op in CMP:
+            a, b = self.expr(e.l), self.expr(e.r)
+            if lt and lf:
+                self.emit('if', None, [a, b], (e.op, lt))
+                self.emit('goto', extra=lf)
+            elif lt:
+                self.emit('if', None, [a, b], (e.op, lt))
+            elif lf:
+                self.emit('if', None, [a, b], (self.NEG[e.op], lf))
+        elif e.kind == 'Bin' and e.op == 'and':
+            if lf:
+                self.cond(e.l, None, lf)              # 左边假：整个就假，右边不用算了（短路）
+                self.cond(e.r, lt, lf)
+            else:
+                skip = self.label()
+                self.cond(e.l, None, skip)
+                self.cond(e.r, lt, None)
+                self.emit('label', extra=skip)
+        elif e.kind == 'Bin' and e.op == 'or':
+            if lt:
+                self.cond(e.l, lt, None)              # 左边真：整个就真
+                self.cond(e.r, lt, lf)
+            else:
+                skip = self.label()
+                self.cond(e.l, skip, None)
+                self.cond(e.r, None, lf)
+                self.emit('label', extra=skip)
+        elif e.kind == 'Un' and e.op == 'not':
+            self.cond(e.e, lf, lt)
+        elif e.kind == 'Bool':
+            if e.value and lt:
+                self.emit('goto', extra=lt)
+            if not e.value and lf:
+                self.emit('goto', extra=lf)
+        else:
+            v = self.expr(e)
+            self.cond_value(v, lt, lf)
+
+    def cond_value(self, v, lt, lf):
+        if lt and lf:
+            self.emit('if', None, [v, 0], ('!=', lt))
+            self.emit('goto', extra=lf)
+        elif lt:
+            self.emit('if', None, [v, 0], ('!=', lt))
+        elif lf:
+            self.emit('if', None, [v, 0], ('==', lf))
+
+    def expr(self, e):
+        if e.kind == 'Bin' and e.op in ('and', 'or') or (e.kind == 'Un' and e.op == 'not'):
+            t = self.temp()                           # 要的是一个值：用跳转算出 1 或 0
+            lf, lend = self.label(), self.label()
+            self.cond(e, None, lf)
+            self.emit('copy', t, [1])
+            self.emit('goto', extra=lend)
+            self.emit('label', extra=lf)
+            self.emit('copy', t, [0])
+            self.emit('label', extra=lend)
+            return t
+        return TacGen.expr(self, e)
+
+
+class TProg:
+    def __init__(self, funs, globals_, strings):
+        self.funs = {f.name: f for f in funs}
+        self.order = [f.name for f in funs]
+        self.globals = globals_
+        self.strings = strings
+
+
+def tac(src):
+    return TacGen2(front(src)).program()
+
+
+def show_tac(f):
+    lines = []
+    for ins in f.code:
+        lines.append(('    %s' if ins.op == 'label' else '        %s') % ins)
+    return '\n'.join(lines)
+
+
+def run_tac(tp, limit=5_000_000):
+    """一个三地址码的解释器：检查翻译出来的东西和原来的程序打出一样的结果"""
+    out, count = [], [0]
+    glob = {}
+    for n, t in tp.globals.items():
+        glob[n] = [0] * t[1] if isinstance(t, tuple) and t[0] == 'arr' else 0
+
+    def call(fname, args):
+        f = tp.funs[fname]
+        env = dict(zip(f.params, args))
+        labels = {ins.extra: k for k, ins in enumerate(f.code) if ins.op == 'label'}
+        params, pc = [], 0
+
+        def val(x):
+            if isinstance(x, int):
+                return x
+            if x in env:
+                return env[x]
+            if x in glob:
+                return glob[x]
+            raise DaoError('三地址码里找不到 %s' % x)
+
+        def put(x, v):
+            if x in glob and x not in f.locals:
+                glob[x] = v
+            else:
+                env[x] = v
+        while True:
+            ins = f.code[pc]
+            pc += 1
+            count[0] += 1
+            if count[0] > limit:
+                raise DaoError('三地址码跑了太久')
+            op, a = ins.op, ins.args
+            if op == 'bin':
+                put(ins.d, int(eval_bin(ins.extra, val(a[0]), val(a[1]))))
+            elif op == 'un':
+                put(ins.d, signed(-val(a[0])) if ins.extra == 'neg' else int(not val(a[0])))
+            elif op == 'copy':
+                put(ins.d, val(a[0]))
+            elif op == 'load':
+                put(ins.d, val(a[0])[val(a[1])])
+            elif op == 'store':
+                val(a[0])[val(a[1])] = val(a[2])
+            elif op == 'clear':
+                env[ins.d] = [0] * ins.extra
+            elif op == 'addr':
+                put(ins.d, ins.extra if ins.extra in tp.funs else tp.strings[int(ins.extra[1:]) - 1])
+            elif op == 'goto':
+                pc = labels[ins.extra]
+            elif op == 'if':
+                if eval_bin(ins.extra[0], val(a[0]), val(a[1])):
+                    pc = labels[ins.extra[1]]
+            elif op == 'param':
+                params.append(val(a[0]))
+            elif op == 'call':
+                name, n = ins.extra
+                args, params = params[len(params) - n:], params[:len(params) - n]
+                if name.startswith('*'):
+                    name = val(name[1:])
+                if name == 'print':
+                    out.append('%d ' % args[0])
+                    r = None
+                elif name == 'putc':
+                    out.append(chr(args[0] & 0x7F))
+                    r = None
+                elif name == 'puts':
+                    out.append(args[0] + '\n')
+                    r = None
+                elif name == 'new':
+                    r = [0] * args[0]
+                elif name in ('peek', 'poke'):
+                    r = 0
+                else:
+                    r = call(name, args)
+                if ins.d:
+                    put(ins.d, r)
+            elif op == 'ret':
+                return val(a[0]) if a else None
+    call('__init', [])
+    call('main', [])
+    return ''.join(out), count[0]
+
+
+def backpatch_demo(src):
+    """龙书式的回填：布尔表达式翻译成编号从 100 开始的四元式，跳转目标先空着，知道了再填（回填）"""
+    e = Parser(src).expr()
+    code = []
+
+    def emit(s):
+        code.append([s, None])
+        return len(code) - 1 + 100
+
+    def backpatch(lst, target):
+        for q in lst:
+            code[q - 100][1] = target
+
+    def B(e):
+        """交回 (真出口的列表 truelist, 假出口的列表 falselist)"""
+        if e.kind == 'Bin' and e.op == 'or':
+            t1, f1 = B(e.l)
+            m = len(code) + 100              # 标记 M：右边从这一条开始
+            t2, f2 = B(e.r)
+            backpatch(f1, m)
+            return t1 + t2, f2
+        if e.kind == 'Bin' and e.op == 'and':
+            t1, f1 = B(e.l)
+            m = len(code) + 100
+            t2, f2 = B(e.r)
+            backpatch(t1, m)
+            return t2, f1 + f2
+        if e.kind == 'Un' and e.op == 'not':
+            t, f = B(e.e)
+            return f, t
+        t = emit('if %s %s %s goto' % (ex(e.l), e.op, ex(e.r)))
+        f = emit('goto')
+        return [t], [f]
+    tl, fl = B(e)
+    return code, tl, fl
+
+
+IFWHILE = '''fn main() {
+    var i = 0;
+    var s = 0;
+    while i < 10 {
+        if i % 3 == 0 or i == 7 {
+            s = s + i;
+        } else {
+            if i > 8 and not (s > 20) { break; }
+        }
+        i = i + 1;
+    }
+    print(s);
+}
+'''
+
+
+def demo():
+    tp = tac(IFWHILE)
+    print('一个有 while、if、and、or、break 的程序，main 的三地址码：')
+    print(show_tac(tp.funs['main']))
+    print('三地址码解释器跑出来：', run_tac(tp)[0], '；树遍历解释器跑出来：', run(IFWHILE)[0])
+    for name, src in [('SAMPLE', SAMPLE), ('PRIMES', PRIMES)]:
+        o, n = run_tac(tac(src))
+        print('%s：三地址码执行了 %d 条，输出和解释器一样吗？%s' % (name, n, o == run(src)[0]))
+    code, tl, fl = backpatch_demo('a < b or c < d and e < f')
+    print('回填：a < b or c < d and e < f')
+    for k, (s, t) in enumerate(code):
+        print('    %d: %s %s' % (100 + k, s, '_' if t is None else t))
+    print('    真出口 truelist =', tl, '，假出口 falselist =', fl)
+
+
+#>> 16
+# ---------- 第 16 步 · 栈帧和调用约定 ----------
+# 要在小芯上运行，就得决定每个变量住在内存的哪一格。函数的变量住在“栈帧”里，用帧指针 r5（fp）加上一个偏移找到。
+# 小芯的调用约定（本书自定）：
+#   调用者：把参数从最后一个到第一个依次 PUSH，然后 CALL（返回地址自动放进 r7）；回来以后把参数弹掉，返回值在 r1。
+#   被调用者：PUSH r7；PUSH r5；r5 = r6（新的帧指针）；r6 往下挪出放局部变量的地方。
+#   帧里：fp+0 旧的 fp，fp+1 返回地址，fp+2 起是参数（第一个参数在 fp+2），fp-1、fp-2……是局部变量和临时变量。
+#   结束：r6 = r5；POP r5；POP r7；RET。r1 到 r4 调用以后可能被改掉（调用者保存），r5、r6 由被调用者恢复。
+class Frame:
+    def __init__(self, f):
+        self.f = f
+        self.off = {}                 # 名字 → 相对 fp 的偏移
+        for i, p in enumerate(f.params):
+            self.off[p] = 2 + i
+        size = 0
+        for n in f.locals:
+            if n in self.off:
+                continue
+            if n in f.arrays:
+                size += f.arrays[n]
+                self.off[n] = -size          # 数组占一整段，这里记的是它最低的那一格
+            else:
+                size += 1
+                self.off[n] = -size
+        self.size = size
+
+
+def activation_tree(tp, fname, args, depth=0, out=None, limit=40):
+    """画出一次调用里所有的“活动”（函数的每一次调用）：用三地址码解释器跑，记下谁调用了谁"""
+    out = [] if out is None else out
+    trace = []
+    calls = []
+
+    orig = tp.funs
+
+    def call(name, a, d):
+        if len(trace) < limit:
+            trace.append('    ' + '  ' * d + '%s(%s)' % (name, ', '.join(map(str, a))))
+        f = orig[name]
+        env = dict(zip(f.params, a))
+        labels = {ins.extra: k for k, ins in enumerate(f.code) if ins.op == 'label'}
+        params, pc = [], 0
+        val = lambda x: x if isinstance(x, int) else env[x]
+        while True:
+            ins = f.code[pc]
+            pc += 1
+            if ins.op == 'bin':
+                env[ins.d] = int(eval_bin(ins.extra, val(ins.args[0]), val(ins.args[1])))
+            elif ins.op == 'copy':
+                env[ins.d] = val(ins.args[0])
+            elif ins.op == 'if':
+                if eval_bin(ins.extra[0], val(ins.args[0]), val(ins.args[1])):
+                    pc = labels[ins.extra[1]]
+            elif ins.op == 'goto':
+                pc = labels[ins.extra]
+            elif ins.op == 'param':
+                params.append(val(ins.args[0]))
+            elif ins.op == 'call':
+                n = ins.extra[1]
+                aa, params = params[len(params) - n:], params[:len(params) - n]
+                r = call(ins.extra[0], aa, d + 1)
+                if ins.d:
+                    env[ins.d] = r
+            elif ins.op == 'ret':
+                return val(ins.args[0]) if ins.args else None
+    r = call(fname, args, 0)
+    return r, trace
+
+
+CALLCONV_DEMO = '''
+; 调用 fib(n - 1)，假设 n - 1 已经算好放在 t1 里
+        LW   r1, -1(r5)     ; r1 = t1
+        PUSH r1             ; 参数压栈
+        CALL f_fib          ; 跳过去，返回地址放进 r7
+        ADDI r6, r6, 1      ; 回来以后弹掉参数
+        SW   r1, -2(r5)     ; 返回值在 r1，存进 t2
+; fib 的开头和结尾
+f_fib:  PUSH r7             ; 存返回地址
+        PUSH r5             ; 存调用者的帧指针
+        MOV  r5, r6         ; 新的帧指针
+        ADDI r6, r6, -5     ; 挪出 5 格放临时变量
+        ...
+f_fib.ret:
+        MOV  r6, r5
+        POP  r5
+        POP  r7
+        RET
+'''
+
+
+def frame_layout(f):
+    fr = Frame(f)
+    rows = [(1, '（返回地址 r7）'), (0, '（调用者的 fp）')]
+    for n, o in fr.off.items():
+        kind = '参数' if n in f.params else ('数组，%d 格从这里往上' % f.arrays[n]) if n in f.arrays else '临时变量' if re.match(r'^t\d+$', n) else '局部变量'
+        rows.append((o, '%-6s %s' % (n, kind)))
+    rows.sort(key=lambda r: -r[0])
+    return fr, ['      fp%+3d  %s' % r for r in rows]
+
+
+def demo():
+    tp = tac(SAMPLE)
+    for name in ('fib', 'main'):
+        fr, rows = frame_layout(tp.funs[name])
+        print('函数 %s 的栈帧（共 %d 格局部变量和临时变量）：' % (name, fr.size))
+        print('\n'.join(rows))
+    tp2 = tac('fn f(x: int, y: int) -> int {\n    var a: [int; 4];\n    var s = x + y;\n    a[0] = s;\n    return a[0] * 2;\n}\nfn main() { print(f(3, 4)); }')
+    fr, rows = frame_layout(tp2.funs['f'])
+    print('一个有局部数组的函数 f(x, y)：')
+    print('\n'.join(rows))
+    r, trace = activation_tree(tac(SAMPLE), 'fib', [4])
+    print('fib(4) = %d 的活动树（每一行是一次调用，缩进是谁调用了谁）：' % r)
+    print('\n'.join(trace))
+    print('调用约定的样子：', CALLCONV_DEMO)
+
+
+#>> 17
+# ---------- 第 17 步 · 生成小芯汇编 ----------
+# 最笨、最老实的翻译：每条三地址码，把用到的变量从内存读进 r1、r2，算完再写回内存。
+# 全局变量住在数据区（标号 g_名字），局部变量和临时变量住在栈帧里。r3、r4 是临时帮忙的。
+RT = '''
+; ---------- 运行时：岛语自带的几个函数 ----------
+__puts: LW   r2, 0(r1)          ; r1 指着字符串，一个字一个字打，遇到 0 停
+        CMP  r2, r0
+        BEQ  __puts.end
+        SET  r4, 0xFFF1
+        SW   r2, 0(r4)
+        ADDI r1, r1, 1
+        B    __puts
+__puts.end:
+        LLI  r2, 10             ; 最后打一个换行
+        SET  r4, 0xFFF1
+        SW   r2, 0(r4)
+        RET
+__new:  SET  r4, __heap         ; 堆：从 __heap 指着的地方切 r1 格出去（只切不还，第 18 步讲回收）
+        LW   r2, 0(r4)
+        ADD  r3, r2, r1
+        SW   r3, 0(r4)
+        MOV  r1, r2
+        RET
+__heap: .word 0x8000
+'''
+BRANCH = {'==': 'BEQ', '!=': 'BNE', '<': 'BLT', '>=': 'BGE'}
+
+
+class CodeGen:
+    def __init__(self, tp, far=False):
+        self.tp, self.far = tp, far
+        self.out = []
+
+    def w(self, s):
+        self.out.append(s)
+
+    def program(self):
+        self.w('start:  SET  r6, 0xF000         ; 栈从 F000 往下长')
+        self.w('        CALL f___init')
+        self.w('        CALL f_main')
+        self.w('        HALT')
+        for name in self.tp.order:
+            self.function(self.tp.funs[name])
+        self.w(RT)
+        self.w('; ---------- 数据 ----------')
+        for n, t in self.tp.globals.items():
+            if isinstance(t, tuple) and t[0] == 'arr':
+                self.w('g_%s: .space %d' % (n, t[1]))
+            else:
+                self.w('g_%s: .word 0' % n)
+        for k, s in enumerate(self.tp.strings):
+            self.w('s%d: .word %s' % (k + 1, ', '.join(str(ord(c) & 0x7F) for c in s) + (', 0' if s else '0')))
+        return '\n'.join(self.out)
+
+    # ---- 变量在哪儿 ----
+    def is_local(self, n):
+        return n in self.fr.off
+
+    def is_arr(self, n):
+        g = self.tp.globals.get(n)
+        return n in self.f.arrays or (n not in self.fr.off and isinstance(g, tuple) and g[0] == 'arr')
+
+    def addr_in(self, r, off):
+        """把 fp + off 这个地址放进寄存器 r"""
+        if -32 <= off <= 31:
+            self.w('        ADDI %s, r5, %d' % (r, off))
+        else:
+            self.w('        SET  %s, %d' % (r, off & MASK))
+            self.w('        ADD  %s, r5, %s' % (r, r))
+
+    def load(self, r, x):
+        """把一个运算对象读进寄存器 r"""
+        if isinstance(x, int):
+            v = x & MASK
+            self.w('        LLI  %s, %d' % (r, v) if v < 256 else '        SET  %s, %d' % (r, v))
+        elif self.is_arr(x):                                     # 数组本身：要的是它的地址
+            if self.is_local(x):
+                self.addr_in(r, self.fr.off[x])
+            else:
+                self.w('        SET  %s, g_%s' % (r, x))
+        elif self.is_local(x):
+            o = self.fr.off[x]
+            if -32 <= o <= 31:
+                self.w('        LW   %s, %d(r5)        ; %s' % (r, o, x))
+            else:
+                self.addr_in('r4', o)
+                self.w('        LW   %s, 0(r4)         ; %s' % (r, x))
+        else:
+            self.w('        SET  r4, g_%s' % x)
+            self.w('        LW   %s, 0(r4)         ; %s' % (r, x))
+
+    def store(self, r, x):
+        if self.is_local(x):
+            o = self.fr.off[x]
+            if -32 <= o <= 31:
+                self.w('        SW   %s, %d(r5)        ; %s' % (r, o, x))
+            else:
+                self.addr_in('r4', o)
+                self.w('        SW   %s, 0(r4)         ; %s' % (r, x))
+        else:
+            self.w('        SET  r4, g_%s' % x)
+            self.w('        SW   %s, 0(r4)         ; %s' % (r, x))
+
+    def lab(self, L):
+        return 'f_%s.%s' % (self.f.name, L)
+
+    def jump(self, L):
+        if self.far:
+            self.w('        JAL  %s' % L)           # 跳得远：JAL 能跳 ±2047（r7 已经存在帧里，可以随便用）
+        else:
+            self.w('        B    %s' % L)
+
+    def branch(self, cc, a, b, L):
+        """如果 a cc b 就跳到 L"""
+        if cc == '>':
+            cc, a, b = '<', b, a
+        elif cc == '<=':
+            cc, a, b = '>=', b, a
+        self.w('        CMP  %s, %s' % (a, b))
+        if self.far:
+            inv = {'BEQ': 'BNE', 'BNE': 'BEQ', 'BLT': 'BGE', 'BGE': 'BLT'}[BRANCH[cc]]
+            self.n_skip += 1
+            skip = self.lab('skip%d' % self.n_skip)
+            self.w('        %s  %s' % (inv, skip))
+            self.w('        JAL  %s' % L)
+            self.w('%s:' % skip)
+        else:
+            self.w('        %s  %s' % (BRANCH[cc], L))
+
+    def function(self, f):
+        self.f, self.fr = f, Frame(f)
+        self.n_skip = 0
+        self.w('')
+        self.w('; ---------- fn %s ----------' % f.name)
+        self.w('f_%s:' % f.name)
+        self.w('        PUSH r7')
+        self.w('        PUSH r5')
+        self.w('        MOV  r5, r6')
+        if self.fr.size:
+            if self.fr.size <= 32:
+                self.w('        ADDI r6, r6, %d' % -self.fr.size)
+            else:
+                self.w('        SET  r4, %d' % self.fr.size)
+                self.w('        SUB  r6, r6, r4')
+        self.params = []
+        for ins in f.code:
+            self.w('                                ; %s' % ins if ins.op != 'label' else '%s:' % self.lab(ins.extra))
+            self.ins(ins)
+        self.w('%s:' % self.lab('ret'))
+        self.w('        MOV  r6, r5')
+        self.w('        POP  r5')
+        self.w('        POP  r7')
+        self.w('        RET')
+
+    OPS = {'+': 'ADD', '-': 'SUB', '*': 'MUL', '/': 'DIV', '%': 'REM'}
+
+    def ins(self, i):
+        op, a = i.op, i.args
+        if op == 'bin':
+            self.load('r1', a[0])
+            self.load('r2', a[1])
+            if i.extra in self.OPS:
+                self.w('        %s  r1, r1, r2' % self.OPS[i.extra].ljust(3))
+                self.store('r1', i.d)
+            else:                                            # 比较：结果是 1 或 0
+                self.n_skip += 1
+                done = self.lab('c%d' % self.n_skip)
+                cc, x, y = i.extra, 'r1', 'r2'
+                if cc == '>':
+                    cc, x, y = '<', 'r2', 'r1'
+                elif cc == '<=':
+                    cc, x, y = '>=', 'r2', 'r1'
+                self.w('        LLI  r3, 1')
+                self.w('        CMP  %s, %s' % (x, y))
+                self.w('        %s  %s' % (BRANCH[cc], done))
+                self.w('        LLI  r3, 0')
+                self.w('%s:' % done)
+                self.store('r3', i.d)
+        elif op == 'un':
+            self.load('r1', a[0])
+            if i.extra == 'neg':
+                self.w('        SUB  r1, r0, r1')
+                self.store('r1', i.d)
+            else:
+                self.n_skip += 1
+                done = self.lab('c%d' % self.n_skip)
+                self.w('        LLI  r3, 1')
+                self.w('        CMP  r1, r0')
+                self.w('        BEQ  %s' % done)
+                self.w('        LLI  r3, 0')
+                self.w('%s:' % done)
+                self.store('r3', i.d)
+        elif op == 'copy':
+            self.load('r1', a[0])
+            self.store('r1', i.d)
+        elif op == 'load':
+            self.load('r1', a[0])
+            self.load('r2', a[1])
+            self.w('        ADD  r1, r1, r2')
+            self.w('        LW   r1, 0(r1)')
+            self.store('r1', i.d)
+        elif op == 'store':
+            self.load('r1', a[0])
+            self.load('r2', a[1])
+            self.w('        ADD  r1, r1, r2')
+            self.load('r2', a[2])
+            self.w('        SW   r2, 0(r1)')
+        elif op == 'clear':
+            self.load('r1', i.d)
+            self.load('r2', i.extra)
+            self.n_skip += 1
+            lp = self.lab('z%d' % self.n_skip)
+            self.w('%s:' % lp)
+            self.w('        SW   r0, 0(r1)')
+            self.w('        ADDI r1, r1, 1')
+            self.w('        ADDI r2, r2, -1')
+            self.w('        BNE  %s' % lp)
+        elif op == 'addr':
+            self.w('        SET  r1, %s' % ('f_' + i.extra if i.extra in self.tp.funs else i.extra))
+            self.store('r1', i.d)
+        elif op == 'label':
+            pass
+        elif op == 'goto':
+            self.jump(self.lab(i.extra))
+        elif op == 'if':
+            self.load('r1', a[0])
+            self.load('r2', a[1])
+            self.branch(i.extra[0], 'r1', 'r2', self.lab(i.extra[1]))
+        elif op == 'param':
+            self.params.append(a[0])
+        elif op == 'call':
+            name, n = i.extra
+            args, self.params = self.params[len(self.params) - n:], self.params[:len(self.params) - n]
+            if name in ('print', 'putc'):
+                self.load('r1', args[0])
+                self.w('        SET  r4, %s' % ('0xFFF0' if name == 'print' else '0xFFF1'))
+                self.w('        SW   r1, 0(r4)')
+                return
+            if name == 'peek':
+                self.load('r1', args[0])
+                self.w('        LW   r1, 0(r1)')
+            elif name == 'poke':
+                self.load('r1', args[0])
+                self.load('r2', args[1])
+                self.w('        SW   r2, 0(r1)')
+                return
+            elif name in ('puts', 'new'):
+                self.load('r1', args[0])
+                self.w('        CALL __%s' % name)
+            else:
+                for x in reversed(args):
+                    self.load('r1', x)
+                    self.w('        PUSH r1')
+                if name.startswith('*'):                         # 间接调用：函数的地址在变量里
+                    self.load('r3', name[1:])
+                    self.n_skip += 1
+                    back = self.lab('back%d' % self.n_skip)
+                    self.w('        SET  r7, %s' % back)
+                    self.w('        JR   r3')
+                    self.w('%s:' % back)
+                else:
+                    self.w('        CALL f_%s' % name)
+                if n:
+                    self.w('        ADDI r6, r6, %d' % n)
+            if i.d:
+                self.store('r1', i.d)
+        elif op == 'ret':
+            if a:
+                self.load('r1', a[0])
+            self.jump(self.lab('ret'))
+
+
+def compile_dao(src, far=None):
+    """岛语 → 三地址码 → 小芯汇编 → 机器码。分支跳不到的时候，自动换成远跳转再来一遍"""
+    tp = tac(src)
+    for f in ([False, True] if far is None else [far]):
+        text = CodeGen(tp, far=f).program()
+        try:
+            prog = assemble(text)
+            return text, prog
+        except AsmError:
+            if f:
+                raise
+    raise CompileError('汇编失败')
+
+
+def run_dao(src, limit=20_000_000):
+    """编译，再在小芯上跑。交回 (打出来的字, 小芯执行了多少条指令, 机器码几个字)"""
+    text, prog = compile_dao(src)
+    m = Xiaoxin(prog, prog['labels']['start'])
+    out = m.run(limit)
+    return out, m.steps, len(prog['mem'])
+
+
+MISC17 = '''fn sq(x: int) -> int { return x * x; }
+fn twice(f: fn(int) -> int, x: int) -> int { return f(f(x)); }
+fn sum(a: [int], n: int) -> int {
+    var s = 0;
+    var i = 0;
+    while i < n { s = s + a[i]; i = i + 1; }
+    return s;
+}
+fn main() {
+    var g = sq;
+    print(g(5));
+    print(twice(sq, 3));
+    var a = new(3);
+    a[2] = 7;
+    var b: [int; 4];
+    b[1] = 30;
+    b[3] = 12;
+    print(sum(a, 3) + sum(b, 4));
+    print(-300 / 7);
+}
+'''
+
+
+def demo():
+    text, prog = compile_dao(SAMPLE)
+    lines = text.split('\n')
+    a, b = lines.index('f_fib:'), lines.index('f_fib.ret:')
+    print('fib 编译成的小芯汇编（前 30 行）：')
+    print('\n'.join(lines[a:a + 30]))
+    print('    ……（fib 一共 %d 行）' % (b - a + 5))
+    for name, src in [('SAMPLE', SAMPLE), ('PRIMES', PRIMES), ('IFWHILE', IFWHILE)]:
+        out, steps, size = run_dao(src)
+        print('%s 在小芯上：机器码 %d 个字，执行了 %d 条指令' % (name, size, steps))
+        print('    打出：%s' % out.replace('\n', '\\n'))
+        print('    和树遍历解释器一样吗？', out == run(src)[0])
+    out, steps, size = run_dao(MISC17)
+    print('函数当参数、间接调用、new：', out)
+
+
+#>> 18
+# ---------- 第 18 步 · 堆和垃圾回收 ----------
+# 第 17 步的 new 只切不还：堆迟早用完。这一步先在小芯上把这件事演示出来，
+# 再写一个“堆的模拟器”，比较四种回收办法：引用计数、标记—清除、复制、分代。
+HEAP_TEST = '''fn main() {
+    var round = 0;
+    while round < 400 {
+        var a = new(100);       // 每一圈要 100 格，上一圈的那块已经没人用了
+        a[0] = round;
+        round = round + 1;
+    }
+    puts("ok");
+}
+'''
+
+RT_CHECKED = RT.replace('''__new:  SET  r4, __heap         ; 堆：从 __heap 指着的地方切 r1 格出去（只切不还，第 18 步讲回收）
+        LW   r2, 0(r4)
+        ADD  r3, r2, r1
+        SW   r3, 0(r4)
+        MOV  r1, r2
+        RET''', '''__new:  SET  r4, __heap         ; 堆：从 __heap 指着的地方切 r1 格出去（只切不还）
+        LW   r2, 0(r4)
+        ADD  r3, r2, r1
+        SET  r4, 0xE000         ; 堆最多到 E000，再往上就撞上栈了
+        CMP  r3, r4
+        BHS  __new.full
+        SET  r4, __heap
+        SW   r3, 0(r4)
+        MOV  r1, r2
+        RET
+__new.full:
+        SET  r4, 0xFFF1         ; 打出 ! 并停机
+        LLI  r2, 33
+        SW   r2, 0(r4)
+        HALT''')
+
+
+class Obj:
+    """堆上的一个对象：size 个字，fields 里放整数或者别的对象（指针）"""
+    n = 0
+
+    def __init__(self, size):
+        Obj.n += 1
+        self.id, self.size = Obj.n, size
+        self.fields = [0] * (size - 1)     # 第一个字是头部（大小、标记位）
+        self.addr, self.mark, self.rc, self.old = None, False, 0, False
+
+
+def ptrs(o):
+    return [x for x in o.fields if isinstance(x, Obj)]
+
+
+class RefCount:
+    """引用计数：每个对象记着有几个指针指着它，变成 0 就马上回收"""
+    name = '引用计数'
+
+    def __init__(self, cap):
+        self.cap, self.used, self.work, self.freed, self.pauses = cap, 0, 0, 0, [0]
+        self.live = set()
+
+    def alloc(self, size, roots):
+        if self.used + size > self.cap:
+            return None
+        o = Obj(size)
+        self.used += size
+        self.live.add(o)
+        return o
+
+    def inc(self, o):
+        if isinstance(o, Obj):
+            o.rc += 1
+            self.work += 1
+
+    def dec(self, o, top=True):
+        if isinstance(o, Obj):
+            o.rc -= 1
+            self.work += 1
+            if o.rc == 0:                 # 没人指着了：回收它，再给它指着的对象减一（可能一连串）
+                self.used -= o.size
+                self.freed += 1
+                self.live.discard(o)
+                n = 1
+                for p in ptrs(o):
+                    n += self.dec(p, False) or 0
+                if top:
+                    self.pauses.append(n)
+                return n
+        return 0
+
+    def write(self, o, k, v, roots):
+        self.inc(v)
+        self.dec(o.fields[k])
+        o.fields[k] = v
+
+    def set_root(self, roots, i, v):
+        self.inc(v)
+        self.dec(roots[i])
+        roots[i] = v
+
+
+class MarkSweep:
+    """标记—清除：内存不够时，从根出发把能走到的对象都打上记号，再把没记号的清掉"""
+    name = '标记—清除'
+
+    def __init__(self, cap):
+        self.cap, self.work, self.freed, self.gcs, self.pauses = cap, 0, 0, 0, []
+        self.free = [(0, cap)]           # 空闲块：(起始地址, 大小)
+        self.live = []
+
+    def fit(self, size):
+        for k, (a, n) in enumerate(self.free):        # 首次适应
+            if n >= size:
+                self.free[k] = (a + size, n - size)
+                if n == size:
+                    del self.free[k]
+                return a
+        return None
+
+    def alloc(self, size, roots):
+        a = self.fit(size)
+        if a is None:
+            self.collect(roots)
+            a = self.fit(size)
+            if a is None:
+                return None
+        o = Obj(size)
+        o.addr = a
+        self.live.append(o)
+        return o
+
+    def collect(self, roots):
+        self.gcs += 1
+        w0 = self.work
+        st = [r for r in roots if isinstance(r, Obj)]
+        while st:                          # 标记：用一个栈做深度优先
+            o = st.pop()
+            if o.mark:
+                continue
+            o.mark = True
+            self.work += 1
+            st.extend(ptrs(o))
+        keep = []
+        for o in self.live:                # 清除：扫一遍所有对象
+            self.work += 1
+            if o.mark:
+                o.mark = False
+                keep.append(o)
+            else:
+                self.freed += 1
+                self.free.append((o.addr, o.size))
+        self.live = keep
+        self.free.sort()
+        merged = []
+        for a, n in self.free:              # 相邻的空闲块合并
+            if merged and merged[-1][0] + merged[-1][1] == a:
+                merged[-1] = (merged[-1][0], merged[-1][1] + n)
+            else:
+                merged.append((a, n))
+        self.free = merged
+        self.pauses.append(self.work - w0)
+
+    def write(self, o, k, v, roots):
+        o.fields[k] = v
+
+    def set_root(self, roots, i, v):
+        roots[i] = v
+
+
+class Copying:
+    """复制：内存分成两半，只用一半；回收时把活着的对象复制到另一半（切尼算法，用一个队列），整块旧的一半直接作废"""
+    name = '复制'
+
+    def __init__(self, cap):
+        self.half, self.top, self.work, self.freed, self.gcs, self.pauses = cap // 2, 0, 0, 0, 0, []
+        self.live = []
+
+    def alloc(self, size, roots):
+        if self.top + size > self.half:
+            self.collect(roots)
+            if self.top + size > self.half:
+                return None
+        o = Obj(size)
+        o.addr = self.top
+        self.top += size
+        self.live.append(o)
+        return o
+
+    def collect(self, roots):
+        self.gcs += 1
+        w0 = self.work
+        seen, q, self.top = set(), deque(), 0
+        for r in roots:
+            if isinstance(r, Obj) and r.id not in seen:
+                seen.add(r.id)
+                q.append(r)
+        while q:                            # 切尼算法：复制过去的区域本身就是队列
+            o = q.popleft()
+            o.addr = self.top
+            self.top += o.size
+            self.work += o.size
+            for p in ptrs(o):
+                if p.id not in seen:
+                    seen.add(p.id)
+                    q.append(p)
+        self.freed += len(self.live) - len(seen)
+        self.live = [o for o in self.live if o.id in seen]
+        self.pauses.append(self.work - w0)
+
+    def write(self, o, k, v, roots):
+        o.fields[k] = v
+
+    def set_root(self, roots, i, v):
+        roots[i] = v
+
+
+class Generational(Copying):
+    """分代：新对象放进小小的“新生代”，满了只回收新生代（大多数对象年纪轻轻就死了）；活过一次的搬进“老年代”"""
+    name = '分代'
+
+    def __init__(self, cap):
+        Copying.__init__(self, cap)
+        self.nursery, self.ntop = cap // 4, 0
+        self.old_used, self.old_cap = 0, cap - cap // 4
+        self.young, self.old = [], []
+        self.remembered = set()            # 老对象里指向新对象的那些（写屏障记下来）
+        self.minor = self.major = 0
+
+    def alloc(self, size, roots):
+        if self.ntop + size > self.nursery:
+            self.minor_gc(roots)
+        o = Obj(size)
+        self.ntop += size
+        self.young.append(o)
+        return o
+
+    def minor_gc(self, roots):
+        self.minor += 1
+        w0 = self.work
+        seen, q = set(), deque()
+        srcs = [r for r in roots if isinstance(r, Obj)]
+        for o in self.remembered:
+            srcs += ptrs(o)
+        for r in srcs:
+            if not r.old and r.id not in seen:
+                seen.add(r.id)
+                q.append(r)
+        while q:
+            o = q.popleft()
+            self.work += o.size
+            for p in ptrs(o):
+                if not p.old and p.id not in seen:
+                    seen.add(p.id)
+                    q.append(p)
+        survivors = [o for o in self.young if o.id in seen]
+        self.freed += len(self.young) - len(survivors)
+        for o in survivors:                     # 活下来的升进老年代
+            o.old = True
+            self.old.append(o)
+            self.old_used += o.size
+        self.young, self.ntop, self.remembered = [], 0, set()
+        if self.old_used > self.old_cap:
+            self.major_gc(roots)
+        self.pauses.append(self.work - w0)
+
+    def major_gc(self, roots):
+        self.major += 1
+        seen, st = set(), [r for r in roots if isinstance(r, Obj)]
+        while st:
+            o = st.pop()
+            if o.id in seen:
+                continue
+            seen.add(o.id)
+            self.work += 1
+            st.extend(ptrs(o))
+        for o in self.old:
+            self.work += 1
+        keep = [o for o in self.old if o.id in seen]
+        self.freed += len(self.old) - len(keep)
+        self.old = keep
+        self.old_used = sum(o.size for o in keep)
+
+    def write(self, o, k, v, roots):
+        if o.old and isinstance(v, Obj) and not v.old:
+            self.remembered.add(o)              # 写屏障：老对象指向了新对象，记下来
+        o.fields[k] = v
+
+
+def mutator(gc, steps=4000, nroots=8, seed=1):
+    """一个“爱分配”的程序：大部分对象是用一下就扔的临时对象，少数连成长长的链表留下来，偶尔连成环"""
+    rnd = random.Random(seed)
+    roots = [0] * nroots                     # roots[0] 放临时对象，其余放链表的头
+    made = 0
+    for k in range(steps):
+        o = gc.alloc(rnd.randint(3, 5), roots)
+        if o is None:
+            return made, '内存不够了'
+        made += 1
+        if rnd.random() < 0.02:
+            gc.set_root(roots, rnd.randrange(1, nroots), 0)   # 偶尔丢掉一整条链
+        if rnd.random() < 0.9:
+            gc.set_root(roots, 0, o)                       # 临时对象：下一个来了它就没人要了
+            continue
+        r = rnd.randrange(1, nroots)
+        if isinstance(roots[r], Obj):
+            gc.write(o, 0, roots[r], roots)                # 接到链表的头上
+            if rnd.random() < 0.08:
+                gc.write(roots[r], 1, o, roots)            # 旧的头指回新的头：两个对象成了环
+        gc.set_root(roots, r, o)
+    for i in range(nroots):                                # 程序结束：根全部清空
+        gc.set_root(roots, i, 0)
+    return made, '完成'
+
+
+def demo():
+    tp = tac(HEAP_TEST)
+    text = CodeGen(tp).program().replace(RT, RT_CHECKED)
+    prog = assemble(text)
+    m = Xiaoxin(prog, prog['labels']['start'])
+    out = m.run()
+    print('在小芯上不停地 new(100)，从不回收：打出 %r，堆指针停在 %04X' % (out, m.mem[prog['labels']['__heap']]))
+    print('    算一算：从 8000 到 E000 只有 %d 格，只够 new(100) %d 次，可程序要 400 次。' % (0xE000 - 0x8000, (0xE000 - 0x8000) // 100))
+    print('一个“爱分配”的程序在模拟的堆上（容量 2000 个字），四种回收办法：')
+    for G in (RefCount, MarkSweep, Copying, Generational):
+        gc = G(2000)
+        made, state = mutator(gc)
+        extra = ''
+        if G is RefCount:
+            extra = '，程序结束后还有 %d 个对象收不回来（它们连成了环）' % len(gc.live)
+        elif G is Generational:
+            extra = '，小回收 %d 次、大回收 %d 次' % (gc.minor, gc.major)
+        else:
+            extra = '，回收 %d 次' % gc.gcs
+        pauses = [p for p in gc.pauses if p] or [0]
+        print('    %-6s 造了 %d 个对象（%s），回收的工作量 %d，最长的一次停顿 %d%s' % (G.name, made, state, gc.work, max(pauses), extra))
+        if G is RefCount:
+            rc_left = len(gc.live)
+    ms = MarkSweep(2000)
+    mutator(ms, steps=1500)
+    print('标记—清除跑了 1500 步以后的空闲块：%d 块，最大的一块 %d 个字（碎片）' % (len(ms.free), max(n for a, n in ms.free)))
+
+
+#>> 19
+# ---------- 第 19 步 · 基本块、流图和窥孔优化 ----------
+# 三地址码切成“基本块”：一块里的指令一定从头执行到尾，中间不会有人跳进来、也不会跳出去。
+# 块和块之间连上跳转的箭头，就是控制流图。在一块里面可以放心地做优化。
+class Block:
+    def __init__(self, k):
+        self.k, self.code, self.succ, self.pred = k, [], [], []
+        self.label = None
+
+    def __repr__(self):
+        return 'B%d' % self.k
+
+
+def blocks(f):
+    """找首领：第一条、每个标号、每条跳转的下一条。首领到下一个首领之前是一块"""
+    code = f.code
+    leaders = {0}
+    for k, ins in enumerate(code):
+        if ins.op == 'label':
+            leaders.add(k)
+        if ins.op in ('goto', 'if', 'ret') and k + 1 < len(code):
+            leaders.add(k + 1)
+    starts = sorted(leaders)
+    bs = []
+    for n, s in enumerate(starts):
+        e = starts[n + 1] if n + 1 < len(starts) else len(code)
+        b = Block(n)
+        b.code = code[s:e]
+        if b.code and b.code[0].op == 'label':
+            b.label = b.code[0].extra
+        bs.append(b)
+    bs = [b for b in bs if b.code]
+    for n, b in enumerate(bs):
+        b.k = n
+    where = {b.label: b for b in bs if b.label}
+    for n, b in enumerate(bs):
+        last = b.code[-1]
+        if last.op == 'goto':
+            b.succ = [where[last.extra]]
+        elif last.op == 'ret':
+            b.succ = []
+        elif last.op == 'if':
+            b.succ = [where[last.extra[1]]] + ([bs[n + 1]] if n + 1 < len(bs) else [])
+        else:
+            b.succ = [bs[n + 1]] if n + 1 < len(bs) else []
+        for s in b.succ:
+            s.pred.append(b)
+    return bs
+
+
+def show_cfg(bs):
+    lines = []
+    for b in bs:
+        lines.append('  %s%s  → %s' % (b, ' (' + b.label + ')' if b.label else '', ', '.join(map(str, b.succ)) or '出口'))
+        for ins in b.code:
+            if ins.op != 'label':
+                lines.append('        %s' % ins)
+    return '\n'.join(lines)
+
+
+def operands(ins):
+    """一条指令读了哪些变量（整数常量不算）"""
+    a = list(ins.args)
+    if ins.op == 'call' and ins.extra[0].startswith('*'):
+        a.append(ins.extra[0][1:])
+    return [x for x in a if isinstance(x, str)]
+
+
+def local_opt(f, tp):
+    """在每个基本块里做“值编号”（相当于画有向无环图）：同样的计算只做一次，能算的常量直接算掉"""
+    removed = folded = 0
+    arrays = set(f.arrays) | {n for n, t in tp.globals.items() if isinstance(t, tuple)}
+    bs = blocks(f)
+    for b in bs:
+        table, const, newcode = {}, {}, []
+        for ins in b.code:
+            ins.args = [const.get(x, x) if isinstance(x, str) else x for x in ins.args]
+            if ins.op == 'bin' and all(isinstance(x, int) for x in ins.args) and not (ins.extra in ('/', '%') and ins.args[1] == 0):
+                v = int(eval_bin(ins.extra, ins.args[0], ins.args[1]))
+                ins = I('copy', ins.d, [v], line=ins.line)
+                folded += 1
+            key = ('load',) + tuple(ins.args) if ins.op == 'load' else None
+            if ins.op in ('bin', 'un'):
+                key = (ins.op, ins.extra) + tuple(ins.args)
+                if ins.op == 'bin' and ins.extra in ('+', '*', '==', '!='):
+                    key = (ins.op, ins.extra) + tuple(sorted(ins.args, key=str))
+            if ins.d:                                # 这个名字被改了：用到它的旧记录都作废
+                table = {k: v for k, v in table.items() if v != ins.d and ins.d not in k}
+                const.pop(ins.d, None)
+                const = {k: v for k, v in const.items() if v != ins.d}
+            if ins.op == 'call' or ins.op == 'store':
+                table = {k: v for k, v in table.items() if k[0] != 'load'}
+            if key and key in table:
+                ins = I('copy', ins.d, [table[key]], line=ins.line)
+                removed += 1
+            elif key:
+                table[key] = ins.d
+            if ins.op == 'copy' and re.match(r'^t\d+$', ins.d) and ins.args[0] != ins.d:
+                const[ins.d] = ins.args[0]          # 临时变量等于一个常量或另一个变量：以后直接用那一个
+            newcode.append(ins)
+        b.code = newcode
+    f.code = [ins for b in bs for ins in b.code]
+    used = set()
+    for ins in f.code:
+        used.update(operands(ins))
+    dead = [ins for ins in f.code if ins.op in ('copy', 'bin', 'un') and ins.d and re.match(r'^t\d+$', ins.d) and ins.d not in used]
+    f.code = [ins for ins in f.code if ins not in dead]
+    return removed, folded, len(dead)
+
+
+def strip_comments(text):
+    return [l for l in text.split('\n') if l.split(';')[0].strip()]
+
+
+def peephole(text):
+    """窥孔优化：只看相邻的几行汇编，把明显多余的删掉"""
+    lines = strip_comments(text)
+    out, n = [], 0
+    r4 = None                                   # r4 里现在放的是哪个 SET 的值
+    for line in lines:
+        s = line.split(';')[0].strip()
+        if re.match(r'^[\w.$]+:', s):
+            r4 = None
+        prev = out[-1].split(';')[0].strip() if out else ''
+        m1, m2 = re.match(r'^SW\s+(r\d), (-?\d+)\(r5\)$', prev), re.match(r'^LW\s+(r\d), (-?\d+)\(r5\)$', s)
+        if m1 and m2 and m1.group(2) == m2.group(2):        # 刚存进去马上又读出来
+            n += 1
+            if m1.group(1) != m2.group(1):
+                out.append('        MOV  %s, %s' % (m2.group(1), m1.group(1)))
+            continue
+        m = re.match(r'^SET\s+r4, (\S+)$', s)
+        if m:
+            if r4 == m.group(1):                             # r4 里已经是这个地址了
+                n += 1
+                continue
+            r4 = m.group(1)
+        elif re.search(r'\br4\b', s.split(None, 1)[1].split(',')[0] if ' ' in s else '') or s.startswith(('CALL', 'JR', 'JAL')):
+            r4 = None
+        mj = re.match(r'^(B|JAL)\s+(\S+)$', prev)
+        if mj and s == mj.group(2) + ':':                    # 跳到紧挨着的下一行：不用跳
+            out.pop()
+            n += 1
+        out.append(line)
+    return '\n'.join(out), n
+
+
+def run_text(text, limit=20_000_000):
+    prog = assemble(text)
+    m = Xiaoxin(prog, prog['labels']['start'])
+    return m.run(limit), m.steps, len(prog['mem'])
+
+
+def compile_opt19(src):
+    """第 19 步的编译：三地址码 → 每块值编号 → 生成汇编 → 窥孔"""
+    tp = tac(src)
+    stat = [0, 0, 0]
+    for f in tp.funs.values():
+        r = local_opt(f, tp)
+        stat = [x + y for x, y in zip(stat, r)]
+    text = CodeGen(tp).program()
+    try:
+        assemble(text)
+    except AsmError:
+        text = CodeGen(tp, far=True).program()
+    text, n = peephole(text)
+    return text, stat, n
+
+
+LOCAL19 = '''fn main() {
+    var a: [int; 8];
+    var i = 3;
+    var x = (i * 4 + 1) * (i * 4 + 1);
+    a[i] = 2 * 8 + x;
+    var y = a[i] + a[i];
+    print(y);
+}
+'''
+
+
+def demo():
+    tp = tac(IFWHILE)
+    print('IFWHILE 的 main 切成基本块，连成流图：')
+    print(show_cfg(blocks(tp.funs['main'])))
+    tp = tac(LOCAL19)
+    f = tp.funs['main']
+    print('值编号以前（%d 条）：' % len(f.code))
+    print(show_tac(f))
+    r = local_opt(f, tp)
+    print('值编号以后（%d 条；重复计算 %d 处、常量折叠 %d 处、删掉没人用的临时变量 %d 条）：' % ((len(f.code),) + r))
+    print(show_tac(f))
+    print('三地址码解释器检查：', run_tac(tp)[0], '=', run(LOCAL19)[0])
+    for name, src in [('SAMPLE', SAMPLE), ('PRIMES', PRIMES), ('LOCAL19', LOCAL19)]:
+        o1, s1, z1 = run_dao(src)
+        text, stat, n = compile_opt19(src)
+        o2, s2, z2 = run_text(text)
+        print('%-8s 第 17 步：%5d 条指令、%3d 个字 → 第 19 步：%5d 条、%3d 个字（窥孔删了 %d 行），输出一样：%s' % (name, s1, z1, s2, z2, n, o1 == o2))
+
+
+#>> 20
+# ---------- 第 20 步 · 数据流分析 ----------
+# 在整个流图上问问题：“这一点上，变量 x 以后还会被用到吗？”（活跃变量）
+# “这一点上，x 的值可能是哪几条赋值给的？”（到达定值）“这个算式肯定已经算过了吗？”（可用表达式）
+# 三个问题，一个解法：每块一个方程，反复迭代，直到不再变化（不动点）。
+def scalar_vars(f, tp):
+    """只分析这个函数自己的标量变量（参数、局部变量、临时变量）；数组和全局变量算作“内存”"""
+    return set(n for n in f.locals if n not in f.arrays)
+
+
+def defs_uses(ins, vs):
+    d = {ins.d} & vs if ins.d else set()
+    u = set(operands(ins)) & vs
+    return d, u
+
+
+def solve(bs, forward, init, entry, transfer, meet):
+    """通用的迭代求解：IN 和 OUT，正向或反向，交或并"""
+    IN = {b: set(init) for b in bs}
+    OUT = {b: set(init) for b in bs}
+    rounds, changed = 0, True
+    while changed:
+        changed = False
+        rounds += 1
+        for b in (bs if forward else reversed(bs)):
+            if forward:
+                ins = meet([OUT[p] for p in b.pred]) if b.pred else set(entry)
+                out = transfer(b, ins)
+                if ins != IN[b] or out != OUT[b]:
+                    IN[b], OUT[b], changed = ins, out, True
+            else:
+                out = meet([IN[s] for s in b.succ]) if b.succ else set(entry)
+                ins = transfer(b, out)
+                if ins != IN[b] or out != OUT[b]:
+                    IN[b], OUT[b], changed = ins, out, True
+    return IN, OUT, rounds
+
+
+union = lambda xs: set().union(*xs) if xs else set()
+inter = lambda xs: set.intersection(*[set(x) for x in xs]) if xs else set()
+
+
+def liveness(f, tp, bs=None):
+    """活跃变量（反向、并）：IN[B] = use[B] ∪ (OUT[B] − def[B])"""
+    bs = bs or blocks(f)
+    vs = scalar_vars(f, tp)
+
+    def transfer(b, out):
+        live = set(out)
+        for ins in reversed(b.code):
+            d, u = defs_uses(ins, vs)
+            live = (live - d) | u
+        return live
+    return solve(bs, False, set(), set(), transfer, union) + (bs,)
+
+
+def reaching(f, tp, bs=None):
+    """到达定值（正向、并）：OUT[B] = gen[B] ∪ (IN[B] − kill[B])。一个“定值”记成 (变量, 块号, 第几条)"""
+    bs = bs or blocks(f)
+    vs = scalar_vars(f, tp)
+    params = {(p, 'entry', 0) for p in f.params}
+
+    def transfer(b, ins):
+        cur = set(ins)
+        for k, x in enumerate(b.code):
+            d, u = defs_uses(x, vs)
+            for v in d:
+                cur = {t for t in cur if t[0] != v} | {(v, b.k, k)}
+        return cur
+    return solve(bs, True, set(), params, transfer, union) + (bs,)
+
+
+def available(f, tp, bs=None):
+    """可用表达式（正向、交）：从入口到这一点的每条路上都算过、之后操作数没被改过的算式"""
+    bs = bs or blocks(f)
+    allx = set()
+    for b in bs:
+        for x in b.code:
+            if x.op == 'bin':
+                allx.add((x.extra,) + tuple(x.args))
+
+    def transfer(b, ins):
+        cur = set(ins)
+        for x in b.code:
+            if x.op == 'bin':
+                e = (x.extra,) + tuple(x.args)
+                if x.d not in x.args:
+                    cur.add(e)
+            if x.d:
+                cur = {e for e in cur if x.d not in e[1:]}
+        return cur
+    return solve(bs, True, allx, set(), transfer, inter) + (bs,)
+
+
+def warnings(f, tp):
+    """用活跃变量找“赋了值却再也没人用”的语句"""
+    IN, OUT, rounds, bs = liveness(f, tp)
+    vs = scalar_vars(f, tp)
+    out = []
+    for b in bs:
+        live = set(OUT[b])
+        for ins in reversed(b.code):
+            d, u = defs_uses(ins, vs)
+            if ins.op in ('copy', 'bin', 'un', 'load') and d and not (d & live) and not re.match(r'^t\d+$', ins.d):
+                out.append('第 %d 行：给 %s 赋的值以后再也没有用到' % (ins.line, ins.d))
+            live = (live - d) | u
+    return sorted(set(out))
+
+
+FLOW20 = '''fn f(n: int) -> int {
+    var a = 0;
+    var b = 1;
+    var i = 0;
+    var unused = n * 2;
+    while i < n {
+        var t = a + b;
+        a = b;
+        b = t;
+        i = i + 1;
+    }
+    var k = n + 1;
+    k = a * 2;
+    return a + n * 2;
+}
+fn main() { print(f(10)); }
+'''
+
+
+def fmt(s):
+    return '{' + ', '.join(sorted(map(str, s))) + '}'
+
+
+def demo():
+    tp = tac(FLOW20)
+    f = tp.funs['f']
+    bs = blocks(f)
+    print('函数 f 的流图：')
+    print(show_cfg(bs))
+    IN, OUT, rounds, _ = liveness(f, tp, bs)
+    print('活跃变量（反向，迭代了 %d 轮）：' % rounds)
+    for b in bs:
+        print('    %s  IN = %s\n        OUT = %s' % (b, fmt(IN[b]), fmt(OUT[b])))
+    IN, OUT, rounds, _ = reaching(f, tp, bs)
+    print('到达定值（正向，迭代了 %d 轮）：进入循环头 %s 时，a 可能来自：%s' % (rounds, bs[1], fmt(t for t in IN[bs[1]] if t[0] == 'a')))
+    IN, OUT, rounds, _ = available(f, tp, bs)
+    print('可用表达式（正向，交，迭代了 %d 轮）：' % rounds)
+    for b in bs:
+        print('    %s  IN = %s' % (b, fmt(' '.join(map(str, (e[1], e[0], e[2]))) for e in IN[b])))
+    print('警告：')
+    for w_ in warnings(f, tp):
+        print('    ' + w_)
+
+
 #>> 0
 if __name__ == '__main__':
     demo()

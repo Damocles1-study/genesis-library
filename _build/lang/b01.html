@@ -1,0 +1,226 @@
+<section class="chap" id="c7" data-vol="卷三 · 义">
+  <div class="vol-h">
+    <div class="k">卷三 · 义</div>
+    <h2>弄懂意思</h2>
+    <p>语法分析只管“句子的样子”：<code>var b: bool = 3;</code> 的样子完全正确，意思却不对。这一卷四章让编译器弄懂意思：每个名字指的是谁，每个值是什么类型，不写类型能不能自己推出来，以及怎样一边分析一边把意思算出来。</p>
+  </div>
+  <div class="chead">
+    <div class="big">名</div>
+    <div>
+      <div class="no">卷三 · 第七章</div>
+      <h2>名字和作用域</h2>
+      <dl><dt>讲什么</dt><dd>每个名字的户口；作用域一层套一层；里面的名字挡住外面的（遮蔽）；从里往外找；符号表的结构和操作；作用域和生存期；静态作用域和动态作用域；先用后写；Python 的 LEGB 和 UnboundLocalError；把名字换成格子号；主线第 7 步</dd><dt>装置</dt><dd>找户口；静态还是动态</dd></dl>
+      <div class="crs" data-c="编译 语言 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c7-1">第一层 · 30 分钟</a><a data-l="2" href="#c7-2">第二层 · 45 分钟</a><a data-l="3" href="#c7-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我们班有个小明，隔壁班也有个小明。老师在我们班喊“小明”，喊的是谁？</span></div>
+    <div class="l"><i class="j">舅</i><span>当然是你们班的。编译器找名字，也是先在离自己最近的地方找。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出一个变量在程序的哪一段能用（它的作用域）。</li>
+      <li><span class="lg lg1">一</span>遇到两个同名的变量，说出某一处用的是哪一个。</li>
+      <li><span class="lg lg1">一</span>说出编译器在这一步能发现哪些错误。</li>
+      <li><span class="lg lg2">二</span>设计符号表（散列表加作用域栈），区分作用域和生存期，按静态和动态作用域分别判断名字的指向。</li>
+      <li><span class="lg lg3">三</span>说出 Python 的 LEGB 规则和 UnboundLocalError 的来历、JavaScript 的变量提升，以及“把名字换成格子号”的优化。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c7-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：小蟒里的变量和函数</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>每个名字都有户口</h3>
+      <p>程序里到处是名字：<code>fib</code>、<code>n</code>、<code>i</code>、<code>print</code>。编译器读到一个名字，第一件事是弄清楚：<b>它是谁？</b>是一个函数，还是一个变量？在哪儿出生（声明）的？</p>
+      <p>编译器手里有一本<b>户口本</b>，叫<b>符号表</b>：每遇到一句 <code>var x = …;</code> 或者 <code>fn f(…)</code>，就给这个名字登记一条户口。以后每次用到这个名字，就去户口本里查。</p>
+
+      <h3>一层套一层</h3>
+      <p>大括号 <code>{ }</code> 圈出一块地方。在一块地方里面声明的变量，只在这块地方里有效，出了大括号就没了。一个名字能被用到的那一段程序，叫它的<b>作用域</b>。</p>
+      <p>作用域像方格岛上的房子：岛上有房子，房子里有房间。放在房间里的东西，只有在这个房间里才拿得到；放在岛上（最外面）的东西，哪儿都拿得到。</p>
+      <ul class="plain">
+        <li><b>全局</b>：写在所有函数外面的 <code>var</code> 和 <code>fn</code>，整个程序都能用。</li>
+        <li><b>函数里</b>：参数和函数里的 <code>var</code>，只在这个函数里能用。</li>
+        <li><b>块里</b>：<code>while</code>、<code>if</code> 的大括号里声明的 <code>var</code>，只在这对大括号里能用。</li>
+      </ul>
+
+      <h3>从里往外找</h3>
+      <p>里面和外面可以有同名的变量。这时候，<b>里面的挡住外面的</b>（叫遮蔽）。找名字的规矩是：先在最里面这层找，找不到再往外一层，一直找到全局。就像老师在你们班喊“小明”，先看你们班有没有；没有，才去隔壁班找。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>我的世界的命令里，<code>@s</code> 的意思是“执行这条命令的那个东西”。同一条 <code>/tp @s ~ ~5 ~</code>，你自己敲，飞上去的是你；放进 <code>execute as @e[type=pig] run …</code> 里，飞上去的就是每一头猪。<code>@s</code> 指的是谁，要看<b>是谁在执行</b>。下面第二个装置会看到，程序里的名字也可以按这种办法找，叫“动态作用域”；岛语用的是另一种：看名字<b>写在哪儿</b>。</p>
+      </div>
+      <div class="fig" id="findFig">
+        <div class="fig-label">装置 · 第七章 · 一</div>
+        <h4>找户口</h4>
+        <p class="how">点程序里任何一个蓝色的名字，装置会高亮它的户口（声明它的那一行），并说出它是什么。注意第 14 行那个 <code>i</code>：它和第 7 行的 <code>i</code> 不是同一个。</p>
+        <div class="src" data-k="code" style="cursor:pointer"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>这一步能发现的错误</h3>
+      <ul class="plain">
+        <li>用了一个<b>没声明过</b>的名字（可能是拼错了）。</li>
+        <li>同一层里<b>声明了两次</b>同一个名字。</li>
+        <li>给一个函数赋值（<code>print = 3;</code>）。</li>
+        <li><code>break</code> 写在了 <code>while</code> 外面。</li>
+      </ul>
+      <p>主线第 7 步的程序读一个有这四种错的岛语程序，一次全找出来。</p>
+      <div class="fig" id="dynFig">
+        <div class="fig-label">装置 · 第七章 · 二</div>
+        <h4>静态还是动态</h4>
+        <p class="how"><code>show</code> 里用了 <code>x</code>，可是这个 <code>x</code> 是哪个？<b>静态作用域</b>看 <code>show</code> 写在哪儿：它写在最外面，那就是全局的 x。<b>动态作用域</b>看 <code>show</code> 是从哪儿被调用的：从 <code>test</code> 里调用，就先在 <code>test</code> 里找。改一改程序，比较两种办法打出来的东西。</p>
+        <textarea class="code-in" spellcheck="false" aria-label="程序" style="min-height:11em">var x = 1;
+fn show() { print(x); }
+fn test() {
+    var x = 2;
+    show();
+}
+fn main() {
+    test();
+    show();
+}</textarea>
+        <div class="grid2"><div><b style="font-size:13px">静态作用域（岛语、Python、C、JavaScript）</b><pre class="out" data-k="s"></pre></div><div><b style="font-size:13px">动态作用域（早期的 Lisp、shell 的 local）</b><pre class="out" data-k="d"></pre></div></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="lang-t7a">
+        <div class="th"><b>两个 i</b></div>
+        <div class="tb"><p>在纸上写一段岛语：<code>main</code> 里有一个 <code>var i = 1;</code>，后面的大括号里又有一个 <code>var i = 100;</code> 并打印 <code>i</code>，大括号外面再打印一次 <code>i</code>。先猜两次打印的是什么，再放进第二部封面的游乐场里运行。再试试把里面那句 <code>var i = 100;</code> 改成 <code>i = 100;</code>（不带 var），结果有什么不同？为什么？</p></div>
+      </div>
+      <div class="pass" data-id="lang-q7a">
+        <div class="qq" data-a="1"><p>编译器的“户口本”叫？</p><ol><li>语法树</li><li>符号表</li><li>记号</li></ol><p class="ex">每个名字登记一条：是什么、在哪儿声明的。</p></div>
+        <div class="qq" data-a="0"><p>在 <code>while</code> 的大括号里声明的变量，出了大括号还能用吗？</p><ol><li>不能</li><li>能</li><li>只能读不能写</li></ol><p class="ex">它的作用域就是那对大括号。</p></div>
+        <div class="qq" data-a="2"><p>里面和外面都有一个 <code>i</code>，在里面用 <code>i</code>，用的是？</p><ol><li>外面的</li><li>两个加起来</li><li>里面的：里面的挡住外面的</li></ol><p class="ex">从里往外找，先找到的就是。</p></div>
+        <div class="qq" data-a="1"><p>静态作用域看的是？</p><ol><li>函数从哪儿被调用</li><li>名字写在程序的哪儿</li><li>变量的类型</li></ol><p class="ex">读程序就能确定，不用运行。</p></div>
+        <div class="qq" data-in="1 1|1, 1|11"><p>装置二的程序，静态作用域打出什么？（两个数，空格隔开）</p><p class="ex">两次 show 用的都是全局的 x。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c7-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 符号表、作用域；程序设计语言 · 绑定</span><span class="tm">约 45 分钟</span><span class="sum">绑定和声明；符号表存什么、怎样组织（散列表加作用域栈）；作用域和生存期；块结构语言；静态作用域和动态作用域的判断；向前引用和两遍处理；名字空间；用 Python 的 symtable 模块看真实的符号表。</span></div>
+    <div class="lyb">
+      <h3>绑定和符号表</h3>
+      <p>把一个名字和它代表的东西联系起来叫<b>绑定</b>。符号表记录每个绑定的属性：名字、种类（变量、参数、函数、类型、常量）、类型、声明的位置、嵌套层次，到了后端还有存储位置（全局地址或者栈帧里的偏移，第十六章）。主线的 <code>Sym</code> 记了名字、种类、行号、所属函数、类型、格子号、是否被闭包捕获。</p>
+      <p>常见的组织方法：</p>
+      <ul class="plain">
+        <li><b>作用域栈</b>（主线的做法）：每层作用域一个散列表，进入块时压一个空表，退出时弹掉；查找从栈顶往下逐层查。插入 O(1)，查找 O(嵌套深度)。</li>
+        <li><b>单个散列表 + 链</b>：所有名字放一个表，同名的用链表串起来，新的在前；每层作用域另记一张“本层声明了哪些名字”的清单，退出时从链头删掉。查找 O(1)，适合嵌套很深的情况。</li>
+      </ul>
+      <p>符号表通常在语义分析时建好，后面的阶段直接用结点上记下的户口（主线把 <code>Sym</code> 挂在每个 <code>Name</code> 结点上），不必再按名字查。</p>
+      <h3>作用域和生存期</h3>
+      <p><b>作用域</b>是程序文本里的一段：在这一段里，这个名字指这个绑定。<b>生存期</b>是运行时的一段时间：这个变量的存储一直存在。两者不同：C 的函数内 <code>static</code> 变量作用域在函数里，生存期是整个程序；第十二章的闭包里，<code>n</code> 的作用域只在 <code>make_counter</code> 里，可它在函数返回以后还活着。</p>
+      <h3>静态和动态作用域</h3>
+      <p><b>静态作用域</b>（词法作用域）：名字的绑定由程序文本决定，从使用处所在的块往外找。<b>动态作用域</b>：由运行时的调用链决定，从当前活动的函数往调用者方向找最近的绑定。几乎所有现代语言用静态作用域，因为读程序就能知道名字指谁，编译器也能提前算好位置。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+<pre class="code">var a = 1;
+fn f() { print(a); }
+fn g() { var a = 2; f(); }
+fn h(a: int) { g(); f(); }
+fn main() { h(3); f(); }</pre>
+        <p>分别按静态和动态作用域写出输出。</p>
+        <details><summary>看解答</summary><div>
+          <p>静态：<code>f</code> 写在最外层，它的 <code>a</code> 永远是全局的 1。输出 <code>1 1 1</code>。</p>
+          <p>动态：<code>main → h(3) → g → f</code>，从 <code>f</code> 往调用者找：<code>g</code> 里有 <code>a = 2</code>，打印 2；接着 <code>h</code> 直接调 <code>f</code>，往上找到 <code>h</code> 的参数 <code>a = 3</code>，打印 3；最后 <code>main</code> 调 <code>f</code>，一路找到全局，打印 1。输出 <code>2 3 1</code>。可以用装置二验证。</p>
+        </div></details>
+      </div>
+      <h3>先用后写</h3>
+      <p>岛语允许 <code>main</code> 写在前面、调用写在后面的 <code>fib</code>：主线的 <code>Resolver</code> 先扫一遍，把全局的名字都登记上，再逐个处理函数体（两遍处理）。C 只扫一遍，所以要求先声明后使用，于是有了函数原型和头文件（《地基》第二十二章）。局部变量则不能先用后写：<code>var x = x;</code> 右边的 <code>x</code> 指的是外面那个，因为主线先处理初值、再登记新名字。</p>
+      <p><b>名字空间</b>：有的语言让不同种类的名字分开查，比如 C 的 <code>struct</code> 标签和普通名字各一个空间（<code>struct s s;</code> 是合法的），Java 的类型名和变量名也分开。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：Python 的符号表</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">import symtable
+src = '''
+x = 1
+def outer(a):
+    y = a + x
+    def inner():
+        return y
+    return inner
+'''
+top = symtable.symtable(src, 'demo', 'exec')
+outer = top.get_children()[0]
+inner = outer.get_children()[0]
+for t in (top, outer, inner):
+    for s in t.get_symbols():
+        print(t.get_name(), s.get_name(), 'local' if s.is_local() else '',
+              'global' if s.is_global() else '', 'free' if s.is_free() else '')</pre>
+          <p>你会看到 <code>outer</code> 里的 <code>y</code> 是局部的，<code>inner</code> 里的 <code>y</code> 是 <b>free</b>（自由变量：在外层函数里定义、被里层用到）。这正是主线第 7 步给 <code>Sym</code> 标的 <code>captured</code>，第十二章的闭包靠它。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么下面这段 Python 会报 <code>UnboundLocalError</code>？怎样改？</p>
+<pre class="code">count = 0
+def add():
+    count = count + 1
+add()</pre>
+        <details><summary>看要点</summary><div><p>Python 在<b>编译</b>函数时（不是运行到那一行时）就决定了名字的作用域：函数体里只要有对 <code>count</code> 的赋值，<code>count</code> 在整个函数里就是局部变量。运行到 <code>count + 1</code> 时局部的 <code>count</code> 还没有值，于是报错。改法：加 <code>global count</code>（嵌套函数里用 <code>nonlocal</code>）。这说明 Python 虽然是“动态语言”，作用域却是静态决定的。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q7b">
+        <div class="qq" data-a="0"><p>用作用域栈组织符号表时，进入一个块要做什么？</p><ol><li>压一个空的散列表</li><li>清空整个符号表</li><li>弹出一个表</li></ol><p class="ex">退出时弹掉。</p></div>
+        <div class="qq" data-a="2"><p>闭包里的 n 在 make_counter 返回以后还活着，这说明？</p><ol><li>作用域变大了</li><li>n 变成了全局变量</li><li>作用域和生存期不是一回事</li></ol><p class="ex">作用域是文本里的一段，生存期是运行时的一段时间。</p></div>
+        <div class="qq" data-in="2 3 1|2, 3, 1|231"><p>典型题按动态作用域输出什么？</p><p class="ex">g 里找到 2，h 里找到 3，最后全局的 1。</p></div>
+        <div class="qq" data-a="1"><p>C 为什么需要函数原型（先声明）？</p><ol><li>为了运行得更快</li><li>C 编译器只扫一遍，用到时必须已经知道它的类型</li><li>为了链接</li></ol><p class="ex">岛语先扫一遍登记全局名字，就不需要。</p></div>
+        <div class="qq" data-a="1"><p>Python 的 symtable 里，被内层函数用到的外层局部变量，在内层被标成？</p><ol><li>global</li><li>free</li><li>local</li></ol><p class="ex">自由变量。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c7-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实语言里的名字规则</span><span class="tm">约 20 分钟</span><span class="sum">Python 的 LEGB；JavaScript 的 var 提升和 let 的暂时性死区；Emacs Lisp 从动态作用域换到词法作用域；把名字解析成（层数，格子号）。</span></div>
+    <div class="lyb">
+      <h3>Python：LEGB</h3>
+      <p>Python 找名字按 L（局部）、E（外层函数）、G（模块全局）、B（内置）的顺序。是不是局部的，编译时就由“有没有赋值”决定；所以 <code>len = 3</code> 会遮住内置的 <code>len</code>，而在函数里先读后写同一个名字会得到 UnboundLocalError。类定义体是个特别的作用域：类里的方法看不到类体里定义的名字（要写 <code>self.x</code> 或类名）。</p>
+      <h3>JavaScript：提升</h3>
+      <p>老式的 <code>var</code> 声明的作用域是整个函数，并且会被“提升”到函数开头：在声明之前读它得到 <code>undefined</code> 而不是报错。2015 年加入的 <code>let</code> 和 <code>const</code> 是块作用域的，从块开头到声明那一行之间叫<b>暂时性死区</b>，在这里读它会报错。一个经典的坑：在 <code>for (var i …)</code> 循环里创建的闭包，最后都看到同一个 i；换成 <code>let</code>，每一圈有自己的 i。</p>
+      <div class="story"><h5>Emacs 换作用域</h5><p>早期的 Lisp 用动态作用域，因为实现起来最简单：变量就放在一张全局表里，进入函数时把旧值存起来、退出时恢复（“浅绑定”）。Emacs Lisp 一直保留着动态作用域，直到 2012 年的 Emacs 24 加入了可选的 <code>lexical-binding</code>，此后新的代码逐渐改用词法作用域，因为编译器能据此做更多优化、闭包也才真正可用。Shell 脚本里 bash 的 <code>local</code> 变量至今还是动态作用域的：被调用的函数能看到调用者的 local 变量。</p></div>
+      <h3>把名字换成格子号</h3>
+      <p>树遍历解释器如果每次都按名字一层层往外查，会很慢。既然作用域是静态的，编译器可以提前算出每个名字“在往外数第几层环境的第几个格子”，运行时直接去拿。主线给每个局部变量分了一个格子号 <code>slot</code>，第十三章的字节码就用 <code>LOAD 0</code> 而不是 <code>LOAD n</code>；第十六章的栈帧里，格子号会变成离帧指针的偏移。这个思想的极致是 <b>de Bruijn 下标</b>：在 λ 演算里完全不用名字，只写“往外数第几个绑定”。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>龙书 1.6 节、2.7 节（符号表）；M. L. Scott,《程序设计语言：实践之路》第三章（名字、作用域和绑定）。</li>
+          <li>《Python 语言参考》4.2 节“命名与绑定”；ECMAScript 规范的 Environment Records；GNU Emacs Lisp 手册“Lexical Binding”。</li>
+          <li>R. Nystrom, <i>Crafting Interpreters</i> 第 11 章“Resolving and Binding”。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q7c">
+        <div class="qq" data-a="1"><p>Python 决定一个名字在函数里是不是局部变量，是在？</p><ol><li>运行到那一行时</li><li>编译函数时，看有没有给它赋值</li><li>调用函数时</li></ol><p class="ex">所以先读后写会 UnboundLocalError。</p></div>
+        <div class="qq" data-a="2"><p>在 let 声明之前读这个变量会怎样？</p><ol><li>得到 undefined</li><li>得到 0</li><li>报错：暂时性死区</li></ol><p class="ex">var 才会得到 undefined。</p></div>
+        <div class="qq" data-a="0"><p>为什么可以把名字提前换成格子号？</p><ol><li>作用域是静态的，编译时就知道名字指谁</li><li>变量都是整数</li><li>名字太长</li></ol><p class="ex">动态作用域就做不到。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="7">
+    <div class="mh"><b>主线 · 第 7 步</b><span>符号表</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>Sym、Resolver、resolve：每个名字的户口、作用域、格子号、谁被闭包抓住</i></p>
+      <p><code>Resolver</code> 用一摞字典当作用域栈：进函数、进大括号压一层，出来弹掉。先把所有全局的名字登记上（所以函数可以先用后写），再逐个处理函数体；<code>var x = x;</code> 先看右边再登记。每个 <code>Name</code> 结点挂上它的户口 <code>Sym</code>（种类、行号、属于哪个函数、第几格）；用到外层函数的局部变量时标上 <code>captured</code>。一个用错名字的程序一次报出四种错：重复声明、没声明、给函数赋值、break 在循环外。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 dao.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>把作用域栈换成“单个散列表 + 每层一张清单”的写法，用一个嵌套 200 层的程序比较两种写法查找的速度；给 <code>Resolver</code> 加一个警告：声明了却从来没用过的局部变量。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>符号表 <span class="en" data-say="symbol table">symbol table</span></b>编译器的户口本：每个名字是什么、在哪儿声明的。</div>
+    <div data-l="1"><b>作用域 <span class="en" data-say="scope">scope</span></b>一个名字能被用到的那一段程序。</div>
+    <div data-l="1"><b>声明 <span class="en" data-say="declaration">declaration</span></b>告诉编译器“有这么一个名字”的那句话。</div>
+    <div data-l="1"><b>遮蔽 <span class="en" data-say="shadowing">shadowing</span></b>里面的同名变量挡住外面的。</div>
+    <div data-l="2"><b>绑定 <span class="en" data-say="binding">binding</span></b>名字和它代表的东西之间的联系。</div>
+    <div data-l="2"><b>生存期 <span class="en" data-say="lifetime">lifetime</span></b>变量的存储在运行时存在的那段时间。</div>
+    <div data-l="2"><b>静态作用域 <span class="en" data-say="lexical scope">lexical scope</span></b>看名字写在哪儿；动态作用域看从哪儿被调用。</div>
+    <div data-l="3"><b>自由变量 <span class="en" data-say="free variable">free variable</span></b>在外层定义、被内层函数用到的变量。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>每个名字查户口；大括号圈出作用域；从里往外找，里面的挡住外面的。</div>
+    <div><i>第二层带走</i>符号表 = 散列表 + 作用域栈；作用域是文本、生存期是时间；静态看写在哪儿，动态看谁调用；两遍处理允许先用后写。</div>
+    <div><i>第三层带走</i>Python 的作用域编译时就定了；let 有死区；Emacs 和 shell 还留着动态作用域；静态作用域让名字可以换成格子号。</div>
+  </div>
+</section>

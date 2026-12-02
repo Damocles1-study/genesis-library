@@ -1,23 +1,86 @@
 {
-"0": ["翻译官的工作台", "小芯的汇编器和模拟器、岛语的第一个程序、一次人肉编译",
+ "0": [
+  "翻译官的工作台",
+  "小芯的汇编器和模拟器、岛语的第一个程序、一次人肉编译",
   "新建 <code>dao.py</code>。先把“机器那一头”搬上桌：<code>assemble</code> 是《芯》里的两遍汇编器，把小芯汇编翻译成 16 位的机器码；<code>Xiaoxin</code> 是一台用 Python 模拟的小芯，往 FFF0 写数就打印。<code>SAMPLE</code> 是岛语的第一个程序（现在还没人能翻译它）；<code>BY_HAND</code> 是我们亲手把 <code>x = (2 + 3) * 4; print(x);</code> 翻译成的汇编。运行以后，小芯打出 20，跑了 13 条指令。",
-  "给 <code>Xiaoxin</code> 加一个 <code>trace=True</code> 选项，每执行一条就打印地址、反汇编和变了的寄存器；再手写 <code>y = 10 - 3 * 2</code> 的汇编，数一数你用了几条，和第十七章、第二十三章编译器生成的比一比。建一个 git 仓库，每做完一步提交一次。"],
-"1": ["手写词法分析器", "Token、lex：把岛语切成记号，报出行号和列号",
+  "给 <code>Xiaoxin</code> 加一个 <code>trace=True</code> 选项，每执行一条就打印地址、反汇编和变了的寄存器；再手写 <code>y = 10 - 3 * 2</code> 的汇编，数一数你用了几条，和第十七章、第二十三章编译器生成的比一比。建一个 git 仓库，每做完一步提交一次。"
+ ],
+ "1": [
+  "手写词法分析器",
+  "Token、lex：把岛语切成记号，报出行号和列号",
   "<code>lex</code> 一个字一个字往前看：空白和 <code>//</code> 注释跳过；数字一直读到不是数字为止（<code>0x</code> 开头读十六进制）；字母开头一直读到不是字母数字，再查一下是不是关键字；<code>'a'</code> 变成数 97；两个字的符号（<code>==</code>、<code>-&gt;</code>）先于一个字的。每个记号记下种类、原文、值、行号和列号。SAMPLE 切出 72 个记号；四个写错的例子各报出一句带行列号的错误。",
-  "给 <code>lex</code> 加上块注释 <code>/* … */</code>（可以跨行，没结束要报错），再加 <code>&amp;&amp;</code>、<code>||</code> 当成 <code>and</code>、<code>or</code> 的别名；写十个测试，包括 <code>a--b</code>、<code>x&lt;=-1</code> 这种容易切错的。用 <code>time.perf_counter</code> 量一量切一万行要多久。"],
-"2": ["正则生成词法分析器", "parse_regex、NFA、to_dfa、minimize、build_lexer、dfa_lex",
+  "给 <code>lex</code> 加上块注释 <code>/* … */</code>（可以跨行，没结束要报错），再加 <code>&amp;&amp;</code>、<code>||</code> 当成 <code>and</code>、<code>or</code> 的别名；写十个测试，包括 <code>a--b</code>、<code>x&lt;=-1</code> 这种容易切错的。用 <code>time.perf_counter</code> 量一量切一万行要多久。"
+ ],
+ "2": [
+  "正则生成词法分析器",
+  "parse_regex、NFA、to_dfa、minimize、build_lexer、dfa_lex",
   "每种记号写一个正则表达式（<code>SPEC</code>）。<code>parse_regex</code> 把正则读成树；<code>NFA.build</code> 用汤普森构造把树变成带 ε 边的自动机；<code>to_dfa</code> 用子集构造变成 DFA；<code>minimize</code> 把“对每个字反应都一样”的状态合并。七条规则：NFA 91 个状态 → DFA 33 个 → 最少 19 个。<code>dfa_lex</code> 拿着这张表一路走、记住最后一次到达接受状态的位置（最长匹配），切出来的记号和第 1 步手写的一模一样。",
-  "把 <code>minimize</code> 换成霍普克罗夫特算法，在一个有几千个状态的 DFA 上和摩尔算法比速度；把 DFA 的转移表导出成一段 Python 源代码（一个大字典），这就是 lex、flex 这类工具做的事；想一想为什么 <code>dfa_lex</code> 比手写的慢。"],
-"3": ["文法和推导", "grammar、count_trees、one_tree、leftmost、generate",
+  "把 <code>minimize</code> 换成霍普克罗夫特算法，在一个有几千个状态的 DFA 上和摩尔算法比速度；把 DFA 的转移表导出成一段 Python 源代码（一个大字典），这就是 lex、flex 这类工具做的事；想一想为什么 <code>dfa_lex</code> 比手写的慢。"
+ ],
+ "3": [
+  "文法和推导",
+  "grammar、count_trees、one_tree、leftmost、generate",
   "<code>grammar</code> 把“E -&gt; E + T | T”这样的文字读成字典。<code>count_trees</code> 数一串记号有几棵语法树：二义的文法 E -&gt; E + E | E * E 给 1 + 2 * 3 两棵、给六个加号连在一起 132 棵（卡特兰数）；分层的文法永远只有一棵。<code>one_tree</code> 找出一棵树，<code>leftmost</code> 读出最左推导，<code>generate</code> 按文法随手造句子。",
-  "给 <code>count_trees</code> 加上记忆化以外的复杂度分析（状态数 × 每个状态的工作量）；写一个把任意文法变成乔姆斯基范式的函数，再写 CYK 算法判断一个句子属不属于这个文法；用 <code>generate</code> 造一千个算式，用 Python 的 <code>eval</code> 当裁判测试第 6 步的分析器。"],
-"4": ["LL(1) 分析表", "first_follow、ll1_table、remove_left_recursion、ll1_parse",
+  "给 <code>count_trees</code> 加上记忆化以外的复杂度分析（状态数 × 每个状态的工作量）；写一个把任意文法变成乔姆斯基范式的函数，再写 CYK 算法判断一个句子属不属于这个文法；用 <code>generate</code> 造一千个算式，用 Python 的 <code>eval</code> 当裁判测试第 6 步的分析器。"
+ ],
+ "4": [
+  "LL(1) 分析表",
+  "first_follow、ll1_table、remove_left_recursion、ll1_parse",
   "<code>first_follow</code> 反复扫描所有产生式，算出每个非终结符能不能推出空、FIRST 集合和 FOLLOW 集合，直到不再变化。<code>ll1_table</code> 按它们填 LL(1) 分析表：分层表达式文法有左递归，表里有 4 处冲突；<code>remove_left_recursion</code> 改写以后冲突是 0。<code>ll1_parse</code> 用一个栈和这张表分析 n + n * n，一步一步打印栈、剩下的输入和动作；n + * n 在第 8 步报错。",
-  "写 <code>left_factor</code>（提取左公因子），处理 if 语句的 else 分支；实现间接左递归的消除（先给非终结符排序）；把 LL(1) 表驱动的分析器改造成在出错时用 FOLLOW 集合做同步，报出不止一个错误。"],
-"5": ["LR 分析表", "LR(0) 项目集、SLR、LR(1)、LALR、lr_parse",
+  "写 <code>left_factor</code>（提取左公因子），处理 if 语句的 else 分支；实现间接左递归的消除（先给非终结符排序）；把 LL(1) 表驱动的分析器改造成在出错时用 FOLLOW 集合做同步，报出不止一个错误。"
+ ],
+ "5": [
+  "LR 分析表",
+  "LR(0) 项目集、SLR、LR(1)、LALR、lr_parse",
   "<code>closure0</code> 和 <code>goto0</code> 造出 LR(0) 项目集族，<code>slr_table</code> 用 FOLLOW 集合填 SLR 表；<code>lr1_table</code> 造规范 LR(1) 项目集，<code>merge=True</code> 时把核心相同的状态合并成 LALR。分层表达式文法：12 个状态，没有冲突；<code>lr_parse</code> 分析 2 + 3 * 4，归约的同时算出 14。左值文法 S -&gt; L = R | R：SLR 在看到 = 时有一个“移进还是归约”的冲突，LR(1) 要 14 个状态，LALR 只要 10 个而且没有冲突。",
-  "给 <code>slr_table</code> 加上 yacc 那样的优先级和结合性声明，用它解决二义文法 E -&gt; E + E | E * E 的 4 处冲突，再和分层文法比较分析 1 + 2 * 3 - 4 的结果；做一个能制造“归约—归约冲突”的小文法；量一量岛语表达式文法的 LR(1) 和 LALR 状态数。"],
-"6": ["语法树", "Node、Parser（递归下降 + 优先级爬山）、parse、unparse、出错以后接着读",
+  "给 <code>slr_table</code> 加上 yacc 那样的优先级和结合性声明，用它解决二义文法 E -&gt; E + E | E * E 的 4 处冲突，再和分层文法比较分析 1 + 2 * 3 - 4 的结果；做一个能制造“归约—归约冲突”的小文法；量一量岛语表达式文法的 LR(1) 和 LALR 状态数。"
+ ],
+ "6": [
+  "语法树",
+  "Node、Parser（递归下降 + 优先级爬山）、parse、unparse、出错以后接着读",
   "<code>Parser</code> 给整个岛语写分析器：声明和语句用递归下降，一个函数管一种结构；表达式用“优先级爬山”，<code>BINOP</code> 表里数越大越先算，右边只吃优先级更高的，所以减法是左结合的。结果是一棵抽象语法树（<code>Node</code>）。<code>unparse</code> 把树写回源代码，括号只加在需要的地方，写回去再读一遍树一模一样。出错时 <code>sync</code> 跳到分号或下一个语句接着读，一个有三处错的程序一次报出 3 处。",
-  "给岛语加上 <code>for i in 0..10 { }</code> 语句和三元运算 <code>a if c else b</code>，改分析器和 <code>unparse</code>；用第 3 步的 <code>generate</code> 生成一千个随机算式，检查 <code>unparse(parse(s))</code> 再读一遍得到同一棵树；给每个 <code>Node</code> 记下列号，让报错指出精确的位置。"]
+  "给岛语加上 <code>for i in 0..10 { }</code> 语句和三元运算 <code>a if c else b</code>，改分析器和 <code>unparse</code>；用第 3 步的 <code>generate</code> 生成一千个随机算式，检查 <code>unparse(parse(s))</code> 再读一遍得到同一棵树；给每个 <code>Node</code> 记下列号，让报错指出精确的位置。"
+ ],
+ "7": [
+  "符号表",
+  "Sym、Resolver、resolve：每个名字的户口、作用域、格子号、谁被闭包抓住",
+  "<code>Resolver</code> 用一摞字典当作用域栈：进函数、进大括号压一层，出来弹掉。先把所有全局的名字登记上（所以函数可以先用后写），再逐个处理函数体；<code>var x = x;</code> 先看右边再登记。每个 <code>Name</code> 结点挂上它的户口 <code>Sym</code>（种类、行号、属于哪个函数、第几格）；用到外层函数的局部变量时标上 <code>captured</code>。一个用错名字的程序一次报出四种错：重复声明、没声明、给函数赋值、break 在循环外。",
+  "把作用域栈换成“单个散列表 + 每层一张清单”的写法，用一个嵌套 200 层的程序比较两种写法查找的速度；给 <code>Resolver</code> 加一个警告：声明了却从来没用过的局部变量。"
+ ],
+ "8": [
+  "类型检查",
+  "Checker：给每个表达式算类型，查出类型错误和“有的路没有 return”",
+  "<code>Checker</code> 先给所有函数登记签名，再逐个检查函数体：从叶子往上，每个表达式按规则算出类型挂在 <code>.ty</code> 上（加减乘除要 int，比较得 bool，and 要 bool，调用要比一比参数个数和类型）；if 和 while 的条件要是 bool，return 要和签名一致；<code>always_returns</code> 保守地检查每条路都会 return。SAMPLE 通过检查；一个错了七处的程序一次报出 7 处。",
+  "给岛语加一个 <code>char</code> 类型（<code>'a'</code> 是 char，char 和 int 之间要显式转换 <code>int(c)</code>），改分析器和检查器；写十个应该通过、十个应该报错的小程序当测试。"
+ ],
+ "9": [
+  "类型推断",
+  "TVar、unify、出现检查、Infer、调用图的强连通分量、泛化和实例化、front()",
+  "不知道的类型先用 <code>TVar</code> 当代号；<code>unify</code> 让两个类型变成一样（带出现检查）；<code>Infer</code> 在第 8 步的检查器上改：调用 f(x) 时令 f 的类型 = fn(x 的类型) -&gt; 新代号。顶层函数按调用图的强连通分量（塔扬算法）分组推，推完把没解出来的代号泛化成“对任何 a”，用的时候换一组新代号。一个类型都没写的程序推出了 <code>twice : 对任何 a：fn(fn(a) -&gt; a, a) -&gt; a</code>。<code>front()</code> 把读、查名字、推类型连成编译器的前端。",
+  "把错误信息改得更好：记下每个代号是在哪一行、因为什么被约束的，冲突时把两处都报出来；实现 let 多态的一个反例测试（参数 f 被用在 int 和 bool 上必须报错）；量一量推一个有一千个函数的程序要多久。"
+ ],
+ "10": [
+  "语法制导翻译",
+  "sdt_parse、综合属性（值、后缀式、语法树）、继承属性（声明的类型）、常量折叠",
+  "<code>sdt_parse</code> 用第 5 步的 SLR 分析器，每次归约调一个动作函数：<code>act_value</code> 算值（15），<code>act_postfix</code> 翻译成后缀式（<code>2 3 + 4 * 10 2 / -</code>），<code>act_ast</code> 建语法树。<code>declare_list</code> 用递归下降演示继承属性：<code>int a, b, c</code> 的类型从 T 当作参数传给名字列表。<code>fold</code> 在岛语的语法树上算一个综合属性“编译时就能算出的值”，<code>folded</code> 把能算的都换成常量。",
+  "写一个 L 属性的翻译方案，把二进制小数 <code>101.101</code> 翻译成十进制（整数部分和小数部分各需要什么继承属性？）；给 <code>folded</code> 加上 <code>x * 1</code>、<code>x + 0</code>、<code>x * 0</code> 的化简，并想一想 <code>x * 0</code> 在 x 有副作用时能不能化简。"
+ ],
+ "11": [
+  "树遍历解释器",
+  "Env、Closure、Interp、run：岛语第一次跑起来",
+  "<code>Interp</code> 给每种结点写一条规矩：<code>stmt</code> 执行语句、<code>eval</code> 算表达式，互相递归。变量放在一串 <code>Env</code> 里（每次调用、每个大括号一层）；函数值是 <code>Closure</code>（函数 + 它出生时的环境）；return、break、continue 用 Python 的异常跳出来。整数照小芯的规矩 16 位绕圈、除法向零取整。SAMPLE 打出 <code>0 1 1 2 3 5 8 13 21 34 done</code>；筛法打出 100 以内的 25 个质数；越界、除以 0、递归太深都报运行时错误。",
+  "把 return 和 break 改成用状态码实现（<code>stmt</code> 返回 'normal' / 'return' / 'break'），比较两种写法的速度；给解释器加一个 <code>trace</code> 开关，每执行一句打印行号和最里层的变量。"
+ ],
+ "12": [
+  "闭包",
+  "函数里的函数、make_counter、make_adder、环境链、静态和动态作用域",
+  "不用写新的解释器：第 11 步的 <code>Closure</code> 本来就记着环境。<code>COUNTER</code> 程序里 <code>make_counter</code> 交回的 <code>inc</code> 记住了那一次调用的环境，两个计数器打出 1 2 3 1；<code>make_adder(10)(5)</code> 是 15。第 7 步的符号表标出了 <code>inc</code> 用到外面的 <code>n</code>（<code>captured</code>）。同一个程序换成动态作用域（新环境接在调用者后面）运行，打出的东西就不一样了。",
+  "做一次闭包转换：写一个函数把岛语里的嵌套函数改写成顶层函数 + 一个数组参数（放被抓住的变量），被抓住又会被修改的变量放进长度为 1 的数组里；转换前后用解释器跑，输出必须相同。"
+ ],
+ "13": [
+  "字节码虚拟机",
+  "BCompiler、dis、VM：把树压平成栈式字节码，用分派循环执行",
+  "<code>BCompiler</code> 后序遍历语法树，生成 CONST、LOAD、STORE、ADD、JF、JMP、CALL 这样的栈式字节码（局部变量用第 7 步算好的格子号，and/or 用 DUP 和 JF 短路）；<code>dis</code> 把它打印出来。<code>VM.run_fun</code> 就是一个分派循环：取一条、看是什么、做它。SAMPLE 执行了 2861 条字节码，打出的和解释器一样；算 fib(20)，虚拟机比树遍历快一点（本机约 1.6 倍）。函数里的函数暂时编译不了。",
+  "把分派从一长串 if 改成“操作码 → 函数”的字典，再改成把每条指令预先变成一个闭包的列表（闭包线程化），比较三种写法的速度；给每个函数算出最大栈深；实现第 12 步留下的闭包（上值或闭包转换）。"
+ ]
 }

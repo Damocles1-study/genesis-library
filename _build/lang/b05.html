@@ -1,0 +1,204 @@
+<section class="chap" id="c11" data-vol="卷四 · 跑">
+  <div class="vol-h">
+    <div class="k">卷四 · 跑</div>
+    <h2>让它跑起来</h2>
+    <p>弄懂了意思，就可以让程序运行了。先不急着翻译成机器码：一边在树上走、一边照着意思去做，这就是解释器。这一卷三章：先写一个树遍历解释器，再让函数变成可以传来传去的值，最后把树压平成字节码，交给一台小小的虚拟机。</p>
+  </div>
+  <div class="chead">
+    <div class="big">释</div>
+    <div>
+      <div class="no">卷四 · 第十一章</div>
+      <h2>树遍历解释器</h2>
+      <dl><dt>讲什么</dt><dd>一边走树一边算；每种结点一条规矩；环境：装变量的盒子；调用函数时开一个新盒子；return 和 break 怎样跳出来；16 位的数会绕圈；编译时的错和运行时的错；解释器为什么慢；元循环求值器；部分求值和二村映射；主线第 11 步</dd><dt>装置</dt><dd>解释器一步一步；编译时还是运行时</dd></dl>
+      <div class="crs" data-c="编译 语言 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c11-1">第一层 · 35 分钟</a><a data-l="2" href="#c11-2">第二层 · 45 分钟</a><a data-l="3" href="#c11-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>小蟒是怎样一句一句把我的程序跑起来的？</span></div>
+    <div class="l"><i class="j">舅</i><span>它就是一个树遍历解释器。这一章我们给岛语也写一个，写完你就知道小蟒在干什么了。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出解释器遇到数、加号、名字、赋值、if、while、函数调用时各做什么。</li>
+      <li><span class="lg lg1">一</span>跟着装置一步一步看变量盒子怎样变化，说出调用函数时为什么要开一个新盒子。</li>
+      <li><span class="lg lg1">一</span>区分哪些错误编译时就能发现、哪些要运行时才发现。</li>
+      <li><span class="lg lg2">二</span>写出一个表达式和语句的求值器，用环境模型解释作用域，说出控制流的几种实现方法和树遍历解释器慢在哪里。</li>
+      <li><span class="lg lg3">三</span>说出元循环求值器、Truffle 的自优化语法树和二村映射。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c11-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第六、七章；《链与树》第七章的递归</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>一边走树一边算</h3>
+      <p>树遍历解释器的想法很简单：从语法树的根开始走，每走到一个结点，就照着这种结点的“规矩”做事：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>结点</th><th>规矩</th></tr>
+          <tr><td>数 <code>7</code></td><td>答案就是 7</td></tr>
+          <tr><td>加号</td><td>先算左孩子，再算右孩子，把两个答案加起来</td></tr>
+          <tr><td>名字 <code>x</code></td><td>去盒子里看 x 现在是多少</td></tr>
+          <tr><td>赋值 <code>x = …</code></td><td>算出右边，放进盒子里 x 的格子</td></tr>
+          <tr><td><code>if</code></td><td>算条件；真就走“那么”那一块，假就走 else 那一块</td></tr>
+          <tr><td><code>while</code></td><td>算条件；真就走一遍循环体，再回来算条件；假就结束</td></tr>
+          <tr><td>调用 <code>f(3)</code></td><td>开一个新盒子，把 3 放进参数的格子，去走 f 的函数体</td></tr>
+        </table>
+      </div>
+      <p>“先算左孩子，再算右孩子”就是在树上递归。整个解释器，就是给每种结点写一条这样的规矩。主线第 11 步的解释器只有两百来行，岛语的第一个程序 SAMPLE 第一次跑出了 <code>0 1 1 2 3 5 8 13 21 34 done</code>。</p>
+
+      <h3>装变量的盒子</h3>
+      <p>变量的值放在哪儿？放在一个“盒子”里，盒子上写着每个变量的名字和它现在的值。这个盒子叫<b>环境</b>。盒子也是一层套一层的：全局一个大盒子，每次调用函数开一个新盒子，进一个大括号再开一个小盒子。找变量时，先在最里面的盒子找，找不到再往外，这正是第七章“从里往外找”的规矩。</p>
+      <p>为什么每次调用都要开新盒子？因为同一个函数可以被调用很多次，甚至自己调用自己。<code>fib(5)</code> 里调用 <code>fib(4)</code>，两次调用各有一个 <code>n</code>（一个是 5，一个是 4），必须放在两个不同的盒子里，不然就打架了。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>我的世界的<b>记分板</b>（《一块一块》第四十九章）就是一个环境：<code>/scoreboard players set 小格 金币 5</code> 往格子里放一个数，<code>/scoreboard players add</code> 改它，命令方块里再去读它。而小蟒，就是一个和这一章一样的树遍历解释器：它也有盒子，也是一边走树一边算。</p>
+      </div>
+      <div class="fig" id="stepFig">
+        <div class="fig-label">装置 · 第十一章 · 一</div>
+        <h4>解释器一步一步</h4>
+        <p class="how">选一个程序，点“下一句”。高亮的是解释器正要执行的那一句；下面是此刻的盒子们（最上面是最里面的盒子）和已经打印的东西。注意调用函数时，盒子会多一层；函数结束，那一层就没了。</p>
+        <div class="row"><select aria-label="程序"><option value="0">加起来</option><option value="1">阶乘（递归）</option><option value="2">找最大的</option></select><button class="btn pri" data-x="step">下一句</button><button class="btn" data-x="back">上一句</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="src" data-k="code"></div>
+        <div data-k="envs"></div>
+        <div class="regs" data-k="out"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>跳出来</h3>
+      <p><code>return</code> 和 <code>break</code> 有点特别：它们要一下子跳出好几层。<code>return</code> 可能写在 while 里面的 if 里面，一执行就要直接结束整个函数。解释器的办法像拉响警报：执行到 <code>return</code>，就“喊一声”，带着交回的值一层一层往外冲，直到负责这次调用的地方接住它。主线里，这“喊一声”用的是 Python 的异常（<code>raise ReturnSig(值)</code>）。</p>
+
+      <h3>16 位的数会绕圈</h3>
+      <p>岛语的整数和小芯一样只有 16 位，最大 32767。再加 1，不会变成 32768，而是绕回到 −32768，就像钟面上 12 点过后是 1 点。解释器要故意照着这个规矩算，后面编译到小芯上跑，结果才会一样。除法也照小芯的规矩：向零取整，<code>-7 / 2</code> 是 −3。</p>
+      <div class="fig" id="whenFig">
+        <div class="fig-label">装置 · 第十一章 · 二</div>
+        <h4>编译时还是运行时</h4>
+        <p class="how">每个错误，是编译器在运行前就能发现，还是要运行到那儿才知道？点一个答案。</p>
+        <div class="say" data-k="q" style="font-size:16px"></div>
+        <div class="row"><button class="btn" data-a="c">编译时就发现</button><button class="btn" data-a="r">运行时才发现</button></div>
+        <div class="say" data-k="ex"></div>
+        <div class="kv"></div>
+      </div>
+      <div class="task" data-id="lang-t11a">
+        <div class="th"><b>给解释器加一样本事</b></div>
+        <div class="tb"><p>下载主线第 11 步的程序。在 <code>Interp.builtin</code> 里加一个自带函数 <code>max(a, b)</code>，交回大的那个（还要在第 7 步的 <code>BUILTIN_TYPES</code> 里登记它的类型 <code>('fn', ('int', 'int'), 'int')</code>）。然后写一个岛语程序调用它，用 <code>run(...)</code> 跑一跑。</p></div>
+      </div>
+      <div class="pass" data-id="lang-q11a">
+        <div class="qq" data-a="1"><p>解释器遇到加号结点，做什么？</p><ol><li>直接打印加号</li><li>先算左孩子，再算右孩子，把答案加起来</li><li>跳过它</li></ol><p class="ex">在树上递归。</p></div>
+        <div class="qq" data-a="0"><p>装变量的“盒子”叫？</p><ol><li>环境</li><li>符号表</li><li>记号</li></ol><p class="ex">符号表是编译时的户口本，环境是运行时装值的盒子。</p></div>
+        <div class="qq" data-a="2"><p>调用函数时为什么要开一个新盒子？</p><ol><li>为了好看</li><li>旧盒子装满了</li><li>同一个函数可以被调用很多次，每次的参数和变量要分开放</li></ol><p class="ex">fib(5) 和 fib(4) 各有一个 n。</p></div>
+        <div class="qq" data-in="-32768"><p>岛语里 32767 + 1 等于几？</p><p class="ex">16 位绕圈。</p></div>
+        <div class="qq" data-a="1"><p>“除以 0”什么时候才发现？</p><ol><li>编译时</li><li>运行时：编译器不知道除数会是 0</li></ol><p class="ex">除数通常要算出来才知道。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c11-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照程序设计语言 · 语义和解释器</span><span class="tm">约 45 分钟</span><span class="sum">求值器的结构：表达式求值、语句执行；环境模型；值的表示；控制流的三种实现；递归借用宿主的栈；树遍历为什么慢；用 Python 的 ast 模块二十行写一个求值器。</span></div>
+    <div class="lyb">
+      <h3>求值器的结构</h3>
+      <p>一个树遍历解释器通常有两个互相递归的函数：<code>eval(表达式, 环境) → 值</code> 和 <code>exec(语句, 环境)</code>（主线的 <code>Interp.eval</code> 和 <code>Interp.stmt</code>），按结点种类分派。这本身就是一种<b>语义</b>的定义方式：“岛语的程序是什么意思”就等于“这个解释器对它做什么”（叫定义性解释器）。比较操作语义里的大步语义：⟨<i>e</i><sub>1</sub>, ρ⟩ ⇓ <i>v</i><sub>1</sub>，⟨<i>e</i><sub>2</sub>, ρ⟩ ⇓ <i>v</i><sub>2</sub> ⟹ ⟨<i>e</i><sub>1</sub> + <i>e</i><sub>2</sub>, ρ⟩ ⇓ <i>v</i><sub>1</sub> + <i>v</i><sub>2</sub>，几乎和代码一一对应。</p>
+      <h3>环境模型</h3>
+      <p>环境是一串<b>帧</b>，每帧一个“名字 → 值”的表，外加指向外层帧的指针（主线的 <code>Env(parent)</code>）。调用函数时新建一帧，它的外层是<b>函数定义时</b>的环境（静态作用域），而不是调用者的环境（那是动态作用域，主线 <code>dynamic=True</code> 就是把这一处换掉）。块语句也新建一帧，所以 <code>{ var i = 100; }</code> 不会影响外面的 i。</p>
+      <h3>值的表示</h3>
+      <p>动态的解释器里每个值都要知道自己是什么类型（<b>带标签的值</b>）：主线借用了 Python 的 int、bool、str、list 和自己的 <code>Closure</code>。用 C 写解释器时常见的做法是一个“标签 + 联合体”的结构，或者用指针的低位做标签（NaN 装箱、小整数直接放在指针里），以免每个整数都要在堆上分配。</p>
+      <h3>控制流的实现</h3>
+      <ul class="plain">
+        <li><b>异常</b>：return、break、continue 各抛一种异常，由函数调用处、循环处接住（主线的做法，写起来最短，但 Python 里抛异常比较慢）。</li>
+        <li><b>状态码</b>：<code>exec</code> 返回一个状态（正常 / 返回 / 跳出 / 继续），每层检查后往上传。</li>
+        <li><b>续体</b>（continuation）：把“接下来要做的事”当成参数显式传递，能表达任意的跳转，也是实现生成器、协程的基础。</li>
+      </ul>
+      <p>岛语函数调用岛语函数时，解释器也是 Python 函数调用 Python 函数，借用了 Python 自己的调用栈。所以岛语的递归深度受 Python 的限制：主线把上限放宽到 8000 层，岛语调用超过 400 层就报“调用太深了”。</p>
+      <h3>为什么慢</h3>
+      <p>每个结点都要：判断种类（一串 if 或一次查表）、递归调用、按名字在环境链里一层层查找（散列）、把值装箱拆箱。真正有用的那一次加法只占很小一部分。改进办法见第七章第三层（把名字换成格子号）和第十三章（换成字节码）。主线第 13 步量过：算 fib(20)，树遍历解释器走了约 24 万个结点。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：二十行的求值器</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+<pre class="code">import ast
+def ev(n, env):
+    t = type(n).__name__
+    if t == 'Expression': return ev(n.body, env)
+    if t == 'Constant':   return n.value
+    if t == 'Name':       return env[n.id]
+    if t == 'BinOp':
+        a, b = ev(n.left, env), ev(n.right, env)
+        return {'Add': a + b, 'Sub': a - b, 'Mult': a * b}[type(n.op).__name__]
+    if t == 'Compare':
+        a, b = ev(n.left, env), ev(n.comparators[0], env)
+        return {'Lt': a &lt; b, 'Gt': a &gt; b, 'Eq': a == b}[type(n.ops[0]).__name__]
+    if t == 'IfExp':
+        return ev(n.body, env) if ev(n.test, env) else ev(n.orelse, env)
+    raise SyntaxError('不认识 ' + t)
+tree = ast.parse('x * x + 1 if x &gt; 2 else 0', mode='eval')
+print([ev(tree, {'x': x}) for x in range(6)])</pre>
+<pre class="out">[0, 0, 0, 10, 17, 26]</pre>
+          <p>借 Python 自己的分析器拿到语法树，只写求值的部分。注意字典写法会把三种运算都算一遍再挑一个（为了短，真实的解释器不会这样写）。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>在一个用异常实现 return 的树遍历解释器里，怎样让 <code>while</code> 里的 <code>break</code> 不会误伤到循环体里调用的函数？</p>
+        <details><summary>看要点</summary><div><p>break 只能在“同一个函数里、语法上包着它的”循环里被接住。语义分析阶段就检查 break 是否在循环里（主线第 7 步）；运行时，break 异常只在 while 的执行处被捕获，而函数调用处只捕获 return 异常。被调用的函数内部的 break 一定在那个函数自己的循环里被接住，不会冒出函数边界。如果用状态码实现，函数调用处要把“跳出”状态清掉或报错。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q11b">
+        <div class="qq" data-a="0"><p>静态作用域下，函数调用新建的那一帧的外层是？</p><ol><li>函数定义时的环境</li><li>调用者的环境</li><li>全局环境</li></ol><p class="ex">换成调用者的环境就是动态作用域。</p></div>
+        <div class="qq" data-a="1"><p>主线用什么实现 return？</p><ol><li>goto</li><li>Python 的异常</li><li>状态码</li></ol><p class="ex">raise ReturnSig(值)，在调用处接住。</p></div>
+        <div class="qq" data-a="2"><p>树遍历解释器慢的原因不包括？</p><ol><li>每个结点要判断种类</li><li>按名字在环境链里查找</li><li>整数是 16 位的</li></ol><p class="ex">位数和速度无关。</p></div>
+        <div class="qq" data-a="1"><p>“定义性解释器”是指？</p><ol><li>一个很快的解释器</li><li>用一个解释器来定义语言的语义</li><li>只能解释定义的解释器</li></ol><p class="ex">“程序的意思”等于“解释器对它做什么”。</p></div>
+        <div class="qq" data-in="26"><p>二十行求值器在 x = 5 时算出多少？</p><p class="ex">5 × 5 + 1。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c11-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">元循环、自优化语法树、二村映射</span><span class="tm">约 20 分钟</span><span class="sum">SICP 的元循环求值器；Ruby 和早期 JavaScript 引擎的树遍历；Truffle 让语法树在运行中改写自己；二村映射：把解释器对一个程序做部分求值，就得到编译好的程序。</span></div>
+    <div class="lyb">
+      <h3>用自己写自己</h3>
+      <p>《计算机程序的构造和解释》（SICP）第四章用 Scheme 写了一个 Scheme 的解释器，只有几页长，叫<b>元循环求值器</b>：eval 和 apply 互相调用，环境是一串帧，和这一章的结构一模一样。麦卡锡 1960 年在第一篇 Lisp 论文里就写出了 Lisp 的 eval，这被认为是“软件里的麦克斯韦方程”。</p>
+      <h3>树遍历没有过时</h3>
+      <p>Ruby 在 1.9 版（2007 年）换成字节码虚拟机 YARV 之前，是一个树遍历解释器；早期的 JavaScript 引擎、bash、很多配置语言和模板语言也是。树遍历的好处是简单、启动快、容易调试。Oracle 的 Truffle 框架更进一步：语法树的结点在运行中会根据观察到的类型<b>改写自己</b>（加法结点发现两边总是整数，就把自己换成“整数加法”结点，遇到别的再换回去），再交给 Graal 编译器对整棵树做部分求值，得到很快的机器码。GraalPy、TruffleRuby、GraalJS 都是这样做的。</p>
+      <div class="story"><h5>二村映射</h5><p>1971 年，二村义彦指出：解释器是一个有两个输入（程序 <i>p</i>、数据 <i>d</i>）的函数 int(<i>p</i>, <i>d</i>)。如果有一个“部分求值器” mix，能把一个两参数的函数在已知第一个参数时特化成一参数的函数，那么 mix(int, <i>p</i>) 就是一个只等数据的程序，也就是<b>编译好的 p</b>（第一映射）；mix(mix, int) 就是一个<b>编译器</b>（第二映射）；mix(mix, mix) 是一个<b>编译器生成器</b>（第三映射）。Truffle 正是第一映射的工程实现。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>H. Abelson, G. J. Sussman,《计算机程序的构造和解释》第四章；J. McCarthy, “Recursive Functions of Symbolic Expressions and Their Computation by Machine”, <i>CACM</i>, 1960。</li>
+          <li>J. C. Reynolds, “Definitional Interpreters for Higher-Order Programming Languages”, 1972。</li>
+          <li>Y. Futamura, “Partial Evaluation of Computation Process — An Approach to a Compiler-Compiler”, 1971；T. Würthinger 等, “One VM to Rule Them All”, Onward! 2013。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q11c">
+        <div class="qq" data-a="1"><p>SICP 第四章的元循环求值器是？</p><ol><li>用 C 写的 Scheme 编译器</li><li>用 Scheme 写的 Scheme 解释器</li><li>一个字节码虚拟机</li></ol><p class="ex">eval 和 apply 互相调用。</p></div>
+        <div class="qq" data-a="0"><p>Truffle 的语法树结点会怎样？</p><ol><li>根据运行时观察到的类型改写自己</li><li>永远不变</li><li>先编译成字节码</li></ol><p class="ex">自优化的语法树，再做部分求值。</p></div>
+        <div class="qq" data-a="2"><p>二村第一映射说：把解释器对一个程序做部分求值，得到？</p><ol><li>一个编译器</li><li>一个编译器生成器</li><li>编译好的那个程序</li></ol><p class="ex">mix(int, p) 只等数据。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="11">
+    <div class="mh"><b>主线 · 第 11 步</b><span>树遍历解释器</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>Env、Closure、Interp、run：岛语第一次跑起来</i></p>
+      <p><code>Interp</code> 给每种结点写一条规矩：<code>stmt</code> 执行语句、<code>eval</code> 算表达式，互相递归。变量放在一串 <code>Env</code> 里（每次调用、每个大括号一层）；函数值是 <code>Closure</code>（函数 + 它出生时的环境）；return、break、continue 用 Python 的异常跳出来。整数照小芯的规矩 16 位绕圈、除法向零取整。SAMPLE 打出 <code>0 1 1 2 3 5 8 13 21 34 done</code>；筛法打出 100 以内的 25 个质数；越界、除以 0、递归太深都报运行时错误。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>把 return 和 break 改成用状态码实现（<code>stmt</code> 返回 'normal' / 'return' / 'break'），比较两种写法的速度；给解释器加一个 <code>trace</code> 开关，每执行一句打印行号和最里层的变量。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>解释器 <span class="en" data-say="interpreter">interpreter</span></b>一边走语法树一边照着意思去做的程序。</div>
+    <div data-l="1"><b>环境 <span class="en" data-say="environment">environment</span></b>运行时装变量的盒子，一层套一层。</div>
+    <div data-l="1"><b>运行时错误 <span class="en" data-say="runtime error">runtime error</span></b>要运行到那儿才能发现的错，比如除以 0。</div>
+    <div data-l="2"><b>帧 <span class="en" data-say="frame">frame</span></b>环境里的一层：一张“名字 → 值”的表。</div>
+    <div data-l="2"><b>求值 <span class="en" data-say="evaluate">evaluate</span></b>算出一个表达式的值。</div>
+    <div data-l="2"><b>续体 <span class="en" data-say="continuation">continuation</span></b>“接下来要做的事”，可以当成值传来传去。</div>
+    <div data-l="3"><b>部分求值 <span class="en" data-say="partial evaluation">partial evaluation</span></b>已知一部分输入时，把程序特化成更快的版本。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>每种结点一条规矩，在树上递归；变量放在盒子里，调用开新盒子；return 是一声警报，一路冲到调用处。</div>
+    <div><i>第二层带走</i>eval 和 exec 互相递归；环境是一串帧，外层指向定义处；控制流用异常、状态码或续体；慢在分派、查名字和装箱。</div>
+    <div><i>第三层带走</i>元循环求值器只有几页；Truffle 让树改写自己；给解释器做部分求值就是编译。</div>
+  </div>
+</section>

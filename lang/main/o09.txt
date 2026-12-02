@@ -1,0 +1,16 @@
+一个参数和返回值都没写类型的程序，推出来的类型：
+    sq       : fn(int) -> int
+    id       : 对任何 a：fn(a) -> a
+    twice    : 对任何 a：fn(fn(a) -> a, a) -> a
+    is_even  : fn(int) -> bool
+    is_odd   : fn(int) -> bool
+    main     : fn() -> void
+错误： 没有
+调用的分组（被调用的在前）： [['sq'], ['id'], ['twice'], ['is_odd', 'is_even'], ['main']]
+  fn f(x) { return x(x); }
+    → 第 1 行：调用 x：无限的类型：fn(a) -> b 里面又套着它自己
+  fn g(n) { if n { return n + 1; } return 0; }
+    → 第 1 行：“+”的左边：int 和 bool 对不上
+  fn h(a: [int; 3]) -> int { return a[0]; }
+    → 第 2 行：调用 h：[int; 3] 和 int 对不上
+SAMPLE 用 front() 走完前端：没有错误。

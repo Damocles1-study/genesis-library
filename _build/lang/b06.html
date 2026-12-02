@@ -1,0 +1,211 @@
+<section class="chap" id="c12" data-vol="卷四 · 跑">
+  <div class="chead">
+    <div class="big">闭</div>
+    <div>
+      <div class="no">卷四 · 第十二章</div>
+      <h2>函数和闭包</h2>
+      <dl><dt>讲什么</dt><dd>函数也是值：放进变量、当参数、当返回值；函数里的函数；闭包记住出生时的盒子；为什么这个盒子不能扔；闭包等于代码加环境；向上和向下的函数参数问题；扁平闭包和链式闭包；Lua 的上值；闭包转换；Python 的循环变量陷阱；主线第 12 步</dd><dt>装置</dt><dd>闭包记住的盒子；先猜再跑</dd></dl>
+      <div class="crs" data-c="编译 语言 系统"></div>
+      <div class="lvs"><a data-l="1" href="#c12-1">第一层 · 30 分钟</a><a data-l="2" href="#c12-2">第二层 · 50 分钟</a><a data-l="3" href="#c12-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>一个函数都执行完了，它里面的变量不就没了吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>一般是这样。可要是里面还有一个函数“带走了”那个变量呢？这一章看看那个变量是怎样活下来的。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>把函数放进变量、当参数传、当返回值交回，说出这些写法能做什么。</li>
+      <li><span class="lg lg1">一</span>用“记住出生时的盒子”解释 make_counter 的两个计数器为什么互不干扰。</li>
+      <li><span class="lg lg2">二</span>说出闭包的两种实现（链式和扁平）、哪些变量必须放到堆上、Lua 的上值怎样工作，做一次闭包转换。</li>
+      <li><span class="lg lg3">三</span>说出兰丁和 Scheme 在闭包历史上的位置，以及 Java、C++、Rust 的闭包各怎样“抓”变量。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c12-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：上一章的盒子</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>函数也是值</h3>
+      <p>在岛语里，函数和数一样，也是一种<b>值</b>：</p>
+<pre class="code">fn sq(x: int) -&gt; int { return x * x; }
+fn twice(f: fn(int) -&gt; int, x: int) -&gt; int { return f(f(x)); }
+fn main() {
+    var g = sq;              // 放进变量
+    print(g(5));             // 25
+    print(twice(sq, 3));     // 把函数当参数：sq(sq(3)) = 81
+}</pre>
+      <p>把函数当参数传，可以把“做什么”和“怎样重复做”分开：<code>twice</code> 只管“做两遍”，做的是什么由调用的人决定。</p>
+
+      <h3>会数数的函数</h3>
+      <p>函数还可以写在函数里面，并且被当作返回值交出去：</p>
+<pre class="code">fn make_counter() -&gt; fn() -&gt; int {
+    var n = 0;
+    fn inc() -&gt; int {
+        n = n + 1;
+        return n;
+    }
+    return inc;
+}</pre>
+      <p>每调用一次 <code>make_counter()</code>，就得到一个新的“计数器”函数。<code>c1 = make_counter()</code>，然后 <code>c1()</code> 交回 1，再调用交回 2、3……而另一个 <code>c2 = make_counter()</code> 从 1 重新数起，两个互不干扰。</p>
+      <p>奇怪的地方在于：<code>make_counter</code> 早就执行完了，按上一章的说法，它的盒子应该已经扔掉了，<code>n</code> 也该没了。可 <code>inc</code> 每次还能找到 <code>n</code> 并且加一。原因是：<b>inc 出生的时候，记住了它出生的那个盒子</b>。只要 inc 还在，那个盒子就不能扔。一个函数加上它记住的盒子，合起来叫<b>闭包</b>。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《地基》第二十、二十一章讲过：函数调用时的变量放在<b>栈</b>上，函数一结束就撤掉；要活得更久的东西放在<b>堆</b>上，用完了再还。闭包抓住的变量就得从栈上“搬”到堆上，否则函数一结束，inc 就指向一块已经被别人占用的地方了。</p>
+      </div>
+      <div class="fig" id="closureFig">
+        <div class="fig-label">装置 · 第十二章 · 一</div>
+        <h4>闭包记住的盒子</h4>
+        <p class="how">一步一步运行下面的程序。每个盒子有一个编号；变量里放的如果是函数，会写出“它记住的是几号盒子”。注意 c1 和 c2 记住的是两个不同的盒子，每个盒子里有自己的 n。</p>
+        <div class="row"><button class="btn pri" data-x="step">下一句</button><button class="btn" data-x="back">上一句</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="src" data-k="code"></div>
+        <div class="grid2"><div><b style="font-size:13px">现在的盒子链（从里往外）</b><div data-k="envs"></div></div><div><b style="font-size:13px">被闭包抓住、活下来的盒子</b><div data-k="kept"></div></div></div>
+        <div class="regs" data-k="out"></div>
+        <div class="say"></div>
+      </div>
+      <div class="fig" id="predictFig">
+        <div class="fig-label">装置 · 第十二章 · 二</div>
+        <h4>先猜再跑</h4>
+        <p class="how">读程序，在框里写出你猜它会打出什么（数之间用空格隔开），再点“运行”对答案。</p>
+        <div class="row"><select aria-label="程序"><option value="0">两个计数器</option><option value="1">加几器</option><option value="2">函数当参数</option><option value="3">盒子里的盒子</option></select></div>
+        <div class="src" data-k="code"></div>
+        <div class="row"><input class="tx" type="text" data-k="guess" placeholder="你猜会打出……" style="max-width:16rem" spellcheck="false"><button class="btn pri" data-x="run">运行</button></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="lang-t12a">
+        <div class="th"><b>做一个“加几器”</b></div>
+        <div class="tb"><p>在第二部封面的游乐场里写一个 <code>make_adder(k)</code>，交回一个函数，这个函数把收到的数加上 k。让 <code>add10 = make_adder(10)</code>、<code>add1 = make_adder(1)</code>，打印 <code>add10(5)</code> 和 <code>add1(add10(5))</code>。再想一想：add10 记住的盒子里有什么？</p></div>
+      </div>
+      <div class="pass" data-id="lang-q12a">
+        <div class="qq" data-a="1"><p><code>twice(sq, 3)</code> 等于？（sq 是平方）</p><ol><li>9</li><li>81</li><li>6</li></ol><p class="ex">sq(sq(3)) = sq(9) = 81。</p></div>
+        <div class="qq" data-a="0"><p>闭包是什么？</p><ol><li>一个函数，加上它出生时记住的盒子</li><li>一个关掉的函数</li><li>一个变量</li></ol><p class="ex">代码加环境。</p></div>
+        <div class="qq" data-in="1 2 1"><p>c1 = make_counter(); c2 = make_counter(); 依次打印 c1()、c1()、c2() 得到？</p><p class="ex">c1 和 c2 各有自己的 n。</p></div>
+        <div class="qq" data-a="2"><p>为什么 make_counter 执行完了，n 还活着？</p><ol><li>n 是全局变量</li><li>n 被复制到了 main 里</li><li>inc 记住了 n 所在的盒子，只要 inc 还在，盒子就不能扔</li></ol><p class="ex">所以这种变量要放在堆上。</p></div>
+        <div class="qq" data-a="1"><p>被闭包抓住的变量应该放在？</p><ol><li>栈上</li><li>堆上</li><li>寄存器里</li></ol><p class="ex">栈上的东西函数一结束就没了。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c12-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照程序设计语言 · 高阶函数和闭包；编译原理 · 运行时环境</span><span class="tm">约 50 分钟</span><span class="sum">一等函数；闭包 = 代码 + 环境；向下和向上的函数参数问题；链式闭包和扁平闭包；逃逸分析；Lua 的开放上值和关闭上值；闭包转换和 λ 提升；循环变量被共享的陷阱；用 Python 看闭包的格子。</span></div>
+    <div class="lyb">
+      <h3>一等函数和函数参数问题</h3>
+      <p>函数能像其他值一样被存储、传递、返回，叫<b>一等函数</b>。实现的难点叫<b>函数参数问题</b>（funarg problem）：</p>
+      <ul class="plain">
+        <li><b>向下</b>：把函数当参数传给被调用者（<code>twice(sq, 3)</code>）。被传的函数用到的外层变量，所在的帧一定还在栈上（调用者还没返回），只要带一个指向那一帧的指针（Pascal 的“静态链”，第十六章）。</li>
+        <li><b>向上</b>：把函数当返回值交出去（<code>return inc</code>）。它用到的帧马上就要被弹掉了，所以被抓住的变量必须活得比帧长：放到堆上。C 干脆不允许嵌套函数，也就没有这个问题。</li>
+      </ul>
+      <h3>闭包的两种表示</h3>
+      <ul class="plain">
+        <li><b>链式</b>：闭包 = 代码指针 + 指向定义时环境帧的指针（主线和 SICP 的做法）。创建快；但会让整个帧（连同没被用到的变量）都活着，可能造成内存泄漏，访问也要沿着链走。</li>
+        <li><b>扁平</b>：闭包 = 代码指针 + 一个数组，里面只放它用到的自由变量（第七章 <code>Sym.free</code> 算出的那几个）。访问一步到位，只留需要的。但如果被抓住的变量还会被修改（<code>n = n + 1</code>），不能简单地复制值，要把这个变量“装箱”：放进堆上的一个小格子（cell），外层函数和闭包共享这个格子。</li>
+      </ul>
+      <p>哪些变量需要装箱？“被闭包抓住、并且可能被修改”的那些，这由第七章的捕获分析决定（主线的 <code>captured</code>）。更一般的<b>逃逸分析</b>判断一个对象会不会活得比当前函数长；不逃逸的可以放在栈上，省掉堆分配（Java 和 Go 的编译器都做这件事）。</p>
+      <h3>Lua 的上值</h3>
+      <p>Lua 5.0 的做法很巧：闭包有一组<b>上值</b>（upvalue），每个上值一开始直接指向栈上那个变量（开放的）；外层函数返回、栈帧要被弹掉时，把仍被引用的上值里的值<b>搬</b>到上值自己身上（关闭）。这样在外层函数还活着时，内外两边改的是同一个变量；外层函数结束后，闭包继续用搬出来的那一份。CPython 的“cell 变量”是同一个思想。</p>
+      <h3>闭包转换</h3>
+      <p>编译到没有嵌套函数的目标（比如 C、小芯汇编）时，可以把每个闭包改写成“顶层函数 + 显式的环境参数”：</p>
+<pre class="code">fn make_adder(k: int) -&gt; fn(int) -&gt; int { fn add(x: int) -&gt; int { return x + k; } return add; }
+// 转换以后（伪代码）：
+fn add_code(env, x) { return x + env[0]; }        // k 变成从环境里取
+fn make_adder(k)    { return 闭包(add_code, 新数组[k]); }
+// 调用 f(5) 变成：f.code(f.env, 5)</pre>
+      <p>如果一个嵌套函数从不被当作值传出去，可以更简单地把它用到的自由变量都变成额外的参数，再提到顶层（<b>λ 提升</b>）。主线的字节码虚拟机（第 13 步）和小芯后端都没有做闭包转换，所以遇到函数里的函数会报错；这是留给第二层的任务。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>下面的 Python 程序打出什么？为什么？怎样改成打出 0 1 2？</p>
+<pre class="code">fs = []
+for i in range(3):
+    fs.append(lambda: i)
+print([f() for f in fs])</pre>
+        <details><summary>看解答</summary><div>
+          <p>打出 <code>[2, 2, 2]</code>。三个 lambda 抓住的是<b>同一个</b>变量 i（同一个 cell），不是当时的值；等到调用时，循环已经结束，i 是 2。改法：用默认参数在创建时把值存下来，<code>lambda i=i: i</code>；或者用一个工厂函数 <code>def mk(i): return lambda: i</code>，每次调用 mk 都有新的 i。JavaScript 用 <code>var</code> 有一样的问题，用 <code>let</code> 则每一圈有自己的绑定。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：看 Python 闭包的格子</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">def make_counter():
+    n = 0
+    def inc():
+        nonlocal n
+        n += 1
+        return n
+    return inc
+c1 = make_counter(); c1(); c1()
+print(c1.__code__.co_freevars)            # ('n',)
+print(c1.__closure__[0].cell_contents)    # 2
+import dis; dis.dis(c1)                   # 看 LOAD_DEREF / STORE_DEREF</pre>
+          <p><code>__closure__</code> 是一组 cell 对象，每个装一个被抓住的变量。字节码里访问它们用的是 <code>LOAD_DEREF</code>，而不是访问普通局部变量的 <code>LOAD_FAST</code>（不同版本的名字略有不同）。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>JavaScript 里闭包为什么会造成内存泄漏？举一个例子。</p>
+        <details><summary>看要点</summary><div><p>V8 等引擎在同一个外层函数里创建的多个闭包常常共享一个“上下文对象”，里面放着所有被任一闭包用到的变量。只要其中一个闭包还活着（比如被注册成了事件处理函数、放进了全局的缓存），整个上下文连同其他闭包抓住的大对象都不能回收。典型例子：一个定时器回调只用了一个小变量，却和一个引用了大数组的闭包定义在同一个函数里。办法：及时注销回调、把大对象设成 null、拆开函数。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q12b">
+        <div class="qq" data-a="1"><p>“向上的函数参数问题”指的是？</p><ol><li>把函数当参数传给别人</li><li>把函数当返回值交出去，它用到的帧马上要被弹掉</li><li>函数太多</li></ol><p class="ex">被抓住的变量必须活得比帧长。</p></div>
+        <div class="qq" data-a="0"><p>扁平闭包里存的是？</p><ol><li>代码指针 + 它用到的那几个自由变量（或者它们的格子）</li><li>代码指针 + 整个外层帧</li><li>只有代码指针</li></ol><p class="ex">只留需要的。</p></div>
+        <div class="qq" data-a="2"><p>Lua 的上值什么时候“关闭”？</p><ol><li>闭包创建时</li><li>闭包被调用时</li><li>外层函数返回、帧要被弹掉时</li></ol><p class="ex">把值从栈上搬到上值自己身上。</p></div>
+        <div class="qq" data-in="[2, 2, 2]|2 2 2"><p>典型题的程序打出什么？</p><p class="ex">三个 lambda 抓的是同一个 i。</p></div>
+        <div class="qq" data-a="1"><p>闭包转换以后，调用 f(5) 变成？</p><ol><li>f(5)</li><li>f.code(f.env, 5)</li><li>5(f)</li></ol><p class="ex">环境变成显式的参数。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c12-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">闭包的历史和各语言的抓法</span><span class="tm">约 15 分钟</span><span class="sum">兰丁 1964 年的 SECD 机器和“闭包”一词；Scheme 1975 年把词法作用域和闭包带进 Lisp；Java 只许抓“实际上不变”的变量；C++ 按值或按引用抓、引用会悬空；Rust 的三种闭包。</span></div>
+    <div class="lyb">
+      <h3>历史</h3>
+      <p>1964 年，彼得·兰丁在描述怎样用机器计算 λ 表达式时（SECD 机器），把“λ 表达式加上它的环境”叫作 closure：表达式里自由的名字被环境“封闭”起来了。早期的 Lisp 是动态作用域，函数值里不带环境，于是有了各种怪问题。1975 年，萨斯曼和斯蒂尔设计的 Scheme 坚持词法作用域，函数值一律是闭包，此后几乎所有新语言都这样做。</p>
+      <h3>各语言怎样抓</h3>
+      <ul class="plain">
+        <li><b>Java</b>：lambda 和匿名内部类只能抓“实际上不变”（effectively final）的局部变量，于是可以直接复制值，不用装箱；想要可变的计数器，只能抓一个可变的对象（比如长度为 1 的数组），这是一个故意的限制。</li>
+        <li><b>C++</b>：<code>[=]</code> 按值复制、<code>[&amp;]</code> 按引用抓。按引用抓的 lambda 如果活得比被抓的局部变量长，就是悬空引用，行为未定义：C++ 不替你把变量搬到堆上。</li>
+        <li><b>Rust</b>：编译器根据闭包怎样使用被抓的变量，自动推出它是 <code>Fn</code>（只读）、<code>FnMut</code>（要修改）还是 <code>FnOnce</code>（要拿走所有权）；<code>move</code> 关键字强制把变量移进闭包。借用检查器保证闭包不会活得比它借的东西长。</li>
+        <li><b>Go、JavaScript、Python、Swift</b>：编译器自动把被抓的变量放到堆上（Go 叫逃逸分析，<code>go build -gcflags=-m</code> 能看到“moved to heap”）。</li>
+      </ul>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>P. J. Landin, “The Mechanical Evaluation of Expressions”, 1964；G. J. Sussman, G. L. Steele, “Scheme: An Interpreter for Extended Lambda Calculus”, 1975。</li>
+          <li>R. Ierusalimschy, L. H. de Figueiredo, W. Celes, “The Implementation of Lua 5.0”, 2005。</li>
+          <li>A. W. Appel,《现代编译原理》第 15 章（函数式语言：闭包转换）；J. Moses, “The Function of FUNCTION in LISP”, 1970（funarg 问题）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q12c">
+        <div class="qq" data-a="1"><p>“closure”这个词最早出自？</p><ol><li>C++11</li><li>兰丁 1964 年描述 SECD 机器</li><li>Python 的文档</li></ol><p class="ex">λ 表达式加上它的环境。</p></div>
+        <div class="qq" data-a="0"><p>Java 的 lambda 为什么只能抓“实际上不变”的变量？</p><ol><li>这样直接复制值就行，不用把变量装箱放到堆上</li><li>Java 没有堆</li><li>为了更慢</li></ol><p class="ex">一个故意的限制。</p></div>
+        <div class="qq" data-a="2"><p>C++ 的 <code>[&amp;]</code> lambda 活得比被抓的局部变量长，会怎样？</p><ol><li>编译器把变量搬到堆上</li><li>编译错误</li><li>悬空引用，行为未定义</li></ol><p class="ex">C++ 不替你管生存期。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="12">
+    <div class="mh"><b>主线 · 第 12 步</b><span>闭包</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>函数里的函数、make_counter、make_adder、环境链、静态和动态作用域</i></p>
+      <p>不用写新的解释器：第 11 步的 <code>Closure</code> 本来就记着环境。<code>COUNTER</code> 程序里 <code>make_counter</code> 交回的 <code>inc</code> 记住了那一次调用的环境，两个计数器打出 1 2 3 1；<code>make_adder(10)(5)</code> 是 15。第 7 步的符号表标出了 <code>inc</code> 用到外面的 <code>n</code>（<code>captured</code>）。同一个程序换成动态作用域（新环境接在调用者后面）运行，打出的东西就不一样了。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 dao.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>做一次闭包转换：写一个函数把岛语里的嵌套函数改写成顶层函数 + 一个数组参数（放被抓住的变量），被抓住又会被修改的变量放进长度为 1 的数组里；转换前后用解释器跑，输出必须相同。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>闭包 <span class="en" data-say="closure">closure</span></b>一个函数，加上它出生时记住的环境。</div>
+    <div data-l="1"><b>高阶函数 <span class="en" data-say="higher order function">higher-order function</span></b>收函数当参数、或者交回函数的函数。</div>
+    <div data-l="1"><b>堆 <span class="en" data-say="heap">heap</span></b>放“活得比函数长”的东西的地方。</div>
+    <div data-l="2"><b>一等函数 <span class="en" data-say="first class function">first-class function</span></b>能像其他值一样存储、传递、返回的函数。</div>
+    <div data-l="2"><b>上值 <span class="en" data-say="upvalue">upvalue</span></b>Lua 里闭包对外层变量的引用。</div>
+    <div data-l="2"><b>逃逸分析 <span class="en" data-say="escape analysis">escape analysis</span></b>判断一个对象会不会活得比当前函数长。</div>
+    <div data-l="2"><b>闭包转换 <span class="en" data-say="closure conversion">closure conversion</span></b>把闭包改写成顶层函数加显式的环境参数。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>函数也是值；里面的函数记住出生时的盒子；只要它还在，盒子就不能扔，所以这些变量放在堆上。</div>
+    <div><i>第二层带走</i>向下的函数参数用静态链，向上的要把变量搬到堆上；链式闭包整帧都留，扁平闭包只留用到的；可变的被抓变量要装箱；闭包转换让后端不必懂嵌套函数。</div>
+    <div><i>第三层带走</i>兰丁起名，Scheme 推广；Java 只抓不变的，C++ 让你自己负责，Rust 用借用检查器保证，Go 自动逃逸到堆上。</div>
+  </div>
+</section>

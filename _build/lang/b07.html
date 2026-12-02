@@ -1,0 +1,207 @@
+<section class="chap" id="c13" data-vol="卷四 · 跑">
+  <div class="chead">
+    <div class="big">码</div>
+    <div>
+      <div class="no">卷四 · 第十三章</div>
+      <h2>字节码虚拟机</h2>
+      <dl><dt>讲什么</dt><dd>把树压平成一串简单的指令；栈式机器：压进、弹出、算；用跳转实现 if 和 while；分派循环；为什么比走树快；一次编译到处运行；栈式和寄存器式；指令的编码和最大栈深；直接线程化和计算跳转；CPython 的字节码和 .pyc；P 代码、JVM、Lua、WebAssembly；主线第 13 步</dd><dt>装置</dt><dd>编译成字节码再跑；字节码的账本</dd></dl>
+      <div class="crs" data-c="编译 组成 语言"></div>
+      <div class="lvs"><a data-l="1" href="#c13-1">第一层 · 35 分钟</a><a data-l="2" href="#c13-2">第二层 · 55 分钟</a><a data-l="3" href="#c13-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我的世界 Java 版，为什么 Windows 和 Mac 上能用同一份游戏？</span></div>
+    <div class="l"><i class="j">舅</i><span>因为它不是翻译成某一种芯片的机器码，而是翻译成“字节码”，交给每台电脑上的虚拟机去跑。这一章我们给岛语也做一台。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>把一句赋值、一个 if、一个 while 翻译成栈式字节码，在装置里一条一条执行。</li>
+      <li><span class="lg lg1">一</span>说出虚拟机的分派循环在做什么，为什么字节码比走树快，为什么能“一次编译、到处运行”。</li>
+      <li><span class="lg lg2">二</span>比较栈式和寄存器式虚拟机，算出一段字节码的最大栈深，说出几种分派方法，读懂 CPython 的 <code>dis</code> 输出。</li>
+      <li><span class="lg lg3">三</span>说出 P 代码、JVM、Lua 5、WebAssembly 在虚拟机历史上的位置。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c13-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十章的后缀式；《地基》第十三章的小机</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>把树压平</h3>
+      <p>上一章的解释器每次都在树上爬来爬去：找孩子、回到父亲、再找下一个孩子。能不能先把树“压平”成一串指令，以后就从头到尾照着做？能，而且第十章已经见过它的样子：<b>后缀式</b>。<code>x = (2 + 3) * 4</code> 压平以后是：</p>
+<pre class="out">CONST 2      把 2 压进栈
+CONST 3      把 3 压进栈
+ADD          弹出两个，加起来，压回去（栈顶现在是 5）
+CONST 4
+MUL          弹出 5 和 4，乘起来，压回 20
+STORE x      弹出 20，存进 x</pre>
+      <p>每条指令只做一件很小的事，大多数指令只和一个<b>栈</b>打交道：从栈顶拿东西、把结果放回栈顶。这样的指令叫<b>字节码</b>（早年每条指令正好用一个字节来编号），照着字节码干活的那个小程序叫<b>虚拟机</b>。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《地基》的小机、《芯》的小芯，在 Python 里的模拟器其实就是虚拟机：一台用软件“假装”出来的机器，有自己的指令。字节码虚拟机也是这样，只不过它的指令是专门为某种语言设计的。我的世界 Java 版就是用 Java 写的，编译成 Java 字节码，每台电脑上装一个 Java 虚拟机来跑它，所以同一份游戏在 Windows、Mac、Linux 上都能玩。</p>
+      </div>
+
+      <h3>跳转</h3>
+      <p>if 和 while 怎么压平？用<b>跳转</b>，就像小芯的分支指令：</p>
+<pre class="out">while i &lt; 10 { i = i + 1; }
+   0  LOAD i
+   1  CONST 10
+   2  LT          比一比，压回真或假
+   3  JF 9        弹出；是假就跳到第 9 条（结束）
+   4  LOAD i
+   5  CONST 1
+   6  ADD
+   7  STORE i
+   8  JMP 0       跳回去再比
+   9  …</pre>
+      <p><code>JF</code> 是“假就跳”（jump if false），<code>JMP</code> 是“一定跳”。循环就是一条往回跳的 JMP。</p>
+      <div class="fig" id="bcFig">
+        <div class="fig-label">装置 · 第十三章 · 一</div>
+        <h4>编译成字节码再跑</h4>
+        <p class="how">选一个程序（或者改一改），左边是它编译出来的字节码。点“下一条”，虚拟机执行高亮的那一条：右边是栈（最上面是栈顶）和变量。</p>
+        <div class="row"><select aria-label="程序"><option value="0">算式</option><option value="1">while 循环</option><option value="2">if 和 and</option><option value="3">函数调用</option></select><button class="btn pri" data-x="step">下一条</button><button class="btn" data-x="run">一直走</button><button class="btn" data-x="reset">重来</button></div>
+        <textarea class="code-in" spellcheck="false" aria-label="程序" style="min-height:7em"></textarea>
+        <div class="grid2"><div><b style="font-size:13px">字节码</b><div class="asm" data-k="code"></div></div><div><b style="font-size:13px">栈</b><div class="stackv" data-k="stack"></div><b style="font-size:13px">变量</b><div class="regs" data-k="vars"></div></div></div>
+        <div class="regs" data-k="out"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>分派循环</h3>
+      <p>虚拟机的核心只有一个循环，叫<b>分派循环</b>：</p>
+<pre class="code">while True:
+    取出第 pc 条指令，pc 加一
+    看它是什么：
+        CONST → 压一个数
+        ADD   → 弹两个，加，压回
+        JF    → 弹一个，是假就把 pc 改成目标
+        ……</pre>
+      <p>这和《芯》里小芯的“取指、译码、执行”一模一样，只是在软件里做。比起走树，它不用递归、不用找孩子，指令排得整整齐齐。主线第 13 步量过：算 fib(20)，树遍历解释器走了 24 万多个结点，虚拟机执行了 21 万多条字节码，用 Python 写的话快了一点（本机约 1.6 倍）；用 C 写的虚拟机，差距会大得多。</p>
+      <div class="fig" id="countFig">
+        <div class="fig-label">装置 · 第十三章 · 二</div>
+        <h4>字节码的账本</h4>
+        <p class="how">让虚拟机算 fib(<i>n</i>)，数一数每种指令各执行了多少次；再和树遍历解释器走过的结点数比一比。</p>
+        <label class="lab"><i>n</i> = <b id="cntNO"></b></label><input type="range" id="cntN" min="1" max="20" step="1" value="12">
+        <div class="hbars" data-k="bars"></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="lang-t13a">
+        <div class="th"><b>手写字节码</b></div>
+        <div class="tb"><p>在纸上把 <code>if x &gt; 3 { y = 1; } else { y = 2; }</code> 翻译成字节码（要用一个 JF 和一个 JMP），给每条标上序号，写清楚两个跳转的目标。然后在装置一里输入这段程序（前面加上 <code>var x = 5; var y = 0;</code>），对一对。</p></div>
+      </div>
+      <div class="pass" data-id="lang-q13a">
+        <div class="qq" data-a="0"><p>栈式字节码的 ADD 做什么？</p><ol><li>弹出两个数，加起来，把结果压回去</li><li>把栈清空</li><li>跳转</li></ol><p class="ex">大多数指令都只和栈顶打交道。</p></div>
+        <div class="qq" data-a="2"><p>while 循环压平以后，靠什么回到开头？</p><ol><li>JF</li><li>STORE</li><li>一条往回跳的 JMP</li></ol><p class="ex">JF 负责在条件为假时跳出去。</p></div>
+        <div class="qq" data-a="1"><p>虚拟机的分派循环和小芯的哪件事一样？</p><ol><li>中断</li><li>取指、译码、执行</li><li>缓存</li></ol><p class="ex">只是在软件里做。</p></div>
+        <div class="qq" data-a="1"><p>为什么我的世界 Java 版一份游戏能在不同的电脑上跑？</p><ol><li>每台电脑的芯片都一样</li><li>它是 Java 字节码，每台电脑上的 Java 虚拟机来跑</li><li>它每次都重新编译</li></ol><p class="ex">一次编译，到处运行。</p></div>
+        <div class="qq" data-in="5"><p><code>CONST 2, CONST 3, ADD</code> 执行完，栈顶是几？</p><p class="ex">2 + 3。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c13-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 中间代码和运行时；虚拟机的实现</span><span class="tm">约 55 分钟</span><span class="sum">栈式和寄存器式；指令的编码、常量池和帧；短路求值的字节码；最大栈深；分派的几种写法和分支预测；超级指令；CPython 的 dis 和 .pyc；字节码校验。</span></div>
+    <div class="lyb">
+      <h3>栈式和寄存器式</h3>
+      <p><b>栈式</b>虚拟机（JVM、CPython、.NET、WebAssembly）的指令隐含地从操作数栈取数，指令短、编译器好写（就是后序遍历），但条数多，<code>a = b + c</code> 要 4 条（LOAD b、LOAD c、ADD、STORE a）。<b>寄存器式</b>（Lua 5、Android 早期的 Dalvik）的指令直接写出“虚拟寄存器”的编号，<code>ADD a b c</code> 一条就够，条数少（分派次数少），但每条更长、编译器要做寄存器分配（第二十三章）。主线和大多数教学虚拟机用栈式。</p>
+      <h3>编码、常量池和帧</h3>
+      <p>真实的字节码是紧凑的字节序列：一个字节的操作码，后面跟操作数（CPython 3.6 起固定两个字节一条，叫 wordcode）。大的常量、字符串、函数对象不直接放进指令，而是放进函数的<b>常量池</b>，指令里只写下标（<code>LOAD_CONST 1</code>）。每次调用开一个<b>帧</b>：局部变量数组（按第七章算好的格子号访问，主线 <code>LOAD 0</code>）、操作数栈、返回地址（主线借用了 Python 的递归，<code>run_fun</code> 调 <code>run_fun</code>）。</p>
+      <h3>短路求值和最大栈深</h3>
+      <p><code>a and b</code> 的字节码：<code>a; DUP; JF L; POP; b; L:</code>。左边为假时，留在栈上的就是那个假，直接跳过右边。</p>
+      <p>编译器可以静态算出操作数栈最深要多深（<b>最大栈深</b>），在建帧时一次分配好：按控制流走一遍，记下每条指令执行后的栈高度，取最大值；同一条指令从不同路径到达时，栈高度必须相同（否则字节码不合法）。JVM 的类文件里就存着每个方法的 <code>max_stack</code>，加载时的<b>校验器</b>检查栈不会溢出、类型对得上，所以 JVM 可以放心运行别处来的字节码。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）写出 <code>y = (a + b) * (a - c * 2)</code> 的栈式字节码，并求最大栈深。（2）同一句写成三地址的寄存器式指令要几条？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）LOAD a、LOAD b、ADD、LOAD a、LOAD c、CONST 2、MUL、SUB、MUL、STORE y。栈高度依次是 1、2、1、2、3、4、3、2、1、0，最大栈深 4（在 CONST 2 之后：a+b、a、c、2）。一般地，后序遍历时先算“需要栈更深”的那个孩子可以减小最大栈深（塞西-乌尔曼编号，第十七章）。</p>
+          <p>（2）t1 = a + b；t2 = c * 2；t3 = a − t2；y = t1 * t3，共 4 条（三地址码，第十四章）。栈式 10 条对 4 条：这就是寄存器式“条数少”的来历。</p>
+        </div></details>
+      </div>
+      <h3>分派的写法</h3>
+      <ul class="plain">
+        <li><b>switch</b>：一个大 switch。每条指令都要回到同一个跳转点，那一处间接跳转的目标五花八门，处理器的分支预测很难猜对。</li>
+        <li><b>直接线程化</b> / <b>计算跳转</b>（GCC 的 <code>goto *labels[op]</code>）：每段处理代码的末尾自己取下一条、直接跳过去。跳转点分散在每种指令后面，分支预测器能学到“ADD 后面常常是 STORE”，往往快一两成。CPython 在支持的编译器上默认用它（<code>USE_COMPUTED_GOTOS</code>）。</li>
+        <li><b>超级指令</b>：把常一起出现的几条合成一条（<code>LOAD_FAST_LOAD_FAST</code>），减少分派次数。</li>
+      </ul>
+      <p>主线用的是 Python 的 if-elif 链，相当于最慢的 switch，而且每次判断都是字符串比较，这就是它只快了 1.6 倍的原因之一。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：读 CPython 的字节码</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+<pre class="code">import dis
+def fib(n):
+    if n &lt; 2:
+        return n
+    return fib(n - 1) + fib(n - 2)
+dis.dis(fib)
+print(fib.__code__.co_consts, fib.__code__.co_stacksize)</pre>
+          <p>对照主线第 13 步打印的岛语 fib 字节码：<code>LOAD_FAST n</code> 对 <code>LOAD 0</code>，<code>COMPARE_OP &lt;</code> 对 <code>LT</code>，<code>POP_JUMP_IF_FALSE</code> 对 <code>JF</code>，<code>BINARY_OP +</code>（3.11 以前叫 <code>BINARY_ADD</code>）对 <code>ADD</code>。<code>co_stacksize</code> 就是最大栈深。运行 <code>python3 -c "import py_compile; py_compile.compile('f.py')"</code> 后看 <code>__pycache__</code> 里的 <code>.pyc</code>：开头 16 个字节是版本号（魔数）等信息，后面是序列化的代码对象。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>如果让你把一个树遍历解释器改成字节码虚拟机，你预期它快多少？瓶颈会转移到哪里？</p>
+        <details><summary>看要点</summary><div><p>用 C 写的话，去掉了递归调用、指针追逐和按名字查找，常见能快几倍。之后的瓶颈：分派本身（间接跳转、分支预测失败）、值的装箱拆箱和类型检查（动态语言每个 ADD 都要判断两边是不是整数）、调用开销（建帧）、内存分配。进一步的手段：计算跳转、超级指令、带类型特化的指令和内联缓存（CPython 3.11 的自适应解释器，第二十五章）、最后是即时编译。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q13b">
+        <div class="qq" data-a="1"><p>寄存器式虚拟机相比栈式的主要好处是？</p><ol><li>编译器更好写</li><li>执行的指令条数少，分派次数少</li><li>指令更短</li></ol><p class="ex">代价是指令更长、要做寄存器分配。</p></div>
+        <div class="qq" data-in="4"><p>典型题里 y = (a + b) * (a - c * 2) 的最大栈深是？</p><p class="ex">CONST 2 之后栈里有四个值。</p></div>
+        <div class="qq" data-a="0"><p>计算跳转比 switch 快的主要原因是？</p><ol><li>跳转点分散，分支预测更容易猜对</li><li>指令更少</li><li>不需要栈</li></ol><p class="ex">每种指令后面各有一个跳转。</p></div>
+        <div class="qq" data-a="2"><p>JVM 加载字节码时的校验器检查什么？</p><ol><li>代码风格</li><li>注释</li><li>栈不会溢出、各条路径上的栈高度和类型对得上</li></ol><p class="ex">所以能放心运行别处来的字节码。</p></div>
+        <div class="qq" data-a="1"><p><code>a and b</code> 编译成字节码时为什么要先 DUP？</p><ol><li>为了算两遍</li><li>左边为假时要把它留在栈上当结果，而 JF 会弹掉一个</li><li>没有原因</li></ol><p class="ex">DUP；JF L；POP；b；L:</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c13-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">虚拟机的家谱</span><span class="tm">约 20 分钟</span><span class="sum">BCPL 的 O 代码和 Pascal 的 P 代码；Smalltalk-80；JVM 和“一次编写，到处运行”；Lua 5.0 换成寄存器式；WebAssembly 的结构化控制流；CPython 的自适应解释器预告。</span></div>
+    <div class="lyb">
+      <h3>为了搬家</h3>
+      <p>字节码最早是为了<b>移植</b>：1970 年代初，沃斯的 Pascal 编译器生成一种假想的栈式机器代码，叫 P 代码；要把 Pascal 搬到一台新机器上，只要用汇编写一个几百行的 P 代码解释器。1978 年的 UCSD Pascal 靠这个办法跑在了很多种早期的微型计算机上。比它更早的 BCPL 也用过一种叫 O 代码的中间形式。1980 年的 Smalltalk-80 把整个系统（包括开发环境）建在一台字节码虚拟机上，它的设计深刻影响了后来的 Java 和 Self。</p>
+      <div class="story"><h5>一次编写，到处运行</h5><p>1995 年发布的 Java 把字节码推向了全世界：编译出的 <code>.class</code> 文件不认识任何具体的芯片，浏览器里的 Java 虚拟机下载它、校验它、运行它。“一次编写，到处运行”是当年的口号。后来 JVM 本身变成了一个平台，Scala、Kotlin、Clojure 都编译成 JVM 字节码；我的世界 Java 版也是。</p></div>
+      <h3>寄存器式和结构化</h3>
+      <p>2003 年发布的 Lua 5.0 把栈式虚拟机改成了寄存器式，这是第一个被广泛使用的寄存器式脚本语言虚拟机。作者们在 2005 年的论文里报告：执行的指令条数明显减少，程序整体也更快了。2017 年各大浏览器同时支持的 WebAssembly 是栈式的，但有一个特别之处：它没有任意的 goto，只有成对的 <code>block</code>/<code>loop</code>/<code>if</code> 和“跳出第几层”的 <code>br</code>（<b>结构化控制流</b>），这让校验只需一遍线性扫描，也让编译成机器码很快。</p>
+      <p>CPython 直到 3.10 都是一台朴素的栈式虚拟机；3.11（2022 年）引入了“特化自适应解释器”：指令会在运行中根据看到的类型把自己改写成更具体的版本（比如 <code>BINARY_OP</code> 变成只管两个小整数相加的版本），3.13 又加了实验性的即时编译器。这是第二十五章的话题。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>K. V. Nori 等, “The Pascal-P Compiler: Implementation Notes”, 1974；A. Goldberg, D. Robson, <i>Smalltalk-80: The Language and its Implementation</i>, 1983。</li>
+          <li>T. Lindholm 等,《Java 虚拟机规范》；R. Ierusalimschy 等, “The Implementation of Lua 5.0”, 2005。</li>
+          <li>A. Haas 等, “Bringing the Web up to Speed with WebAssembly”, PLDI 2017；PEP 659（特化自适应解释器）。</li>
+          <li>R. Nystrom, <i>Crafting Interpreters</i> 第三部分（用 C 写字节码虚拟机 clox）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q13c">
+        <div class="qq" data-a="1"><p>P 代码最初是为了解决什么问题？</p><ol><li>让程序更快</li><li>让 Pascal 编译器容易搬到新机器上</li><li>加密</li></ol><p class="ex">只要写一个 P 代码解释器。</p></div>
+        <div class="qq" data-a="0"><p>WebAssembly 的控制流有什么特别？</p><ol><li>没有任意的 goto，只有结构化的块和“跳出第几层”</li><li>只有 goto</li><li>没有循环</li></ol><p class="ex">校验一遍线性扫描就够。</p></div>
+        <div class="qq" data-a="2"><p>Lua 5.0 的虚拟机是？</p><ol><li>树遍历</li><li>栈式</li><li>寄存器式</li></ol><p class="ex">第一个被广泛使用的寄存器式脚本语言虚拟机。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="13">
+    <div class="mh"><b>主线 · 第 13 步</b><span>字节码虚拟机</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>BCompiler、dis、VM：把树压平成栈式字节码，用分派循环执行</i></p>
+      <p><code>BCompiler</code> 后序遍历语法树，生成 CONST、LOAD、STORE、ADD、JF、JMP、CALL 这样的栈式字节码（局部变量用第 7 步算好的格子号，and/or 用 DUP 和 JF 短路）；<code>dis</code> 把它打印出来。<code>VM.run_fun</code> 就是一个分派循环：取一条、看是什么、做它。SAMPLE 执行了 2861 条字节码，打出的和解释器一样；算 fib(20)，虚拟机比树遍历快一点（本机约 1.6 倍）。函数里的函数暂时编译不了。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>把分派从一长串 if 改成“操作码 → 函数”的字典，再改成把每条指令预先变成一个闭包的列表（闭包线程化），比较三种写法的速度；给每个函数算出最大栈深；实现第 12 步留下的闭包（上值或闭包转换）。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>字节码 <span class="en" data-say="bytecode">bytecode</span></b>给虚拟机执行的、每条只做一件小事的指令。</div>
+    <div data-l="1"><b>虚拟机 <span class="en" data-say="virtual machine">virtual machine</span></b>用软件做出来的一台“机器”，照着字节码干活。</div>
+    <div data-l="1"><b>栈 <span class="en" data-say="stack">stack</span></b>后放进去的先拿出来；栈式字节码从栈顶取数、往栈顶放结果。</div>
+    <div data-l="1"><b>跳转 <span class="en" data-say="jump">jump</span></b>改变下一条要执行的指令。</div>
+    <div data-l="2"><b>分派循环 <span class="en" data-say="dispatch loop">dispatch loop</span></b>取一条、看是什么、做它，不停重复。</div>
+    <div data-l="2"><b>常量池 <span class="en" data-say="constant pool">constant pool</span></b>放大常量和字符串的表，指令里只写下标。</div>
+    <div data-l="2"><b>最大栈深 <span class="en" data-say="max stack">max stack</span></b>操作数栈最深会到多深，编译时就能算出来。</div>
+    <div data-l="3"><b>结构化控制流 <span class="en" data-say="structured control flow">structured control flow</span></b>不许任意跳转，只有成对的块和循环。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>树压平成字节码，栈上压进弹出；if 和 while 靠跳转；分派循环就是软件里的取指译码执行；一份字节码到处跑。</div>
+    <div><i>第二层带走</i>栈式好编译、寄存器式条数少；常量池、帧、最大栈深、校验；短路用 DUP 和 JF；计算跳转和超级指令让分派更快。</div>
+    <div><i>第三层带走</i>P 代码为移植而生，JVM 把它带到全世界，Lua 换成寄存器式，WebAssembly 只许结构化跳转；CPython 正在往自适应和即时编译走。</div>
+  </div>
+</section>

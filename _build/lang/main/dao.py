@@ -1594,6 +1594,1558 @@ def demo():
         print('   ', e)
 
 
+#>> 7
+# ---------- 第 7 步 · 符号表：每个名字是谁 ----------
+# 语法树里的 fib、n、i 还只是几个字母。这一步给每个名字找到它的“户口”：在哪儿声明的、是什么东西。
+class CompileError(Exception):
+    pass
+
+
+# 从这一步起，语法树的结点上会挂“查出来的东西”（户口 sym、类型 ty……）。比较和画树时不算它们
+SEMANTIC = {'sym', 'ty', 'syms', 'free', 'nslots'}
+Node.fields = lambda self: {k: v for k, v in self.__dict__.items() if k not in ('kind', 'line') and k not in SEMANTIC and not k.startswith('_')}
+
+
+class Sym:
+    """一个名字的户口：名字、种类（global 全局变量 / local 局部变量 / param 参数 / fn 函数 / builtin 自带函数）、声明的行号"""
+    def __init__(self, name, kind, line, owner=None):
+        self.name, self.kind, self.line, self.owner = name, kind, line, owner
+        self.ty = None          # 类型（第 8、9 步填）
+        self.slot = None        # 局部变量在函数里的第几格（第 13、16 步用）
+        self.captured = False   # 被里面的函数用到了（闭包，第 12 步）
+
+    def __repr__(self):
+        return '%s(%s)' % (self.name, self.kind)
+
+
+BUILTIN_TYPES = {
+    'print': ('fn', ('int',), 'void'),       # 打印一个数和一个空格
+    'putc': ('fn', ('int',), 'void'),        # 打印一个字
+    'puts': ('fn', ('str',), 'void'),        # 打印一串字和换行
+    'peek': ('fn', ('int',), 'int'),         # 读内存（第 27 步读键盘用）
+    'poke': ('fn', ('int', 'int'), 'void'),  # 写内存（第 27 步写屏幕用）
+    'new': ('fn', ('int',), ('ref',)),       # 在堆上要一个数组（第 18 步）
+}
+
+
+class Resolver:
+    def __init__(self):
+        self.scopes = []        # 一摞作用域，每层是 {名字: Sym}
+        self.fns = []           # 正在处理的函数（一摞，因为函数里可以再定义函数）
+        self.loops = 0
+        self.errors = []
+        self.table = []         # (深度, Sym) 按声明的先后，打印用
+
+    def err(self, line, msg):
+        self.errors.append('第 %d 行：%s' % (line, msg))
+
+    def declare(self, name, kind, line, node=None):
+        top = self.scopes[-1]
+        if name in top:
+            self.err(line, '“%s”在这一层已经声明过了（第 %d 行）' % (name, top[name].line))
+        owner = self.fns[-1] if self.fns else None
+        s = Sym(name, kind, line, owner)
+        s.node = node
+        if owner is not None and kind in ('local', 'param'):
+            s.slot = owner.nslots
+            owner.nslots += 1
+            owner.syms.append(s)
+        top[name] = s
+        self.table.append((len(self.scopes) - 1, s))
+        return s
+
+    def lookup(self, name, line):
+        for sc in reversed(self.scopes):
+            if name in sc:
+                s = sc[name]
+                cur = self.fns[-1] if self.fns else None
+                if s.kind in ('local', 'param') and s.owner is not cur:
+                    s.captured = True                       # 用到了外面那个函数的变量
+                    for f in self.fns[self.fns.index(s.owner) + 1:]:
+                        if s not in f.free:
+                            f.free.append(s)
+                return s
+        self.err(line, '“%s”没有声明过' % name)
+        return None
+
+    def resolve(self, prog):
+        self.scopes.append({})
+        for name, ty in BUILTIN_TYPES.items():
+            s = self.declare(name, 'builtin', 0)
+            s.ty = ty
+        self.scopes.append({})
+        for d in prog.decls:                    # 先登记所有全局的名字：函数可以先用后写
+            d.sym = self.declare(d.name, 'fn' if d.kind == 'Fn' else 'global', d.line, d)
+        for d in prog.decls:
+            if d.kind == 'Fn':
+                self.fn(d, predeclared=True)
+            elif d.init:
+                self.expr(d.init)
+        return prog
+
+    def fn(self, f, predeclared=False):
+        if not predeclared:
+            f.sym = self.declare(f.name, 'fn', f.line, f)
+        f.nslots, f.syms, f.free = 0, [], []
+        self.fns.append(f)
+        self.scopes.append({})
+        saved, self.loops = self.loops, 0
+        for p, t in f.params:
+            self.declare(p, 'param', f.line)
+        self.block(f.body, new_scope=False)
+        self.loops = saved
+        self.scopes.pop()
+        self.fns.pop()
+
+    def block(self, b, new_scope=True):
+        if new_scope:
+            self.scopes.append({})
+        for s in b.stmts:
+            self.stmt(s)
+        if new_scope:
+            self.scopes.pop()
+
+    def stmt(self, s):
+        k = s.kind
+        if k == 'Var':
+            if s.init:
+                self.expr(s.init)                 # 先看初值，再登记：var x = x; 右边是外面那个 x
+            s.sym = self.declare(s.name, 'local', s.line, s)
+        elif k == 'Fn':
+            self.fn(s)
+        elif k == 'Block':
+            self.block(s)
+        elif k == 'If':
+            self.expr(s.cond)
+            self.block(s.then)
+            if s.els:
+                self.stmt(s.els)
+        elif k == 'While':
+            self.expr(s.cond)
+            self.loops += 1
+            self.block(s.body)
+            self.loops -= 1
+        elif k == 'Return':
+            if s.value:
+                self.expr(s.value)
+        elif k in ('Break', 'Continue'):
+            if not self.loops:
+                self.err(s.line, '%s 只能写在 while 里面' % k.lower())
+        elif k == 'Assign':
+            self.expr(s.target)
+            if s.target.kind == 'Name' and s.target.sym and s.target.sym.kind in ('fn', 'builtin'):
+                self.err(s.line, '“%s”是函数，不能给它赋值' % s.target.id)
+            self.expr(s.value)
+        elif k == 'ExprStmt':
+            self.expr(s.expr)
+
+    def expr(self, e):
+        k = e.kind
+        if k == 'Name':
+            e.sym = self.lookup(e.id, e.line)
+        elif k == 'Bin':
+            self.expr(e.l)
+            self.expr(e.r)
+        elif k == 'Un':
+            self.expr(e.e)
+        elif k == 'Call':
+            self.expr(e.fn)
+            for a in e.args:
+                self.expr(a)
+        elif k == 'Index':
+            self.expr(e.arr)
+            self.expr(e.idx)
+
+
+def resolve(prog):
+    r = Resolver()
+    r.resolve(prog)
+    return r
+
+
+SCOPES = '''var count = 0;
+fn add(n: int) {
+    var old = count;
+    count = old + n;
+}
+fn main() {
+    var i = 1;
+    while i <= 3 {
+        var i2 = i * i;
+        add(i2);
+        i = i + 1;
+    }
+    {
+        var i = 100;      // 里面这个 i 挡住了外面的 i
+        print(i);
+    }
+    print(count);
+}
+'''
+
+BAD_NAMES = '''fn main() {
+    var a = 1;
+    var a = 2;
+    print(b);
+    print = 3;
+    break;
+}
+'''
+
+
+def show_table(r):
+    for depth, s in r.table:
+        if s.kind == 'builtin':
+            continue
+        where = '全局' if s.owner is None else '函数 %s 的第 %d 格' % (s.owner.name, s.slot) if s.slot is not None else '函数 %s 里' % s.owner.name
+        print('    %s%-6s %-7s 第 %d 行声明  %s' % ('  ' * (depth - 1), s.name, s.kind, s.line, where))
+
+
+def demo():
+    r = resolve(parse(SCOPES))
+    print('一个有好几层作用域的程序，符号表（缩进 = 第几层作用域）：')
+    show_table(r)
+    print('错误：', r.errors or '没有')
+    prog = parse(SCOPES)
+    r = resolve(prog)
+    names = []
+
+    def walk(n):
+        if isinstance(n, Node):
+            if n.kind == 'Name':
+                names.append('%s@%d→%s' % (n.id, n.line, n.sym.kind if n.sym.owner is None else n.sym.owner.name + '#' + str(n.sym.slot)))
+            for v in n.fields().values():
+                walk(v)
+        elif isinstance(n, list):
+            for x in n:
+                walk(x)
+    walk(prog)
+    print('每个名字用的是哪个户口：', ' '.join(names))
+    r = resolve(parse(BAD_NAMES))
+    print('一个名字用错的程序：')
+    for e in r.errors:
+        print('   ', e)
+
+
+#>> 8
+# ---------- 第 8 步 · 类型检查 ----------
+# 每个值都有类型：int 是整数，bool 是真假，str 是字符串，[int; 10] 是十个整数的数组，fn(int) -> int 是函数。
+# 类型检查器给每个表达式算出类型，看有没有“把真假当整数加”这样的错。
+def compat(want, got):
+    """want 那儿能不能放一个 got：一样就行；要数组引用 [int] 时，[int; N] 也行"""
+    if want == got:
+        return True
+    if isinstance(want, tuple) and isinstance(got, tuple) and want[0] in ('ref', 'arr') and got[0] in ('ref', 'arr'):
+        return want[0] == 'ref' or got[0] == 'arr'
+    return False
+
+
+def always_returns(s):
+    """这段语句是不是不管走哪条路都会 return（保守的判断：while 算不会）"""
+    if s is None:
+        return False
+    if s.kind == 'Return':
+        return True
+    if s.kind == 'Block':
+        return any(always_returns(x) for x in s.stmts)
+    if s.kind == 'If':
+        return always_returns(s.then) and always_returns(s.els)
+    return False
+
+
+class Checker:
+    def __init__(self):
+        self.errors = []
+        self.ret = []
+
+    def err(self, line, msg):
+        self.errors.append('第 %d 行：%s' % (line, msg))
+
+    def check(self, prog):
+        for d in prog.decls:
+            if d.kind == 'Fn':
+                self.sig(d)
+        for d in prog.decls:
+            if d.kind == 'Fn':
+                self.fn(d)
+            else:
+                self.var(d)
+        return self
+
+    def sig(self, f):
+        ps = []
+        for p, t in f.params:
+            if t is None:
+                self.err(f.line, '参数 %s 没写类型（第 9 步的类型推断会帮你补上）' % p)
+                t = 'int'
+            ps.append(t)
+        f.sym.ty = ('fn', tuple(ps), f.ret or 'void')
+
+    def fn(self, f):
+        if f.sym.ty is None:
+            self.sig(f)
+        for i, s in enumerate(f.syms[:len(f.params)]):
+            s.ty = f.sym.ty[1][i]
+        self.ret.append(f.sym.ty[2])
+        self.block(f.body)
+        if f.sym.ty[2] != 'void' and not always_returns(f.body):
+            self.err(f.line, '函数 %s 要交回 %s，可是有的路走到末尾也没有 return' % (f.name, type_str(f.sym.ty[2])))
+        self.ret.pop()
+
+    def var(self, v):
+        t = None
+        if v.init:
+            t = self.expr(v.init)
+        if v.type:
+            if t and not compat(v.type, t):
+                self.err(v.line, '变量 %s 是 %s，不能用 %s 当初值' % (v.name, type_str(v.type), type_str(t)))
+            t = v.type
+        if t is None:
+            self.err(v.line, '变量 %s 要么写类型，要么给初值' % v.name)
+            t = 'int'
+        if t == 'void':
+            self.err(v.line, '变量 %s 的初值没有值（那个函数什么也不交回）' % v.name)
+        v.sym.ty = t
+
+    def block(self, b):
+        for s in b.stmts:
+            self.stmt(s)
+
+    def stmt(self, s):
+        k = s.kind
+        if k == 'Var':
+            self.var(s)
+        elif k == 'Fn':
+            self.sig(s)
+            self.fn(s)
+        elif k == 'Block':
+            self.block(s)
+        elif k in ('If', 'While'):
+            t = self.expr(s.cond)
+            if t != 'bool':
+                self.err(s.line, '%s 后面的条件要是 bool，这里是 %s' % (k.lower(), type_str(t)))
+            self.block(s.then if k == 'If' else s.body)
+            if k == 'If' and s.els:
+                self.stmt(s.els)
+        elif k == 'Return':
+            want = self.ret[-1]
+            got = self.expr(s.value) if s.value else 'void'
+            if not compat(want, got):
+                self.err(s.line, '这个函数要交回 %s，这里交回的是 %s' % (type_str(want), type_str(got)))
+        elif k == 'Assign':
+            want, got = self.expr(s.target), self.expr(s.value)
+            if isinstance(want, tuple) and want[0] == 'arr':
+                self.err(s.line, '整个数组不能直接赋值，要一格一格地写')
+            elif not compat(want, got):
+                self.err(s.line, '%s 是 %s，不能把 %s 赋给它' % (ex(s.target), type_str(want), type_str(got)))
+        elif k == 'ExprStmt':
+            self.expr(s.expr)
+
+    def expr(self, e):
+        e.ty = self.expr_(e)
+        return e.ty
+
+    def expr_(self, e):
+        k = e.kind
+        if k == 'Num':
+            return 'int'
+        if k == 'Bool':
+            return 'bool'
+        if k == 'Str':
+            return 'str'
+        if k == 'Name':
+            return e.sym.ty if e.sym and e.sym.ty else 'int'
+        if k == 'Un':
+            t = self.expr(e.e)
+            want = 'bool' if e.op == 'not' else 'int'
+            if t != want:
+                self.err(e.line, '“%s”要的是 %s，这里是 %s' % (e.op, want, type_str(t)))
+            return want
+        if k == 'Bin':
+            a, b = self.expr(e.l), self.expr(e.r)
+            if e.op in ('and', 'or'):
+                if a != 'bool' or b != 'bool':
+                    self.err(e.line, '“%s”两边都要是 bool，这里是 %s 和 %s' % (e.op, type_str(a), type_str(b)))
+                return 'bool'
+            if e.op in ('==', '!='):
+                if a != b or a not in ('int', 'bool'):
+                    self.err(e.line, '“%s”两边要是同样的 int 或 bool，这里是 %s 和 %s' % (e.op, type_str(a), type_str(b)))
+                return 'bool'
+            if a != 'int' or b != 'int':
+                self.err(e.line, '“%s”两边都要是 int，这里是 %s 和 %s' % (e.op, type_str(a), type_str(b)))
+            return 'bool' if e.op in CMP else 'int'
+        if k == 'Index':
+            a, i = self.expr(e.arr), self.expr(e.idx)
+            if not (isinstance(a, tuple) and a[0] in ('arr', 'ref')):
+                self.err(e.line, '%s 不是数组，不能用 [ ]' % ex(e.arr))
+            if i != 'int':
+                self.err(e.line, '数组的下标要是 int')
+            return 'int'
+        if k == 'Call':
+            f = self.expr(e.fn)
+            args = [self.expr(a) for a in e.args]
+            if not (isinstance(f, tuple) and f[0] == 'fn'):
+                self.err(e.line, '%s 不是函数，不能调用' % ex(e.fn))
+                return 'int'
+            if len(args) != len(f[1]):
+                self.err(e.line, '%s 要 %d 个参数，这里给了 %d 个' % (ex(e.fn), len(f[1]), len(args)))
+            for i, (w, g) in enumerate(zip(f[1], args)):
+                if not compat(w, g):
+                    self.err(e.line, '%s 的第 %d 个参数要 %s，这里是 %s' % (ex(e.fn), i + 1, type_str(w), type_str(g)))
+            return f[2]
+        return 'int'
+
+
+BAD_TYPES = '''fn half(n: int) -> int {
+    if n > 0 { return n / 2; }
+}
+fn main() {
+    var ok: bool = 3;
+    var x = 1 + true;
+    if x { print(x); }
+    print(half(1, 2));
+    var s = "hi" * 2;
+    var a: [int; 4];
+    a[1] = 5;
+    a = 7;
+}
+'''
+
+
+def demo():
+    prog = parse(SAMPLE)
+    resolve(prog)
+    c = Checker().check(prog)
+    print('SAMPLE 通过类型检查了吗？', '是' if not c.errors else c.errors)
+    for d in prog.decls:
+        print('    %s : %s' % (d.name, type_str(d.sym.ty)))
+    ret = prog.decls[0].body.stmts[1].value
+    print('fib 里 return 后面那个算式的类型：%s；它左边那个调用的类型：%s' % (ret.ty, ret.l.ty))
+    prog = parse(BAD_TYPES)
+    r = resolve(prog)
+    c = Checker().check(prog)
+    print('一个类型写错了好多处的程序，报出 %d 处：' % len(c.errors))
+    for e in c.errors:
+        print('   ', e)
+
+
+#>> 9
+# ---------- 第 9 步 · 类型推断 ----------
+# 不写类型行不行？让编译器自己“猜”：先给不知道的类型一个代号（a、b、c……），
+# 一边看程序一边记下“这两个类型得一样”，再像解方程一样把代号解出来（合一）。
+class TVar:
+    n = 0
+
+    def __init__(self):
+        TVar.n += 1
+        self.id = TVar.n
+        self.ref = None          # 解出来以后指向真正的类型
+
+
+def prune(t):
+    while isinstance(t, TVar) and t.ref is not None:
+        t = t.ref
+    return t
+
+
+def occurs(v, t):
+    t = prune(t)
+    if t is v:
+        return True
+    if isinstance(t, tuple) and t[0] == 'fn':
+        return any(occurs(v, x) for x in t[1]) or occurs(v, t[2])
+    return False
+
+
+class TypeErr(Exception):
+    pass
+
+
+def unify(a, b):
+    """让 a 和 b 成为同一个类型；做不到就报错"""
+    a, b = prune(a), prune(b)
+    if a is b:
+        return
+    if isinstance(a, TVar):
+        if occurs(a, b):
+            raise TypeErr('无限的类型：%s 里面又套着它自己' % tstr(b))
+        a.ref = b
+        return
+    if isinstance(b, TVar):
+        unify(b, a)
+        return
+    if isinstance(a, tuple) and isinstance(b, tuple):
+        if a[0] in ('arr', 'ref') and b[0] in ('arr', 'ref'):
+            return
+        if a[0] == b[0] == 'fn' and len(a[1]) == len(b[1]):
+            for x, y in zip(a[1], b[1]):
+                unify(x, y)
+            unify(a[2], b[2])
+            return
+    if a != b:
+        raise TypeErr('%s 和 %s 对不上' % (tstr(a), tstr(b)))
+
+
+def tstr(t, names=None):
+    names = {} if names is None else names
+    t = prune(t)
+    if isinstance(t, TVar):
+        if t.id not in names:
+            names[t.id] = 'abcdefghijk'[len(names) % 11]
+        return names[t.id]
+    if isinstance(t, tuple) and t[0] == 'fn':
+        return 'fn(%s) -> %s' % (', '.join(tstr(x, names) for x in t[1]), tstr(t[2], names))
+    return type_str(t)
+
+
+def zonk(t):
+    """把解出来的代号全部换成真正的类型"""
+    t = prune(t)
+    if isinstance(t, tuple) and t[0] == 'fn':
+        return ('fn', tuple(zonk(x) for x in t[1]), zonk(t[2]))
+    return t
+
+
+def free_vars(t, out):
+    t = prune(t)
+    if isinstance(t, TVar):
+        if t not in out:
+            out.append(t)
+    elif isinstance(t, tuple) and t[0] == 'fn':
+        for x in t[1]:
+            free_vars(x, out)
+        free_vars(t[2], out)
+    return out
+
+
+def instantiate(scheme):
+    """“对任何 a 都行”的类型，每用一次就换一组新代号"""
+    vs, t = scheme
+    m = {v: TVar() for v in vs}
+
+    def go(x):
+        x = prune(x)
+        if isinstance(x, TVar):
+            return m.get(x, x)
+        if isinstance(x, tuple) and x[0] == 'fn':
+            return ('fn', tuple(go(y) for y in x[1]), go(x[2]))
+        return x
+    return go(t)
+
+
+def call_graph_sccs(prog):
+    """顶层函数按“谁调用谁”分组（强连通分量，塔扬算法），被调用的组排在前面"""
+    fns = [d for d in prog.decls if d.kind == 'Fn']
+    calls = {f.sym: [] for f in fns}
+
+    def walk(n, f):
+        if isinstance(n, Node):
+            if n.kind == 'Name' and n.sym in calls and n.sym not in calls[f.sym]:
+                calls[f.sym].append(n.sym)
+            for v in n.fields().values():
+                walk(v, f)
+        elif isinstance(n, list):
+            for x in n:
+                walk(x, f)
+    for f in fns:
+        walk(f.body, f)
+    index, low, st, on, out, c = {}, {}, [], set(), [], [0]
+
+    def strong(v):
+        index[v] = low[v] = c[0]
+        c[0] += 1
+        st.append(v)
+        on.add(v)
+        for w in calls[v]:
+            if w not in index:
+                strong(w)
+                low[v] = min(low[v], low[w])
+            elif w in on:
+                low[v] = min(low[v], index[w])
+        if low[v] == index[v]:
+            comp = []
+            while True:
+                w = st.pop()
+                on.discard(w)
+                comp.append(w)
+                if w is v:
+                    break
+            out.append(comp)
+    for f in fns:
+        if f.sym not in index:
+            strong(f.sym)
+    return out
+
+
+class Infer(Checker):
+    """在第 8 步的检查器上改：不知道的类型先用代号，规则从“必须相等”变成“合一”"""
+
+    def check(self, prog):
+        self.schemes = {}
+        for d in prog.decls:
+            if d.kind == 'Var':
+                self.var(d)
+        for comp in call_graph_sccs(prog):
+            fs = [s.node for s in comp]
+            for f in fs:
+                self.sig(f)
+            for f in fs:
+                self.fn(f)
+            for f in fs:                         # 这一组推完了：剩下没解出来的代号，都可以“任意”
+                vs = free_vars(f.sym.ty, [])
+                self.schemes[f.sym] = (vs, f.sym.ty)
+        self.finish(prog)
+        return self
+
+    def sig(self, f):
+        ps = tuple(t if t else TVar() for p, t in f.params)
+        f.sym.ty = ('fn', ps, f.ret or TVar())
+
+    def fn(self, f):
+        for s, t in zip(f.syms, f.sym.ty[1]):
+            s.ty = t
+        self.ret.append(f.sym.ty[2])
+        f._has_value = False
+        self.block(f.body)
+        r = prune(f.sym.ty[2])
+        if isinstance(r, TVar) and not self.returned_value(f.body):
+            unify(r, 'void')                     # 一个 return 值都没有：什么也不交回
+        r = prune(f.sym.ty[2])
+        if r != 'void' and not always_returns(f.body):
+            self.err(f.line, '函数 %s 要交回 %s，可是有的路走到末尾也没有 return' % (f.name, tstr(r)))
+        self.ret.pop()
+
+    def returned_value(self, n):
+        if isinstance(n, Node):
+            if n.kind == 'Return' and n.value is not None:
+                return True
+            if n.kind == 'Fn':
+                return False
+            return any(self.returned_value(v) for v in n.fields().values())
+        if isinstance(n, list):
+            return any(self.returned_value(x) for x in n)
+        return False
+
+    def same(self, a, b, line, what):
+        try:
+            unify(a, b)
+        except TypeErr as e:
+            self.err(line, '%s：%s' % (what, e))
+
+    def var(self, v):
+        t = self.expr(v.init) if v.init else None
+        if v.type:
+            if t is not None:
+                self.same(v.type, t, v.line, '变量 %s 的初值' % v.name)
+            t = v.type
+        if t is None:
+            t = TVar()
+        v.sym.ty = t
+
+    def stmt(self, s):
+        k = s.kind
+        if k in ('If', 'While'):
+            self.same('bool', self.expr(s.cond), s.line, '%s 的条件' % k.lower())
+            self.block(s.then if k == 'If' else s.body)
+            if k == 'If' and s.els:
+                self.stmt(s.els)
+        elif k == 'Return':
+            self.same(self.ret[-1], self.expr(s.value) if s.value else 'void', s.line, 'return 交回的值')
+        elif k == 'Assign':
+            want, got = self.expr(s.target), self.expr(s.value)
+            if isinstance(prune(want), tuple) and prune(want)[0] == 'arr':
+                self.err(s.line, '整个数组不能直接赋值，要一格一格地写')
+            else:
+                self.same(want, got, s.line, '给 %s 赋值' % ex(s.target))
+        elif k == 'Fn':
+            self.sig(s)
+            self.fn(s)
+        else:
+            Checker.stmt(self, s)
+
+    def expr_(self, e):
+        k = e.kind
+        if k == 'Name':
+            if e.sym is None:
+                return TVar()
+            if e.sym in getattr(self, 'schemes', {}):
+                return instantiate(self.schemes[e.sym])
+            if e.sym.ty is None:
+                e.sym.ty = TVar()
+            return e.sym.ty
+        if k == 'Un':
+            want = 'bool' if e.op == 'not' else 'int'
+            self.same(want, self.expr(e.e), e.line, '“%s”' % e.op)
+            return want
+        if k == 'Bin':
+            a, b = self.expr(e.l), self.expr(e.r)
+            if e.op in ('and', 'or'):
+                self.same('bool', a, e.line, '“%s”的左边' % e.op)
+                self.same('bool', b, e.line, '“%s”的右边' % e.op)
+                return 'bool'
+            if e.op in ('==', '!='):
+                self.same(a, b, e.line, '“%s”两边' % e.op)
+                return 'bool'
+            self.same('int', a, e.line, '“%s”的左边' % e.op)
+            self.same('int', b, e.line, '“%s”的右边' % e.op)
+            return 'bool' if e.op in CMP else 'int'
+        if k == 'Index':
+            a = prune(self.expr(e.arr))
+            if isinstance(a, TVar):
+                unify(a, ('ref',))
+            elif not (isinstance(a, tuple) and a[0] in ('arr', 'ref')):
+                self.err(e.line, '%s 不是数组，不能用 [ ]' % ex(e.arr))
+            self.same('int', self.expr(e.idx), e.line, '数组的下标')
+            return 'int'
+        if k == 'Call':
+            f = self.expr(e.fn)
+            args = [self.expr(a) for a in e.args]
+            r = TVar()
+            self.same(f, ('fn', tuple(args), r), e.line, '调用 %s' % ex(e.fn))
+            return r
+        return Checker.expr_(self, e)
+
+    def finish(self, prog):
+        """把树上所有的类型代号换成解出来的类型"""
+        def walk(n):
+            if isinstance(n, Node):
+                if hasattr(n, 'ty'):
+                    n.ty = zonk(n.ty)
+                if hasattr(n, 'sym') and n.sym is not None and n.sym.ty is not None:
+                    n.sym.ty = zonk(n.sym.ty)
+                for v in n.fields().values():
+                    walk(v)
+            elif isinstance(n, list):
+                for x in n:
+                    walk(x)
+        walk(prog)
+        for d in prog.decls:
+            if d.kind == 'Fn':
+                for s in d.syms:
+                    s.ty = zonk(s.ty)
+
+
+def front(src):
+    """编译器的前端：读 → 查名字 → 推类型。有错就一起报"""
+    prog = parse(src)
+    r = resolve(prog)
+    if r.errors:
+        raise CompileError('\n'.join(r.errors))
+    c = Infer().check(prog)
+    if c.errors:
+        raise CompileError('\n'.join(c.errors))
+    return prog
+
+
+NO_TYPES = '''fn sq(x) { return x * x; }
+fn id(x) { return x; }
+fn twice(f, x) { return f(f(x)); }
+fn is_even(n) { if n == 0 { return true; } return is_odd(n - 1); }
+fn is_odd(n) { if n == 0 { return false; } return is_even(n - 1); }
+fn main() {
+    var a = twice(sq, 3);
+    var b = id(true);
+    var c = id(7);
+    if is_even(a) and b { print(a + c); }
+}
+'''
+
+
+def demo():
+    prog = parse(NO_TYPES)
+    resolve(prog)
+    c = Infer().check(prog)
+    print('一个参数和返回值都没写类型的程序，推出来的类型：')
+    for d in prog.decls:
+        vs, t = c.schemes[d.sym]
+        names = {}
+        s = tstr(t, names)
+        print('    %-8s : %s%s' % (d.name, ('对任何 ' + '、'.join(names.values()) + '：') if names else '', s))
+    print('错误：', c.errors or '没有')
+    print('调用的分组（被调用的在前）：', [[s.name for s in comp] for comp in call_graph_sccs(prog)])
+    for bad in ['fn f(x) { return x(x); }\nfn main() { }',
+                'fn g(n) { if n { return n + 1; } return 0; }\nfn main() { }',
+                'fn h(a: [int; 3]) -> int { return a[0]; }\nfn main() { print(h(5)); }']:
+        prog = parse(bad)
+        resolve(prog)
+        print('  %s\n    → %s' % (bad.split('\n')[0], '；'.join(Infer().check(prog).errors) or '没有错'))
+    front(SAMPLE)
+    print('SAMPLE 用 front() 走完前端：没有错误。')
+
+
+#>> 10
+# ---------- 第 10 步 · 语法制导翻译 ----------
+# 在分析的同时“翻译”：每条文法规则配一个小动作，归约（或者走完一个小助手）时顺手算出点什么。
+# 算出来的东西叫“属性”：从孩子往上算的叫综合属性，从父亲或左边兄弟传下来的叫继承属性。
+EXPR_SDT = grammar('''
+E -> E + T | E - T | T
+T -> T * F | T / F | F
+F -> ( E ) | n
+''')
+
+
+def sdt_parse(src, act):
+    """先切记号（数一律看作 n），再用第 5 步的 SLR 分析器，每次归约调 act 算出左边的属性"""
+    T = slr_table(EXPR_SDT)
+    toks = [t for t in lex(src)[:-1]]
+    kinds = ['n' if t.kind == 'NUM' else t.kind for t in toks]
+    vals = [t.value if t.kind == 'NUM' else t.text for t in toks]
+    return lr_parse(T, kinds, vals, act, trace=False)
+
+
+def act_value(prod, a):        # 综合属性 val：算出值
+    A, r = prod
+    if len(r) == 3 and r[0] == '(':
+        return a[1]
+    if len(r) == 3:
+        x, op, y = a
+        return {'+': x + y, '-': x - y, '*': x * y, '/': x // y}[op]
+    return a[0]
+
+
+def act_postfix(prod, a):      # 综合属性 code：翻译成后缀式（逆波兰式）
+    A, r = prod
+    if len(r) == 3 and r[0] == '(':
+        return a[1]
+    if len(r) == 3:
+        return '%s %s %s' % (a[0], a[2], a[1])
+    return str(a[0])
+
+
+def act_ast(prod, a):          # 综合属性 node：建抽象语法树
+    A, r = prod
+    if len(r) == 3 and r[0] == '(':
+        return a[1]
+    if len(r) == 3:
+        return Node('Bin', 0, op=a[1], l=a[0], r=a[2])
+    return Node('Num', 0, value=a[0]) if isinstance(a[0], int) else a[0]
+
+
+def declare_list(src):
+    """L 属性的例子：D -> T L，L -> L , id | id。类型从 T 往下传给 L 的每个名字（继承属性 in）"""
+    toks = lex(src)
+    i = 0
+    table = []
+
+    def T():
+        nonlocal i
+        t = toks[i]
+        i += 1
+        return t.kind                        # T.type 是综合属性
+
+    def L(inh):                             # inh 就是 L.in：从左边的 T 传进来
+        nonlocal i
+        while True:
+            table.append((toks[i].text, inh))
+            i += 1
+            if toks[i].kind != ',':
+                break
+            i += 1
+    L(T())
+    return table
+
+
+def fold(n):
+    """在岛语的语法树上算一个综合属性：如果这个表达式在编译时就能算出来，它的值是多少（常量折叠，第 21 步还会再见）"""
+    if n.kind == 'Num':
+        return n.value
+    if n.kind == 'Bool':
+        return n.value
+    if n.kind == 'Un':
+        v = fold(n.e)
+        if v is None:
+            return None
+        return signed(-v) if n.op == '-' else (not v)
+    if n.kind == 'Bin':
+        a, b = fold(n.l), fold(n.r)
+        if a is None or b is None or (n.op in ('/', '%') and b == 0):
+            return None
+        return eval_bin(n.op, a, b)
+    return None
+
+
+def eval_bin(op, a, b):
+    """岛语的二元运算：整数是 16 位的，除法向零取整（和小芯一样）"""
+    if op == '+':
+        return signed(a + b)
+    if op == '-':
+        return signed(a - b)
+    if op == '*':
+        return signed(a * b)
+    if op in ('/', '%'):
+        q = abs(a) // abs(b) * (1 if (a < 0) == (b < 0) else -1)
+        return signed(q) if op == '/' else signed(a - q * b)
+    return {'<': a < b, '<=': a <= b, '>': a > b, '>=': a >= b, '==': a == b, '!=': a != b,
+            'and': a and b, 'or': a or b}[op]
+
+
+def folded(n):
+    """把能算的子树都换成常量，返回新树和折叠了几处"""
+    cnt = [0]
+
+    def go(n):
+        if not isinstance(n, Node) or n.kind in ('Num', 'Bool', 'Name', 'Str'):
+            return n
+        v = fold(n)
+        if v is not None:
+            cnt[0] += 1
+            return Node('Bool' if isinstance(v, bool) else 'Num', n.line, value=v)
+        for k, x in n.fields().items():
+            if isinstance(x, Node):
+                setattr(n, k, go(x))
+            elif isinstance(x, list):
+                setattr(n, k, [go(y) if isinstance(y, Node) else y for y in x])
+        return n
+    return go(n), cnt[0]
+
+
+def demo():
+    s = '(2 + 3) * 4 - 10 / 2'
+    print('算式：', s)
+    print('  综合属性 val（算值）：', sdt_parse(s, act_value))
+    print('  综合属性 code（后缀式）：', sdt_parse(s, act_postfix))
+    print('  综合属性 node（语法树）：', ex(sdt_parse(s, act_ast)))
+    print('继承属性：int a, b, c 每个名字拿到的类型：', declare_list('int a, b, c'))
+    print('            bool done, ok：', declare_list('bool done, ok'))
+    e = Parser('x * (2 + 3 * 4) - (60 / 3 - y) + -(-5)').expr()
+    e2, n = folded(e)
+    print('常量折叠：x * (2 + 3 * 4) - (60 / 3 - y) + -(-5)  →  %s（折了 %d 处）' % (ex(e2), n))
+
+
+#>> 11
+# ---------- 第 11 步 · 树遍历解释器 ----------
+# 先不翻译成机器码：直接“走”语法树，走到哪儿算到哪儿。这就是一个解释器。
+# 有了它，岛语第一次能跑起来了；后面编译出来的程序，都要和它打出一样的东西。
+sys.setrecursionlimit(8000)        # 岛语调用一层，Python 要走好几层：放宽一点
+
+
+class ReturnSig(Exception):
+    def __init__(self, v):
+        self.v = v
+
+
+class BreakSig(Exception):
+    pass
+
+
+class ContinueSig(Exception):
+    pass
+
+
+class DaoError(Exception):
+    pass
+
+
+class Env:
+    """一层环境：名字 → 值，外面还有一层（parent）"""
+    def __init__(self, parent=None):
+        self.vars, self.parent = {}, parent
+
+    def find(self, name):
+        e = self
+        while e is not None:
+            if name in e.vars:
+                return e
+            e = e.parent
+        raise DaoError('找不到 %s' % name)
+
+
+class Closure:
+    def __init__(self, fn, env):
+        self.fn, self.env = fn, env
+
+    def __repr__(self):
+        return '<函数 %s>' % self.fn.name
+
+
+class Interp:
+    def __init__(self, prog, dynamic=False, limit=5_000_000):
+        self.prog, self.dynamic, self.limit = prog, dynamic, limit
+        self.out = []
+        self.steps = 0          # 走过多少个结点
+        self.calls = 0
+        self.depth = 0
+        self.glob = Env()
+        for d in prog.decls:
+            if d.kind == 'Fn':
+                self.glob.vars[d.name] = Closure(d, self.glob)
+        for d in prog.decls:
+            if d.kind == 'Var':
+                self.glob.vars[d.name] = self.init_value(d, self.glob)
+
+    def run(self, entry='main'):
+        self.call(self.glob.vars[entry], [], self.glob)
+        return ''.join(self.out)
+
+    def init_value(self, v, env):
+        t = v.sym.ty if v.sym else v.type
+        if isinstance(t, tuple) and t[0] == 'arr':
+            return [0] * t[1]
+        return self.eval(v.init, env) if v.init else (False if t == 'bool' else 0)
+
+    def call(self, f, args, caller_env):
+        if isinstance(f, str):
+            return self.builtin(f, args)
+        self.calls += 1
+        self.depth += 1
+        if self.depth > 400:
+            raise DaoError('调用太深了（超过 400 层），是不是递归停不下来？')
+        env = Env(caller_env if self.dynamic else f.env)     # 静态作用域：接在函数“出生”的地方
+        for (p, t), a in zip(f.fn.params, args):
+            env.vars[p] = a
+        try:
+            self.block(f.fn.body, env, new=False)
+            r = None
+        except ReturnSig as r_:
+            r = r_.v
+        self.depth -= 1
+        return r
+
+    def builtin(self, name, a):
+        if name == 'print':
+            self.out.append('%d ' % a[0])
+        elif name == 'putc':
+            self.out.append(chr(a[0] & 0x7F))
+        elif name == 'puts':
+            self.out.append(a[0] + '\n')
+        elif name == 'new':
+            return [0] * a[0]
+        elif name == 'peek':
+            return 0
+        elif name == 'poke':
+            pass
+        return None
+
+    def block(self, b, env, new=True):
+        if new:
+            env = Env(env)
+        for s in b.stmts:
+            self.stmt(s, env)
+
+    def stmt(self, s, env):
+        self.steps += 1
+        if self.steps > self.limit:
+            raise DaoError('走了 %d 步还没停，可能是死循环' % self.limit)
+        k = s.kind
+        if k == 'Var':
+            env.vars[s.name] = self.init_value(s, env)
+        elif k == 'Fn':
+            env.vars[s.name] = Closure(s, env)
+        elif k == 'Block':
+            self.block(s, env)
+        elif k == 'If':
+            if self.eval(s.cond, env):
+                self.block(s.then, env)
+            elif s.els:
+                self.stmt(s.els, env) if s.els.kind != 'Block' else self.block(s.els, env)
+        elif k == 'While':
+            while self.eval(s.cond, env):
+                try:
+                    self.block(s.body, env)
+                except BreakSig:
+                    break
+                except ContinueSig:
+                    continue
+        elif k == 'Return':
+            raise ReturnSig(self.eval(s.value, env) if s.value else None)
+        elif k == 'Break':
+            raise BreakSig()
+        elif k == 'Continue':
+            raise ContinueSig()
+        elif k == 'Assign':
+            v = self.eval(s.value, env)
+            t = s.target
+            if t.kind == 'Name':
+                env.find(t.id).vars[t.id] = v
+            else:
+                arr, i = self.eval(t.arr, env), self.eval(t.idx, env)
+                if not 0 <= i < len(arr):
+                    raise DaoError('第 %d 行：下标 %d 超出了数组（长 %d）' % (s.line, i, len(arr)))
+                arr[i] = v
+        elif k == 'ExprStmt':
+            self.eval(s.expr, env)
+
+    def eval(self, e, env):
+        self.steps += 1
+        k = e.kind
+        if k in ('Num', 'Bool', 'Str'):
+            return e.value
+        if k == 'Name':
+            if e.id in BUILTIN_TYPES and e.sym is not None and e.sym.kind == 'builtin':
+                return e.id
+            return env.find(e.id).vars[e.id]
+        if k == 'Un':
+            v = self.eval(e.e, env)
+            return signed(-v) if e.op == '-' else not v
+        if k == 'Bin':
+            if e.op == 'and':
+                return bool(self.eval(e.l, env)) and bool(self.eval(e.r, env))
+            if e.op == 'or':
+                return bool(self.eval(e.l, env)) or bool(self.eval(e.r, env))
+            a, b = self.eval(e.l, env), self.eval(e.r, env)
+            if e.op in ('/', '%') and b == 0:
+                raise DaoError('第 %d 行：除以 0' % e.line)
+            return eval_bin(e.op, a, b)
+        if k == 'Index':
+            arr, i = self.eval(e.arr, env), self.eval(e.idx, env)
+            if not 0 <= i < len(arr):
+                raise DaoError('第 %d 行：下标 %d 超出了数组（长 %d）' % (e.line, i, len(arr)))
+            return arr[i]
+        if k == 'Call':
+            f = self.eval(e.fn, env)
+            return self.call(f, [self.eval(a, env) for a in e.args], env)
+        raise DaoError('不认识的结点 ' + k)
+
+
+def run(src, **kw):
+    """读、查、推，再用树遍历解释器运行。返回 (打印出来的字, 解释器)"""
+    it = Interp(front(src), **kw)
+    return it.run(), it
+
+
+PRIMES = '''// 用筛法找出 100 以内的质数
+var mark: [int; 100];
+fn main() {
+    var n = 2;
+    var count = 0;
+    while n < 100 {
+        if mark[n] == 0 {
+            print(n);
+            count = count + 1;
+            var k = n * n;
+            while k < 100 { mark[k] = 1; k = k + n; }
+        }
+        n = n + 1;
+    }
+    puts("");
+    print(count);
+}
+'''
+
+
+def demo():
+    out, it = run(SAMPLE)
+    print('SAMPLE 第一次跑起来了：')
+    print('   ', out.replace('\n', '\\n'))
+    print('    走了 %d 个结点，调用了 %d 次函数' % (it.steps, it.calls))
+    out, it = run(PRIMES)
+    print('100 以内的质数：')
+    print('   ', out.replace('\n', '\n    '))
+    print('16 位的整数会绕圈：', run('fn main() { var x = 32767; print(x + 1); print(-7 / 2); print(-7 % 2); }')[0])
+    for bad in ['fn main() { var a: [int; 3]; a[5] = 1; }', 'fn main() { print(1 / (2 - 2)); }', 'fn f(n: int) -> int { return f(n + 1); }\nfn main() { f(0); }']:
+        try:
+            run(bad)
+        except DaoError as e:
+            print('运行时错误：', e)
+
+
+#>> 12
+# ---------- 第 12 步 · 函数也是值：闭包 ----------
+# 岛语的函数可以写在函数里面，可以当参数传、当返回值交回。
+# 里面的函数记住了它“出生”时外面的环境，这样的函数叫闭包。
+COUNTER = '''fn make_counter() -> fn() -> int {
+    var n = 0;
+    fn inc() -> int {
+        n = n + 1;
+        return n;
+    }
+    return inc;
+}
+fn make_adder(k: int) -> fn(int) -> int {
+    fn add(x: int) -> int { return x + k; }
+    return add;
+}
+fn main() {
+    var c1 = make_counter();
+    var c2 = make_counter();
+    print(c1()); print(c1()); print(c1());
+    print(c2());
+    var add10 = make_adder(10);
+    print(add10(5));
+    print(make_adder(100)(1));
+}
+'''
+
+SCOPE_TEST = '''var x = 1;
+fn show() { print(x); }
+fn test() {
+    var x = 2;
+    show();
+}
+fn main() { test(); show(); }
+'''
+
+
+def env_chain(env):
+    """从里往外列出一条环境链上的名字"""
+    out = []
+    while env is not None:
+        out.append(sorted(k for k in env.vars if not isinstance(env.vars[k], Closure) or env.parent is not None))
+        env = env.parent
+    return out
+
+
+def demo():
+    prog = front(COUNTER)
+    for d in prog.decls:
+        print('    %-12s : %s' % (d.name, type_str(d.sym.ty)))
+    inc = prog.decls[0].body.stmts[1]
+    print('inc 用到了外面的变量：', [s.name for s in inc.free], '；n 被闭包抓住了吗？', prog.decls[0].syms[0].captured)
+    it = Interp(prog)
+    print('运行：', it.run())
+    c = it.call(it.glob.vars['make_counter'], [], it.glob)
+    print('make_counter() 交回的闭包：', c, '它记住的环境链：', env_chain(c.env))
+    print('同一个程序，两种作用域：')
+    print('    静态作用域（看函数写在哪儿）：', run(SCOPE_TEST)[0])
+    print('    动态作用域（看函数从哪儿被调用）：', run(SCOPE_TEST, dynamic=True)[0])
+
+
+#>> 13
+# ---------- 第 13 步 · 字节码和栈式虚拟机 ----------
+# 树遍历解释器每次都要在树上爬来爬去。先把树“压平”成一串简单的指令（字节码），
+# 再写一个小机器（虚拟机）一条一条执行，就快多了。CPython、Java、Lua 都是这样做的。
+class Fun:
+    """编译好的一个函数：名字、参数个数、局部变量的格数、字节码"""
+    def __init__(self, name, nparams, nslots):
+        self.name, self.nparams, self.nslots = name, nparams, nslots
+        self.code = []
+        self.lines = []
+
+    def __repr__(self):
+        return '<字节码函数 %s>' % self.name
+
+
+class BCompiler:
+    def __init__(self, prog):
+        self.prog = prog
+        self.globals = [d.name for d in prog.decls]
+        self.funs = {}
+
+    def compile(self):
+        for d in self.prog.decls:
+            if d.kind == 'Fn':
+                self.funs[d.name] = Fun(d.name, len(d.params), d.nslots)
+        init = Fun('<全局初值>', 0, 0)
+        self.cur = init
+        for d in self.prog.decls:
+            if d.kind == 'Var':
+                self.var_init(d, glob=True)
+        self.emit('RET0')
+        for d in self.prog.decls:
+            if d.kind == 'Fn':
+                self.cur = self.funs[d.name]
+                self.loops = []
+                self.block(d.body)
+                self.emit('RET0')
+        return init, self.funs
+
+    def emit(self, op, arg=None, line=0):
+        self.cur.code.append((op, arg))
+        return len(self.cur.code) - 1
+
+    def patch(self, at, target):
+        op, _ = self.cur.code[at]
+        self.cur.code[at] = (op, target)
+
+    def here(self):
+        return len(self.cur.code)
+
+    def var_init(self, v, glob=False):
+        t = v.sym.ty
+        if isinstance(t, tuple) and t[0] == 'arr':
+            self.emit('CONST', t[1])
+            self.emit('NEWARR')
+        elif v.init:
+            self.expr(v.init)
+        else:
+            self.emit('CONST', False if t == 'bool' else 0)
+        self.store(v.sym)
+
+    def store(self, s):
+        if s.kind == 'global':
+            self.emit('GSTORE', self.globals.index(s.name))
+        else:
+            self.emit('STORE', s.slot)
+
+    def block(self, b):
+        for s in b.stmts:
+            self.stmt(s)
+
+    def stmt(self, s):
+        k = s.kind
+        if k == 'Var':
+            self.var_init(s)
+        elif k == 'Fn':
+            raise CompileError('第 %d 行：字节码版的岛语还不会编译函数里的函数（闭包要用“上值”，是第二层的任务）' % s.line)
+        elif k == 'Block':
+            self.block(s)
+        elif k == 'If':
+            self.expr(s.cond)
+            j1 = self.emit('JF')
+            self.block(s.then)
+            if s.els:
+                j2 = self.emit('JMP')
+                self.patch(j1, self.here())
+                self.stmt(s.els) if s.els.kind != 'Block' else self.block(s.els)
+                self.patch(j2, self.here())
+            else:
+                self.patch(j1, self.here())
+        elif k == 'While':
+            top = self.here()
+            self.expr(s.cond)
+            j = self.emit('JF')
+            self.loops.append((top, []))
+            self.block(s.body)
+            self.emit('JMP', top)
+            self.patch(j, self.here())
+            for b in self.loops.pop()[1]:
+                self.patch(b, self.here())
+        elif k == 'Break':
+            self.loops[-1][1].append(self.emit('JMP'))
+        elif k == 'Continue':
+            self.emit('JMP', self.loops[-1][0])
+        elif k == 'Return':
+            if s.value:
+                self.expr(s.value)
+                self.emit('RET')
+            else:
+                self.emit('RET0')
+        elif k == 'Assign':
+            t = s.target
+            if t.kind == 'Name':
+                self.expr(s.value)
+                self.store(t.sym)
+            else:
+                self.expr(t.arr)
+                self.expr(t.idx)
+                self.expr(s.value)
+                self.emit('SETINDEX')
+        elif k == 'ExprStmt':
+            self.expr(s.expr)
+            self.emit('POP')
+
+    OPS = {'+': 'ADD', '-': 'SUB', '*': 'MUL', '/': 'DIV', '%': 'MOD', '<': 'LT', '<=': 'LE', '>': 'GT', '>=': 'GE', '==': 'EQ', '!=': 'NE'}
+
+    def expr(self, e):
+        k = e.kind
+        if k in ('Num', 'Bool', 'Str'):
+            self.emit('CONST', e.value)
+        elif k == 'Name':
+            s = e.sym
+            if s.kind == 'global':
+                self.emit('GLOAD', self.globals.index(s.name))
+            elif s.kind == 'fn':
+                self.emit('CONST', self.funs[s.name])
+            elif s.kind == 'builtin':
+                self.emit('CONST', s.name)
+            else:
+                self.emit('LOAD', s.slot)
+        elif k == 'Un':
+            self.expr(e.e)
+            self.emit('NEG' if e.op == '-' else 'NOT')
+        elif k == 'Bin':
+            if e.op in ('and', 'or'):                 # 短路：左边已经能决定结果，右边就不算了
+                self.expr(e.l)
+                self.emit('DUP')
+                j = self.emit('JF' if e.op == 'and' else 'JT')
+                self.emit('POP')
+                self.expr(e.r)
+                self.patch(j, self.here())
+            else:
+                self.expr(e.l)
+                self.expr(e.r)
+                self.emit(self.OPS[e.op])
+        elif k == 'Index':
+            self.expr(e.arr)
+            self.expr(e.idx)
+            self.emit('INDEX')
+        elif k == 'Call':
+            if e.fn.kind == 'Name' and e.fn.sym.kind == 'fn':
+                for a in e.args:
+                    self.expr(a)
+                self.emit('CALL', (self.funs[e.fn.id], len(e.args)))
+            elif e.fn.kind == 'Name' and e.fn.sym.kind == 'builtin':
+                for a in e.args:
+                    self.expr(a)
+                self.emit('BUILTIN', (e.fn.id, len(e.args)))
+            else:
+                self.expr(e.fn)
+                for a in e.args:
+                    self.expr(a)
+                self.emit('CALLV', len(e.args))
+
+
+def bc_compile(src):
+    prog = front(src)
+    return BCompiler(prog).compile()
+
+
+def dis(f):
+    """把一个字节码函数打印出来（像 Python 的 dis）"""
+    lines = []
+    for i, (op, arg) in enumerate(f.code):
+        a = '' if arg is None else (arg[0].name + ', %d' % arg[1] if op == 'CALL' else '%s, %d' % arg if op == 'BUILTIN' else repr(arg) if op == 'CONST' else str(arg))
+        lines.append('    %3d  %-9s %s' % (i, op, a))
+    return '\n'.join(lines)
+
+
+class VM:
+    def __init__(self, init, funs, limit=50_000_000):
+        self.funs = funs
+        self.glob = [0] * 64
+        self.out = []
+        self.count = 0
+        self.limit = limit
+        self.run_fun(init, [])
+
+    def builtin(self, name, a):
+        if name == 'print':
+            self.out.append('%d ' % a[0])
+        elif name == 'putc':
+            self.out.append(chr(a[0] & 0x7F))
+        elif name == 'puts':
+            self.out.append(a[0] + '\n')
+        elif name == 'new':
+            return [0] * a[0]
+        elif name == 'peek':
+            return 0
+        return None
+
+    def run_fun(self, f, args):
+        """分派循环：取一条字节码，看它是什么，做它要做的事。整个虚拟机就是这一个大循环"""
+        st = []
+        loc = list(args) + [0] * (f.nslots - len(args))
+        code, pc, g = f.code, 0, self.glob
+        while True:
+            op, arg = code[pc]
+            pc += 1
+            self.count += 1
+            if op == 'CONST':
+                st.append(arg)
+            elif op == 'LOAD':
+                st.append(loc[arg])
+            elif op == 'STORE':
+                loc[arg] = st.pop()
+            elif op == 'GLOAD':
+                st.append(g[arg])
+            elif op == 'GSTORE':
+                g[arg] = st.pop()
+            elif op == 'ADD':
+                b = st.pop()
+                st[-1] = signed(st[-1] + b)
+            elif op == 'SUB':
+                b = st.pop()
+                st[-1] = signed(st[-1] - b)
+            elif op == 'MUL':
+                b = st.pop()
+                st[-1] = signed(st[-1] * b)
+            elif op in ('DIV', 'MOD'):
+                b = st.pop()
+                if b == 0:
+                    raise DaoError('除以 0')
+                st[-1] = eval_bin('/' if op == 'DIV' else '%', st[-1], b)
+            elif op == 'LT':
+                b = st.pop()
+                st[-1] = st[-1] < b
+            elif op == 'LE':
+                b = st.pop()
+                st[-1] = st[-1] <= b
+            elif op == 'GT':
+                b = st.pop()
+                st[-1] = st[-1] > b
+            elif op == 'GE':
+                b = st.pop()
+                st[-1] = st[-1] >= b
+            elif op == 'EQ':
+                b = st.pop()
+                st[-1] = st[-1] == b
+            elif op == 'NE':
+                b = st.pop()
+                st[-1] = st[-1] != b
+            elif op == 'NEG':
+                st[-1] = signed(-st[-1])
+            elif op == 'NOT':
+                st[-1] = not st[-1]
+            elif op == 'JMP':
+                pc = arg
+            elif op == 'JF':
+                if not st.pop():
+                    pc = arg
+            elif op == 'JT':
+                if st.pop():
+                    pc = arg
+            elif op == 'DUP':
+                st.append(st[-1])
+            elif op == 'POP':
+                st.pop()
+            elif op == 'INDEX':
+                i = st.pop()
+                st[-1] = st[-1][i]
+            elif op == 'SETINDEX':
+                v, i = st.pop(), st.pop()
+                st.pop()[i] = v
+            elif op == 'NEWARR':
+                st[-1] = [0] * st[-1]
+            elif op == 'CALL':
+                fn, n = arg
+                args = st[len(st) - n:]
+                del st[len(st) - n:]
+                st.append(self.run_fun(fn, args))
+            elif op == 'CALLV':
+                args = st[len(st) - arg:]
+                del st[len(st) - arg:]
+                fn = st.pop()
+                st.append(self.builtin(fn, args) if isinstance(fn, str) else self.run_fun(fn, args))
+            elif op == 'BUILTIN':
+                name, n = arg
+                args = st[len(st) - n:]
+                del st[len(st) - n:]
+                st.append(self.builtin(name, args))
+            elif op == 'RET':
+                return st.pop()
+            elif op == 'RET0':
+                return None
+            if self.count > self.limit:
+                raise DaoError('跑了 %d 条字节码还没停' % self.limit)
+
+
+def vm_run(src, entry='main'):
+    init, funs = bc_compile(src)
+    vm = VM(init, funs)
+    vm.run_fun(funs[entry], [])
+    return ''.join(vm.out), vm
+
+
+FIB_BENCH = '''fn fib(n: int) -> int {
+    if n < 2 { return n; }
+    return fib(n - 1) + fib(n - 2);
+}
+fn main() { print(fib(20)); }
+'''
+
+
+def demo():
+    init, funs = bc_compile(SAMPLE)
+    print('fib 的字节码：')
+    print(dis(funs['fib']))
+    print('main 的字节码有 %d 条。' % len(funs['main'].code))
+    out, vm = vm_run(SAMPLE)
+    print('虚拟机运行 SAMPLE：', out.replace('\n', '\\n'), '（执行了 %d 条字节码）' % vm.count)
+    print('和树遍历解释器打的一样吗？', out == run(SAMPLE)[0])
+    print('和第 11 步一样跑筛法：', vm_run(PRIMES)[0].split('\n')[1])
+    t0 = time.perf_counter()
+    o1, it = run(FIB_BENCH)
+    t1 = time.perf_counter()
+    o2, vm = vm_run(FIB_BENCH)
+    t2 = time.perf_counter()
+    print('算 fib(20) = %s：树遍历 %.2f 秒（走了 %d 个结点），虚拟机 %.2f 秒（%d 条字节码），快了约 %.1f 倍' % (
+        o1.strip(), t1 - t0, it.steps, t2 - t1, vm.count, (t1 - t0) / (t2 - t1)))
+    try:
+        bc_compile(COUNTER)
+    except CompileError as e:
+        print('闭包呢？', e)
+
+
 #>> 0
 if __name__ == '__main__':
     demo()

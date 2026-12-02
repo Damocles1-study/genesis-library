@@ -1,0 +1,201 @@
+<section class="chap" id="c8" data-vol="卷三 · 义">
+  <div class="chead">
+    <div class="big">型</div>
+    <div>
+      <div class="no">卷三 · 第八章</div>
+      <h2>类型检查</h2>
+      <dl><dt>讲什么</dt><dd>值是哪一类东西；从叶子往上给每个结点标类型；运算符的类型规则；条件必须是真假；函数的参数和返回值；每条路都要 return；类型规则的写法；静态和动态类型、强和弱；类型等价；隐式转换；类型安全；主线第 8 步</dd><dt>装置</dt><dd>给语法树标类型；这一行对不对</dd></dl>
+      <div class="crs" data-c="编译 语言"></div>
+      <div class="lvs"><a data-l="1" href="#c8-1">第一层 · 30 分钟</a><a data-l="2" href="#c8-2">第二层 · 50 分钟</a><a data-l="3" href="#c8-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span><code>true + 1</code> 等于几？</span></div>
+    <div class="l"><i class="j">舅</i><span>在岛语里它根本过不了编译：真假不能拿来加。编译器在程序运行之前就把这种错拦住了。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出岛语的五种类型，给一个算式的每一部分标上类型。</li>
+      <li><span class="lg lg1">一</span>说出加号、小于号、and、if 各要求什么类型，找出一行程序里的类型错误。</li>
+      <li><span class="lg lg2">二</span>用推理规则写出类型规则；区分静态和动态类型检查、强类型和弱类型；判断名字等价和结构等价；说出隐式转换的规则和风险。</li>
+      <li><span class="lg lg3">三</span>说出“类型安全”是什么意思，举出 TypeScript、Java 数组等“故意不完全安全”的例子。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c8-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第六、七章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>值是哪一类东西</h3>
+      <p>程序里的每个值都属于某一类：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>类型</th><th>是什么</th><th>例子</th></tr>
+          <tr><td><code>int</code></td><td>整数（岛语里在 −32768 到 32767 之间）</td><td><code>3</code>、<code>-7</code>、<code>'a'</code></td></tr>
+          <tr><td><code>bool</code></td><td>真或假</td><td><code>true</code>、<code>x &lt; 10</code></td></tr>
+          <tr><td><code>str</code></td><td>一串字（只能交给 <code>puts</code>）</td><td><code>"done"</code></td></tr>
+          <tr><td><code>[int; 10]</code></td><td>十个整数排成一排</td><td><code>var a: [int; 10];</code></td></tr>
+          <tr><td><code>fn(int) -&gt; int</code></td><td>函数：要一个整数，交回一个整数</td><td><code>fib</code></td></tr>
+        </table>
+      </div>
+      <p>值的“类”叫<b>类型</b>。类型决定了能对它做什么：整数能加减，真假能 and、or，函数能调用，数组能用 <code>[ ]</code> 取一格。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>我的世界的命令也查类型：<code>/give @p diamond 64</code>，第二个位置要一个“目标”，第三个要一个“物品”，第四个要一个“整数”。写成 <code>/give @p 64 diamond</code>，游戏马上告诉你“64 不是一个物品”，命令根本不执行。插头和插座也是这样：形状对不上，就插不进去。</p>
+      </div>
+
+      <h3>从叶子往上标</h3>
+      <p>编译器检查类型的办法，是在抽象语法树上<b>从叶子往上</b>，给每个结点标一个类型：</p>
+      <ul class="plain">
+        <li>叶子最简单：<code>3</code> 是 int，<code>true</code> 是 bool，名字的类型去户口本（上一章的符号表）里查。</li>
+        <li>每个运算有一条<b>规则</b>：<code>+ - * / %</code> 两边要 int，结果是 int；<code>&lt; &lt;= &gt; &gt;=</code> 两边要 int，结果是 bool；<code>and or</code> 两边要 bool，结果是 bool；<code>== !=</code> 两边要一样。</li>
+        <li>语句也有规则：<code>if</code>、<code>while</code> 后面的条件要是 bool；赋值号两边类型要一样；<code>return</code> 交回的要和函数说好的一样。</li>
+      </ul>
+      <p>只要有一个结点的规则不满足，就是<b>类型错误</b>。</p>
+      <div class="fig" id="typeTreeFig">
+        <div class="fig-label">装置 · 第八章 · 一</div>
+        <h4>给语法树标类型</h4>
+        <p class="how">已经声明好了四个变量：<code>a</code> 和 <code>c</code> 是 int，<code>b</code> 是 bool，<code>s</code> 是 str。写一个算式，看装置从叶子往上给每个结点标上类型。规则不满足的结点会变红，并说出哪条规则不满足。</p>
+        <input class="tx" type="text" value="a + c * 2 &lt; 10 and b" aria-label="算式" spellcheck="false">
+        <div class="row"><button class="btn" data-ex="0">换一个例子</button></div>
+        <div class="scroll-x"><svg class="tree"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>早一点发现</h3>
+      <p>为什么要在运行之前检查？想象一个游戏，你玩了三个小时，走到最后一关，程序才发现某一行把真假当成整数来加，崩了。如果编译器在编译时就把它拦住，你连这一版游戏都不会拿到手。在运行前检查类型，叫<b>静态类型检查</b>（岛语、C、Java）；等运行到那一行才检查，叫<b>动态类型检查</b>（Python、小蟒、JavaScript）。</p>
+      <p>还有一种错，编译器也能找出来：函数说好要交回一个 int，可是有一条路走到末尾也没有 <code>return</code>。主线这一步的类型检查器读一个错了七处的程序，一次全报出来，其中第一条就是这种错。</p>
+      <div class="fig" id="judgeFig">
+        <div class="fig-label">装置 · 第八章 · 二</div>
+        <h4>这一行对不对</h4>
+        <p class="how">每一行都是岛语。假设 <code>n</code> 是 int、<code>ok</code> 是 bool、<code>a</code> 是 <code>[int; 5]</code>、<code>fib</code> 是 <code>fn(int) -&gt; int</code>。判断它能不能通过类型检查。</p>
+        <div class="say" data-k="q" style="font-size:16px;font-family:var(--f-mono)"></div>
+        <div class="row"><button class="btn" data-a="1">能通过</button><button class="btn" data-a="0">有类型错误</button></div>
+        <div class="say" data-k="ex"></div>
+        <div class="kv"></div>
+      </div>
+      <div class="task" data-id="lang-t8a">
+        <div class="th"><b>当一回类型检查器</b></div>
+        <div class="tb"><p>下载主线第 8 步的程序，在 <code>BAD_TYPES</code> 里再加三行你认为有类型错误的岛语（比如把函数当整数加、给 bool 变量赋 int、调用时少给一个参数），运行，看检查器是不是都找出来了、说法对不对。如果有它没发现的，想一想为什么。</p></div>
+      </div>
+      <div class="pass" data-id="lang-q8a">
+        <div class="qq" data-a="1"><p><code>x &lt; 10</code> 的类型是？</p><ol><li>int</li><li>bool</li><li>str</li></ol><p class="ex">比较的结果是真或假。</p></div>
+        <div class="qq" data-a="0"><p><code>if n + 1 { … }</code>（n 是 int）有什么问题？</p><ol><li>条件是 int，要的是 bool</li><li>没有问题</li><li>n 没有声明</li></ol><p class="ex">if 后面的条件要是真假。</p></div>
+        <div class="qq" data-a="2"><p>类型检查在语法树上是怎样走的？</p><ol><li>从根往下</li><li>随便走</li><li>从叶子往上</li></ol><p class="ex">先知道孩子的类型，才能用规则算出父亲的。</p></div>
+        <div class="qq" data-a="1"><p>Python 什么时候发现 <code>"a" + 1</code> 的错误？</p><ol><li>编译时</li><li>运行到这一行时</li><li>永远不发现</li></ol><p class="ex">Python 是动态类型检查。</p></div>
+        <div class="qq" data-in="7"><p>主线第 8 步的类型检查器在 BAD_TYPES 里报出几处错误？</p><p class="ex">见“应该看到”。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c8-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 类型检查；程序设计语言 · 类型系统</span><span class="tm">约 50 分钟</span><span class="sum">类型表达式；类型规则的推理规则写法；用语法制导的方式做类型检查；静态和动态、强和弱；名字等价和结构等价；隐式转换和拓宽；“每条路都 return”的检查；C 的类型表达式。</span></div>
+    <div class="lyb">
+      <h3>类型表达式和规则</h3>
+      <p><b>类型表达式</b>是基本类型（int、bool）和类型构造器（数组 array(<i>n</i>, <i>T</i>)、函数 <i>T</i><sub>1</sub> × … → <i>T</i>、指针 pointer(<i>T</i>)、记录 record(…)）组成的式子。类型规则常写成<b>推理规则</b>：横线上面是前提，下面是结论，Γ 是类型环境（符号表）：</p>
+      <div class="eq" style="white-space:normal">Γ ⊢ e₁ : int　　Γ ⊢ e₂ : int<br>————————————————<br>Γ ⊢ e₁ + e₂ : int</div>
+      <div class="eq" style="white-space:normal">Γ ⊢ f : T₁ × … × Tₙ → T　　Γ ⊢ eᵢ : Tᵢ（每个 i）<br>————————————————————————<br>Γ ⊢ f(e₁, …, eₙ) : T</div>
+      <p>主线的 <code>Checker.expr_</code> 就是把这些规则一条一条写成代码：先递归求孩子的类型（前提），再检查、得出结论。语句没有类型，只有“合不合规”：<code>if</code> 的条件要满足 Γ ⊢ <i>e</i> : bool，<code>return e</code> 要满足 Γ ⊢ <i>e</i> : 当前函数的返回类型。</p>
+      <h3>静态、动态、强、弱</h3>
+      <p>两个独立的维度：<b>什么时候检查</b>（编译时：静态；运行时：动态）和<b>违反时怎么办</b>（报错：强；悄悄转换或者按内存原样解释：弱）。C 是静态但偏弱（<code>int</code> 和指针、整数和浮点之间大量隐式转换，越界写内存不报错）；Python 是动态而强（<code>"a" + 1</code> 报 TypeError）；JavaScript 是动态而弱（<code>"5" * 2</code> 得 10，<code>[] + {}</code> 得一个字符串）。“强弱”没有严格定义，答题时说清楚指的是哪种行为。</p>
+      <h3>类型等价</h3>
+      <ul class="plain">
+        <li><b>结构等价</b>：类型表达式长得一样就等价（C 的数组和指针、函数类型；Go 的接口；TypeScript 的对象类型）。判断时递归比较，遇到递归类型（链表结点）要防止无限递归。</li>
+        <li><b>名字等价</b>：只有同一个名字的类型才等价，两个 <code>struct</code> 哪怕字段一样也不能互相赋值（C 的 struct、Java 的类）。</li>
+      </ul>
+      <h3>隐式转换</h3>
+      <p>编译器自动插入的转换叫<b>强制</b>（coercion）。通常只允许不丢信息的<b>拓宽</b>：char → short → int → long → float → double；反方向（窄化）要程序员写明。C 的“寻常算术转换”规定了混合运算时往哪边转（《地基》第十七章），有符号和无符号混用是经典的坑：<code>-1 &lt; 1u</code> 是假，因为 −1 被转成了很大的无符号数。岛语没有隐式转换，只有一个例外：要 <code>[int]</code>（数组引用）的地方可以放一个 <code>[int; N]</code>（主线的 <code>compat</code>）。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）写出岛语里下标表达式 <code>a[i]</code> 和 while 语句的类型规则。（2）下面的函数能通过检查吗？为什么？</p>
+<pre class="code">fn sign(n: int) -&gt; int {
+    if n &gt; 0 { return 1; } else { if n &lt; 0 { return -1; } }
+}</pre>
+        <details><summary>看解答</summary><div>
+          <p>（1）Γ ⊢ <i>a</i> : [int; <i>N</i>]（或 [int]），Γ ⊢ <i>i</i> : int ⟹ Γ ⊢ <i>a</i>[<i>i</i>] : int。while：Γ ⊢ <i>e</i> : bool，且循环体合规 ⟹ while <i>e</i> <i>S</i> 合规。</p>
+          <p>（2）不能。<code>always_returns</code>：外层 if 有 else，then 分支总会 return；else 分支是一个只有 if、没有 else 的语句，n == 0 时会走到末尾。检查器报“有的路走到末尾也没有 return”。注意这个检查是<b>保守</b>的：<code>while true { return 1; }</code> 其实总会返回，主线的检查器仍然会报错（Java 的规则更细，把 <code>while (true)</code> 当成“不会正常结束”）。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：C 的弱和 Python 的强</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">#include &lt;stdio.h&gt;
+int main(void) {
+    int x = 3.7;                 /* 悄悄截断成 3 */
+    printf("%d\n", x);
+    printf("%s\n", "hello" + 1); /* 指针加 1：打出 ello */
+    printf("%d\n", -1 &lt; 1u);     /* 0：-1 被转成了无符号的大数 */
+    return 0;
+}</pre>
+<pre class="sh">% clang -Wall -Wconversion -Wsign-compare t.c -o t &amp;&amp; ./t
+% python3 -c 'print("hello" + 1)'</pre>
+          <p>clang 加上 <code>-Wconversion</code> 会对第一行发出警告，但仍然编译通过；Python 则报 <code>TypeError: can only concatenate str (not "int") to str</code>。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“静态类型语言比动态类型语言好吗？”说说各自的代价。</p>
+        <details><summary>看要点</summary><div><p>静态：错误早发现，编辑器能做准确的补全和重构，编译器能据此优化（知道是 int 就直接用加法指令）；代价是要写类型（类型推断能省很多，下一章）、有些正确的程序也通不过检查（检查器是保守的）。动态：写起来灵活，适合原型和脚本；代价是错误留到运行时、性能要靠即时编译的推测（第二十五章）。现实中两者在靠拢：Python 有类型提示和 mypy，TypeScript 给 JavaScript 加了静态类型；Java、C++ 加了 <code>var</code>、<code>auto</code>。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q8b">
+        <div class="qq" data-a="2"><p>推理规则横线上面写的是？</p><ol><li>结论</li><li>程序</li><li>前提</li></ol><p class="ex">前提都成立，才能得出横线下面的结论。</p></div>
+        <div class="qq" data-a="1"><p>JavaScript 的 <code>"5" * 2</code> 等于 10，说明它是？</p><ol><li>静态而强</li><li>动态而弱</li><li>静态而弱</li></ol><p class="ex">运行时检查，悄悄转换。</p></div>
+        <div class="qq" data-a="0"><p>C 里两个字段完全一样的 struct 能互相赋值吗？</p><ol><li>不能：struct 用名字等价</li><li>能：结构一样</li></ol><p class="ex">名字等价。</p></div>
+        <div class="qq" data-a="1"><p>C 里 <code>-1 &lt; 1u</code> 的结果是？</p><ol><li>1</li><li>0</li><li>编译错误</li></ol><p class="ex">−1 被转成无符号的 4294967295。</p></div>
+        <div class="qq" data-a="0"><p>主线的“每条路都 return”的检查是？</p><ol><li>保守的：可能把对的程序也判成错</li><li>精确的</li><li>会漏掉错的程序</li></ol><p class="ex">while true 里的 return 它认不出。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c8-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">类型安全、渐进类型、不安全的地方</span><span class="tm">约 20 分钟</span><span class="sum">米尔纳的“良类型的程序不会出错”；进展和保持两条定理；TypeScript 故意不完全安全；Java 数组的协变；渐进类型和 Python 的类型提示；依赖类型和 Rust 的借用检查。</span></div>
+    <div class="lyb">
+      <h3>不会出错</h3>
+      <p>1978 年，罗宾·米尔纳在论文里写下一句名言：良类型的程序不会“出错”。“出错”有精确的意思：执行到一个没有定义的状态，比如把整数当函数调用。现代的证明分两半（赖特和费利森 1994）：<b>进展</b>（一个良类型的程序要么已经算完，要么还能再走一步）和<b>保持</b>（走一步以后仍然是良类型的）。合起来就是：良类型的程序永远不会卡在没有定义的状态。满足它的类型系统叫<b>可靠</b>（sound）的。</p>
+      <p>注意“不会出错”不包括除以 0、数组越界、死循环：这些在大多数语言里被定义成运行时的异常或者被排除在“出错”之外。岛语的解释器遇到越界会报错，第十七章编译到小芯以后则不检查，这是一个有意的取舍。</p>
+      <div class="story"><h5>故意不完全安全</h5><p>Java 的数组是<b>协变</b>的：<code>String[]</code> 可以当成 <code>Object[]</code> 用。于是 <code>Object[] a = new String[1]; a[0] = 1;</code> 能通过编译，运行时才抛 ArrayStoreException：Java 用运行时检查补了这个洞。TypeScript 的设计文档明确说“可靠性不是目标”：为了兼容已有的 JavaScript 写法，它在函数参数的双向协变、类型断言、<code>any</code> 等地方故意开了口子。实用的类型系统常常在安全和方便之间取舍。</p></div>
+      <h3>渐进类型和更强的类型</h3>
+      <p><b>渐进类型</b>（西克和塔哈 2006）允许同一个程序里有的地方写类型、有的地方不写，在两者交界处插入运行时检查。Python 的类型提示（PEP 484）只是注解，解释器不检查，交给 mypy、pyright 这类工具静态检查。往另一个方向，<b>依赖类型</b>（Idris、Lean、Coq）让类型里可以出现值，比如“长度为 <i>n</i> 的数组”，于是越界可以在编译时排除；Rust 的借用检查器把“谁拥有这块内存、谁在借用”也写进了类型系统，在编译时排除了释放后使用和数据竞争。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>R. Milner, “A Theory of Type Polymorphism in Programming”, 1978；A. K. Wright, M. Felleisen, “A Syntactic Approach to Type Soundness”, 1994。</li>
+          <li>B. C. Pierce,《类型和程序设计语言》（TAPL）。</li>
+          <li>J. G. Siek, W. Taha, “Gradual Typing for Functional Languages”, 2006；PEP 484；TypeScript 设计目标（Non-goals 一节）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q8c">
+        <div class="qq" data-a="1"><p>类型可靠性的两条定理是？</p><ol><li>合一和泛化</li><li>进展和保持</li><li>静态和动态</li></ol><p class="ex">合起来：良类型的程序不会卡在没有定义的状态。</p></div>
+        <div class="qq" data-a="0"><p>Java 怎样补“数组协变”的洞？</p><ol><li>运行时检查，抛 ArrayStoreException</li><li>编译时禁止</li><li>不补</li></ol><p class="ex">每次往数组里存都检查实际的元素类型。</p></div>
+        <div class="qq" data-a="2"><p>Python 解释器会检查类型提示吗？</p><ol><li>会，运行前检查</li><li>会，运行时检查</li><li>不会，交给 mypy 这类工具</li></ol><p class="ex">类型提示只是注解。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="8">
+    <div class="mh"><b>主线 · 第 8 步</b><span>类型检查</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>Checker：给每个表达式算类型，查出类型错误和“有的路没有 return”</i></p>
+      <p><code>Checker</code> 先给所有函数登记签名，再逐个检查函数体：从叶子往上，每个表达式按规则算出类型挂在 <code>.ty</code> 上（加减乘除要 int，比较得 bool，and 要 bool，调用要比一比参数个数和类型）；if 和 while 的条件要是 bool，return 要和签名一致；<code>always_returns</code> 保守地检查每条路都会 return。SAMPLE 通过检查；一个错了七处的程序一次报出 7 处。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>给岛语加一个 <code>char</code> 类型（<code>'a'</code> 是 char，char 和 int 之间要显式转换 <code>int(c)</code>），改分析器和检查器；写十个应该通过、十个应该报错的小程序当测试。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>类型 <span class="en" data-say="type">type</span></b>值是哪一类东西，决定了能对它做什么。</div>
+    <div data-l="1"><b>类型检查 <span class="en" data-say="type checking">type checking</span></b>检查每个运算的两边是不是合规矩的类型。</div>
+    <div data-l="1"><b>静态 / 动态 <span class="en" data-say="static, dynamic">static / dynamic</span></b>运行之前检查 / 运行到那一行才检查。</div>
+    <div data-l="2"><b>推理规则 <span class="en" data-say="inference rule">inference rule</span></b>横线上面是前提、下面是结论的规则写法。</div>
+    <div data-l="2"><b>结构等价 <span class="en" data-say="structural equivalence">structural equivalence</span></b>类型表达式长得一样就算同一个类型。</div>
+    <div data-l="2"><b>隐式转换 <span class="en" data-say="coercion">coercion</span></b>编译器自动插入的类型转换。</div>
+    <div data-l="3"><b>可靠 <span class="en" data-say="sound">sound</span></b>通过类型检查的程序不会走到没有定义的状态。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>每个值都有类型；从叶子往上标，每个运算一条规则；早一点发现，别等到最后一关才崩。</div>
+    <div><i>第二层带走</i>类型规则写成推理规则、写成代码；静态动态、强弱是两个维度；名字等价和结构等价；只允许拓宽的隐式转换。</div>
+    <div><i>第三层带走</i>可靠 = 进展 + 保持；实用语言常常故意开口子；渐进类型、依赖类型、借用检查往两个方向走。</div>
+  </div>
+</section>

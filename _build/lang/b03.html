@@ -1,0 +1,204 @@
+<section class="chap" id="c9" data-vol="卷三 · 义">
+  <div class="chead">
+    <div class="big">推</div>
+    <div>
+      <div class="no">卷三 · 第九章</div>
+      <h2>类型推断</h2>
+      <dl><dt>讲什么</dt><dd>不写类型，让编译器猜；给不知道的类型起代号；收集线索；合一（像解方程）；对不上就报错；无限的类型；“对任何 a 都行”的函数（多态）；泛化和实例化；互相调用的函数先分组；局部推断和全局推断；辛德雷-米尔纳；主线第 9 步</dd><dt>装置</dt><dd>合一一步一步；猜类型</dd></dl>
+      <div class="crs" data-c="编译 语言 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c9-1">第一层 · 35 分钟</a><a data-l="2" href="#c9-2">第二层 · 60 分钟</a><a data-l="3" href="#c9-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>小蟒里从来不用写 int，为什么岛语要写？</span></div>
+    <div class="l"><i class="j">舅</i><span>其实可以不写。编译器看你怎样用一个变量，就能猜出它是什么类型，而且猜得一点不差。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>看着一个没写类型的小函数，像侦探一样一步一步推出它的类型。</li>
+      <li><span class="lg lg1">一</span>说出“对任何 a 都行”的函数是什么意思，举一个例子。</li>
+      <li><span class="lg lg2">二</span>写出合一算法和出现检查；用辛德雷-米尔纳的方法推出函数的最一般类型；说出泛化、实例化、let 多态的含义；说明互相递归的函数为什么要按调用图分组。</li>
+      <li><span class="lg lg3">三</span>说出辛德雷、米尔纳、达马斯的工作，推断最坏情况的复杂度，以及各种语言的推断走到了哪一步。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c9-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：上一章；会解“x + 3 = 5”这样的方程更好</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>当一回侦探</h3>
+      <p>看这个函数，参数和返回值都没写类型：</p>
+<pre class="code">fn sq(x) { return x * x; }</pre>
+      <p>编译器能不能猜出 x 是什么？能：</p>
+      <ol class="plain">
+        <li>不知道 x 是什么，先给它起个代号，叫 <b>a</b>。不知道交回什么，叫 <b>b</b>。</li>
+        <li>线索一：<code>x * x</code>。乘号两边要 int，所以 <b>a = int</b>，乘出来也是 int。</li>
+        <li>线索二：<code>return</code> 交回的是 <code>x * x</code>，所以 <b>b = int</b>。</li>
+      </ol>
+      <p>结论：<code>sq</code> 是 <code>fn(int) -&gt; int</code>。这就是<b>类型推断</b>：先给不知道的类型起代号，从程序里收集“这两个得一样”的线索，再把代号一个一个解出来。把两个类型“对一对、让它们一样”的那一步，叫<b>合一</b>。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>小蟒里写 <code>x = 3</code>，从来不说 x 是整数，小蟒在运行时才知道。岛语的推断不一样：<b>还没运行</b>，编译器就已经把每个变量的类型全推出来了。所以你能像写小蟒一样少写字，又能像第八章那样提前抓住错误。</p>
+      </div>
+      <div class="fig" id="unifyFig">
+        <div class="fig-label">装置 · 第九章 · 一</div>
+        <h4>合一一步一步</h4>
+        <p class="how">选一个没写类型的函数，点“下一条线索”。左边是从程序里读到的线索，右边是到目前为止每个代号解出来的样子。最后一行是推出来的类型。</p>
+        <div class="row"><select aria-label="函数"><option value="0">sq：平方</option><option value="1">twice：做两遍</option><option value="2">id：原样交回</option><option value="3">g：有矛盾</option></select><button class="btn pri" data-x="step">下一条线索</button><button class="btn" data-x="all">全部</button></div>
+        <div class="src" data-k="code"></div>
+        <div class="grid2"><div><b style="font-size:13px">线索</b><div class="asm" data-k="clues"></div></div><div><b style="font-size:13px">代号解出来的样子</b><div class="asm" data-k="sub"></div></div></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>对不上就是错</h3>
+      <p>如果线索互相矛盾，就是类型错误：</p>
+<pre class="code">fn g(n) { if n { return n + 1; } return 0; }</pre>
+      <p><code>if n</code> 说 n 是 bool，<code>n + 1</code> 又说 n 是 int。一个代号不能既是 bool 又是 int，编译器就报错：“int 和 bool 对不上”。</p>
+
+      <h3>对任何 a 都行</h3>
+<pre class="code">fn id(x) { return x; }</pre>
+      <p>这个函数把收到的东西原样交回。线索只有一条：交回的类型 = x 的类型。没有任何线索说 x 必须是 int 还是 bool。那就说明：<b>对任何类型 a 都行</b>，它的类型是“对任何 a：<code>fn(a) -&gt; a</code>”。这样的函数叫<b>多态</b>的（多种形态）。用的时候，<code>id(7)</code> 那一次 a 就是 int，<code>id(true)</code> 那一次 a 就是 bool，互不打架。</p>
+      <p>主线这一步给一个完全没写类型的程序推出了所有函数的类型：</p>
+<pre class="out">sq       : fn(int) -&gt; int
+id       : 对任何 a：fn(a) -&gt; a
+twice    : 对任何 a：fn(fn(a) -&gt; a, a) -&gt; a
+is_even  : fn(int) -&gt; bool
+is_odd   : fn(int) -&gt; bool
+main     : fn() -&gt; void</pre>
+      <div class="fig" id="guessFig">
+        <div class="fig-label">装置 · 第九章 · 二</div>
+        <h4>猜类型</h4>
+        <p class="how">每题一个没写类型的函数，选出编译器会推出的类型。</p>
+        <div class="src" data-k="q"></div>
+        <div class="row" data-k="ops"></div>
+        <div class="say"></div>
+        <div class="kv"></div>
+      </div>
+      <div class="task" data-id="lang-t9a">
+        <div class="th"><b>推一个三个参数的函数</b></div>
+        <div class="tb"><p>在纸上推 <code>fn pick(c, a, b) { if c { return a; } return b; }</code> 的类型：先给 c、a、b 和返回值起代号，写出每一条线索，再解出来。你会发现有一个代号解不出具体的类型：这说明什么？然后把它加进主线第 9 步的 <code>NO_TYPES</code> 里，看程序推出的和你的一样不一样。</p></div>
+      </div>
+      <div class="pass" data-id="lang-q9a">
+        <div class="qq" data-a="0"><p>类型推断的第一步是？</p><ol><li>给不知道的类型起代号</li><li>运行程序</li><li>问程序员</li></ol><p class="ex">先起代号，再收集线索。</p></div>
+        <div class="qq" data-a="1"><p><code>fn half(x) { return x / 2; }</code> 的类型是？</p><ol><li>对任何 a：fn(a) -&gt; a</li><li>fn(int) -&gt; int</li><li>fn(bool) -&gt; int</li></ol><p class="ex">除号要 int。</p></div>
+        <div class="qq" data-a="2"><p><code>fn g(n) { if n { return n + 1; } return 0; }</code> 会怎样？</p><ol><li>n 是 int</li><li>n 是 bool</li><li>类型错误：n 不能既是 bool 又是 int</li></ol><p class="ex">线索互相矛盾。</p></div>
+        <div class="qq" data-a="1"><p>“对任何 a：fn(a) -&gt; a” 的函数，<code>id(true)</code> 交回什么类型？</p><ol><li>int</li><li>bool</li><li>a</li></ol><p class="ex">这一次 a 就是 bool。</p></div>
+        <div class="qq" data-a="0"><p>把两个类型“对一对、让它们一样”叫？</p><ol><li>合一</li><li>归约</li><li>遮蔽</li></ol><p class="ex">英文 unification。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c9-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照程序设计语言 · 类型推断；编译原理 · 多态类型</span><span class="tm">约 60 分钟</span><span class="sum">类型变量和代换；罗宾逊的合一算法和出现检查；生成约束再求解；最一般的类型；let 多态：泛化和实例化；参数是单态的；互相递归的函数按调用图的强连通分量分组；局部推断。</span></div>
+    <div class="lyb">
+      <h3>代换和合一</h3>
+      <p>类型变量 α、β……；<b>代换</b> σ 把类型变量映射到类型。两个类型 <i>s</i>、<i>t</i> 的<b>合一子</b>是使 σ(<i>s</i>) = σ(<i>t</i>) 的代换；所有合一子里“最不具体”的那个叫<b>最一般合一子</b>（mgu），其他合一子都能由它再代换得到。罗宾逊 1965 年给出了求 mgu 的算法：</p>
+<pre class="code">unify(s, t):
+    s, t 先顺着已经解出的代号往下找到底（主线的 prune）
+    s 和 t 是同一个变量：完事
+    s 是变量 α：如果 α 出现在 t 里面 → 失败（出现检查）；否则令 α := t
+    t 是变量：对称处理
+    都是 fn(…) -&gt; …：参数个数相同，逐个 unify 参数，再 unify 返回类型
+    都是基本类型且相同：完事；否则失败</pre>
+      <p><b>出现检查</b>防止 α = fn(α) -&gt; β 这样的“无限类型”：主线推 <code>fn f(x) { return x(x); }</code> 时，x 的类型 a 要等于 fn(a) -&gt; b，报“无限的类型”。实现上主线用了“并查集”式的写法：每个 <code>TVar</code> 有一个 <code>ref</code>，解出来就指向别的类型，<code>prune</code> 顺着链走到底（《链与树》第十四章）。</p>
+      <h3>约束和求解</h3>
+      <p>推断可以看成两步：遍历语法树，按第八章的每条类型规则生成约束（“左边 = int”“f 的类型 = fn(参数的类型) -&gt; 新变量”）；再对所有约束做合一。主线边生成边合一（这就是米尔纳的算法 W 的做法），出错时能立刻指出是哪一行。调用的规则最值得注意：不是查 f 的类型再检查参数，而是令 f 的类型 = fn(实参的类型) -&gt; 一个新变量，然后合一，这样 f 本身没写类型也没关系。</p>
+      <h3>let 多态</h3>
+      <p>一个顶层函数推完以后，类型里还没解出来的变量，说明“对任何类型都行”，把它们<b>泛化</b>成类型方案 ∀α. fn(α) -&gt; α。每次<b>用</b>这个函数时，把 ∀ 后面的变量换成一组新变量（<b>实例化</b>），所以 <code>id(7)</code> 和 <code>id(true)</code> 各用各的。只有用 let（岛语里是顶层的 fn）绑定的名字能泛化；函数的<b>参数</b>不能：在 <code>fn bad(f) { var a = f(1); var b = f(true); }</code> 里，f 只有一个类型，两次调用会冲突。这叫 let 多态（也叫秩 1 多态），它让推断既强大又可判定。</p>
+      <h3>互相递归</h3>
+      <p><code>is_even</code> 调用 <code>is_odd</code>，<code>is_odd</code> 又调用 <code>is_even</code>。要推一个，得先知道另一个。办法：把顶层函数按“谁调用谁”画成图，求<b>强连通分量</b>（塔扬算法，《链与树》第十七章），同一个分量里的函数一起推（彼此之间单态使用），推完再一起泛化；分量按“被调用的在前”排序。主线打印的分组是 <code>[sq] [id] [twice] [is_odd, is_even] [main]</code>。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>推出 <code>fn compose(f, g, x) { return f(g(x)); }</code> 的最一般类型，写出过程。</p>
+        <details><summary>看解答</summary><div>
+          <p>设 f : α，g : β，x : γ，返回 ρ。</p>
+          <p><code>g(x)</code>：令 β = fn(γ) -&gt; δ，结果 δ。<code>f(g(x))</code>：令 α = fn(δ) -&gt; ε，结果 ε。<code>return</code>：ρ = ε。</p>
+          <p>代回去：compose : fn(fn(δ) -&gt; ε, fn(γ) -&gt; δ, γ) -&gt; ε。三个变量都没有被约束成具体类型，泛化：对任何 a、b、c：fn(fn(b) -&gt; c, fn(a) -&gt; b, a) -&gt; c（把 γ, δ, ε 改名为 a, b, c）。</p>
+        </div></details>
+      </div>
+      <h3>局部推断</h3>
+      <p>C++ 的 <code>auto</code>、Java 的 <code>var</code>、Go 的 <code>:=</code>、Rust 的 <code>let</code> 做的是<b>局部推断</b>：从初值的类型推出变量的类型，信息只从右往左流一步，函数的参数和返回值仍要写明（Rust 在函数体内部做得更多）。第八章主线的 <code>var x = 3;</code> 就已经是这种推断。ML、OCaml、Haskell 做的是全局的辛德雷-米尔纳推断，整个程序可以一个类型都不写。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：让 clang 说出 auto 推出了什么</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">#include &lt;vector&gt;
+template &lt;class T&gt; struct Show;          // 只声明，不定义
+int main() {
+    auto x = 3 * 1.5;
+    auto v = std::vector&lt;int&gt;{1, 2, 3};
+    auto it = v.begin();
+    Show&lt;decltype(it)&gt; s;                // 故意出错：报错信息里写着 it 的类型
+}</pre>
+<pre class="sh">% clang++ -std=c++17 -fsyntax-only show.cpp</pre>
+          <p>错误信息里会写着 <code>implicit instantiation of undefined template 'Show&lt;std::__wrap_iter&lt;int *&gt;&gt;'</code> 之类的东西：这就是 <code>auto</code> 推出的类型（不同版本的库写法不同）。把 <code>it</code> 换成 <code>x</code>，会看到 <code>double</code>。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么带出现检查的合一能保证终止？如果去掉出现检查会怎样？</p>
+        <details><summary>看要点</summary><div><p>每次把一个变量绑定到一个不含它自己的类型，未解出的变量就少一个；分解 fn 类型时，问题的规模（类型的大小）严格变小。所以在有限步内结束。去掉出现检查，α = fn(α) -&gt; β 会被接受，此后打印或比较这个类型会无限展开（循环引用），有的实现会死循环或栈溢出；有些语言（OCaml 的 <code>-rectypes</code>）故意允许这种“等式递归类型”，用循环的结构来表示。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q9b">
+        <div class="qq" data-a="1"><p>出现检查防止什么？</p><ol><li>两个变量同名</li><li>α = fn(α) -&gt; β 这样的无限类型</li><li>参数个数不对</li></ol><p class="ex">一个变量不能等于包含它自己的类型。</p></div>
+        <div class="qq" data-a="2"><p>哪些名字能被泛化成 ∀ 的类型？</p><ol><li>所有变量</li><li>函数参数</li><li>let 绑定的名字（岛语里是顶层函数）</li></ol><p class="ex">参数是单态的。</p></div>
+        <div class="qq" data-a="0"><p>互相递归的函数为什么要放在一组里推？</p><ol><li>推一个要用到另一个的类型，只能一起合一，推完再一起泛化</li><li>为了更快</li><li>为了打印好看</li></ol><p class="ex">按调用图的强连通分量分组。</p></div>
+        <div class="qq" data-a="1"><p>调用 f(x) 时，推断器怎样处理 f 的类型？</p><ol><li>必须先查到 f 写明的类型</li><li>令 f 的类型 = fn(x 的类型) -&gt; 新变量，再合一</li><li>不管 f</li></ol><p class="ex">这样 f 没写类型也能推。</p></div>
+        <div class="qq" data-a="2"><p>Java 的 <code>var</code> 属于？</p><ol><li>辛德雷-米尔纳推断</li><li>动态类型</li><li>局部推断</li></ol><p class="ex">只从初值推出变量的类型。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c9-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">辛德雷-米尔纳的历史和边界</span><span class="tm">约 20 分钟</span><span class="sum">辛德雷 1969 和米尔纳 1978；达马斯证明主类型；ML 和 Haskell；最坏情况指数级（迈尔森 1990）；报错难懂的问题；Rust、TypeScript、Swift 的推断各走到哪一步。</span></div>
+    <div class="lyb">
+      <h3>两个人，一个系统</h3>
+      <p>1969 年，逻辑学家罗杰·辛德雷证明了组合子逻辑里每个可以定类型的项都有一个“主类型”（最一般的类型）；1978 年，计算机科学家罗宾·米尔纳在设计 ML 语言时独立地提出了同样的系统和推断算法 W；1982 年，路易斯·达马斯和米尔纳证明了算法 W 对 let 多态是完备的：它总能找到主类型。这个系统后来被叫作辛德雷-米尔纳（HM），ML、OCaml、Haskell、F#、Elm 都建在它上面。</p>
+      <div class="story"><h5>实际上很快，理论上很慢</h5><p>HM 推断在实际程序里几乎是线性的，可 1990 年迈尔森等人证明它的最坏情况是指数时间的（DEXPTIME 完全）：嵌套的 let 可以让一个类型的大小翻倍再翻倍，比如 <code>let f0 = λx.(x, x); let f1 = λy.f0(f0 y); …</code>，第 <i>n</i> 个函数的类型有 2<sup>2<sup><i>n</i></sup></sup> 那么大。程序员不会写出这样的代码，所以没人在意。</p></div>
+      <h3>报错为什么难懂</h3>
+      <p>合一是“全局”的：一个矛盾可能是由离得很远的两处代码共同造成的，推断器只在第二处发现冲突，于是常常指错位置（“int 和 bool 对不上”，可真正写错的是前面那一行）。这是 HM 语言新手最常抱怨的事。改进的办法有：把约束全收集起来再找“最可能出错的那一处”；或者干脆要求在函数边界写类型（Rust、Swift、Scala 的选择），推断只在函数体内部做，报错就局部了。</p>
+      <h3>各家走到哪一步</h3>
+      <p>Rust 在函数体内做 HM 风格的推断，函数签名必须写；Swift 的推断带着重载和字面量的多种类型，复杂表达式偶尔会让编译器报“表达式太复杂，无法在合理时间内完成类型检查”；TypeScript 主要靠从初值和上下文推断，加上按控制流把类型变窄（<code>if (typeof x === "string")</code> 之后 x 就是 string）；Haskell 在 HM 上加了类型类（重载）和更高阶的多态，后者需要程序员写注解，因为一般情况下推断不可判定。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>J. A. Robinson, “A Machine-Oriented Logic Based on the Resolution Principle”, <i>JACM</i>, 1965（合一）。</li>
+          <li>R. Hindley, “The Principal Type-Scheme of an Object in Combinatory Logic”, 1969；R. Milner, 1978；L. Damas, R. Milner, “Principal Type-Schemes for Functional Programs”, POPL 1982。</li>
+          <li>H. G. Mairson, “Deciding ML Typability is Complete for Deterministic Exponential Time”, POPL 1990。</li>
+          <li>B. C. Pierce,《类型和程序设计语言》第 22 章（类型重构）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q9c">
+        <div class="qq" data-a="0"><p>达马斯和米尔纳 1982 年证明了什么？</p><ol><li>算法 W 总能找到主类型</li><li>推断是线性时间的</li><li>出现检查可以去掉</li></ol><p class="ex">主类型：最一般的类型。</p></div>
+        <div class="qq" data-a="2"><p>HM 推断最坏情况的复杂度是？</p><ol><li>线性</li><li>多项式</li><li>指数级（DEXPTIME 完全）</li></ol><p class="ex">但实际程序里很快。</p></div>
+        <div class="qq" data-a="1"><p>Rust 为什么要求函数签名写类型？</p><ol><li>它不会推断</li><li>让推断和报错局限在函数体内部</li><li>为了兼容 C</li></ol><p class="ex">全局推断的报错常常指错位置。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="9">
+    <div class="mh"><b>主线 · 第 9 步</b><span>类型推断</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>TVar、unify、出现检查、Infer、调用图的强连通分量、泛化和实例化、front()</i></p>
+      <p>不知道的类型先用 <code>TVar</code> 当代号；<code>unify</code> 让两个类型变成一样（带出现检查）；<code>Infer</code> 在第 8 步的检查器上改：调用 f(x) 时令 f 的类型 = fn(x 的类型) -&gt; 新代号。顶层函数按调用图的强连通分量（塔扬算法）分组推，推完把没解出来的代号泛化成“对任何 a”，用的时候换一组新代号。一个类型都没写的程序推出了 <code>twice : 对任何 a：fn(fn(a) -&gt; a, a) -&gt; a</code>。<code>front()</code> 把读、查名字、推类型连成编译器的前端。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>把错误信息改得更好：记下每个代号是在哪一行、因为什么被约束的，冲突时把两处都报出来；实现 let 多态的一个反例测试（参数 f 被用在 int 和 bool 上必须报错）；量一量推一个有一千个函数的程序要多久。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>类型推断 <span class="en" data-say="type inference">type inference</span></b>不写类型，让编译器从用法推出来。</div>
+    <div data-l="1"><b>合一 <span class="en" data-say="unification">unification</span></b>让两个类型变成一样，顺便解出代号。</div>
+    <div data-l="1"><b>多态 <span class="en" data-say="polymorphism">polymorphism</span></b>同一个函数对很多种类型都能用。</div>
+    <div data-l="2"><b>类型变量 <span class="en" data-say="type variable">type variable</span></b>还不知道是什么的类型的代号。</div>
+    <div data-l="2"><b>出现检查 <span class="en" data-say="occurs check">occurs check</span></b>不许一个变量等于包含它自己的类型。</div>
+    <div data-l="2"><b>泛化 / 实例化 <span class="en" data-say="generalize, instantiate">generalize / instantiate</span></b>把没解出的变量变成“任意” / 每次用时换一组新变量。</div>
+    <div data-l="3"><b>主类型 <span class="en" data-say="principal type">principal type</span></b>一个表达式最一般的类型，其他类型都是它的特例。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>不知道就起代号，从用法收集线索，像解方程一样解出来；矛盾就是错；解不出来的代号说明“对任何类型都行”。</div>
+    <div><i>第二层带走</i>罗宾逊合一 + 出现检查；调用时令 f = fn(实参) -&gt; 新变量；顶层函数泛化、用时实例化，参数单态；互相递归按强连通分量分组。</div>
+    <div><i>第三层带走</i>HM 有主类型、实际很快、理论指数级；报错难定位，所以很多语言要求在函数边界写类型。</div>
+  </div>
+</section>

@@ -1,0 +1,179 @@
+<section class="chap" id="c10" data-vol="卷三 · 义">
+  <div class="chead">
+    <div class="big">属</div>
+    <div>
+      <div class="no">卷三 · 第十章</div>
+      <h2>语法制导翻译</h2>
+      <dl><dt>讲什么</dt><dd>每条规则配一个小动作；边分析边算；属性：挂在结点上的值；从孩子往上算的综合属性；从父亲和左边兄弟传下来的继承属性；翻译成后缀式；S 属性和 L 属性；依赖图和计算顺序；在 LR 分析里用标记非终结符；属性文法的历史；主线第 10 步</dd><dt>装置</dt><dd>带属性的语法树；继承属性往下传</dd></dl>
+      <div class="crs" data-c="编译 形式 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c10-1">第一层 · 30 分钟</a><a data-l="2" href="#c10-2">第二层 · 60 分钟</a><a data-l="3" href="#c10-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>第五章那个装置，归约的时候顺便把值算出来了。这是怎么做到的？</span></div>
+    <div class="l"><i class="j">舅</i><span>给每条规则配一个小动作。规则一用上，动作就做一次。这样一边读一边就翻译好了。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出“综合属性”和“继承属性”各是从哪儿算来的，各举一个例子。</li>
+      <li><span class="lg lg1">一</span>把 <code>2 + 3 * 4</code> 这样的算式翻译成后缀式，并用一个栈算出它的值。</li>
+      <li><span class="lg lg2">二</span>写出语法制导定义（SDD）和翻译方案（SDT），画注释语法树和依赖图，判断 S 属性和 L 属性，在 LR 分析里用标记非终结符处理继承属性。</li>
+      <li><span class="lg lg3">三</span>说出克努特 1968 年的属性文法、循环检测，以及今天的编译器为什么多用“在语法树上走几遍”。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c10-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第五、六章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>每条规则一个小动作</h3>
+      <p>文法规则只说“什么样子是对的”。现在给每条规则配一个<b>小动作</b>，规则一用上，动作就做一次：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>规则</th><th>小动作（算值）</th></tr>
+          <tr><td><code>E -&gt; E + T</code></td><td>左边的值 = 右边 E 的值 + T 的值</td></tr>
+          <tr><td><code>T -&gt; T * F</code></td><td>左边的值 = T 的值 × F 的值</td></tr>
+          <tr><td><code>F -&gt; ( E )</code></td><td>F 的值 = E 的值</td></tr>
+          <tr><td><code>F -&gt; n</code></td><td>F 的值 = 这个数</td></tr>
+        </table>
+      </div>
+      <p>分析器每归约一次，就照着动作算一次。整个算式分析完，值也算出来了。这种“跟着文法走、一边分析一边翻译”的做法，叫<b>语法制导翻译</b>。</p>
+
+      <h3>属性：挂在结点上的值</h3>
+      <p>每个结点身上可以挂几样东西：它的值、它的类型、它翻译成的代码……这些叫<b>属性</b>。属性有两种来路：</p>
+      <ul class="plain">
+        <li><b>综合属性</b>：从孩子往上算。比如“值”：先算出两个孩子的值，再加起来。</li>
+        <li><b>继承属性</b>：从父亲（或者左边的兄弟）往下传。比如 <code>int a, b, c</code> 里，<code>int</code> 这个类型要传给后面每一个名字。</li>
+      </ul>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《链与树》第九章用“后序遍历”算一把工具要多少原料：先算出每样材料要多少，再加到上面那一层。这就是在配方树上算一个综合属性。反过来，“这一层要做 3 把”这个数从上往下传给每样材料，就是继承属性。</p>
+      </div>
+      <div class="fig" id="attrFig">
+        <div class="fig-label">装置 · 第十章 · 一</div>
+        <h4>带属性的语法树</h4>
+        <p class="how">写一个算式（+ − × ÷ 和括号）。点“算下一个结点”，装置按从叶子往上的顺序（后序）给每个结点算出两个综合属性：<b>值</b>和<b>后缀式</b>。高亮的是刚算好的结点。</p>
+        <div class="row"><input class="tx" type="text" value="(2 + 3) * 4 - 10 / 2" style="max-width:16rem" aria-label="算式" spellcheck="false"><button class="btn pri" data-x="step">算下一个结点</button><button class="btn" data-x="all">全部</button></div>
+        <div class="scroll-x"><svg class="tree"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>后缀式：把运算符放到后面</h3>
+      <p>上面那个装置算出的第二个属性叫<b>后缀式</b>：<code>2 + 3</code> 写成 <code>2 3 +</code>，运算符放在两个数的后面。它的好处是<b>不要括号、不用管谁先算</b>：从左往右读，遇到数就压进栈，遇到运算符就弹出两个数算一下、把结果压回去。<code>(2 + 3) * 4 - 10 / 2</code> 的后缀式是 <code>2 3 + 4 * 10 2 / -</code>，用栈一算就是 15。第十三章的字节码就是这个样子，只是多了一些指令。</p>
+      <div class="fig" id="inhFig">
+        <div class="fig-label">装置 · 第十章 · 二</div>
+        <h4>继承属性往下传</h4>
+        <p class="how">一句声明 <code>int a, b, c</code>：左边的 <code>int</code> 先算出综合属性“类型”，再作为继承属性传给右边的名字列表，一层一层传到每个名字，每个名字拿到类型就登记进符号表。点“下一步”看它怎样流动。</p>
+        <div class="row"><select aria-label="声明"><option>int a, b, c</option><option>bool done, ok</option><option>int x</option></select><button class="btn pri" data-x="step">下一步</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="scroll-x"><svg class="tree"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="lang-t10a">
+        <div class="th"><b>纸上的栈计算器</b></div>
+        <div class="tb"><p>把 <code>8 - (3 + 1) * 2</code> 翻译成后缀式，然后在纸上画一个栈，照着“遇到数压栈、遇到运算符弹两个算一下”算出结果。用装置一核对。再试试：后缀式 <code>5 1 2 + 4 * + 3 -</code> 原来的算式是什么？</p></div>
+      </div>
+      <div class="pass" data-id="lang-q10a">
+        <div class="qq" data-a="0"><p>“值”这个属性是从哪儿算来的？</p><ol><li>从孩子往上（综合属性）</li><li>从父亲往下（继承属性）</li><li>随便</li></ol><p class="ex">先有孩子的值，才能算父亲的。</p></div>
+        <div class="qq" data-a="1"><p><code>int a, b, c</code> 里，名字的类型是？</p><ol><li>综合属性</li><li>继承属性：从左边的 int 传下来</li><li>不是属性</li></ol><p class="ex">类型从 T 传给后面的名字列表。</p></div>
+        <div class="qq" data-in="2 3 4 * +"><p><code>2 + 3 * 4</code> 的后缀式是？（数和符号之间用空格隔开）</p><p class="ex">乘法先算，所以 3 4 * 先出现。</p></div>
+        <div class="qq" data-in="15"><p>后缀式 <code>2 3 + 4 * 10 2 / -</code> 的值是？</p><p class="ex">(2 + 3) × 4 − 10 ÷ 2 = 15。</p></div>
+        <div class="qq" data-a="2"><p>后缀式为什么不需要括号？</p><ol><li>因为它只有加法</li><li>因为数都很小</li><li>运算的先后已经由排列的顺序定死了</li></ol><p class="ex">从左往右读，遇到运算符就算。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c10-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 语法制导翻译</span><span class="tm">约 60 分钟</span><span class="sum">语法制导定义和翻译方案；注释语法树；依赖图和拓扑序；S 属性定义和 LR 的值栈；L 属性定义和递归下降的参数；动作在产生式里的位置；用标记非终结符在自底向上分析里取继承属性；二进制数和类型声明两道典型题。</span></div>
+    <div class="lyb">
+      <h3>SDD 和 SDT</h3>
+      <p><b>语法制导定义</b>（SDD）：每个文法符号有一组属性，每条产生式配一组<b>语义规则</b>，说明属性怎样计算，比如 <i>E</i> → <i>E</i><sub>1</sub> + <i>T</i>：<i>E</i>.val = <i>E</i><sub>1</sub>.val + <i>T</i>.val。它只说“等于什么”，不说“什么时候算”。<b>语法制导翻译方案</b>（SDT）：把语义动作用花括号插进产生式右部的某个位置，比如 <i>E</i> → <i>E</i><sub>1</sub> + <i>T</i> { print('+') }，规定了动作在分析过程中执行的时刻。</p>
+      <p>把每个结点的属性值标出来的语法树叫<b>注释语法树</b>。属性之间的依赖画成<b>依赖图</b>：若 <i>b</i> 的计算用到 <i>c</i>，就画 <i>c</i> → <i>b</i>。按依赖图的任何一个拓扑序计算就行；如果依赖图有环，这个 SDD 就不能求值（循环）。</p>
+      <h3>S 属性和 L 属性</h3>
+      <ul class="plain">
+        <li><b>S 属性定义</b>：只有综合属性。按后序（自底向上）一遍就算完，正好配 LR 分析：在符号栈旁边放一个<b>值栈</b>，归约 <i>A</i> → β 时用栈顶 |β| 个值算出 <i>A</i> 的值，替换它们（主线 <code>lr_parse</code> 的 <code>act</code>，bison 的 <code>$$ = $1 + $3</code>）。</li>
+        <li><b>L 属性定义</b>：继承属性只依赖父结点的继承属性和<b>左边</b>兄弟的属性。按一次从左到右的深度优先遍历就能算完，正好配递归下降：继承属性是函数的<b>参数</b>，综合属性是函数的<b>返回值</b>（主线 <code>declare_list</code> 的 <code>L(inh)</code>）。S 属性定义一定是 L 属性的。</li>
+      </ul>
+      <h3>动作放在哪儿</h3>
+      <p>在 L 属性的 SDT 里，计算某个符号继承属性的动作必须放在这个符号<b>前面</b>，计算左部综合属性的动作放在产生式<b>末尾</b>。消除左递归时，动作要跟着改写：<i>E</i> → <i>E</i><sub>1</sub> + <i>T</i> { E.val = E1.val + T.val } 改成 <i>E</i> → <i>T</i> { R.i = T.val } <i>R</i> { E.val = R.s }，<i>R</i> → + <i>T</i> { R1.i = R.i + T.val } <i>R</i><sub>1</sub> { R.s = R1.s } | ε { R.s = R.i }：左边已经算出的部分和作为继承属性往右传。</p>
+      <h3>自底向上分析里的继承属性</h3>
+      <p>LR 分析只在归约时执行动作，没法在“中间”执行。办法是插入<b>标记非终结符</b> <i>M</i> → ε：把产生式中间的动作搬到 <i>M</i> 的归约动作里。<i>M</i> 归约的时候，它左边的兄弟正好在值栈里 <i>M</i> 的下面，可以用负的偏移取到（bison 里写作 <code>$0</code>、<code>$-1</code>）。类型声明 <i>D</i> → <i>T L</i> 里，<i>L</i> 归约时 <i>T</i> 的值就在它下面一格，所以继承属性 <i>L</i>.in 可以直接从栈里拿。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）给二进制数文法 <i>N</i> → <i>L</i>，<i>L</i> → <i>L B</i> | <i>B</i>，<i>B</i> → 0 | 1 写出求十进制值的 S 属性 SDD，画出 1011 的注释语法树（只写 val）。（2）类型声明文法 <i>D</i> → <i>T L</i>，<i>T</i> → int | bool，<i>L</i> → <i>L</i><sub>1</sub> , id | id，写出把类型登记进符号表的 L 属性 SDD，指出哪个属性是继承的。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）<i>B</i> → 0 { B.val = 0 }，<i>B</i> → 1 { B.val = 1 }，<i>L</i> → <i>B</i> { L.val = B.val }，<i>L</i> → <i>L</i><sub>1</sub> <i>B</i> { L.val = 2 × L1.val + B.val }，<i>N</i> → <i>L</i> { N.val = L.val }。1011：从最左的 1 起 val 依次是 1、2 × 1 + 0 = 2、2 × 2 + 1 = 5、2 × 5 + 1 = 11，<i>N</i>.val = 11。左递归在这里正好对应“从高位往低位，每读一位乘 2 再加”。</p>
+          <p>（2）<i>D</i> → <i>T L</i> { L.in = T.type }；<i>T</i> → int { T.type = int }；<i>T</i> → bool { T.type = bool }；<i>L</i> → <i>L</i><sub>1</sub> , id { L1.in = L.in; addtype(id.entry, L.in) }；<i>L</i> → id { addtype(id.entry, L.in) }。<i>T</i>.type 是综合的，<i>L</i>.in 是继承的，依赖父亲 <i>L</i>（以及最上面左兄弟 <i>T</i>），符合 L 属性。主线 <code>declare_list</code> 打印的就是 addtype 登记的结果。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：bison 的值栈</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+          <p>把第五章的 <code>calc.y</code> 改一改：把动作 <code>{ $$ = $1 + $3; }</code> 换成 <code>{ printf("+ "); }</code>，乘法换成 <code>printf("* ")</code>，<code>NUM</code> 的规则加上 <code>{ printf("%d ", $1); }</code>，最后一行 <code>printf("\n")</code>。重新生成运行，输入 <code>2+3*4</code>，它会打出后缀式 <code>2 3 4 * +</code>：归约的顺序就是后缀式的顺序。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>写一个函数，把中缀表达式转成后缀式（支持 + − × ÷ 和括号）。</p>
+        <details><summary>看要点</summary><div><p>两种做法。（1）递归下降，每个函数返回子表达式的后缀串（S 属性）：<code>E()</code> 先拿 <code>T()</code> 的串，之后每遇到 <code>+ T</code> 就把串接成 <code>左 右 +</code>。（2）迪杰斯特拉的调度场算法：输出队列 + 运算符栈；遇到数直接输出；遇到运算符，先把栈顶优先级不低于它的（左结合）弹出输出，再压栈；左括号压栈，右括号弹到左括号为止。复杂度都是线性。顺带提一句：后缀式的求值就是一台只有一个栈的虚拟机（第十三章）。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q10b">
+        <div class="qq" data-a="1"><p>SDD 和 SDT 的区别是？</p><ol><li>没有区别</li><li>SDT 规定了动作在分析过程中执行的位置</li><li>SDD 只能有继承属性</li></ol><p class="ex">SDD 只说“等于什么”。</p></div>
+        <div class="qq" data-a="0"><p>只有综合属性的 SDD 叫？</p><ol><li>S 属性定义</li><li>L 属性定义</li><li>循环定义</li></ol><p class="ex">用 LR 的值栈一遍算完。</p></div>
+        <div class="qq" data-a="2"><p>在递归下降里，继承属性通常变成？</p><ol><li>全局变量</li><li>返回值</li><li>函数的参数</li></ol><p class="ex">综合属性是返回值。</p></div>
+        <div class="qq" data-in="11"><p>二进制 1011 用典型题的 SDD 算出 N.val 等于？</p><p class="ex">1 → 2 → 5 → 11。</p></div>
+        <div class="qq" data-a="1"><p>LR 分析里怎样在产生式中间执行动作？</p><ol><li>做不到</li><li>插入一个推出 ε 的标记非终结符，把动作搬到它的归约里</li><li>换成 LL 分析</li></ol><p class="ex">bison 用 $0 取它左边兄弟的值。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c10-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">属性文法和今天的做法</span><span class="tm">约 15 分钟</span><span class="sum">克努特 1968 年的属性文法和循环检测；有序属性文法；属性文法工具；为什么今天的编译器改成在语法树上走好几遍；编辑器里的增量属性计算。</span></div>
+    <div class="lyb">
+      <h3>属性文法</h3>
+      <p>1968 年，克努特在论文《上下文无关语言的语义》里提出了属性文法：综合属性和继承属性这两个词就出自这里。他也指出了一个难题：判断一个属性文法对<b>所有</b>可能的语法树都不会出现循环依赖，需要指数时间（后来证明这是本质上的困难）。于是有了更受限、但能高效检查和求值的子类：凯斯滕斯 1980 年的<b>有序属性文法</b>，能为每种结点事先算出一个固定的访问顺序。</p>
+      <div class="story"><h5>从文法到遍</h5><p>1970—1990 年代有不少属性文法工具（Synthesizer Generator 用它做“懂语法的编辑器”、JastAdd、Silver），一些编译器的语义分析就是用它们生成的。可今天的主流编译器（包括主线的岛语编译器）更常见的做法是：先建好抽象语法树，再在树上走几遍，每遍算一类东西（第七章查名字一遍、第九章推类型一遍、第十章折常量一遍）。这其实就是把属性的计算顺序手工排好了；好处是每遍的代码简单、容易调试、能单独开关。</p></div>
+      <p>属性文法的思想没有消失：编辑器和语言服务器要在你每敲一个字时更新类型和错误提示，于是又回到了“只重算受影响的属性”这个老问题。rust-analyzer 用的 salsa 框架把每个查询（“这个函数的类型是什么”）的结果缓存起来，记下它依赖了哪些输入，输入变了才重算，本质上就是增量的属性求值。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>D. E. Knuth, “Semantics of Context-Free Languages”, <i>Mathematical Systems Theory</i>, 1968。</li>
+          <li>U. Kastens, “Ordered Attributed Grammars”, <i>Acta Informatica</i>, 1980。</li>
+          <li>龙书第五章（语法制导翻译）；salsa 和 rust-analyzer 的设计文档。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q10c">
+        <div class="qq" data-a="1"><p>“综合属性”“继承属性”这两个词出自？</p><ol><li>龙书</li><li>克努特 1968 年的属性文法</li><li>yacc 手册</li></ol><p class="ex">《上下文无关语言的语义》。</p></div>
+        <div class="qq" data-a="0"><p>今天的编译器做语义分析更常见的方式是？</p><ol><li>建好 AST 再走几遍，每遍算一类东西</li><li>只用属性文法生成器</li><li>不做语义分析</li></ol><p class="ex">相当于手工排好了属性的计算顺序。</p></div>
+        <div class="qq" data-a="2"><p>salsa 这类框架解决的是什么问题？</p><ol><li>词法分析太慢</li><li>寄存器不够</li><li>输入改了一点，只重算受影响的结果</li></ol><p class="ex">增量的属性求值。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="10">
+    <div class="mh"><b>主线 · 第 10 步</b><span>语法制导翻译</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>sdt_parse、综合属性（值、后缀式、语法树）、继承属性（声明的类型）、常量折叠</i></p>
+      <p><code>sdt_parse</code> 用第 5 步的 SLR 分析器，每次归约调一个动作函数：<code>act_value</code> 算值（15），<code>act_postfix</code> 翻译成后缀式（<code>2 3 + 4 * 10 2 / -</code>），<code>act_ast</code> 建语法树。<code>declare_list</code> 用递归下降演示继承属性：<code>int a, b, c</code> 的类型从 T 当作参数传给名字列表。<code>fold</code> 在岛语的语法树上算一个综合属性“编译时就能算出的值”，<code>folded</code> 把能算的都换成常量。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 dao.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>写一个 L 属性的翻译方案，把二进制小数 <code>101.101</code> 翻译成十进制（整数部分和小数部分各需要什么继承属性？）；给 <code>folded</code> 加上 <code>x * 1</code>、<code>x + 0</code>、<code>x * 0</code> 的化简，并想一想 <code>x * 0</code> 在 x 有副作用时能不能化简。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>语法制导翻译 <span class="en" data-say="syntax directed translation">syntax-directed translation</span></b>每条规则配一个动作，一边分析一边翻译。</div>
+    <div data-l="1"><b>属性 <span class="en" data-say="attribute">attribute</span></b>挂在语法树结点上的值：值、类型、代码……</div>
+    <div data-l="1"><b>综合 / 继承 <span class="en" data-say="synthesized, inherited">synthesized / inherited</span></b>从孩子往上算 / 从父亲和左边传下来。</div>
+    <div data-l="1"><b>后缀式 <span class="en" data-say="postfix notation">postfix notation</span></b>运算符写在运算对象后面，也叫逆波兰式。</div>
+    <div data-l="2"><b>注释语法树 <span class="en" data-say="annotated parse tree">annotated parse tree</span></b>标出了每个结点属性值的语法树。</div>
+    <div data-l="2"><b>依赖图 <span class="en" data-say="dependency graph">dependency graph</span></b>属性之间“谁要先算”的图。</div>
+    <div data-l="2"><b>标记非终结符 <span class="en" data-say="marker nonterminal">marker</span></b>推出 ε、专门用来执行中间动作的非终结符。</div>
+    <div data-l="3"><b>属性文法 <span class="en" data-say="attribute grammar">attribute grammar</span></b>克努特提出的、带属性和语义规则的文法。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>规则配动作，边读边算；值从孩子往上算，类型可以从左边往下传；后缀式不用括号，一个栈就能算。</div>
+    <div><i>第二层带走</i>SDD 说等于什么，SDT 说什么时候做；S 属性配 LR 值栈，L 属性配递归下降的参数和返回值；中间动作用标记非终结符。</div>
+    <div><i>第三层带走</i>属性文法有循环检测的难题；今天多用“在树上走几遍”；编辑器又把增量属性计算请了回来。</div>
+  </div>
+</section>

@@ -1,0 +1,197 @@
+<section class="chap" id="c9" data-vol="卷三 · 鸽">
+  <div class="chead">
+    <div class="big">鸽</div>
+    <div>
+      <div class="no">卷三 · 第九章</div>
+      <h2>鸽笼和容斥</h2>
+      <dl><dt>讲什么</dt><dd>鸽子比笼子多，总有一个笼子挤；鸽笼原理的强形式和几个妙用；为什么没有能把所有文件都压小的压缩程序；容斥原理：加了又减、减了又加；错排：交换礼物没有人拿到自己的；欧拉函数和满射计数；拉姆齐数</dd><dt>装置</dt><dd>鸽子进笼；交换礼物</dd></dl>
+      <div class="crs" data-c="离散 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c9-1">第一层 · 35 分钟</a><a data-l="2" href="#c9-2">第二层 · 55 分钟</a><a data-l="3" href="#c9-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我们班 40 个人，老师说“肯定有两个人同一个月过生日”。她又没问过，怎么知道的？</span></div>
+    <div class="l"><i class="j">舅</i><span>不用问。一年只有 12 个月，40 个人放进 12 个月份里，不可能每个月最多一个人。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用鸽笼原理说明“一定有两个……”，算出至少要几个才能保证。</li>
+      <li><span class="lg lg1">一</span>用容斥原理数出“喜欢苹果或者香蕉”的人数，不重复也不漏掉。</li>
+      <li><span class="lg lg1">一</span>说出“交换礼物没有人拿到自己的”大约有多大机会。</li>
+      <li><span class="lg lg2">二</span>用鸽笼原理证明存在性命题，用一般的容斥公式算错排、欧拉函数和满射的个数。</li>
+      <li><span class="lg lg3">三</span>说出拉姆齐数是什么、为什么那么难算。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c9-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：除法和余数，第四章的并和交</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>鸽子比笼子多</h3>
+      <p>5 只鸽子飞进 4 个笼子，一定有一个笼子里至少有 2 只。为什么？如果每个笼子最多 1 只，4 个笼子最多装 4 只，第 5 只没地方去。这就是<b>鸽笼原理</b>（也叫抽屉原理）。</p>
+      <ul class="plain">
+        <li>13 个人里，一定有两个人同一个月出生（12 个月是 12 个笼子）。</li>
+        <li>抽屉里有红、蓝、白三种袜子，黑灯瞎火地摸，至少摸几只能保证有一双同色？摸 3 只可能三种颜色各一只，摸 4 只就一定有两只同色。</li>
+        <li>方格岛 160 格要放进 97 个编号里，一定有两格编号撞车（第六章）。</li>
+      </ul>
+      <p>更强一点：40 个人放进 12 个月，至少有一个月有几个人？40 ÷ 12 = 3 余 4，如果每个月最多 3 个人，只装得下 36 个，所以至少有一个月有 <b>4</b> 个人。一般地：<i>n</i> 个东西放进 <i>m</i> 个笼子，至少有一个笼子装了“<i>n</i> ÷ <i>m</i> 往上取整”个。</p>
+      <div class="fig" id="pigeonFig">
+        <div class="fig-label">装置 · 第九章 · 一</div>
+        <h4>鸽子进笼</h4>
+        <p class="how">鸽子随便飞进笼子。点“再飞一次”多试几次：最挤的那个笼子里，鸽子从来不会少于“<i>n</i> ÷ <i>m</i> 往上取整”只。试着让鸽子比笼子少，或者正好一样多。</p>
+        <label class="lab">鸽子 <i>n</i>：<b id="pgNO"></b></label><input type="range" id="pgN" min="1" max="40" step="1" value="13">
+        <label class="lab">笼子 <i>m</i>：<b id="pgMO"></b></label><input type="range" id="pgM" min="1" max="12" step="1" value="12">
+        <div class="row"><button class="btn pri" data-x="fly">再飞一次</button><button class="btn" data-x="even">尽量摆匀</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 210" role="img" aria-label="鸽子在笼子里"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>压缩程序的秘密</h3>
+      <p>有没有一个压缩程序，能把<b>每一个</b>文件都压小一点？鸽笼原理说：没有。长度是 3 位的二进制文件有 2³ = 8 个；比它短的文件（长度 0、1、2 位）一共只有 1 + 2 + 4 = 7 个。8 只鸽子放进 7 个笼子，一定有两个文件被压成了同一个样子，那解压时就分不清该还原成哪一个了。压缩程序能把很多常见的文件压小，代价是总有一些文件会变大一点点。</p>
+
+      <h3>加了又减：容斥原理</h3>
+      <p>班上 30 人，18 人喜欢苹果，15 人喜欢香蕉，8 人两样都喜欢。喜欢苹果或香蕉的有几人？18 + 15 = 33，可两样都喜欢的 8 个人被数了两次，要减掉一次：33 − 8 = 25 人。这叫<b>容斥原理</b>（“容”是包含进来，“斥”是排除出去）。</p>
+      <p>三样东西时：加上每一样，减去每两样都有的，再<b>加回</b>三样都有的（它们被加了三次、又被减了三次，一次都没剩下）。主线第 9 步用三支火把试过：照亮的格子数，用容斥算出来和直接数出来一样。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>第四章的文氏图：三个圈叠在一起，正中间那一块被三个圈都盖住了。数“至少在一个圈里”的数字时，这一块最容易数错。你可以回去用那个装置点 A ∪ B ∪ C，对一对容斥算出来的个数。</p>
+      </div>
+
+      <h3>交换礼物</h3>
+      <p>班上每人带一份礼物，放进一个大箱子，打乱以后每人随便抽一份。会不会刚好<b>没有一个人</b>抽到自己带的？这种“谁都不在自己原来位置上”的排法叫<b>错排</b>。神奇的是：不管班上有 10 个人还是 100 个人，这个机会都差不多是 37%，大约是 1 ÷ 2.718。这个 2.718… 是数学里一个重要的数，叫 e。</p>
+      <div class="fig" id="giftFig">
+        <div class="fig-label">装置 · 第九章 · 二</div>
+        <h4>交换礼物</h4>
+        <p class="how">每人抽一份礼物，箭头从人指向他抽到的礼物是谁带的；抽到自己的变红。点“抽一次”看一次；点“抽一千次”看“没有人抽到自己”的比例，和 37% 比一比。</p>
+        <label class="lab">人数：<b id="gfNO"></b></label><input type="range" id="gfN" min="2" max="12" step="1" value="6">
+        <div class="row"><button class="btn pri" data-x="one">抽一次</button><button class="btn" data-x="many">抽一千次</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 170" role="img" aria-label="每个人抽到谁的礼物"></svg></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="math-t9a">
+        <div class="th"><b>保证和机会</b></div>
+        <div class="tb"><p>（1）一副扑克牌（去掉大小王）有四种花色，至少抽几张能保证有两张同花色？至少抽几张能保证有三张同花色？（2）找家里几个人一起玩“交换礼物”（用写了名字的纸条代替），玩十次，记下有几次没有人抽到自己。</p></div>
+      </div>
+      <div class="pass" data-id="math-q9a">
+        <div class="qq" data-in="13"><p>至少几个人，才能保证有两个人同一个月出生？</p><p class="ex">12 个月是 12 个笼子，第 13 个人一定撞上。</p></div>
+        <div class="qq" data-in="4"><p>三种颜色的袜子，摸黑至少摸几只能保证有一双同色？</p><p class="ex">摸 3 只可能各不相同，第 4 只一定和某一只同色。</p></div>
+        <div class="qq" data-in="25"><p>18 人喜欢苹果，15 人喜欢香蕉，8 人两样都喜欢。喜欢苹果或香蕉的有几人？</p><p class="ex">18 + 15 − 8 = 25。</p></div>
+        <div class="qq" data-a="1"><p>为什么没有能把每个文件都压小的压缩程序？</p><ol><li>因为电脑太慢</li><li>短的文件比长的文件少，总有两个文件会被压成一样的</li><li>因为文件里有图片</li></ol><p class="ex">鸽笼原理。</p></div>
+        <div class="qq" data-a="0"><p>交换礼物时没有人抽到自己的，机会大约是？</p><ol><li>37%</li><li>50%</li><li>人越多越接近 0</li></ol><p class="ex">大约 1/e ≈ 0.368，人数多少影响很小。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c9-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照离散数学 · 鸽笼原理、容斥原理</span><span class="tm">约 55 分钟</span><span class="sum">鸽笼的一般形式和怎样找“笼子”；单调子序列；无损压缩的极限；一般容斥公式和它的证明；错排、欧拉函数、满射；不在某些位置上的排列。</span></div>
+    <div class="lyb">
+      <h3>鸽笼原理</h3>
+      <p>一般形式：<i>n</i> 个物体放进 <i>m</i> 个盒子，至少有一个盒子装了 ⌈<i>n</i>/<i>m</i>⌉ 个。用它解题，关键是<b>设计笼子</b>：把“要证明存在的东西”变成“某个笼子里有两只鸽子”。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 公版经典</div>
+        <p>（1）从 1, 2, …, 2<i>n</i> 中任取 <i>n</i> + 1 个数，证明其中一定有两个数互质。（2）证明：任何 <i>n</i>² + 1 个互不相同的实数组成的序列，一定有长度为 <i>n</i> + 1 的单调递增或单调递减子序列（埃尔德什-塞凯赖什定理）。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）笼子：{1, 2}, {3, 4}, …, {2<i>n</i> − 1, 2<i>n</i>}，共 <i>n</i> 个。<i>n</i> + 1 个数必有两个在同一笼子里，它们是相邻的整数，相邻整数互质。</p>
+          <p>（2）给第 <i>i</i> 个数标上 (<i>a<sub>i</sub></i>, <i>b<sub>i</sub></i>)：以它结尾的最长递增子序列长度、最长递减子序列长度。若都 ≤ <i>n</i>，标签只有 <i>n</i>² 种，<i>n</i>² + 1 个数必有两个（<i>i</i> &lt; <i>j</i>）标签相同。但若 <i>x<sub>i</sub></i> &lt; <i>x<sub>j</sub></i>，把 <i>x<sub>j</sub></i> 接在 <i>x<sub>i</sub></i> 的递增序列后面，<i>a<sub>j</sub></i> ≥ <i>a<sub>i</sub></i> + 1；若 <i>x<sub>i</sub></i> &gt; <i>x<sub>j</sub></i>，同理 <i>b<sub>j</sub></i> ≥ <i>b<sub>i</sub></i> + 1。矛盾。</p>
+        </div></details>
+      </div>
+      <p><b>无损压缩</b>：长为 <i>n</i> 的串有 2<sup><i>n</i></sup> 个，长度小于 <i>n</i> 的串有 2<sup><i>n</i></sup> − 1 个，所以不存在把所有长为 <i>n</i> 的串都变短的单射。更进一步，能压缩掉 <i>k</i> 位以上的串不超过 2<sup><i>n</i>−<i>k</i>+1</sup> 个，比例小于 2<sup>1−<i>k</i></sup>：大部分随机串根本压不动。</p>
+
+      <h3>容斥原理</h3>
+      <div class="eq">|A₁ ∪ … ∪ Aₙ| = ∑|Aᵢ| − ∑|Aᵢ ∩ Aⱼ| + ∑|Aᵢ ∩ Aⱼ ∩ Aₖ| − … + (−1)ⁿ⁺¹|A₁ ∩ … ∩ Aₙ|</div>
+      <p>证明：一个恰好属于其中 <i>r</i> 个集合的元素（<i>r</i> ≥ 1），在右边被数了 C(<i>r</i>, 1) − C(<i>r</i>, 2) + … ± C(<i>r</i>, <i>r</i>) = 1 − (1 − 1)<sup><i>r</i></sup> = 1 次（第八章的二项式定理）。常用的是它的补集形式：“一个性质也不具有的”= 全部 − |<i>A</i>₁ ∪ … ∪ <i>A<sub>n</sub></i>|。</p>
+      <ul class="plain">
+        <li><b>错排</b>：<i>A<sub>i</sub></i> = “第 <i>i</i> 个在原位”，|<i>A<sub>i</sub></i>₁ ∩ … ∩ <i>A<sub>i</sub>ₖ</i>| = (<i>n</i> − <i>k</i>)!，所以 <i>D<sub>n</sub></i> = ∑<sub><i>k</i></sub> (−1)<sup><i>k</i></sup> C(<i>n</i>, <i>k</i>)(<i>n</i> − <i>k</i>)! = <i>n</i>! ∑<sub><i>k</i></sub> (−1)<sup><i>k</i></sup>/<i>k</i>!，<i>D<sub>n</sub></i>/<i>n</i>! → 1/e。递推 <i>D<sub>n</sub></i> = (<i>n</i> − 1)(<i>D</i><sub><i>n</i>−1</sub> + <i>D</i><sub><i>n</i>−2</sub>)。前几项 0, 1, 2, 9, 44, 265。</li>
+        <li><b>欧拉函数</b>：<i>n</i> = <i>p</i>₁<sup><i>a</i>₁</sup>…<i>p<sub>r</sub></i><sup><i>a<sub>r</sub></i></sup>，<i>A<sub>i</sub></i> = “能被 <i>p<sub>i</sub></i> 整除”，φ(<i>n</i>) = <i>n</i>(1 − 1/<i>p</i>₁)…(1 − 1/<i>p<sub>r</sub></i>)（第十四章要用）。</li>
+        <li><b>满射</b>：从 <i>m</i> 元集到 <i>n</i> 元集的满射有 ∑<sub><i>k</i></sub> (−1)<sup><i>k</i></sup> C(<i>n</i>, <i>k</i>)(<i>n</i> − <i>k</i>)<sup><i>m</i></sup> 个（<i>A<sub>i</sub></i> = “漏掉第 <i>i</i> 个”）。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）1 到 1000 中，不能被 2、3、5 中任何一个整除的数有多少个？（2）把 6 份不同的作业分给 3 个助教批改，每个助教至少分到一份，有多少种分法？（3）5 封信装进写好地址的 5 个信封，全部装错的装法有几种？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）1000 − (500 + 333 + 200) + (166 + 100 + 66) − 33 = 266。（用 φ 的乘积公式估计 1000 × 1/2 × 2/3 × 4/5 ≈ 266.7，取整前后有误差，因为 1000 不是 30 的倍数，要老老实实用取整。）</p>
+          <p>（2）满射：3⁶ − 3 × 2⁶ + 3 × 1⁶ − 0 = 729 − 192 + 3 = 540。</p>
+          <p>（3）<i>D</i>₅ = 44。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：容斥对暴力</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">from itertools import combinations
+from math import prod
+ps = [2, 3, 5]
+def ie(N):
+    return N - sum((-1)**(k + 1) * sum(N // prod(c) for c in combinations(ps, k)) for k in range(1, 4))
+print(ie(1000), sum(1 for n in range(1, 1001) if all(n % p for p in ps)))</pre>
+          <p>主线第 9 步写了一个对任意多个集合都能用的 <code>union_size</code>，集合是第 4 步的位集合。注意容斥的项数是 2<sup><i>n</i></sup> − 1：集合多了也会爆炸，第二层任务让你剪枝。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>长度 <i>n</i> + 1 的数组，元素都在 1 到 <i>n</i> 之间，证明至少有一个重复，并在 O(1) 额外空间、不修改数组的条件下找出一个重复的数。</p>
+        <details><summary>看要点</summary><div><p>存在性：<i>n</i> + 1 只鸽子、<i>n</i> 个笼子。找法：把数组看成函数 <i>i</i> → <i>a</i>[<i>i</i>]，从下标 0 出发沿着走，因为值都在 1..<i>n</i>，下标 0 不会被走回来，所以这条路一定进入一个环，环的入口就是重复的数（有两个下标指向它）。用弗洛伊德的快慢指针判环、再找入口（《链与树》<a href="../tree/#c3">第三章</a>的链表判环），O(<i>n</i>) 时间、O(1) 空间。</p></div></details>
+      </div>
+      <div class="pass" data-id="math-q9b">
+        <div class="qq" data-in="5"><p>41 个球放进 10 个盒子，至少有一个盒子里有几个球？</p><p class="ex">⌈41/10⌉ = 5。</p></div>
+        <div class="qq" data-in="44"><p>D₅（5 个元素的错排数）是多少？</p><p class="ex">4 × (D₄ + D₃) = 4 × (9 + 2) = 44。</p></div>
+        <div class="qq" data-in="540"><p>6 份不同作业分给 3 个助教，每人至少一份，几种分法？</p><p class="ex">3⁶ − 3·2⁶ + 3·1⁶ = 540。</p></div>
+        <div class="qq" data-a="2"><p>φ(30) 等于？</p><ol><li>15</li><li>10</li><li>8</li></ol><p class="ex">30 × 1/2 × 2/3 × 4/5 = 8。</p></div>
+        <div class="qq" data-a="1"><p>容斥公式里一个恰好属于 r 个集合的元素被数了几次？</p><ol><li>r 次</li><li>1 次</li><li>2ʳ 次</li></ol><p class="ex">1 − (1 − 1)ʳ = 1。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c9-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">狄利克雷、拉姆齐数</span><span class="tm">约 20 分钟</span><span class="sum">鸽笼原理的名字；六个人里一定有三个互相认识或互相不认识；R(5, 5) 的上下界到 2024 年才缩到 43 到 46；容斥和默比乌斯反演。</span></div>
+    <div class="lyb">
+      <h3>“抽屉原理”的名字</h3>
+      <p>德国数学家狄利克雷在 19 世纪用这个原理证明数论里的逼近定理，他叫它“抽屉原理”，英文里后来常说“鸽笼原理”。道理简单到似乎不用写，可它能证明的东西一点也不简单：第七章的泵引理、第十七章的生日问题的下界、哈希表的冲突，都是它的身影。</p>
+      <h3>六个人的聚会</h3>
+      <p>任意 6 个人里，一定有 3 个人<b>互相都认识</b>，或者 3 个人<b>互相都不认识</b>。证明只用鸽笼原理：看其中一个人甲，另外 5 个人分成“甲认识的”和“甲不认识的”两个笼子，必有一个笼子里至少 3 人。设甲认识乙、丙、丁：他们三个里只要有两人认识，加上甲就是三个互相认识的；三个都互相不认识，那他们就是三个互相不认识的。5 个人就不一定（画一个五边形，边表示认识，对角线表示不认识）。所以拉姆齐数 R(3, 3) = 6。</p>
+      <div class="story"><h5>R(5, 5) 有多难</h5><p>R(5, 5) 是“保证有 5 个人互相认识或互相不认识”的最少人数。1995 年以后很长时间里只知道它在 43 和 49 之间；安格尔特维特和麦凯借助大量计算，2017 年把上界改进到 48，2024 年又改进到 46。为什么这么难？43 个人之间的“认识关系”有 2<sup>903</sup> 种，挨个检查是不可能的。埃尔德什讲过一个流传很广的比喻，大意是：如果外星人威胁说不算出 R(5, 5) 就毁灭地球，我们应该集中全世界的电脑和数学家去算；如果他们要的是 R(6, 6)，我们应该准备打仗。2023 年，坎波斯、格里菲斯、莫里斯和萨哈斯拉布德在拉姆齐数的一般上界上取得了几十年来第一次指数级的改进。</p></div>
+      <p>容斥原理在偏序集上的推广叫<b>默比乌斯反演</b>：数论里由“所有约数上的和”反推出“每一项”，组合里由“至少满足这些性质的”反推出“恰好满足这些性质的”，都是它的特例。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>F. P. Ramsey, “On a Problem of Formal Logic”, 1930。</li>
+          <li>P. Erdős, G. Szekeres, “A Combinatorial Problem in Geometry”, 1935。</li>
+          <li>V. Angeltveit, B. D. McKay, “R(5,5) ≤ 46”, 2024（预印本）；M. Campos, S. Griffiths, R. Morris, J. Sahasrabudhe, “An Exponential Improvement for Diagonal Ramsey”, 2023。</li>
+          <li>R. A. Brualdi,《组合数学》（鸽笼、容斥、拉姆齐的标准教材）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q9c">
+        <div class="qq" data-in="6"><p>R(3, 3) 等于几？</p><p class="ex">6 个人一定有三人互相认识或互相不认识，5 个人不一定。</p></div>
+        <div class="qq" data-a="1"><p>R(5, 5) 现在知道的范围是？</p><ol><li>已经算出是 43</li><li>在 43 和 46 之间</li><li>完全不知道</li></ol><p class="ex">2024 年上界改进到 46。</p></div>
+        <div class="qq" data-a="0"><p>容斥原理在偏序集上的推广叫？</p><ol><li>默比乌斯反演</li><li>泵引理</li><li>斯特林公式</li></ol><p class="ex">数论和组合里都用得到。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="9">
+    <div class="mh"><b>主线 · 第 9 步</b><span>容斥和错排</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>三支火把的容斥、一般的容斥函数、错排、满射计数、鸽笼原理</i></p>
+      <p>三支火把各照亮一片陆地（位集合，第 4 步）。<code>union_size</code> 照着容斥原理：加单个、减两两、加三三，算出 51 格，和直接数并集一样。<code>derange</code> 用递推 D(n) = (n − 1)(D(n − 1) + D(n − 2)) 算错排数，和挨个试的结果一样，占全部排列的比例越来越接近 1/e。<code>surjections</code> 也是容斥：5 样东西放进 3 个箱子不留空箱，150 种。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 suan.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>把 <code>union_size</code> 改成只看“和别的集合有交集”的那些组合（剪枝），比较 10 个集合时少算了多少次；用容斥推出错排的公式 D(n) = n! ∑ (−1)ᵏ/k!，和递推式对照；随机打乱 10 万次，统计“没人回到原位”的比例。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>鸽笼原理 <span class="en" data-say="pigeonhole principle">pigeonhole principle</span></b>东西比盒子多，总有一个盒子装了不止一个。</div>
+    <div data-l="1"><b>容斥原理 <span class="en" data-say="inclusion-exclusion principle">inclusion–exclusion</span></b>加上单个的，减去重叠的，再加回……</div>
+    <div data-l="1"><b>错排 <span class="en" data-say="derangement">derangement</span></b>谁都不在自己原来位置上的排法。</div>
+    <div data-l="2"><b>上取整 <span class="en" data-say="ceiling">ceiling</span></b>⌈x⌉，不小于 x 的最小整数。</div>
+    <div data-l="2"><b>欧拉函数 <span class="en" data-say="Euler's totient function">totient</span></b>1 到 n 里和 n 互质的数的个数。</div>
+    <div data-l="2"><b>无损压缩 <span class="en" data-say="lossless compression">lossless compression</span></b>能原样还原的压缩，不可能把所有文件都压小。</div>
+    <div data-l="3"><b>拉姆齐数 <span class="en" data-say="Ramsey number">Ramsey number</span></b>保证出现某种规则结构的最少人数。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>东西比笼子多，总有一个笼子挤，至少挤“除完往上取整”个。容斥：加了又减，减了又加。交换礼物没人抽到自己，约 37%。</div>
+    <div><i>第二层带走</i>鸽笼题的关键是设计笼子；容斥补集形式算错排 n!∑(−1)ᵏ/k!、φ(n) = n∏(1 − 1/p)、满射 ∑(−1)ᵏC(n,k)(n − k)ᵐ。</div>
+    <div><i>第三层带走</i>六个人里必有三人互相认识或互相不认识；R(5, 5) 到 2024 年才缩到 43 到 46；容斥推广成默比乌斯反演。</div>
+  </div>
+</section>

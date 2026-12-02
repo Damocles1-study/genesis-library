@@ -1,0 +1,200 @@
+<section class="chap" id="c14" data-vol="卷四 · 密">
+  <div class="chead">
+    <div class="big">密</div>
+    <div>
+      <div class="no">卷四 · 第十四章</div>
+      <h2>素数和 RSA</h2>
+      <dl><dt>讲什么</dt><dd>质数是整数的积木；筛法；质数有无穷多个；乘起来容易、拆开难；费马小定理和欧拉定理；怎样判断一个大数是不是质数；RSA：公开的锁、私藏的钥匙；数字签名</dd><dt>装置</dt><dd>埃拉托斯特尼筛；迷你 RSA</dd></dl>
+      <div class="crs" data-c="离散 网络"></div>
+      <div class="lvs"><a data-l="1" href="#c14-1">第一层 · 40 分钟</a><a data-l="2" href="#c14-2">第二层 · 65 分钟</a><a data-l="3" href="#c14-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>排行榜的分数存在我电脑上一个文件里。豆子说他改一下数字，就能变成第一名。</span></div>
+    <div class="l"><i class="j">舅</i><span>那就给存档签个名。签名用的是两个很大的质数：把它们乘起来谁都会，从乘积拆回去，全世界的电脑一起算也要几百万年。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出什么是质数，用筛法找出 100 以内的质数，讲出为什么质数有无穷多个。</li>
+      <li><span class="lg lg1">一</span>用“公开的锁、私藏的钥匙”讲清楚公钥加密和签名，用小数字做一次 RSA。</li>
+      <li><span class="lg lg2">二</span>用费马小定理和欧拉定理算大数的余数，证明 RSA 解密是对的，说出米勒-拉宾为什么可靠。</li>
+      <li><span class="lg lg2">二</span>说出教科书 RSA 的几个毛病，为什么真实系统要填充、要先散列再签名。</li>
+      <li><span class="lg lg3">三</span>说出 RSA 的历史、因数分解的世界纪录、量子计算的威胁和后量子密码。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c14-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十三章的第一层</span><span class="tm">约 40 分钟</span></div>
+    <div class="lyb">
+      <h3>整数的积木</h3>
+      <p>一个大于 1 的整数，如果只能被 1 和它自己整除，就叫<b>质数</b>（也叫素数）：2、3、5、7、11、13……其余的叫合数，都能拆成质数相乘：12 = 2 × 2 × 3，2026 = 2 × 1013。质数就像积木，每个整数都由它们搭成，而且搭法只有一种（第十二章讲过的算术基本定理）。</p>
+      <h3>筛子</h3>
+      <p>怎样找出 100 以内所有的质数？两千多年前，希腊的埃拉托斯特尼想了个办法：把 2 到 100 写下来；2 是质数，划掉 2 的所有倍数；剩下最小的 3 是质数，划掉 3 的倍数；再下一个没被划掉的 5……留下来的就都是质数。像用筛子筛沙子，叫<b>筛法</b>。</p>
+      <div class="fig" id="sieveFig">
+        <div class="fig-label">装置 · 第十四章 · 一</div>
+        <h4>埃拉托斯特尼筛</h4>
+        <p class="how">点“筛一次”，用下一个质数去划掉它的倍数（同一种颜色）。注意：划到 11 的时候，已经没有新的可划了。为什么？</p>
+        <div class="row"><button class="btn pri" data-x="step">筛一次</button><button class="btn" data-x="all">全部筛完</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 290" role="img" aria-label="1 到 120 的筛子"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>质数没有尽头</h3>
+      <p>质数会不会到某个数就用完了？欧几里得用反证法说明了：不会。假装质数只有有限几个，把它们全部乘起来再加 1，得到一个新数。这个新数除以任何一个已知的质数都余 1，除不尽；可它总要拆成质数相乘，那就一定有一个质数不在我们的名单里。矛盾！所以质数有无穷多个。</p>
+
+      <h3>乘起来容易，拆开难</h3>
+      <p>61 × 53 = 3233，心算一下就出来了。可如果只告诉你 3233，问它是哪两个质数乘出来的，你就得一个个去试。数再大一点，难度天差地别：两个三百位的质数，电脑一眨眼就能乘出来；而从六百位的乘积拆回去，以今天的电脑和算法，是做不到的。这种“一个方向容易、反过来很难”的事，就是密码的根基。</p>
+
+      <h3>公开的锁，私藏的钥匙</h3>
+      <p>想象你做了很多把一模一样的挂锁，敞开着放在门口，谁都可以拿。朋友要给你寄秘密，就把信放进箱子，用你的锁“咔嗒”锁上寄出。路上谁截到了都打不开，只有你有钥匙。这就是<b>公钥加密</b>：锁（公钥）随便给，钥匙（私钥）自己藏好。1977 年发明的 <b>RSA</b> 就是这样一把用数学做的锁，它的钥匙藏在“拆开那个大数”里。</p>
+      <p>反过来用就是<b>签名</b>：你用只有自己有的私钥在存档上“盖个章”，谁都可以用你公开的公钥验一验这个章是不是你盖的。存档被改了一个字，章就对不上了。主线第 14 步就是这样防住了把“93 秒”改成“9 秒”的作弊。</p>
+      <div class="fig" id="rsaFig">
+        <div class="fig-label">装置 · 第十四章 · 二</div>
+        <h4>迷你 RSA</h4>
+        <p class="how">挑两个小质数 <i>p</i>、<i>q</i>，电脑算出公钥 (<i>n</i>, <i>e</i>) 和私钥 <i>d</i>。输入一个比 <i>n</i> 小的数当“信”，点“用公钥加密”，再点“用私钥解密”，看它变回来。真的 RSA 用几百位的质数，这里只用两位数，方便看清每一步。</p>
+        <div class="row"><span><i>p</i> =</span><select data-k="p"></select><span><i>q</i> =</span><select data-k="q"></select></div>
+        <div class="kv" data-k="keys"></div>
+        <div class="row"><span>信（一个数）：</span><input class="tx" type="number" data-k="m" value="7" style="max-width:8rem" aria-label="明文"><button class="btn pri" data-x="enc">用公钥加密</button><button class="btn" data-x="dec">用私钥解密</button></div>
+        <div class="eq" data-k="work" style="white-space:normal"></div>
+        <div class="say"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《包》第二十六章讲过：浏览器地址栏的小锁头、HTTPS 握手里的证书，背后就是公钥密码。那一章讲“怎么用”，这一章讲“为什么锁得住”。</p>
+      </div>
+      <div class="task" data-id="math-t14a">
+        <div class="th"><b>筛一筛，拆一拆</b></div>
+        <div class="tb"><p>（1）在纸上画一张 1 到 50 的表，自己筛一遍，数一数有几个质数。（2）请家里人随便挑两个 20 以内的质数相乘，只告诉你乘积，你来拆。再试两个 100 以内的。感觉一下“拆开”比“乘起来”难多少。</p></div>
+      </div>
+      <div class="pass" data-id="math-q14a">
+        <div class="qq" data-a="1"><p>下面哪个是质数？</p><ol><li>21</li><li>23</li><li>27</li></ol><p class="ex">21 = 3 × 7，27 = 3 × 9。</p></div>
+        <div class="qq" data-in="25"><p>100 以内有几个质数？</p><p class="ex">25 个（用筛子装置可以数）。</p></div>
+        <div class="qq" data-a="0"><p>欧几里得证明质数有无穷多个，用的是？</p><ol><li>反证法：全部乘起来加 1</li><li>一个个数到很大</li><li>画图</li></ol><p class="ex">新数不能被名单上任何一个质数整除。</p></div>
+        <div class="qq" data-a="2"><p>公钥加密里，哪一样要自己藏好？</p><ol><li>公钥</li><li>密文</li><li>私钥</li></ol><p class="ex">锁随便给，钥匙自己藏。</p></div>
+        <div class="qq" data-a="1"><p>RSA 为什么锁得住？</p><ol><li>因为质数很少</li><li>两个大质数乘起来容易，从乘积拆回去很难</li><li>因为电脑不会做除法</li></ol><p class="ex">一个方向容易，反过来很难。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c14-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照离散数学 · 数论应用；计算机网络 · 网络安全</span><span class="tm">约 65 分钟</span><span class="sum">质数定理和筛法的复杂度；费马小定理和欧拉定理；卡迈克尔数；米勒-拉宾；RSA 的生成、加解密和正确性证明；教科书 RSA 的毛病；先散列再签名；迪菲-赫尔曼和离散对数。</span></div>
+    <div class="lyb">
+      <h3>质数有多少</h3>
+      <p><b>质数定理</b>：不超过 <i>n</i> 的质数个数 π(<i>n</i>) ≈ <i>n</i>/ln <i>n</i>（主线第 14 步：10 万以内 9592 个，估计 8686 个，比值随 <i>n</i> 增大趋于 1）。所以在 <i>n</i> 附近随便挑一个奇数，是质数的机会约 2/ln <i>n</i>：找一个 1024 位的质数，平均试几百个随机奇数就够了。筛法的复杂度是 O(<i>n</i> log log <i>n</i>)：用质数 <i>p</i> 划掉 <i>n</i>/<i>p</i> 个数，∑ 1/<i>p</i> ≈ ln ln <i>n</i>。只要用到 √<i>n</i> 以内的质数：合数 <i>m</i> ≤ <i>n</i> 一定有不超过 √<i>m</i> 的质因数（这就是装置里“到 11 就没有新的可划了”的原因，11² = 121 &gt; 120）。</p>
+
+      <h3>费马和欧拉</h3>
+      <ul class="plain">
+        <li><b>费马小定理</b>：<i>p</i> 是质数、<i>p</i> ∤ <i>a</i>，则 <i>a</i><sup><i>p</i>−1</sup> ≡ 1 (mod <i>p</i>)。证明：<i>a</i>, 2<i>a</i>, …, (<i>p</i> − 1)<i>a</i> 模 <i>p</i> 两两不同、又都不为 0，所以正好是 1, …, <i>p</i> − 1 换了个顺序；全部乘起来得 <i>a</i><sup><i>p</i>−1</sup>(<i>p</i> − 1)! ≡ (<i>p</i> − 1)!，约掉（它和 <i>p</i> 互质）。</li>
+        <li><b>欧拉定理</b>：gcd(<i>a</i>, <i>n</i>) = 1，则 <i>a</i><sup>φ(<i>n</i>)</sup> ≡ 1 (mod <i>n</i>)。φ(<i>n</i>) 是第九章的欧拉函数，φ(<i>pq</i>) = (<i>p</i> − 1)(<i>q</i> − 1)。证明同上，只是把 1..<i>p</i> − 1 换成和 <i>n</i> 互质的那 φ(<i>n</i>) 个数。</li>
+        <li>用来降幂：<i>a<sup>k</sup></i> ≡ <i>a</i><sup><i>k</i> mod φ(<i>n</i>)</sup>（gcd(<i>a</i>, <i>n</i>) = 1 时）。上一章的 3<sup>100</sup> mod 7 就是这样。</li>
+      </ul>
+
+      <h3>判断质数</h3>
+      <p>费马小定理的逆命题不成立：2<sup>340</sup> ≡ 1 (mod 341)，可 341 = 11 × 31。更糟的是<b>卡迈克尔数</b>（最小的是 561 = 3 × 11 × 17）：对所有和它互质的 <i>a</i> 都满足 <i>a</i><sup><i>n</i>−1</sup> ≡ 1，费马测试永远识不破。<b>米勒-拉宾测试</b>多查一件事：质数模下 1 的平方根只有 ±1。把 <i>n</i> − 1 写成 2<sup><i>s</i></sup><i>d</i>，看 <i>a<sup>d</sup></i>, <i>a</i><sup>2<i>d</i></sup>, …，如果出现“不是 ±1 的数平方后变成 1”，或者最后不是 1，<i>n</i> 一定是合数。可以证明：合数通过一轮随机底数测试的概率不超过 1/4，测 20 轮出错概率小于 10<sup>−12</sup>（主线第 14 步的 <code>miller_rabin</code>）。</p>
+
+      <h3>RSA</h3>
+      <ol class="plain">
+        <li>选两个大质数 <i>p</i>、<i>q</i>，<i>n</i> = <i>pq</i>，φ = (<i>p</i> − 1)(<i>q</i> − 1)。</li>
+        <li>选 <i>e</i> 与 φ 互质（常用 65537），求 <i>d</i> = <i>e</i><sup>−1</sup> mod φ（扩展欧几里得）。</li>
+        <li>公钥 (<i>n</i>, <i>e</i>)，私钥 <i>d</i>（<i>p</i>、<i>q</i>、φ 也要保密或销毁）。</li>
+        <li>加密 <i>c</i> = <i>m<sup>e</sup></i> mod <i>n</i>，解密 <i>m</i> = <i>c<sup>d</sup></i> mod <i>n</i>。签名 <i>s</i> = <i>h</i>(<i>M</i>)<sup><i>d</i></sup> mod <i>n</i>，验证 <i>s<sup>e</sup></i> ≡ <i>h</i>(<i>M</i>)。</li>
+      </ol>
+      <p><b>正确性</b>：<i>ed</i> = 1 + <i>k</i>φ。若 gcd(<i>m</i>, <i>n</i>) = 1，由欧拉定理 <i>m<sup>ed</sup></i> = <i>m</i> · (<i>m</i><sup>φ</sup>)<sup><i>k</i></sup> ≡ <i>m</i>。若 <i>m</i> 是 <i>p</i> 的倍数，分别看模 <i>p</i>（两边都是 0）和模 <i>q</i>（费马小定理），再用中国剩余定理合起来，仍然成立。<b>安全性</b>依赖“从 <i>n</i> 求出 <i>p</i>、<i>q</i>（或 φ、或 <i>d</i>）很难”：会分解 <i>n</i> 就能算 φ 和 <i>d</i>。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p><i>p</i> = 11，<i>q</i> = 13，<i>e</i> = 7。（1）求 <i>n</i>、φ、<i>d</i>。（2）加密 <i>m</i> = 9。（3）为什么 <i>e</i> 不能取 5？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）<i>n</i> = 143，φ = 120。求 7<i>d</i> ≡ 1 (mod 120)：120 = 17 × 7 + 1，所以 7 × (−17) ≡ 1，<i>d</i> = 103（7 × 103 = 721 = 6 × 120 + 1）。</p>
+          <p>（2）9<sup>2</sup> = 81，9<sup>4</sup> = 81² = 6561 ≡ 126，9<sup>7</sup> = 9<sup>4</sup> · 9<sup>2</sup> · 9 ≡ 126 × 81 × 9 ≡ 53 × 9 = 477 ≡ 48 (mod 143)。密文 48，解密 48<sup>103</sup> mod 143 = 9（用 Python 的 <code>pow(48, 103, 143)</code> 验算）。</p>
+          <p>（3）gcd(5, 120) = 5 ≠ 1，<i>e</i> 在模 φ 下没有逆元，求不出 <i>d</i>。</p>
+        </div></details>
+      </div>
+      <h3>教科书 RSA 的毛病</h3>
+      <ul class="plain">
+        <li><b>确定性</b>：同一条消息每次加密都一样，攻击者可以“猜一个、加密、比一比”（比如明文只有“是”和“否”两种）。</li>
+        <li><b>可乘性</b>：(<i>m</i>₁<sup><i>e</i></sup>)(<i>m</i>₂<sup><i>e</i></sup>) = (<i>m</i>₁<i>m</i>₂)<sup><i>e</i></sup>，不用私钥就能把密文“揉”成另一条消息的密文。</li>
+        <li><i>e</i> = 3、<i>m</i> 很小时，<i>m</i>³ &lt; <i>n</i>，密文直接开立方就是明文；同一消息发给三个人还能用中国剩余定理还原（主线第 14 步的第二层任务）。</li>
+      </ul>
+      <p>所以真实系统加密前要做随机<b>填充</b>（RSA-OAEP），签名前先<b>散列</b>再按标准格式填充（RSA-PSS），密钥至少 2048 位。今天的 TLS 1.3 里，交换密钥主要靠椭圆曲线上的迪菲-赫尔曼，RSA 多用在证书签名上（《包》<a href="../net/four.html#c26">第二十六章</a>）。<b>迪菲-赫尔曼</b>的难题是<b>离散对数</b>：给 <i>g</i>、<i>p</i> 和 <i>g<sup>x</sup></i> mod <i>p</i>，求 <i>x</i>。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：一分钟的 RSA</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">p, q, e = 11, 13, 7
+n, phi = p * q, (p - 1) * (q - 1)
+d = pow(e, -1, phi)
+c = pow(9, e, n); print(n, d, c, pow(c, d, n))</pre>
+<pre class="sh">% openssl genrsa 2048 2&gt;/dev/null | openssl rsa -text -noout | head -5</pre>
+          <p>第二个框在终端里（不是 Python）运行：macOS 自带的 openssl（LibreSSL）生成一把真的 2048 位钥匙，打印出 modulus（<i>n</i>）、publicExponent（<i>e</i>，通常是 65537）、privateExponent（<i>d</i>）、prime1、prime2。看看那两个质数有多长。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>同事生成 RSA 密钥时，为了“快”，让 <i>q</i> 取 <i>p</i> 之后的下一个质数。这有什么问题？</p>
+        <details><summary>看要点</summary><div><p><i>p</i>、<i>q</i> 太接近时，<i>n</i> = ((<i>p</i> + <i>q</i>)/2)² − ((<i>q</i> − <i>p</i>)/2)²，(<i>q</i> − <i>p</i>)/2 很小，从 ⌈√<i>n</i>⌉ 往上试几步就能找到 <i>a</i>² − <i>n</i> 是完全平方数，<i>n</i> 立刻被分解（费马分解法）。还要提到：随机数必须来自密码学安全的生成器（上一章第三层）；多把密钥共用一个质数也会被批量算 gcd 攻破（2012 年有研究者对网上公开的大量 RSA 公钥两两求 gcd，真的分解出了不少）。</p></div></details>
+      </div>
+      <div class="pass" data-id="math-q14b">
+        <div class="qq" data-in="103"><p>p = 11，q = 13，e = 7，私钥 d 是？</p><p class="ex">7 × 103 = 721 ≡ 1 (mod 120)。</p></div>
+        <div class="qq" data-a="2"><p>561 能骗过费马测试，因为它是？</p><ol><li>质数</li><li>梅森数</li><li>卡迈克尔数</li></ol><p class="ex">对所有互质的底数都满足 aⁿ⁻¹ ≡ 1。</p></div>
+        <div class="qq" data-in="1"><p>3¹⁰⁰ ≡ ? (mod 101)</p><p class="ex">101 是质数，费马小定理。</p></div>
+        <div class="qq" data-a="0"><p>教科书 RSA 为什么不安全？</p><ol><li>确定性、可乘，要随机填充</li><li>质数太大</li><li>解密太慢</li></ol><p class="ex">真实系统用 OAEP、PSS。</p></div>
+        <div class="qq" data-a="1"><p>迪菲-赫尔曼依赖的难题是？</p><ol><li>大数分解</li><li>离散对数</li><li>停机问题</li></ol><p class="ex">从 gˣ mod p 求 x。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c14-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">RSA 的发明、分解的纪录、量子威胁</span><span class="tm">约 20 分钟</span><span class="sum">1976 年迪菲和赫尔曼、1977 年 RSA，以及早几年在英国情报机构里已经被想到的事；RSA-129 和 RSA-250；质数判定在 2002 年被证明是多项式时间的；肖尔算法和后量子密码；最大的已知质数。</span></div>
+    <div class="lyb">
+      <h3>谁先想到的</h3>
+      <p>1976 年，迪菲和赫尔曼发表论文，提出公钥密码的想法和一种密钥交换方法。1977 年，麻省理工学院的里维斯特、沙米尔和阿德曼找到了一种能加密也能签名的实现，就是用他们姓氏首字母命名的 RSA。1997 年英国政府解密的档案显示，英国政府通信总部的埃利斯在 1970 年前后就提出了“非秘密加密”的想法，科克斯在 1973 年想出了和 RSA 本质相同的方案，但当时只能保密。</p>
+      <div class="story"><h5>四亿亿年还是十七年</h5><p>1977 年，加德纳在《科学美国人》的专栏里介绍 RSA，附了一段用 129 位十进制数 <i>n</i> 加密的密文，悬赏 100 美元。文章里引用的估计是：以当时的方法，分解它要约 4 × 10<sup>16</sup> 年（四亿亿年）。1994 年，六百多名志愿者用分布在网上的约一千六百台电脑，花了约八个月把它分解了，密文是一句俏皮话。算法的进步（二次筛法、数域筛法）比电脑的进步贡献更大。2020 年，研究者用数域筛法分解了 250 位十进制数（829 位二进制）的 RSA-250。今天推荐的 2048 位 RSA，仍远在可分解的范围之外。</p></div>
+      <h3>判定和分解不一样难</h3>
+      <p>“一个数是不是质数”和“它的因数是什么”是两个问题。2002 年，印度理工学院的阿格拉沃尔和他的两个本科生卡亚尔、萨克塞纳证明了质数判定有确定性的多项式时间算法（AKS），证明简短得让人吃惊；实践中仍然用更快的米勒-拉宾。分解则至今没有已知的多项式时间经典算法。</p>
+      <p>1994 年，肖尔证明了量子计算机能在多项式时间内分解大数和求离散对数。一旦有了足够大、足够稳定的量子计算机，RSA 和迪菲-赫尔曼都会被攻破。美国国家标准与技术研究院 2024 年发布了第一批后量子密码标准（比如基于格的 ML-KEM），它们依赖的是另一类被认为连量子计算机也难解的问题。“现在截获、将来解密”的担心，让很多系统已经开始迁移。</p>
+      <p>最大的已知质数几乎都是梅森质数 2<sup><i>p</i></sup> − 1，因为对它们有特别快的检验方法（卢卡斯-莱默测试）。2024 年 10 月，网格计算项目 GIMPS 宣布发现 2<sup>136279841</sup> − 1 是质数，它有四千一百多万位。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>W. Diffie, M. Hellman, “New Directions in Cryptography”, 1976；R. Rivest, A. Shamir, L. Adleman, “A Method for Obtaining Digital Signatures and Public-Key Cryptosystems”, <i>CACM</i>, 1978。</li>
+          <li>M. Agrawal, N. Kayal, N. Saxena, “PRIMES is in P”, <i>Annals of Mathematics</i>, 2004。</li>
+          <li>P. W. Shor, “Algorithms for Quantum Computation: Discrete Logarithms and Factoring”, 1994。</li>
+          <li>NIST FIPS 203（ML-KEM，2024）；S. Singh,《密码故事》（The Code Book）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q14c">
+        <div class="qq" data-a="1"><p>RSA-129 是怎样被分解的？</p><ol><li>一台超级计算机一个晚上</li><li>六百多名志愿者用约一千六百台电脑，约八个月</li><li>至今没有被分解</li></ol><p class="ex">1994 年，算法进步是关键。</p></div>
+        <div class="qq" data-a="0"><p>AKS 算法证明了什么？</p><ol><li>质数判定可以在多项式时间内确定地完成</li><li>分解是容易的</li><li>RSA 不安全</li></ol><p class="ex">判定和分解不一样难。</p></div>
+        <div class="qq" data-a="2"><p>肖尔算法威胁的是？</p><ol><li>只有对称加密</li><li>散列函数</li><li>RSA 和迪菲-赫尔曼（大数分解和离散对数）</li></ol><p class="ex">所以有了后量子密码。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="14">
+    <div class="mh"><b>主线 · 第 14 步</b><span>签名的存档</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>筛法、费马测试和卡迈克尔数、米勒-拉宾、欧拉函数、玩具 RSA、给存档签名</i></p>
+      <p><code>sieve</code> 划掉每个质数的倍数，10 万以内 9592 个质数。561 骗过了费马测试，米勒-拉宾识破了它。<code>rsa_keys</code> 生成两个 64 位质数，n 有 127 位；公钥加密“团团”，私钥解开。<code>sign</code> 先用 SHA-256 把存档压成一个数，再用私钥签；有人把通关时间从 93 秒改成 9 秒，<code>verify</code> 立刻发现签名对不上。真正的程序要用 2048 位以上的钥匙和带填充的标准做法。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>用中国剩余定理加速解密（分别模 p 和 q 算，再合起来），量一量快多少；构造一个“教科书 RSA 没有填充”的攻击：同一条消息发给三个 e = 3 的人，用中国剩余定理和开立方还原明文；查一查 Python 的 <code>hmac</code> 模块，比较“签名”和“消息认证码”各适合什么场合。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>质数 <span class="en" data-say="prime number">prime</span></b>只能被 1 和自己整除的大于 1 的整数。</div>
+    <div data-l="1"><b>筛法 <span class="en" data-say="sieve of Eratosthenes">sieve</span></b>划掉每个质数的倍数，剩下的都是质数。</div>
+    <div data-l="1"><b>公钥 <span class="en" data-say="public key">public key</span></b>公开的“锁”，谁都能用来加密或验签。</div>
+    <div data-l="1"><b>私钥 <span class="en" data-say="private key">private key</span></b>自己藏好的“钥匙”，用来解密或签名。</div>
+    <div data-l="2"><b>费马小定理 <span class="en" data-say="Fermat's little theorem">Fermat's little theorem</span></b>aᵖ⁻¹ ≡ 1 (mod p)。</div>
+    <div data-l="2"><b>数字签名 <span class="en" data-say="digital signature">digital signature</span></b>私钥签、公钥验。</div>
+    <div data-l="2"><b>离散对数 <span class="en" data-say="discrete logarithm">discrete logarithm</span></b>已知 gˣ mod p，求 x。</div>
+    <div data-l="3"><b>后量子密码 <span class="en" data-say="post-quantum cryptography">post-quantum</span></b>量子计算机也被认为难以攻破的密码。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>质数是整数的积木，筛子筛得出来，而且没有尽头。两个大质数乘起来容易、拆开难：锁公开，钥匙藏好；签名反过来用。</div>
+    <div><i>第二层带走</i>π(n) ≈ n/ln n；费马、欧拉定理降幂；卡迈克尔数骗过费马，米勒-拉宾每轮出错 ≤ 1/4；RSA：d = e⁻¹ mod φ，正确性靠欧拉定理加 CRT；真实系统要填充、要先散列。</div>
+    <div><i>第三层带走</i>RSA 1977 年公开，英国情报机构更早想到；分解纪录到了 829 位；量子计算机会打破它，后量子标准 2024 年发布。</div>
+  </div>
+</section>

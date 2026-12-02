@@ -1,0 +1,202 @@
+<section class="chap" id="c12" data-vol="卷四 · 数论">
+  <div class="vol-h">
+    <div class="k">卷四 · 数论</div>
+    <h2>整数的秘密</h2>
+    <p>数论研究整数：整除、余数、质数。很长时间里它被当成“最纯粹、最没用”的数学；后来人们发现，网上的每一次加密、每一个散列表、每一个随机数生成器，都靠它。这一卷三章：整除和最大公约数，同余，素数和 RSA。</p>
+  </div>
+  <div class="chead">
+    <div class="big">除</div>
+    <div>
+      <div class="no">卷四 · 第十二章</div>
+      <h2>整除和最大公约数</h2>
+      <dl><dt>讲什么</dt><dd>整除、约数和倍数；最大公约数和最小公倍数；辗转相除（欧几里得算法）；两只水桶量水；扩展欧几里得和贝祖等式；不定方程；算术基本定理</dd><dt>装置</dt><dd>辗转相除；两只水桶</dd></dl>
+      <div class="crs" data-c="离散"></div>
+      <div class="lvs"><a data-l="1" href="#c12-1">第一层 · 35 分钟</a><a data-l="2" href="#c12-2">第二层 · 55 分钟</a><a data-l="3" href="#c12-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我只有一个 3 升的桶和一个 5 升的桶，要量出 4 升水去浇树。桶上又没有刻度！</span></div>
+    <div class="l"><i class="j">舅</i><span>能量出来。而且两千多年前的人就知道：能量出哪些数，只和 3 与 5 的“最大公约数”有关。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>求两个数的最大公约数和最小公倍数，用辗转相除法算得很快。</li>
+      <li><span class="lg lg1">一</span>用两只没有刻度的桶量出想要的水，说出什么时候量不出来。</li>
+      <li><span class="lg lg2">二</span>证明欧几里得算法的正确性和复杂度，用扩展欧几里得求贝祖系数、解线性不定方程。</li>
+      <li><span class="lg lg3">三</span>说出欧几里得算法的历史、更相减损术、二进制 GCD 和连分数。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c12-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：除法和余数</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>分得完吗</h3>
+      <p>12 颗糖平均分给 3 个人，每人 4 颗，正好分完：说 3 <b>整除</b> 12，3 是 12 的<b>约数</b>，12 是 3 的<b>倍数</b>。12 的约数有 1、2、3、4、6、12。</p>
+      <p>两个数共同的约数里最大的那个，叫<b>最大公约数</b>。12 和 18 的公约数有 1、2、3、6，最大的是 6。共同的倍数里最小的那个，叫<b>最小公倍数</b>：12 和 18 是 36。</p>
+      <ul class="plain">
+        <li>一块 24 × 36 的地板，要铺成同样大小的正方形瓷砖、正好铺满，瓷砖最大边长多少？24 和 36 的最大公约数 12。</li>
+        <li>两只团团在两条路上巡逻，一只 6 步走一圈、一只 10 步走一圈，同时从起点出发，几步后又同时回到起点？6 和 10 的最小公倍数 30。</li>
+      </ul>
+
+      <h3>辗转相除</h3>
+      <p>数大了，一个一个找约数太慢。两千三百年前，古希腊的欧几里得在书里写下了一个办法：<b>大数除以小数，用余数代替大数，一直除到余数是 0</b>。最后那个除数就是最大公约数。</p>
+      <div class="eq">gcd(1071, 462)：1071 = 2 × 462 + 147 → 462 = 3 × 147 + 21 → 147 = 7 × 21 + 0　→ 答案 21</div>
+      <p>为什么对？能同时整除 1071 和 462 的数，一定也整除 1071 − 2 × 462 = 147；反过来，能整除 462 和 147 的数，也整除 1071。所以 (1071, 462) 和 (462, 147) 的公约数完全一样。数越换越小，最后一定停下来。用长方形看更直观：</p>
+      <div class="fig" id="euclidFig">
+        <div class="fig-label">装置 · 第十二章 · 一</div>
+        <h4>辗转相除</h4>
+        <p class="how">一个 <i>a</i> × <i>b</i> 的长方形，不停地切下最大的正方形。最后剩下的那个能把前面所有正方形都铺满的小正方形，边长就是最大公约数。拖滑块换两个数。</p>
+        <label class="lab"><i>a</i>：<b id="euAO"></b></label><input type="range" id="euA" min="1" max="60" step="1" value="36">
+        <label class="lab"><i>b</i>：<b id="euBO"></b></label><input type="range" id="euB" min="1" max="60" step="1" value="24">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 330" role="img" aria-label="用正方形切长方形"></svg></div>
+        <div class="eq" data-k="steps" style="white-space:normal"></div>
+        <div class="say"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《一块一块》第八部算过“平分”：把一堆东西分成几份正好分完，就是在找约数。中国古代的《九章算术》也有一个求最大公约数的办法，叫“更相减损术”：大数减小数，一直减到两数相等。它和辗转相除是一回事，只是把“除”拆成了好几次“减”。</p>
+      </div>
+
+      <h3>两只水桶</h3>
+      <p>3 升的桶和 5 升的桶，能做的事只有六种：装满 3 升桶、装满 5 升桶、倒空 3 升桶、倒空 5 升桶、把 3 升桶倒进 5 升桶（倒满为止）、把 5 升桶倒进 3 升桶。下面的装置让你自己试。</p>
+      <div class="fig" id="jugFig">
+        <div class="fig-label">装置 · 第十二章 · 二</div>
+        <h4>两只水桶</h4>
+        <p class="how">选两只桶和目标。点下面的按钮倒水，哪只桶里正好是目标的量就成功了。卡住了点“提示一步”（电脑把所有状态都试一遍，找到最少的步数）。试试 6 升和 9 升的桶量 4 升。</p>
+        <div class="row" data-k="pick"></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 220" role="img" aria-label="两只水桶"></svg></div>
+        <div class="row" data-k="ops"></div>
+        <div class="say"></div>
+      </div>
+      <p>你会发现：3 升和 5 升能量出 1 到 8 的每一个整数；6 升和 9 升却只能量出 3、6、9……因为不管怎样倒，桶里的水永远是 6 和 9 的公约数 3 的倍数。<b>能量出的，正好是最大公约数的倍数。</b></p>
+      <div class="task" data-id="math-t12a">
+        <div class="th"><b>算一算，量一量</b></div>
+        <div class="tb"><p>（1）用辗转相除求 84 和 60 的最大公约数，写出每一步。（2）找两个空瓶子，在一个上面画线标出“3 份”、另一个标出“5 份”（或者就用装置），量出 4 份水，记下你的步骤。</p></div>
+      </div>
+      <div class="pass" data-id="math-q12a">
+        <div class="qq" data-in="6"><p>12 和 18 的最大公约数是？</p><p class="ex">公约数 1、2、3、6，最大是 6。</p></div>
+        <div class="qq" data-in="36"><p>12 和 18 的最小公倍数是？</p><p class="ex">12 × 18 ÷ 6 = 36。</p></div>
+        <div class="qq" data-in="12"><p>用辗转相除：84 = 1 × 60 + 24，60 = 2 × 24 + 12，24 = 2 × 12 + 0。84 和 60 的最大公约数是？</p><p class="ex">最后那个除数 12。</p></div>
+        <div class="qq" data-a="1"><p>6 升和 9 升的桶能量出 4 升吗？</p><ol><li>能</li><li>不能，能量出的都是 3 的倍数</li><li>要再加一只桶才知道</li></ol><p class="ex">最大公约数是 3。</p></div>
+        <div class="qq" data-in="30"><p>一只团团 6 步一圈，一只 10 步一圈，几步后同时回到起点？</p><p class="ex">最小公倍数 30。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c12-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照离散数学 · 初等数论</span><span class="tm">约 55 分钟</span><span class="sum">整除的性质和带余除法；gcd(a, b) = gcd(b, a mod b) 的证明；欧几里得算法的步数；贝祖等式和扩展欧几里得；线性不定方程的通解；算术基本定理；gcd × lcm = ab。</span></div>
+    <div class="lyb">
+      <h3>定义和性质</h3>
+      <ul class="plain">
+        <li><i>a</i> | <i>b</i>（<i>a</i> 整除 <i>b</i>）⇔ ∃<i>k</i> ∈ ℤ，<i>b</i> = <i>ka</i>。若 <i>a</i> | <i>b</i> 且 <i>a</i> | <i>c</i>，则 <i>a</i> | (<i>mb</i> + <i>nc</i>) 对任意整数 <i>m</i>、<i>n</i>。</li>
+        <li><b>带余除法</b>：对整数 <i>a</i> 和正整数 <i>b</i>，存在唯一的 <i>q</i>、<i>r</i>，使 <i>a</i> = <i>qb</i> + <i>r</i>，0 ≤ <i>r</i> &lt; <i>b</i>。<i>r</i> 写作 <i>a</i> mod <i>b</i>。</li>
+        <li><b>引理</b>：gcd(<i>a</i>, <i>b</i>) = gcd(<i>b</i>, <i>a</i> mod <i>b</i>)。证明：<i>a</i> mod <i>b</i> = <i>a</i> − <i>qb</i>，由上一条，<i>a</i>、<i>b</i> 的公约数都整除它；反过来 <i>a</i> = <i>qb</i> + <i>r</i>，<i>b</i>、<i>r</i> 的公约数都整除 <i>a</i>。两组公约数完全相同。</li>
+      </ul>
+      <p><b>步数</b>：每两步，较大的数至少减半（若 <i>r</i> = <i>a</i> mod <i>b</i>，<i>b</i> ≤ <i>a</i>/2 时 <i>r</i> &lt; <i>b</i> ≤ <i>a</i>/2；<i>b</i> &gt; <i>a</i>/2 时 <i>r</i> = <i>a</i> − <i>b</i> &lt; <i>a</i>/2），所以 O(log min(<i>a</i>, <i>b</i>)) 步。最坏的情况是相邻的斐波那契数（拉梅定理，主线第 12 步验证了 (144, 89) 走 10 步）。</p>
+
+      <h3>贝祖等式和扩展欧几里得</h3>
+      <p><b>贝祖等式</b>：对不全为 0 的整数 <i>a</i>、<i>b</i>，存在整数 <i>x</i>、<i>y</i> 使 <i>ax</i> + <i>by</i> = gcd(<i>a</i>, <i>b</i>)；而且 gcd 是所有形如 <i>ax</i> + <i>by</i> 的正整数里最小的。量水问题就是它：最后能量出的量都是 3<i>x</i> + 5<i>y</i>（装满几次、倒掉几次）。</p>
+      <p><b>扩展欧几里得</b>在辗转相除时顺便把 <i>x</i>、<i>y</i> 带出来。递归写法：若 <i>b</i> = 0，返回 (<i>a</i>, 1, 0)；否则设 <i>bx</i>′ + (<i>a</i> mod <i>b</i>)<i>y</i>′ = <i>g</i>，因为 <i>a</i> mod <i>b</i> = <i>a</i> − ⌊<i>a</i>/<i>b</i>⌋<i>b</i>，整理得 <i>x</i> = <i>y</i>′，<i>y</i> = <i>x</i>′ − ⌊<i>a</i>/<i>b</i>⌋<i>y</i>′（主线第 12 步的 <code>egcd</code>）。它是下一章求模逆元的工具，也是 RSA 求私钥的那一步。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）求 gcd(240, 46) 并写出贝祖系数。（2）15<i>x</i> + 21<i>y</i> = 9 有整数解吗？写出通解。（3）3<i>x</i> + 5<i>y</i> = 26 的非负整数解有哪些？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）240 = 5 × 46 + 10，46 = 4 × 10 + 6，10 = 1 × 6 + 4，6 = 1 × 4 + 2，4 = 2 × 2。gcd = 2。倒推：2 = 6 − 4 = 6 − (10 − 6) = 2 × 6 − 10 = 2(46 − 4 × 10) − 10 = 2 × 46 − 9 × 10 = 2 × 46 − 9(240 − 5 × 46) = 47 × 46 − 9 × 240。所以 <i>x</i> = −9，<i>y</i> = 47（和主线第 12 步的输出一致）。</p>
+          <p>（2）gcd(15, 21) = 3 | 9，有解。15 × 3 + 21 × (−2) = 3，乘 3 得特解 (9, −6)。通解 <i>x</i> = 9 + 7<i>t</i>，<i>y</i> = −6 − 5<i>t</i>（7 = 21/3，5 = 15/3）。</p>
+          <p>（3）<i>y</i> 从 0 试到 5：26 − 5<i>y</i> 要被 3 整除，<i>y</i> = 1（<i>x</i> = 7）、<i>y</i> = 4（<i>x</i> = 2）。</p>
+        </div></details>
+      </div>
+      <p>一般地，<b>线性不定方程</b> <i>ax</i> + <i>by</i> = <i>c</i> 有整数解 ⇔ gcd(<i>a</i>, <i>b</i>) | <i>c</i>；若 (<i>x</i>₀, <i>y</i>₀) 是一个解、<i>g</i> = gcd，通解是 <i>x</i> = <i>x</i>₀ + (<i>b</i>/<i>g</i>)<i>t</i>，<i>y</i> = <i>y</i>₀ − (<i>a</i>/<i>g</i>)<i>t</i>。</p>
+
+      <h3>算术基本定理</h3>
+      <p>每个大于 1 的整数都能写成质数的乘积，而且除了顺序以外写法唯一。存在性用强归纳（第三章）；唯一性要用<b>欧几里得引理</b>：质数 <i>p</i> | <i>ab</i> ⇒ <i>p</i> | <i>a</i> 或 <i>p</i> | <i>b</i>（证明：若 <i>p</i> ∤ <i>a</i>，则 gcd(<i>p</i>, <i>a</i>) = 1，由贝祖 <i>px</i> + <i>ay</i> = 1，乘 <i>b</i> 得 <i>pbx</i> + <i>aby</i> = <i>b</i>，左边两项都被 <i>p</i> 整除）。由分解式：gcd 取每个质数的较小指数，lcm 取较大指数，所以 gcd(<i>a</i>, <i>b</i>) · lcm(<i>a</i>, <i>b</i>) = <i>ab</i>。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：math.gcd 和三种写法</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">import math
+def gcd_sub(a, b):          # 更相减损：只做减法
+    while a != b:
+        a, b = (a - b, b) if a &gt; b else (a, b - a)
+    return a
+def gcd_bin(a, b):          # 二进制 GCD：只用移位和减法
+    if a == 0 or b == 0: return a | b
+    k = 0
+    while (a | b) &amp; 1 == 0: a &gt;&gt;= 1; b &gt;&gt;= 1; k += 1
+    while a &amp; 1 == 0: a &gt;&gt;= 1
+    while b:
+        while b &amp; 1 == 0: b &gt;&gt;= 1
+        if a &gt; b: a, b = b, a
+        b -= a
+    return a &lt;&lt; k
+print(math.gcd(1071, 462), gcd_sub(1071, 462), gcd_bin(1071, 462), math.lcm(12, 18))</pre>
+          <p><code>math.lcm</code> 要 Python 3.9。更相减损在两数相差很大时很慢（gcd(10⁹, 1) 要减十亿次），辗转相除一步就到。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>有容量 <i>x</i> 升和 <i>y</i> 升的两只桶，水无限，问能不能恰好得到 <i>z</i> 升（两只桶里的水加起来也算）。</p>
+        <details><summary>看要点</summary><div><p>能 ⇔ <i>z</i> ≤ <i>x</i> + <i>y</i> 且 gcd(<i>x</i>, <i>y</i>) | <i>z</i>（<i>z</i> = 0 时总能）。必要性：每一步操作后桶里的总水量都是 gcd 的倍数，也装不下超过 <i>x</i> + <i>y</i>。充分性：由贝祖等式构造。O(log) 时间。也可以写广度优先搜索（主线第 12 步的 <code>jugs</code>），但状态有 (<i>x</i> + 1)(<i>y</i> + 1) 个，桶很大时就慢了；面试时先说数学解法，再说搜索解法用来验证。</p></div></details>
+      </div>
+      <div class="pass" data-id="math-q12b">
+        <div class="qq" data-in="2"><p>gcd(240, 46) 是？</p><p class="ex">辗转相除最后的除数 2。</p></div>
+        <div class="qq" data-a="0"><p>15x + 21y = 10 有整数解吗？</p><ol><li>没有</li><li>有</li></ol><p class="ex">gcd = 3 不整除 10。</p></div>
+        <div class="qq" data-a="2"><p>欧几里得算法的步数是？</p><ol><li>O(n)</li><li>O(√n)</li><li>O(log n)</li></ol><p class="ex">每两步较大的数至少减半。</p></div>
+        <div class="qq" data-in="72"><p>gcd(a, b) = 6，ab = 432，lcm(a, b) 是？</p><p class="ex">432 ÷ 6 = 72。</p></div>
+        <div class="qq" data-a="1"><p>证明质因数分解唯一，关键用到的是？</p><ol><li>鸽笼原理</li><li>欧几里得引理：p | ab ⇒ p | a 或 p | b</li><li>容斥原理</li></ol><p class="ex">而它又靠贝祖等式。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c12-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">最古老的算法、连分数、日历</span><span class="tm">约 20 分钟</span><span class="sum">《几何原本》第七卷；高德纳说它是“所有算法的老祖宗”；斯坦因的二进制算法；连分数和闰年。</span></div>
+    <div class="lyb">
+      <h3>最古老的算法</h3>
+      <p>欧几里得的《几何原本》（约公元前 300 年）第七卷开头两个命题，就是辗转相除求最大公约数（他用的是线段的“反复相减”）。高德纳在《计算机程序设计艺术》里称它为“所有算法的老祖宗”，因为它是流传至今、仍在日常使用的最古老的非平凡算法。中国的《九章算术》“约分术”里的更相减损术，是独立的另一个版本。</p>
+      <p>1967 年斯坦因发表了二进制 GCD：只用移位、比较和减法，在没有快速除法的机器上更快。今天的密码库在处理几千位的大整数时，还会用它的各种改进版本。</p>
+      <div class="story"><h5>连分数和闰年</h5><p>辗转相除每一步的商排起来，就是一个数的连分数。一年约 365.2422 天：0.2422 = 1/(4 + 1/(7 + 1/(1 + …)))。只取到 4，就是“每 4 年闰一次”（儒略历）；取到 4 + 1/7，就是“29 年闰 7 次”；格里高利历“400 年闰 97 次”也是一个很好的近似。连分数截下来的分数，叫“最佳有理逼近”：分母不超过它的分数里，没有更接近的。（书房里《几点了》第十、十一章讲了闰月和改历的故事。）</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>欧几里得,《几何原本》第七卷，命题 1、2。</li>
+          <li>《九章算术》卷一“方田”约分术（公版古籍）。</li>
+          <li>D. E. Knuth,《计算机程序设计艺术》第 2 卷，4.5.2 节（最大公约数）。</li>
+          <li>J. Stein, “Computational Problems Associated with Racah Algebra”, 1967。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q12c">
+        <div class="qq" data-a="1"><p>辗转相除最早写在哪本书里？</p><ol><li>《九章算术》</li><li>欧几里得的《几何原本》</li><li>《算盘书》</li></ol><p class="ex">第七卷，约公元前 300 年。</p></div>
+        <div class="qq" data-a="0"><p>二进制 GCD 用什么代替除法？</p><ol><li>移位、比较和减法</li><li>乘法</li><li>查表</li></ol><p class="ex">斯坦因 1967 年。</p></div>
+        <div class="qq" data-a="2"><p>“4 年一闰”对应 0.2422 的连分数截到哪里？</p><ol><li>截到 7</li><li>截到 1</li><li>只取第一个 4</li></ol><p class="ex">1/4 = 0.25，稍多了一点，所以后来改历。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="12">
+    <div class="mh"><b>主线 · 第 12 步</b><span>两只水桶</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>欧几里得算法、扩展欧几里得、量水问题的广度优先、最小公倍数</i></p>
+      <p><code>gcd</code> 不断用余数代替较大的数；<code>egcd</code> 顺便算出 a·x + b·y = gcd 的 x、y（贝祖等式）。3 升和 5 升的桶，状态是 (a, b)，六种倒法，<code>jugs</code> 做广度优先：6 步量出 4 升。6 升和 9 升的桶量不出 4 升：能量出的都是 gcd = 3 的倍数。相邻的斐波那契数让欧几里得算法走得最慢。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 suan.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>证明欧几里得算法每两步至少让较大的数减半，所以步数是 O(log min(a, b))；用 <code>egcd</code> 求出量 4 升时“3 升桶装满几次、倒掉几次”，和广度优先的路线对照；写出 <code>lcm</code> 并处理三个数的情况。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>整除 <span class="en" data-say="divisible">divisible</span></b>除得正好，没有余数。</div>
+    <div data-l="1"><b>最大公约数 <span class="en" data-say="greatest common divisor">gcd</span></b>两个数共同的约数里最大的。</div>
+    <div data-l="1"><b>最小公倍数 <span class="en" data-say="least common multiple">lcm</span></b>两个数共同的倍数里最小的。</div>
+    <div data-l="1"><b>辗转相除 <span class="en" data-say="Euclidean algorithm">Euclidean algorithm</span></b>用余数代替大数，一直除到余数是 0。</div>
+    <div data-l="2"><b>贝祖等式 <span class="en" data-say="Bezout's identity">Bézout's identity</span></b>ax + by = gcd(a, b) 一定有整数解。</div>
+    <div data-l="2"><b>不定方程 <span class="en" data-say="Diophantine equation">Diophantine equation</span></b>只要整数解的方程。</div>
+    <div data-l="2"><b>算术基本定理 <span class="en" data-say="fundamental theorem of arithmetic">fundamental theorem</span></b>质因数分解存在而且唯一。</div>
+    <div data-l="3"><b>连分数 <span class="en" data-say="continued fraction">continued fraction</span></b>辗转相除的商排成的分数。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>最大公约数用辗转相除：大除以小，余数换大数，除到 0。两只桶能量出的，正好是最大公约数的倍数。</div>
+    <div><i>第二层带走</i>gcd(a, b) = gcd(b, a mod b)，O(log) 步；扩展欧几里得给出贝祖系数；ax + by = c 有解 ⇔ gcd | c，通解加减 b/g、a/g；gcd × lcm = ab。</div>
+    <div><i>第三层带走</i>辗转相除是仍在日常使用的最古老的算法；它的商就是连分数，闰年规则是一年长度的连分数逼近。</div>
+  </div>
+</section>

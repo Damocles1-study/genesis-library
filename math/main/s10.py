@@ -1,0 +1,1121 @@
+# 第 10 步（共 14 步）的完整代码：包含第 0—10 步
+# ---------- 第 0 步 · 算筹数字和岛 ----------
+# 前几本书里，方格岛跑在小芯上、被内核调度、能两个人联机。
+# 这一本给它写一个“数学引擎”：逻辑、计数、概率、矩阵，一章加一样本事。
+import math
+import random
+import itertools
+from fractions import Fraction
+from collections import Counter, deque
+
+ISLAND = [
+    '~~~~~~~~~~~~~~~~',
+    '~~....TT..::~~~~',
+    '~...T.....:::~~~',
+    '~..##..@...::~~~',
+    '~..###......~~~~',
+    '~~..~~~.....T.~~',
+    '~~..~~~..T....~~',
+    '~~~.......##..~~',
+    '~~~~~::....~~~~~',
+    '~~~~~~~~~~~~~~~~',
+]
+W, H = len(ISLAND[0]), len(ISLAND)
+NAME = {'~': '水', '.': '草', '#': '石', 'T': '树', ':': '沙', '@': '你'}
+
+
+def tile(x, y):
+    """(x, y) 这一格是什么；出了地图算水"""
+    if 0 <= x < W and 0 <= y < H:
+        t = ISLAND[y][x]
+        return '.' if t == '@' else t
+    return '~'
+
+
+def cells():
+    """岛上的每一格，从左上角开始一行一行"""
+    for y in range(H):
+        for x in range(W):
+            yield x, y
+
+
+def start():
+    """你站在哪儿"""
+    for x, y in cells():
+        if ISLAND[y][x] == '@':
+            return x, y
+
+
+def show(mark=None, title=None):
+    """把岛画出来；mark(x, y) 返回一个字符就用它盖住那一格"""
+    if title:
+        print(title)
+    for y in range(H):
+        row = ''
+        for x in range(W):
+            m = mark(x, y) if mark else None
+            row += m if m else ISLAND[y][x]
+        print('  ' + row)
+
+
+# 算筹：个位竖着摆（纵式），十位横着摆（横式），百位又竖着……一竖一横，免得看错位。
+# 一到五：摆几根就是几；六到九：上面一根横的（或竖的）当“五”，下面再摆几根。零：空一格。
+def rod_digit(d, vertical):
+    """一个数字的算筹样子：5 行 × 5 列的小图"""
+    g = [[' '] * 5 for _ in range(5)]
+    if d == 0:
+        return [''.join(r) for r in g]
+    five, ones = (1, d - 5) if d > 5 else (0, d)
+    if vertical:                       # 纵式：竖棍并排；“五”是顶上一根横的
+        top = 1 if five else 0
+        if five:
+            g[0] = list('─────')
+        xs = [2] if ones == 1 else [0, 4] if ones == 2 else [0, 2, 4] if ones == 3 else [0, 1, 3, 4] if ones == 4 else [0, 1, 2, 3, 4]
+        for x in xs:
+            for y in range(top, 5):
+                g[y][x] = '│'
+    else:                              # 横式：横棍叠起来；“五”是顶上一根竖的
+        ys = list(range(5 - ones, 5))
+        if five:
+            for y in range(0, 5 - ones):
+                g[y][2] = '│'
+        for y in ys:
+            g[y] = list('─────')
+    return [''.join(r) for r in g]
+
+
+def rods(n):
+    """把一个整数摆成算筹，返回 5 行字符串"""
+    s = str(n)
+    rows = [''] * 5
+    for i, ch in enumerate(s):
+        place = len(s) - 1 - i         # 0 是个位
+        pic = rod_digit(int(ch), vertical=(place % 2 == 0))
+        for r in range(5):
+            rows[r] += pic[r] + '  '
+    return rows
+
+
+DIGITS = '0123456789ABCDEF'
+
+
+def to_base(n, b):
+    """把非负整数 n 写成 b 进制：一直除以 b，余数倒着读"""
+    if n == 0:
+        return '0'
+    out = ''
+    while n:
+        n, r = divmod(n, b)
+        out = DIGITS[r] + out
+    return out
+
+
+def demo():
+    print('第 0 步 · 算筹数字和岛')
+    for n in (7, 36, 2026):
+        print(f'\n{n} 摆成算筹（个位竖、十位横、百位竖……）：')
+        for r in rods(n):
+            print('  ' + r)
+    print('\n同一个数，换几种写法：')
+    for n in (7, 36, 255, 2026):
+        print(f'  {n:>5}  二进制 {to_base(n, 2):>12}  八进制 {to_base(n, 8):>5}  十六进制 {to_base(n, 16):>4}')
+    print('\n方格岛（16 × 10）：')
+    show()
+    c = Counter(tile(x, y) for x, y in cells())
+    print('  ' + '，'.join(f'{NAME[k]} {v} 格' for k, v in c.most_common()))
+    print(f'  你站在 {start()}；陆地一共 {sum(v for k, v in c.items() if k != "~")} 格')
+
+
+# ---------- 第 1 步 · 真值表 ----------
+# 一句话要么真、要么假，这样的话叫“命题”。用 非 与 或 蕴涵 等价 把命题连起来，
+# 就能把岛上的规矩写成式子，再让电脑把每一种情况都试一遍。
+# 支持的写法：非 ¬ not ~ ；与 ∧ and & ；或 ∨ or | ；蕴涵 → -> ；等价 ↔ <->；括号。
+# 优先级从高到低：非 > 与 > 或 > 蕴涵 > 等价；蕴涵从右往左结合（p → q → r 是 p → (q → r)）。
+OPS = {'¬': '非', 'not': '非', '~': '非', '非': '非',
+       '∧': '与', 'and': '与', '&': '与', '与': '与',
+       '∨': '或', 'or': '或', '|': '或', '或': '或',
+       '→': '则', '->': '则', '⇒': '则',
+       '↔': '同', '<->': '同', '⇔': '同'}
+
+
+def tokens(s):
+    """把一行式子切成一个个记号"""
+    out, i = [], 0
+    while i < len(s):
+        c = s[i]
+        if c.isspace():
+            i += 1
+        elif s.startswith('<->', i):
+            out.append('同'); i += 3
+        elif s.startswith('->', i):
+            out.append('则'); i += 2
+        elif c in '()':
+            out.append(c); i += 1
+        elif c in OPS:
+            out.append(OPS[c]); i += 1
+        elif c.isalnum() or c == '_':
+            j = i
+            while j < len(s) and (s[j].isalnum() or s[j] == '_') and s[j] not in OPS:
+                j += 1
+            w = s[i:j]
+            out.append(OPS.get(w, w)); i = j
+        else:
+            raise SyntaxError(f'看不懂的字符：{c!r}')
+    return out
+
+
+def parse(s):
+    """把式子读成一棵树：('var', 名字) / ('非', a) / ('与', a, b) / …"""
+    t, pos = tokens(s), [0]
+
+    def peek():
+        return t[pos[0]] if pos[0] < len(t) else None
+
+    def eat(x=None):
+        tok = peek()
+        if x is not None and tok != x:
+            raise SyntaxError(f'这里应该是 {x}，却是 {tok}')
+        pos[0] += 1
+        return tok
+
+    def iff():
+        a = imp()
+        while peek() == '同':
+            eat(); a = ('同', a, imp())
+        return a
+
+    def imp():
+        a = disj()
+        if peek() == '则':
+            eat(); return ('则', a, imp())   # 右结合
+        return a
+
+    def disj():
+        a = conj()
+        while peek() == '或':
+            eat(); a = ('或', a, conj())
+        return a
+
+    def conj():
+        a = neg()
+        while peek() == '与':
+            eat(); a = ('与', a, neg())
+        return a
+
+    def neg():
+        if peek() == '非':
+            eat(); return ('非', neg())
+        if peek() == '(':
+            eat('('); a = iff(); eat(')'); return a
+        tok = eat()
+        if tok is None or tok in ('与', '或', '则', '同', ')'):
+            raise SyntaxError('少了一个命题')
+        if tok in ('真', 'T', '1'):
+            return ('const', True)
+        if tok in ('假', 'F', '0'):
+            return ('const', False)
+        return ('var', tok)
+
+    tree = iff()
+    if peek() is not None:
+        raise SyntaxError(f'多出来的：{peek()}')
+    return tree
+
+
+def names(tree, acc=None):
+    """式子里出现的命题变量，按第一次出现的顺序"""
+    acc = [] if acc is None else acc
+    if tree[0] == 'var':
+        if tree[1] not in acc:
+            acc.append(tree[1])
+    elif tree[0] != 'const':
+        for sub in tree[1:]:
+            names(sub, acc)
+    return acc
+
+
+def value(tree, env):
+    """在一种真假情况 env（名字 → True/False）下，算出整句的真假"""
+    op = tree[0]
+    if op == 'var':
+        return env[tree[1]]
+    if op == 'const':
+        return tree[1]
+    if op == '非':
+        return not value(tree[1], env)
+    a, b = value(tree[1], env), value(tree[2], env)
+    return {'与': a and b, '或': a or b, '则': (not a) or b, '同': a == b}[op]
+
+
+def rows_of(vs):
+    """所有真假组合：n 个变量就有 2ⁿ 行（先全真，像教科书那样）"""
+    for bits in itertools.product([True, False], repeat=len(vs)):
+        yield dict(zip(vs, bits))
+
+
+def truth_table(s, vs=None):
+    tree = parse(s)
+    vs = vs or names(tree)
+    return vs, [(env, value(tree, env)) for env in rows_of(vs)]
+
+
+def wid(v):
+    """在终端里占几格：汉字占两格"""
+    return sum(2 if ord(c) > 0x2E80 else 1 for c in v)
+
+
+def print_table(s):
+    vs, rows = truth_table(s)
+    ws = [max(2, wid(v)) for v in vs]
+    print('  ' + ' '.join(v + ' ' * (w - wid(v)) for v, w in zip(vs, ws)) + ' │ ' + s)
+    for env, r in rows:
+        print('  ' + ' '.join(('真' if env[v] else '假') + ' ' * (w - 2) for v, w in zip(vs, ws)) + ' │ ' + ('真' if r else '假'))
+
+
+def equivalent(s1, s2):
+    """两句话在每一种情况下真假都一样吗？不一样就给出一个反例"""
+    t1, t2 = parse(s1), parse(s2)
+    vs = names(t1, names(t2))
+    for env in rows_of(vs):
+        if value(t1, env) != value(t2, env):
+            return False, env
+    return True, None
+
+
+def tautology(s):
+    ok, env = equivalent(s, '真')
+    return ok
+
+
+def satisfy(s):
+    """可满足性（SAT）：找出所有让它为真的情况。笨办法：2ⁿ 种都试一遍"""
+    vs, rows = truth_table(s)
+    return [env for env, r in rows if r]
+
+
+def pdnf(s):
+    """主析取范式：把每一行“真”写成一个小项，再用“或”连起来"""
+    vs, rows = truth_table(s)
+    terms = ['(' + ' ∧ '.join(v if env[v] else '¬' + v for v in vs) + ')' for env, r in rows if r]
+    return ' ∨ '.join(terms) if terms else '假'
+
+
+def pcnf(s):
+    """主合取范式：每一行“假”写成一个大项（让那一行为假的“或”），再用“与”连起来"""
+    vs, rows = truth_table(s)
+    terms = ['(' + ' ∨ '.join('¬' + v if env[v] else v for v in vs) + ')' for env, r in rows if not r]
+    return ' ∧ '.join(terms) if terms else '真'
+
+
+def demo():
+    print('第 1 步 · 真值表')
+    rule = '(草 ∨ 沙) ∧ ¬团团'
+    print('\n岛规：“能走” = 这一格是草或沙，而且上面没有团团。')
+    print_table(rule)
+    print('\n几组等值（每一行都试过）：')
+    for a, b in [('¬(p ∧ q)', '¬p ∨ ¬q'), ('¬(p ∨ q)', '¬p ∧ ¬q'), ('p → q', '¬p ∨ q'),
+                 ('p → q', '¬q → ¬p'), ('p → q', 'q → p'), ('p ↔ q', '(p → q) ∧ (q → p)')]:
+        ok, env = equivalent(a, b)
+        print(f'  {a:<12} 和 {b:<20} ' + ('等值' if ok else '不等值，反例：' + '，'.join(f'{k}={"真" if v else "假"}' for k, v in env.items())))
+    print('\n永真式（重言式）吗？')
+    for s in ['p ∨ ¬p', 'p ∧ ¬p', '((p → q) ∧ p) → q', '((p → q) ∧ q) → p']:
+        print(f'  {s:<22} {"永真" if tautology(s) else "不是"}')
+    print('\n主析取范式和主合取范式：')
+    print('  p → q =', pdnf('p → q'))
+    print('  p → q =', pcnf('p → q'))
+    # 岛上三个人：每个人要么总说真话（骑士），要么总说假话（骗子）
+    # 甲说：“乙是骗子。”  乙说：“丙是骗子。”  丙说：“甲和乙都是骗子。”
+    # “甲是骑士”和“甲说的话是真的”同真同假，所以每句话写成 甲 ↔ （甲说的话）
+    puzzle = '(甲 ↔ ¬乙) ∧ (乙 ↔ ¬丙) ∧ (丙 ↔ (¬甲 ∧ ¬乙))'
+    print('\n骑士和骗子：甲说“乙是骗子”，乙说“丙是骗子”，丙说“甲和乙都是骗子”。')
+    print('  写成式子：' + puzzle)
+    for env in satisfy(puzzle):
+        print('  一种可能：' + '，'.join(f'{k}是{"骑士" if v else "骗子"}' for k, v in env.items()))
+
+
+# ---------- 第 2 步 · 检查岛规 ----------
+# “每一棵树旁边都有草”“有一块石头四面都是石头”——这种话说的是“所有格子”或“某一格”，
+# 要用量词：∀（任意、所有的）和 ∃（存在、有一个）。电脑检查的办法很老实：一格一格看。
+DIRS = [(0, -1), (1, 0), (0, 1), (-1, 0)]          # 上 右 下 左
+
+
+def nbrs(x, y):
+    """上下左右四个邻居（出了地图也算，tile 会说那是水）"""
+    return [(x + dx, y + dy) for dx, dy in DIRS]
+
+
+def forall(xs, p):
+    """∀x P(x)：都满足就返回 (True, None)；有一个不满足就把它交出来当反例"""
+    for x in xs:
+        if not p(x):
+            return False, x
+    return True, None
+
+
+def exists(xs, p):
+    """∃x P(x)：找到一个满足的就把它交出来当证据"""
+    for x in xs:
+        if p(x):
+            return True, x
+    return False, None
+
+
+def of(kind):
+    return [c for c in cells() if tile(*c) == kind]
+
+
+def say(s, r):
+    ok, w = r
+    print(f'  {s:<34} {"真" if ok else "假"}' + (f'（{"证据" if ok else "反例"}：{w}）' if w is not None else ''))
+
+
+def dist(a, b):
+    """走格子的距离：横着走几步加竖着走几步（曼哈顿距离）"""
+    return abs(a[0] - b[0]) + abs(a[1] - b[1])
+
+
+def demo():
+    print('第 2 步 · 检查岛规')
+    trees, stones, water, sand = of('T'), of('#'), of('~'), of(':')
+    land = [c for c in cells() if tile(*c) != '~']
+    print()
+    say('∀树 ∃邻居：邻居是草', forall(trees, lambda t: any(tile(*n) == '.' for n in nbrs(*t))))
+    say('∃石头 ∀邻居：邻居是石头', exists(stones, lambda s: all(tile(*n) == '#' for n in nbrs(*s))))
+    say('∀沙 ∃邻居：邻居是水（沙子都在岸边？）', forall(sand, lambda s: any(tile(*n) == '~' for n in nbrs(*s))))
+    say('∀陆地：离你不超过 10 步', forall(land, lambda c: dist(c, start()) <= 10))
+    print('\n否定要把量词翻过来：¬∀x P(x) 等于 ∃x ¬P(x)。')
+    ok, w = forall(land, lambda c: dist(c, start()) <= 8)
+    print(f'  “所有陆地都离你 8 步以内”是{"真" if ok else "假"}的；它的否定“有一格陆地离你超过 8 步”的证据就是 {w}。')
+    print('\n量词的顺序不能随便换：')
+    say('∀树 ∃水：这块水离那棵树 ≤ 3 步', forall(trees, lambda t: exists(water, lambda w: dist(t, w) <= 3)[0]))
+    say('∃水 ∀树：这块水离每一棵树都 ≤ 3 步', exists(water, lambda w: forall(trees, lambda t: dist(t, w) <= 3)[0]))
+    print('  第一句：每棵树各有各的近水；第二句：有一块水同时靠近所有的树。前一句真，后一句假。')
+
+
+# ---------- 第 3 步 · 不变式 ----------
+# 怎样相信一个循环是对的？找一句“每转一圈都还成立”的话（循环不变式），
+# 开始时它成立，每转一圈它还成立，循环结束时它就告诉我们答案。这就是数学归纳法。
+# 这一步把不变式写成 assert：一旦不成立，程序马上停下来喊。
+def sum_to(n):
+    s, i = 0, 0
+    while i < n:
+        assert s == i * (i + 1) // 2          # 不变式：s 是 1 + 2 + … + i
+        i += 1
+        s += i
+    assert s == n * (n + 1) // 2
+    return s
+
+
+def power(a, n):
+    """快速幂：每次把指数砍一半"""
+    result, base, e = 1, a, n
+    while e > 0:
+        assert result * base ** e == a ** n   # 不变式：result × base^e 一直等于 aⁿ
+        if e % 2 == 1:
+            result *= base
+        base *= base
+        e //= 2
+    assert result == a ** n
+    return result
+
+
+def bsearch(xs, target):
+    """二分查找：在排好序的 xs 里找 target，返回下标或 -1"""
+    lo, hi = 0, len(xs)                         # 要找的东西如果在，一定在 xs[lo:hi] 里
+    while lo < hi:
+        assert all(v < target for v in xs[:lo]) and all(v > target for v in xs[hi:])
+        mid = (lo + hi) // 2
+        if xs[mid] == target:
+            return mid
+        if xs[mid] < target:
+            lo = mid + 1
+        else:
+            hi = mid
+    return -1
+
+
+def flood(sx, sy, ok):
+    """从 (sx, sy) 出发能走到的格子（广度优先）"""
+    seen, todo = {(sx, sy)}, deque([(sx, sy)])
+    while todo:
+        assert all(ok(*c) for c in seen)        # 不变式：seen 里的每一格都能走
+        x, y = todo.popleft()
+        for n in nbrs(x, y):
+            if n not in seen and ok(*n):
+                seen.add(n)
+                todo.append(n)
+    return seen
+
+
+def stamps(n):
+    """邮票问题：n ≥ 12 时，总能只用 4 分和 5 分的邮票凑出 n 分（强归纳：凑出 n − 4，再加一张 4 分）"""
+    assert n >= 12
+    if n in (12, 13, 14, 15):
+        return {12: (3, 0), 13: (2, 1), 14: (1, 2), 15: (0, 3)}[n]
+    a, b = stamps(n - 4)
+    return a + 1, b
+
+
+def demo():
+    print('第 3 步 · 不变式')
+    print('\n用不变式看着的循环：')
+    print('  1 + 2 + … + 100 =', sum_to(100))
+    print('  3 的 13 次方 =', power(3, 13))
+    xs = sorted(random.Random(3).sample(range(100), 20))
+    print('  在', xs, '里找 42 →', bsearch(xs, 42), '；找', xs[7], '→', bsearch(xs, xs[7]))
+    walk = flood(*start(), lambda x, y: tile(x, y) in '.:')
+    print(f'  从你站的地方，只走草和沙，能到 {len(walk)} 格')
+    print('\n归纳法证明过的式子，让电脑从 1 一直验证到 1000：')
+    print('  1 + 3 + … + (2n − 1) = n²            ', all(sum(range(1, 2 * n, 2)) == n * n for n in range(1, 1001)))
+    print('  1³ + … + n³ = (1 + … + n)²            ', all(sum(k ** 3 for k in range(n + 1)) == (n * (n + 1) // 2) ** 2 for n in range(1, 1001)))
+    print('  n ≥ 5 时 2ⁿ > n²                       ', all(2 ** n > n * n for n in range(5, 1001)))
+    print('\n可是“试了很多个都对”不等于证明：')
+    isprime = lambda m: m > 1 and all(m % d for d in range(2, int(m ** 0.5) + 1))
+    bad = next(n for n in range(1000) if not isprime(n * n + n + 41))
+    print(f'  n² + n + 41 从 n = 0 到 {bad - 1} 都是质数，n = {bad} 时等于 {bad * bad + bad + 41} = 41 × 41')
+    print('\n强归纳：12 分以上都能用 4 分和 5 分凑出来：')
+    for n in (12, 17, 23, 30):
+        a, b = stamps(n)
+        print(f'  {n} = 4 × {a} + 5 × {b}')
+
+
+# ---------- 第 4 步 · 位集合 ----------
+# 一个集合 = 一串开关：岛上 160 格，每格对应一位，在集合里就是 1。
+# Python 的整数要多长有多长，正好当 160 位的开关用。并、交、差、补变成 | & 和取反。
+N = W * H
+ALL = (1 << N) - 1                                  # 全集：所有格子
+
+
+def bit(x, y):
+    return 1 << (y * W + x)
+
+
+def setof(pred):
+    """满足条件的格子组成的集合（一个整数）"""
+    s = 0
+    for x, y in cells():
+        if pred(x, y):
+            s |= bit(x, y)
+    return s
+
+
+def members(s):
+    """集合里的格子"""
+    return [(i % W, i // W) for i in range(N) if s >> i & 1]
+
+
+def size(s):
+    return bin(s).count('1')
+
+
+def comp(s):
+    return ALL & ~s
+
+
+# 往四个方向“挪一格”：整串位左移、右移。左右挪的时候要防止从一行的头跑到上一行的尾。
+COL0 = setof(lambda x, y: x == 0)
+COLW = setof(lambda x, y: x == W - 1)
+
+
+def shift(s, dx, dy):
+    if dx == 1:
+        s = (s & ~COLW) << 1
+    elif dx == -1:
+        s = (s & ~COL0) >> 1
+    if dy == 1:
+        s = s << W
+    elif dy == -1:
+        s = s >> W
+    return s & ALL
+
+
+def grow(s):
+    """往外长一圈：自己并上四个方向挪一格"""
+    return s | shift(s, 1, 0) | shift(s, -1, 0) | shift(s, 0, 1) | shift(s, 0, -1)
+
+
+def drawset(s, ch='█'):
+    show(lambda x, y: ch if s & bit(x, y) else None)
+
+
+def powerset(xs):
+    """幂集：所有子集。n 个元素有 2ⁿ 个子集，正好对应 0 到 2ⁿ − 1 的每一个数"""
+    return [[xs[i] for i in range(len(xs)) if m >> i & 1] for m in range(1 << len(xs))]
+
+
+def demo():
+    print('第 4 步 · 位集合')
+    G, S, T, R, Wt = (setof(lambda x, y, k=k: tile(x, y) == k) for k in '.:T#~')
+    print(f'\n草 {size(G)} 格，沙 {size(S)} 格，树 {size(T)} 格，石 {size(R)} 格，水 {size(Wt)} 格；加起来 {size(G | S | T | R | Wt)} = 全集 {N}')
+    walk = G | S
+    print(f'能走 = 草 ∪ 沙：{size(walk)} 格；陆地 = 水的补集：{size(comp(Wt))} 格；陆地 − 能走 = {size(comp(Wt) & ~walk)} 格（树和石头）')
+    shore = comp(Wt) & grow(Wt)
+    print(f'\n岸边 = 陆地 ∩（水往外长一圈）：{size(shore)} 格（用 █ 标出）')
+    drawset(shore)
+    print(f'不靠水的沙子 = 沙 − 岸边：{size(S & ~shore)} 格（沙子都在岸边吗？{"是" if S & ~shore == 0 else "不是"}）')
+    me = bit(*start())
+    reach = me
+    for step in range(1, 30):
+        nxt = grow(reach) & walk
+        if nxt == reach:
+            break
+        reach = nxt
+    print(f'\n从你这儿一圈一圈往外长、只长在能走的格子上：{step - 1} 圈后不再变，一共 {size(reach)} 格')
+    print('\n幂集：{木头, 石头, 沙子} 的全部子集：')
+    print('  ' + '  '.join('{' + '、'.join(p) + '}' for p in powerset(['木头', '石头', '沙子'])))
+    a, b = set(members(T)), set(members(grow(T) & G))
+    print(f'\n和 Python 自带的 set 对一对：树旁边的草有 {len(b)} 格，两种算法一样吗？{b == set(members(grow(T) & G))}；'
+          f'整数版只占 {(ALL.bit_length() + 7) // 8} 个字节')
+
+
+# ---------- 第 5 步 · 关系和闭包 ----------
+# “a 和 b 挨着”“a 要用 b 做”——两样东西之间的关系，就是一组有序对 (a, b)。
+# 关系有没有自反、对称、传递，决定它能拿来干什么：等价关系把东西分成一堆一堆，偏序关系给东西排先后。
+def props(A, R):
+    """检查关系 R（有序对的集合）在 A 上是不是 自反 / 对称 / 反对称 / 传递"""
+    refl = all((a, a) in R for a in A)
+    sym = all((b, a) in R for a, b in R)
+    anti = all(a == b or (b, a) not in R for a, b in R)
+    trans = all((a, d) in R for a, b in R for c, d in R if b == c)
+    return {'自反': refl, '对称': sym, '反对称': anti, '传递': trans}
+
+
+def warshall(A, R):
+    """沃舍尔算法：传递闭包。k 一个一个当“中转站”：能 i→k 又能 k→j，就记上 i→j"""
+    idx = {a: i for i, a in enumerate(A)}
+    n = len(A)
+    M = [[False] * n for _ in range(n)]
+    for a, b in R:
+        M[idx[a]][idx[b]] = True
+    for k in range(n):
+        Mk = M[k]
+        for i in range(n):
+            if M[i][k]:
+                Mi = M[i]
+                for j in range(n):
+                    if Mk[j]:
+                        Mi[j] = True
+    return {(A[i], A[j]) for i in range(n) for j in range(n) if M[i][j]}
+
+
+def classes(A, R):
+    """等价关系分出来的等价类（一堆一堆）"""
+    left, out = list(A), []
+    while left:
+        a = left[0]
+        cls = [b for b in left if (a, b) in R]
+        out.append(cls)
+        left = [b for b in left if b not in cls]
+    return out
+
+
+# 合成配方：左边的东西要用右边的东西做（“直接要用”）
+NEED = {('木板', '木头'), ('木棍', '木板'), ('工作台', '木板'), ('木镐', '木棍'), ('木镐', '木板'),
+        ('木镐', '工作台'), ('石镐', '木棍'), ('石镐', '石头'), ('石镐', '工作台'), ('火把', '木棍'), ('火把', '煤')}
+ITEMS = ['木头', '石头', '煤', '木板', '木棍', '工作台', '火把', '木镐', '石镐']
+
+
+def hasse(A, R):
+    """哈斯图：偏序里去掉自己到自己、去掉能“绕过去”的边，只留下最直接的那些"""
+    strict = {(a, b) for a, b in R if a != b}
+    return {(a, b) for a, b in strict if not any((a, c) in strict and (c, b) in strict for c in A)}
+
+
+def topo(A, R):
+    """拓扑排序：每次挑一个“它要用的东西都已经排好了”的，排进去"""
+    out, left = [], list(A)
+    while left:
+        for a in left:
+            if all(b in out for (x, b) in R if x == a and b != a):
+                out.append(a); left.remove(a); break
+        else:
+            raise ValueError('有圈，排不出来')
+    return out
+
+
+def demo():
+    print('第 5 步 · 关系和闭包')
+    walk = [c for c in cells() if tile(*c) in '.:']
+    ws = set(walk)
+    adj = {(a, b) for a in walk for b in nbrs(*a) if b in ws}
+    print(f'\n能走的格子 {len(walk)} 个；“挨着”这个关系有 {len(adj)} 对')
+    print('  “挨着”：', '，'.join(f'{k}{"✓" if v else "✗"}' for k, v in props(walk, adj).items()))
+    reach = warshall(walk, adj | {(a, a) for a in walk})
+    print('  “走得到”（自反传递闭包）：', '，'.join(f'{k}{"✓" if v else "✗"}' for k, v in props(walk, reach).items()), '→ 是等价关系')
+    print('\n“同一片”：挨着而且是同一种地形，再取自反传递闭包——也是等价关系。')
+    A = list(cells())
+    same = {(a, b) for a in A for b in nbrs(*a) if b in set(A) and tile(*a) == tile(*b)} | {(a, a) for a in A}
+    cls = classes(A, warshall(A, same))
+    cnt = Counter(NAME[tile(*c[0])] for c in cls)
+    print(f'  160 格分成 {len(cls)} 个等价类：' + '，'.join(f'{k} {v} 片' for k, v in cnt.most_common()))
+    mark, k, wl = {}, 0, []
+    for c in sorted(cls, key=len, reverse=True):
+        if tile(*c[0]) in '~#:' and len(c) > 1:
+            for cell in c:
+                mark[cell] = 'abcdefghij'[k]
+            if tile(*c[0]) == '~':
+                wl.append('abcdefghij'[k])
+            k += 1
+    show(lambda x, y: mark.get((x, y)), f'  （水、石、沙每一片换一个字母：{wl[0]} 是大海，{wl[1]} 是被陆地围起来的湖）')
+    print('\n“要用”关系：')
+    need = warshall(ITEMS, NEED | {(a, a) for a in ITEMS})
+    print('  直接要用：', '，'.join(f'{k}{"✓" if v else "✗"}' for k, v in props(ITEMS, NEED).items()))
+    print('  间接也算（自反传递闭包）：', '，'.join(f'{k}{"✓" if v else "✗"}' for k, v in props(ITEMS, need).items()), '→ 是偏序关系')
+    print('  木镐一共（直接或间接）要用：', '、'.join(b for a, b in sorted(need, key=lambda p: ITEMS.index(p[1])) if a == '木镐' and b != '木镐'))
+    hs = hasse(ITEMS, need)
+    print(f'  哈斯图只留 {len(hs)} 条边（原来直接要用的 {len(NEED)} 条里，“木镐 → 木板”被绕过去了）：')
+    print('   ', '；'.join(f'{a}→{b}' for a, b in sorted(hs, key=lambda p: (ITEMS.index(p[0]), ITEMS.index(p[1])))))
+    print('  一种合成顺序（拓扑排序）：', ' → '.join(topo(ITEMS, NEED)))
+
+
+# ---------- 第 6 步 · 编号和配对 ----------
+# 函数：每个输入对应恰好一个输出。格子 (x, y) ↔ 编号 y × 16 + x 是一一对应（双射），
+# 所以存档里只记一个数就行。两个数也能“配成”一个数：康托尔配对。
+def index_of(x, y):
+    return y * W + x
+
+
+def cell_of(i):
+    return i % W, i // W
+
+
+def kinds(f, A, B):
+    """函数 f: A → B 是单射（不撞车）、满射（B 都被打到）、双射吗"""
+    img = [f(a) for a in A]
+    inj = len(set(img)) == len(img)
+    surj = set(img) == set(B)
+    return inj, surj
+
+
+def pair(a, b):
+    """康托尔配对：沿着对角线一条一条数过去。(0,0)→0，(1,0)→1，(0,1)→2，(2,0)→3 ……"""
+    return (a + b) * (a + b + 1) // 2 + b
+
+
+def unpair(z):
+    w = (math.isqrt(8 * z + 1) - 1) // 2      # 第几条对角线
+    b = z - w * (w + 1) // 2
+    return w - b, b
+
+
+def diagonal(rows):
+    """对角线论证：第 i 行的第 i 位反过来，拼出一行和表里每一行都不一样的"""
+    return ''.join('1' if r[i] == '0' else '0' for i, r in enumerate(rows))
+
+
+def demo():
+    print('第 6 步 · 编号和配对')
+    A = list(cells())
+    B = range(N)
+    print('\n格子 → 编号 y × 16 + x：单射 %s，满射 %s' % kinds(lambda c: index_of(*c), A, B))
+    print('  反过来 编号 → 格子，再走回来都是原样吗？', all(index_of(*cell_of(i)) == i for i in B))
+    for m in (160, 97, 50):
+        f = lambda c, m=m: (c[0] * 31 + c[1] * 17) % m
+        inj, surj = kinds(f, A, range(m))
+        img = Counter(f(c) for c in A)
+        print(f'  “散列” (31x + 17y) mod {m}：单射 {inj}，满射 {surj}，最挤的一个编号上撞了 {max(img.values())} 格')
+    print('  格子比编号多的时候（160 > 97），一定会撞车：这叫鸽笼原理（第九章）。')
+    print('\n康托尔配对：两个数配成一个数，还能拆回去')
+    for a, b in [(0, 0), (1, 0), (0, 1), (7, 3), (123, 456)]:
+        z = pair(a, b)
+        print(f'  ({a}, {b}) → {z} → {unpair(z)}')
+    print('  前 10 个编号对应的数对：', [unpair(z) for z in range(10)])
+    rows = ['0110', '1010', '0001', '1111']
+    print('\n对角线论证：表里有', rows)
+    d = diagonal(rows)
+    print(f'  每行取第 i 位再反过来，得到 {d}：它在表里吗？{d in rows}。不管表多长，都能这样造出一个不在表里的。')
+
+
+# ---------- 第 7 步 · 团团的状态机 ----------
+# 团团心里只有几种状态：睡、逛、追、逃。听到一件事（天黑、看见你、被打……），按一张表换到下一个状态。
+# 这就是有限状态机。再做一台“自动机”，检查玩家打的命令写得对不对：从正则表达式自动造出来。
+class FSM:
+    def __init__(self, start, table):
+        self.state, self.table = start, table
+
+    def feed(self, ev):
+        """收到事件 ev：表里有这一格就换状态，没有就不动"""
+        self.state = self.table.get((self.state, ev), self.state)
+        return self.state
+
+
+TUAN = {('睡', '天黑'): '逛', ('逛', '天亮'): '睡', ('逛', '看见你'): '追', ('追', '看不见'): '逛',
+        ('追', '被打'): '逃', ('逛', '被打'): '逃', ('逃', '跑远了'): '逛', ('追', '天亮'): '睡', ('逃', '天亮'): '睡'}
+
+
+def dfa_run(start, accept, delta, s):
+    """确定的有限自动机：一个字一个字读，读完停在接受状态就“认”"""
+    q = start
+    for ch in s:
+        q = delta.get((q, ch))
+        if q is None:
+            return False
+    return q in accept
+
+
+# 二进制数能不能被 3 整除：状态 = 到目前为止读到的数除以 3 的余数。读一位 b，新数 = 2 × 旧数 + b
+DIV3 = {(r, b): (2 * r + int(b)) % 3 for r in range(3) for b in '01'}
+
+
+# 正则表达式 → 不确定的自动机（汤普森构造）。支持：字、[0-9] 这样的一类字、括号、| * + ?
+class NFA:
+    def __init__(self):
+        self.n = 0
+        self.eps = {}      # 状态 → 不读字就能去的状态
+        self.edge = {}     # 状态 → [(一类字, 下一个状态)]
+
+    def new(self):
+        self.n += 1
+        return self.n - 1
+
+
+def regex_to_nfa(rx):
+    nfa, pos = NFA(), [0]
+
+    def peek():
+        return rx[pos[0]] if pos[0] < len(rx) else None
+
+    def frag_char(test):
+        a, b = nfa.new(), nfa.new()
+        nfa.edge.setdefault(a, []).append((test, b))
+        return a, b
+
+    def eps(a, b):
+        nfa.eps.setdefault(a, []).append(b)
+
+    def alt():
+        a, b = cat()
+        while peek() == '|':
+            pos[0] += 1
+            c, d = cat()
+            s, t = nfa.new(), nfa.new()
+            eps(s, a); eps(s, c); eps(b, t); eps(d, t)
+            a, b = s, t
+        return a, b
+
+    def cat():
+        first = None
+        while peek() is not None and peek() not in '|)':
+            f = star()
+            if first is None:
+                first = f
+            else:
+                eps(first[1], f[0]); first = (first[0], f[1])
+        if first is None:                     # 空串
+            s = nfa.new(); return s, s
+        return first
+
+    def star():
+        a, b = atom()
+        while peek() in ('*', '+', '?'):
+            op = rx[pos[0]]; pos[0] += 1
+            s, t = nfa.new(), nfa.new()
+            eps(s, a); eps(b, t)
+            if op in '*?':
+                eps(s, t)
+            if op in '*+':
+                eps(b, a)
+            a, b = s, t
+        return a, b
+
+    def atom():
+        c = rx[pos[0]]; pos[0] += 1
+        if c == '(':
+            f = alt(); pos[0] += 1; return f
+        if c == '[':
+            j = rx.index(']', pos[0]); body = rx[pos[0]:j]; pos[0] = j + 1
+            lo, hi = body.split('-')
+            return frag_char(lambda ch, lo=lo, hi=hi: lo <= ch <= hi)
+        if c == '\\':
+            c = rx[pos[0]]; pos[0] += 1
+        return frag_char(lambda ch, c=c: ch == c)
+
+    start, end = alt()
+    return nfa, start, end
+
+
+def closure(nfa, S):
+    """ε 闭包：不读字就能到的所有状态"""
+    S, todo = set(S), list(S)
+    while todo:
+        q = todo.pop()
+        for r in nfa.eps.get(q, []):
+            if r not in S:
+                S.add(r); todo.append(r)
+    return S
+
+
+def nfa_match(m, s):
+    """模拟不确定的自动机：同时站在好几个状态上，一起往前走"""
+    nfa, start, end = m
+    cur = closure(nfa, {start})
+    for ch in s:
+        nxt = {t for q in cur for test, t in nfa.edge.get(q, []) if test(ch)}
+        cur = closure(nfa, nxt)
+        if not cur:
+            return False
+    return end in cur
+
+
+CMD = '(go|dig|put) (n|s|e|w)( [1-9][0-9]*)?'
+
+
+def demo():
+    print('第 7 步 · 团团的状态机')
+    t = FSM('睡', TUAN)
+    evs = ['天黑', '看见你', '看不见', '看见你', '被打', '跑远了', '天亮', '看见你']
+    print('\n团团听到的事和它的状态：')
+    print('  睡', end='')
+    for ev in evs:
+        print(f' -{ev}→ {t.feed(ev)}', end='')
+    print('\n  （最后一件“看见你”时它在睡觉，表里没有这一格，所以没反应）')
+    print('\n能被 3 整除的二进制数：一台只有 3 个状态的自动机')
+    for n in (6, 7, 9, 10, 21, 2026):
+        s = to_base(n, 2)
+        print(f'  {s:>12}（{n}）  自动机说 {"认" if dfa_run(0, {0}, DIV3, s) else "不认"}，n % 3 = {n % 3}')
+    m = regex_to_nfa(CMD)
+    print(f'\n玩家的命令要符合 {CMD}')
+    print(f'  从它造出的自动机有 {m[0].n} 个状态')
+    import re
+    for c in ['go n', 'dig w 3', 'put s 12', 'go north', 'jump n', 'go n 0', 'dig  e']:
+        a = nfa_match(m, c)
+        print(f'  {c!r:<12} {"√ 合格" if a else "× 不合格"}' + ('' if a == bool(re.fullmatch(CMD, c)) else '  （和 re 不一样！）'))
+
+
+# ---------- 第 8 步 · 数路径 ----------
+# 从你这儿到那棵树，只往右、往下走，有多少条路？一条一条数太慢；排列组合一下就算出来。
+def fact(n):
+    r = 1
+    for k in range(2, n + 1):
+        r *= k
+    return r
+
+
+def perm(n, k):
+    """排列：从 n 个里挑 k 个排成一排"""
+    r = 1
+    for i in range(n, n - k, -1):
+        r *= i
+    return r
+
+
+def comb(n, k):
+    """组合：从 n 个里挑 k 个，不管顺序"""
+    if k < 0 or k > n:
+        return 0
+    return perm(n, k) // fact(k)
+
+
+def pascal(rows):
+    """帕斯卡三角（杨辉三角）：每个数是它肩上两个数之和"""
+    r = [1]
+    out = [r]
+    for _ in range(rows - 1):
+        r = [1] + [r[i] + r[i + 1] for i in range(len(r) - 1)] + [1]
+        out.append(r)
+    return out
+
+
+def paths_grid(dx, dy):
+    """一张空白方格纸上，只往右和往下，走 dx 步右、dy 步下：一步一步填表"""
+    t = [[1] * (dx + 1) for _ in range(dy + 1)]
+    for y in range(1, dy + 1):
+        for x in range(1, dx + 1):
+            t[y][x] = t[y - 1][x] + t[y][x - 1]
+    return t[dy][dx]
+
+
+def shortest_paths(src, dst, ok):
+    """岛上从 src 到 dst 的最短路有几条：广度优先，每一格记“最短距离”和“有几条最短路”"""
+    dist, ways = {src: 0}, {src: 1}
+    q = deque([src])
+    while q:
+        c = q.popleft()
+        for n in nbrs(*c):
+            if not ok(*n):
+                continue
+            if n not in dist:
+                dist[n], ways[n] = dist[c] + 1, ways[c]
+                q.append(n)
+            elif dist[n] == dist[c] + 1:
+                ways[n] += ways[c]
+    return dist.get(dst), ways.get(dst, 0)
+
+
+def demo():
+    print('第 8 步 · 数路径')
+    print('\n帕斯卡三角（第 n 行第 k 个就是 C(n, k)）：')
+    for r in pascal(8):
+        print('  ' + ' '.join(f'{v:>3}' for v in r).center(48))
+    me, tree = start(), (12, 5)
+    dx, dy = tree[0] - me[0], tree[1] - me[1]
+    print(f'\n从你 {me} 到树 {tree}：要往右 {dx} 步、往下 {dy} 步，一共 {dx + dy} 步。')
+    print(f'  在空白方格纸上，只往右往下的路：C({dx + dy}, {dy}) = {comb(dx + dy, dy)}，一格一格填表也是 {paths_grid(dx, dy)}')
+    d, w = shortest_paths(me, (11, 5), lambda x, y: tile(x, y) in '.:')
+    print(f'  在岛上（只走草和沙）走到树左边那格 (11, 5)：最短 {d} 步，最短的路有 {w} 条')
+    print('\n几种数法：')
+    print(f'  4 位数字密码：10⁴ = {10 ** 4} 种；4 位小写字母：26⁴ = {26 ** 4} 种')
+    print(f'  5 个人排队：5! = {fact(5)} 种；从 10 种方块里挑 3 种排成一排：P(10, 3) = {perm(10, 3)}')
+    print(f'  从 10 种方块里挑 3 种（不管顺序）：C(10, 3) = {comb(10, 3)}')
+    brute = len({tuple(sorted(c)) for c in itertools.product(range(5), repeat=3)})
+    print(f'  从 5 种东西里挑 3 个，可以重复：C(5 + 3 − 1, 3) = {comb(7, 3)}，挨个数也是 {brute}')
+    n = 5 ** (W * H)
+    print(f'  每格 5 种地形，16 × 10 的地图一共有 5¹⁶⁰ 种：这个数有 {len(str(n))} 位')
+    print(f'  二项式定理：(1 + 1)⁸ = C(8,0) + … + C(8,8) = {sum(comb(8, k) for k in range(9))} = 2⁸')
+
+
+# ---------- 第 9 步 · 容斥和错排 ----------
+# 三支火把各照亮一片，合起来照亮了几格？加起来会把重叠的算重，要“减掉两两重叠的、再加回三个都重叠的”。
+def lit(cx, cy, r):
+    """火把照亮的格子：离它的走格子距离不超过 r（只算陆地）"""
+    return setof(lambda x, y: abs(x - cx) + abs(y - cy) <= r and tile(x, y) != '~')
+
+
+def union_size(sets):
+    """容斥原理：|A₁ ∪ … ∪ Aₙ| = 加上单个的 − 两两的交 + 三三的交 − ……"""
+    total = 0
+    for k in range(1, len(sets) + 1):
+        for group in itertools.combinations(sets, k):
+            inter = ALL
+            for s in group:
+                inter &= s
+            total += (-1) ** (k + 1) * size(inter)
+    return total
+
+
+def derange(n):
+    """错排数：n 个人都不坐自己的位子。D(n) = (n − 1)(D(n − 1) + D(n − 2))"""
+    d = [1, 0]
+    for k in range(2, n + 1):
+        d.append((k - 1) * (d[k - 1] + d[k - 2]))
+    return d[n]
+
+
+def surjections(m, n):
+    """从 m 个东西到 n 个东西的满射有几个：容斥，减掉“漏掉某几个”的"""
+    return sum((-1) ** k * comb(n, k) * (n - k) ** m for k in range(n + 1))
+
+
+def demo():
+    print('第 9 步 · 容斥和错排')
+    A, B, C = lit(5, 3, 3), lit(9, 3, 3), lit(7, 6, 3)
+    print(f'\n三支火把各照亮 {size(A)}、{size(B)}、{size(C)} 格（只算陆地）')
+    print(f'  加起来 {size(A) + size(B) + size(C)}，两两重叠 {size(A & B)}、{size(A & C)}、{size(B & C)}，三个都照到 {size(A & B & C)}')
+    print(f'  容斥原理算出：{union_size([A, B, C])} 格；直接数并集：{size(A | B | C)} 格')
+    show(lambda x, y: ('3' if A & B & C & bit(x, y) else '2' if ((A & B) | (A & C) | (B & C)) & bit(x, y) else '1' if (A | B | C) & bit(x, y) else None), '  （数字是被几支火把照到）')
+    print('\n错排：开局时 n 个玩家打乱出生点，没有一个人回到自己原来的点，有几种？')
+    for n in range(1, 9):
+        brute = sum(all(p[i] != i for i in range(n)) for p in itertools.permutations(range(n))) if n <= 7 else '—'
+        print(f'  n = {n}：公式 {derange(n):>5}，挨个试 {brute!s:>5}，占所有排列的 {derange(n) / fact(n):.4f}')
+    print(f'  越来越接近 1/e = {1 / math.e:.4f}')
+    print('\n满射：5 样东西放进 3 个箱子，每个箱子都不空，有几种放法？')
+    brute = sum(len(set(f)) == 3 for f in itertools.product(range(3), repeat=5))
+    print(f'  容斥公式 {surjections(5, 3)}，挨个试 {brute}')
+    print('\n鸽笼原理：160 格放进 97 个编号里，至少有一个编号上挤了 ⌈160 / 97⌉ =', -(-160 // 97), '格')
+
+
+# ---------- 第 10 步 · 铺木板 ----------
+# 一座长 n 格的桥，用长 1 格和长 2 格的木板铺满，有几种铺法？先铺最后一块：
+# 最后是 1 格的，前面有 f(n − 1) 种；最后是 2 格的，前面有 f(n − 2) 种。这就是递推。
+CALLS = [0]
+
+
+def planks_slow(n):
+    """直接照递推式写的递归：会把同样的事算很多遍"""
+    CALLS[0] += 1
+    if n <= 1:
+        return 1
+    return planks_slow(n - 1) + planks_slow(n - 2)
+
+
+def planks(n):
+    """从小往大填表：只要记住最后两个数"""
+    a, b = 1, 1
+    for _ in range(n - 1):
+        a, b = b, a + b
+    return b if n >= 1 else 1
+
+
+def binet(n):
+    """比内公式：用无理数写出的通项。fib(n) = (φⁿ − ψⁿ) / √5，这里 planks(n) = fib(n + 1)"""
+    phi, psi = (1 + 5 ** 0.5) / 2, (1 - 5 ** 0.5) / 2
+    return round((phi ** (n + 1) - psi ** (n + 1)) / 5 ** 0.5)
+
+
+def solve2(c1, c2, a0, a1):
+    """二阶线性递推 aₙ = c1·aₙ₋₁ + c2·aₙ₋₂：特征方程 x² = c1·x + c2 的两个整数根 r、s，
+    通项 aₙ = A·rⁿ + B·sⁿ，用 a0、a1 解出 A、B（这里只处理两个不同整数根的情况）"""
+    for r in range(-50, 51):
+        if r * r == c1 * r + c2:
+            s = c1 - r
+            if s != r:
+                B = Fraction(a1 - a0 * r, s - r)
+                return r, s, a0 - B, B
+    return None
+
+
+def series_mul(a, b, N):
+    """两个幂级数（系数列表）相乘，只留到 x^N"""
+    out = [0] * (N + 1)
+    for i, x in enumerate(a[:N + 1]):
+        if x:
+            for j, y in enumerate(b[:N + 1 - i]):
+                out[i + j] += x * y
+    return out
+
+
+def coin_ways(coins, N):
+    """生成函数：每种硬币贡献 1 + x^c + x^2c + …，乘起来，x^N 的系数就是凑出 N 的方法数"""
+    g = [1] + [0] * N
+    for c in coins:
+        g = series_mul(g, [1 if k % c == 0 else 0 for k in range(N + 1)], N)
+    return g
+
+
+def catalan(n):
+    return comb(2 * n, n) // (n + 1)
+
+
+def brackets(n):
+    """挨个生成 n 对括号的合法排法（递归）"""
+    out = []
+
+    def go(s, op, cl):
+        if len(s) == 2 * n:
+            out.append(s); return
+        if op < n:
+            go(s + '(', op + 1, cl)
+        if cl < op:
+            go(s + ')', op, cl + 1)
+    go('', 0, 0)
+    return out
+
+
+def demo():
+    print('第 10 步 · 铺木板')
+    print('\n桥长 n 格，用 1 格和 2 格的木板铺：')
+    for n in range(1, 11):
+        print(f'  n = {n:>2}：{planks(n):>4} 种')
+    for n in (20, 25, 30):
+        CALLS[0] = 0
+        planks_slow(n)
+        print(f'  直接递归算 n = {n}：调用了 {CALLS[0]:>8} 次；填表只要循环 {n - 1} 次')
+    bad = next(n for n in range(200) if binet(n) != planks(n))
+    print(f'  比内公式用小数算，从 n = {bad} 开始出错（浮点数只有 53 位有效数字）；planks({bad}) = {planks(bad)}')
+    r, s, A, B = solve2(5, -6, 2, 5)
+    print(f'\naₙ = 5aₙ₋₁ − 6aₙ₋₂，a₀ = 2，a₁ = 5：特征根 {r} 和 {s}，aₙ = {A}·{r}ⁿ + {B}·{s}ⁿ')
+    a = [2, 5]
+    for k in range(2, 8):
+        a.append(5 * a[-1] - 6 * a[-2])
+    print('  递推算的前 8 项：', a)
+    print('  通项算的前 8 项：', [int(A * r ** k + B * s ** k) for k in range(8)])
+    g = coin_ways([1, 2, 5], 12)
+    print('\n用 1、2、5 分硬币凑钱（生成函数 1/((1 − x)(1 − x²)(1 − x⁵)) 的系数）：')
+    print('  ' + '，'.join(f'{n} 分 {g[n]} 种' for n in range(0, 13)))
+    print('\n卡特兰数：n 对括号的合法排法')
+    for n in range(1, 7):
+        print(f'  n = {n}：公式 C(2n, n)/(n + 1) = {catalan(n):>3}，挨个生成 {len(brackets(n)):>3}' + (f'  例如 {brackets(n)}' if n <= 3 else ''))
+
+
+if __name__ == '__main__':
+    demo()

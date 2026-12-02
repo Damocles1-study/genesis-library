@@ -1,0 +1,208 @@
+<section class="chap" id="c10" data-vol="卷三 · 递">
+  <div class="chead">
+    <div class="big">递</div>
+    <div>
+      <div class="no">卷三 · 第十章</div>
+      <h2>递推和生成函数</h2>
+      <dl><dt>讲什么</dt><dd>一步一步推出来的数列；斐波那契和铺木板；为什么直接递归很慢；线性递推和特征方程；分治的递推式和主定理；生成函数：把数列装进一个多项式；卡特兰数</dd><dt>装置</dt><dd>铺木板；递归树和记忆化</dd></dl>
+      <div class="crs" data-c="离散 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c10-1">第一层 · 35 分钟</a><a data-l="2" href="#c10-2">第二层 · 65 分钟</a><a data-l="3" href="#c10-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我想用 1 格长和 2 格长的木板铺一座 10 格长的桥，有几种铺法？我画了半天还没画完。</span></div>
+    <div class="l"><i class="j">舅</i><span>别从头画。先想最后一块木板：它要么 1 格、要么 2 格。剩下的桥，是不是一个更短的同样的问题？</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>找出“这一项由前面几项算出来”的规律，写出递推式和起点。</li>
+      <li><span class="lg lg1">一</span>说出为什么直接照递推式递归会很慢，填表为什么快。</li>
+      <li><span class="lg lg2">二</span>用特征方程解常系数线性递推（含重根和非齐次），用主定理解分治递推式。</li>
+      <li><span class="lg lg2">二</span>用生成函数求通项、数凑钱的方法、推卡特兰数。</li>
+      <li><span class="lg lg3">三</span>说出斐波那契数的历史、关于黄金比例的流行说法哪些存疑、解析组合学是什么。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c10-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第三章的归纳法，小蟒的函数</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>先想最后一块</h3>
+      <p>桥长 <i>n</i> 格，木板有 1 格长和 2 格长两种。把铺法的个数叫 <i>f</i>(<i>n</i>)。</p>
+      <ul class="plain">
+        <li>如果最后一块是 1 格的，前面剩 <i>n</i> − 1 格，有 <i>f</i>(<i>n</i> − 1) 种铺法。</li>
+        <li>如果最后一块是 2 格的，前面剩 <i>n</i> − 2 格，有 <i>f</i>(<i>n</i> − 2) 种铺法。</li>
+      </ul>
+      <p>所以 <i>f</i>(<i>n</i>) = <i>f</i>(<i>n</i> − 1) + <i>f</i>(<i>n</i> − 2)。再加上起点：<i>f</i>(1) = 1（只能放一块 1 格的），<i>f</i>(2) = 2（两块 1 格，或一块 2 格）。有了这个式子和起点，后面所有的数都能一步一步推出来：3、5、8、13、21……这种“这一项由前面几项算出来”的式子叫<b>递推式</b>。</p>
+      <div class="fig" id="plankFig">
+        <div class="fig-label">装置 · 第十章 · 一</div>
+        <h4>铺木板</h4>
+        <p class="how">拖滑块改桥的长度，下面画出所有的铺法（太多了就只画一部分）。注意看：以 1 格木板结尾的那些，去掉最后一块，正好是短 1 格的桥的所有铺法。</p>
+        <label class="lab">桥长 <i>n</i>：<b id="plNO"></b></label><input type="range" id="plN" min="1" max="10" step="1" value="5">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 300" role="img" aria-label="所有的铺法"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>兔子</h3>
+      <p>这串数 1、1、2、3、5、8、13……叫<b>斐波那契数列</b>。八百多年前，意大利人斐波那契在一本算术书里出了一道题：一对小兔子一个月后长大，长大的每对兔子每个月生一对小兔子，兔子不会死。每个月有几对兔子？这个月的兔子 = 上个月的兔子（都还在）+ 上上个月的兔子（它们现在都长大了，各生一对）。和铺木板是同一个递推式。</p>
+
+      <h3>直接递归为什么慢</h3>
+      <p>用小蟒照着式子写：</p>
+<pre class="code">def f(n):
+    if n &lt;= 2: return n
+    return f(n - 1) + f(n - 2)</pre>
+      <p>看起来很美，可是 <i>f</i>(30) 要调用这个函数两百多万次！因为 <i>f</i>(30) 要算 <i>f</i>(29) 和 <i>f</i>(28)，<i>f</i>(29) 又要算一遍 <i>f</i>(28)……同样的东西被算了无数遍。下面的装置画出了这棵“递归树”。</p>
+      <div class="fig" id="rtreeFig">
+        <div class="fig-label">装置 · 第十章 · 二</div>
+        <h4>递归树和记忆化</h4>
+        <p class="how">每个圆圈是一次函数调用，圈里的数是它要算的 <i>n</i>。同一个数用同一种颜色。打开“记一记”：算过的就记在本子上，下次直接查（灰色的圈表示“查本子，不用再算”）。</p>
+        <label class="lab"><i>n</i>：<b id="rtNO"></b></label><input type="range" id="rtN" min="2" max="7" step="1" value="5">
+        <div class="row"><button class="btn" data-x="memo">记一记（记忆化）</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 260" role="img" aria-label="斐波那契的递归树"></svg></div>
+        <div class="say"></div>
+      </div>
+      <p>更简单的办法是<b>从小往大填表</b>：先算 <i>f</i>(1)、<i>f</i>(2)，再算 <i>f</i>(3)、<i>f</i>(4)……每个只算一次。算 <i>f</i>(30) 只要循环 29 次。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《链与树》第七章的汉诺塔：搬 <i>n</i> 个盘子的步数 <i>h</i>(<i>n</i>) = 2<i>h</i>(<i>n</i> − 1) + 1，也是递推式；第二十二章的爬楼梯就是铺木板（一次爬 1 级或 2 级）。那一章把“填表”叫动态规划。</p>
+      </div>
+      <div class="task" data-id="math-t10a">
+        <div class="th"><b>爬楼梯</b></div>
+        <div class="tb"><p>一次可以爬 1 级、2 级或 3 级台阶，爬 6 级台阶有几种爬法？先写出递推式（看最后一步爬了几级），再从小往大填一张表。用小蟒写一个循环验证你的答案。</p></div>
+      </div>
+      <div class="pass" data-id="math-q10a">
+        <div class="qq" data-in="8"><p>用 1 格和 2 格的木板铺 5 格长的桥，有几种铺法？</p><p class="ex">1、2、3、5、8：f(5) = 8。</p></div>
+        <div class="qq" data-a="1"><p>铺木板的递推式 f(n) = f(n − 1) + f(n − 2) 是怎样想出来的？</p><ol><li>猜的</li><li>看最后一块木板是 1 格还是 2 格</li><li>看第一块木板的颜色</li></ol><p class="ex">按最后一块分两类，加法原理。</p></div>
+        <div class="qq" data-in="21"><p>斐波那契数列 1、1、2、3、5、8、13 的下一个数是？</p><p class="ex">8 + 13 = 21。</p></div>
+        <div class="qq" data-a="2"><p>照递推式直接递归为什么慢？</p><ol><li>电脑不会做加法</li><li>递归不能有两个</li><li>同样的东西被算了很多遍</li></ol><p class="ex">记忆化或者填表，每个只算一次。</p></div>
+        <div class="qq" data-a="0"><p>只有递推式、没有起点，能算出 f(10) 吗？</p><ol><li>不能</li><li>能</li></ol><p class="ex">像骨牌：要推倒第一块（起点）。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c10-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照离散数学 · 递推关系、生成函数；数据结构 · 复杂度</span><span class="tm">约 65 分钟</span><span class="sum">常系数线性齐次递推和特征方程（含重根）；非齐次的特解；比内公式；分治递推和主定理；生成函数的运算和求通项；凑钱和卡特兰数。</span></div>
+    <div class="lyb">
+      <h3>常系数线性齐次递推</h3>
+      <p><i>a<sub>n</sub></i> = <i>c</i>₁<i>a</i><sub><i>n</i>−1</sub> + … + <i>c<sub>k</sub>a</i><sub><i>n</i>−<i>k</i></sub>。猜 <i>a<sub>n</sub></i> = <i>r<sup>n</sup></i>，代入得<b>特征方程</b> <i>r<sup>k</sup></i> = <i>c</i>₁<i>r</i><sup><i>k</i>−1</sup> + … + <i>c<sub>k</sub></i>。</p>
+      <ul class="plain">
+        <li>根 <i>r</i>₁, …, <i>r<sub>k</sub></i> 互不相同：通解 <i>a<sub>n</sub></i> = <i>A</i>₁<i>r</i>₁<sup><i>n</i></sup> + … + <i>A<sub>k</sub>r<sub>k</sub><sup>n</sup></i>，用 <i>k</i> 个初值解出 <i>A<sub>i</sub></i>。</li>
+        <li>有 <i>m</i> 重根 <i>r</i>：对应的部分是 (<i>A</i>₀ + <i>A</i>₁<i>n</i> + … + <i>A</i><sub><i>m</i>−1</sub><i>n</i><sup><i>m</i>−1</sup>)<i>r<sup>n</sup></i>。</li>
+        <li>非齐次 <i>a<sub>n</sub></i> = （齐次部分）+ <i>F</i>(<i>n</i>)：通解 = 齐次通解 + 一个特解。<i>F</i>(<i>n</i>) 是多项式乘 <i>s<sup>n</sup></i> 时，特解猜同样形式（<i>s</i> 是 <i>m</i> 重特征根时再乘 <i>n<sup>m</sup></i>）。</li>
+      </ul>
+      <p>斐波那契：<i>r</i>² = <i>r</i> + 1，<i>r</i> = (1 ± √5)/2，记 φ ≈ 1.618、ψ ≈ −0.618，<i>F<sub>n</sub></i> = (φ<sup><i>n</i></sup> − ψ<sup><i>n</i></sup>)/√5（比内公式）。|ψ| &lt; 1，所以 <i>F<sub>n</sub></i> 就是 φ<sup><i>n</i></sup>/√5 四舍五入，按 φ<sup><i>n</i></sup> 指数增长。主线第 10 步发现：用浮点数算这个公式，到 <i>n</i> = 70 就错了。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）解 <i>a<sub>n</sub></i> = 4<i>a</i><sub><i>n</i>−1</sub> − 4<i>a</i><sub><i>n</i>−2</sub>，<i>a</i>₀ = 1，<i>a</i>₁ = 4。（2）长度为 <i>n</i> 的 0/1 串里，没有两个相邻的 1 的有多少个？（3）解 <i>a<sub>n</sub></i> = 2<i>a</i><sub><i>n</i>−1</sub> + 1，<i>a</i>₀ = 0。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）<i>r</i>² − 4<i>r</i> + 4 = 0，二重根 2，<i>a<sub>n</sub></i> = (<i>A</i> + <i>Bn</i>)2<sup><i>n</i></sup>。<i>a</i>₀ = <i>A</i> = 1，<i>a</i>₁ = 2(1 + <i>B</i>) = 4 ⇒ <i>B</i> = 1。<i>a<sub>n</sub></i> = (<i>n</i> + 1)2<sup><i>n</i></sup>。</p>
+          <p>（2）看最后一位：是 0，前面任意合法串 <i>s</i><sub><i>n</i>−1</sub> 个；是 1，倒数第二位必须是 0，前面 <i>s</i><sub><i>n</i>−2</sub> 个。<i>s</i>₁ = 2，<i>s</i>₂ = 3，<i>s<sub>n</sub></i> = <i>F</i><sub><i>n</i>+2</sub>。</p>
+          <p>（3）汉诺塔。齐次解 <i>A</i>·2<sup><i>n</i></sup>，常数特解 <i>c</i> = 2<i>c</i> + 1 ⇒ <i>c</i> = −1；<i>a</i>₀ = 0 ⇒ <i>A</i> = 1，<i>a<sub>n</sub></i> = 2<sup><i>n</i></sup> − 1。</p>
+        </div></details>
+      </div>
+
+      <h3>分治递推和主定理</h3>
+      <p>分治算法把规模 <i>n</i> 的问题分成 <i>a</i> 个规模 <i>n</i>/<i>b</i> 的子问题，再花 <i>f</i>(<i>n</i>) 合并：<i>T</i>(<i>n</i>) = <i>aT</i>(<i>n</i>/<i>b</i>) + <i>f</i>(<i>n</i>)。比较 <i>f</i>(<i>n</i>) 和 <i>n</i><sup>log<sub><i>b</i></sub><i>a</i></sup>（叶子的总数）：</p>
+      <ul class="plain">
+        <li><i>f</i> 明显小（多项式意义上）：<i>T</i> = Θ(<i>n</i><sup>log<sub><i>b</i></sub><i>a</i></sup>)，叶子说了算。例：<i>T</i> = 8<i>T</i>(<i>n</i>/2) + <i>n</i>² → Θ(<i>n</i>³)。</li>
+        <li>一样大：<i>T</i> = Θ(<i>n</i><sup>log<sub><i>b</i></sub><i>a</i></sup> log <i>n</i>)，每层一样多，乘上层数。例：归并排序 2<i>T</i>(<i>n</i>/2) + <i>n</i> → Θ(<i>n</i> log <i>n</i>)；二分查找 <i>T</i>(<i>n</i>/2) + 1 → Θ(log <i>n</i>)。</li>
+        <li><i>f</i> 明显大（且满足正则条件）：<i>T</i> = Θ(<i>f</i>(<i>n</i>))，根说了算。</li>
+      </ul>
+      <p>不是这种形式的（比如 <i>T</i>(<i>n</i>) = <i>T</i>(<i>n</i> − 1) + <i>n</i>）就直接展开或画递归树：<i>n</i> + (<i>n</i> − 1) + … = Θ(<i>n</i>²)，这是快速排序最坏的情况。《链与树》<a href="../tree/#c7">第七章</a>讲过递归树的画法。</p>
+
+      <h3>生成函数</h3>
+      <p>把数列 <i>a</i>₀, <i>a</i>₁, <i>a</i>₂, … 装进一个“无穷多项式” <i>G</i>(<i>x</i>) = <i>a</i>₀ + <i>a</i>₁<i>x</i> + <i>a</i>₂<i>x</i>² + …，叫它的<b>生成函数</b>。<i>x</i> 只是一个挂系数的钩子，不必代入数值。两个生成函数相乘，<i>x<sup>n</sup></i> 的系数是 ∑ <i>a<sub>k</sub>b</i><sub><i>n</i>−<i>k</i></sub>：正好是“分两步，第一步凑出 <i>k</i>、第二步凑出 <i>n</i> − <i>k</i>”的方法数。</p>
+      <ul class="plain">
+        <li>1/(1 − <i>x</i>) = 1 + <i>x</i> + <i>x</i>² + …（全是 1）；1/(1 − <i>x</i>)² = ∑ (<i>n</i> + 1)<i>x<sup>n</sup></i>；(1 + <i>x</i>)<sup><i>n</i></sup> = ∑ C(<i>n</i>, <i>k</i>)<i>x<sup>k</sup></i>。</li>
+        <li><b>凑钱</b>：1、2、5 分硬币各有无数枚，凑出 <i>n</i> 分的方法数是 1/((1 − <i>x</i>)(1 − <i>x</i>²)(1 − <i>x</i>⁵)) 里 <i>x<sup>n</sup></i> 的系数（主线第 10 步的 <code>coin_ways</code>）。</li>
+        <li><b>解递推</b>：斐波那契 <i>F</i>(<i>x</i>) = <i>x</i> + <i>xF</i>(<i>x</i>) + <i>x</i>²<i>F</i>(<i>x</i>)，得 <i>F</i>(<i>x</i>) = <i>x</i>/(1 − <i>x</i> − <i>x</i>²)，部分分式展开就是比内公式。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）用生成函数说明：从无限多的红、蓝、白球里取 <i>n</i> 个（同色不区分），取法有 C(<i>n</i> + 2, 2) 种。（2）卡特兰数 <i>C<sub>n</sub></i> 满足 <i>C</i>₀ = 1，<i>C</i><sub><i>n</i>+1</sub> = ∑<sub><i>k</i>=0</sub><sup><i>n</i></sup> <i>C<sub>k</sub>C</i><sub><i>n</i>−<i>k</i></sub>。说出它数的三种东西，并写出 <i>C</i>₅。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）每种颜色的生成函数是 1/(1 − <i>x</i>)，三种相乘 1/(1 − <i>x</i>)³ = ∑ C(<i>n</i> + 2, 2)<i>x<sup>n</sup></i>，和第八章的插板法一致。</p>
+          <p>（2）<i>n</i> 对括号的合法排法；<i>n</i> 个结点的二叉树有几种形态（左子树 <i>k</i> 个结点、右子树 <i>n</i> − 1 − <i>k</i> 个）；1, 2, …, <i>n</i> 依次进栈、可能的出栈序列个数（408 常考）。通项 <i>C<sub>n</sub></i> = C(2<i>n</i>, <i>n</i>)/(<i>n</i> + 1)，<i>C</i>₅ = 42。生成函数满足 <i>C</i>(<i>x</i>) = 1 + <i>xC</i>(<i>x</i>)²，解出来就是这个通项。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：记忆化一行搞定</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">from functools import lru_cache
+import time
+@lru_cache(maxsize=None)
+def f(n):
+    return n if n &lt;= 2 else f(n - 1) + f(n - 2)
+t = time.time(); print(f(300)); print(round(time.time() - t, 4), '秒')
+print(f.cache_info())</pre>
+          <p>加上 <code>@lru_cache</code> 后，每个 <i>n</i> 只算一次，<i>f</i>(300) 瞬间算完（递归太深时 Python 会报错，<i>n</i> 再大就改成循环填表）。<code>cache_info()</code> 告诉你查了几次本子。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>求斐波那契数第 10<sup>18</sup> 项除以 10⁹ + 7 的余数。</p>
+        <details><summary>看要点</summary><div><p>填表要循环 10<sup>18</sup> 次，不行。用矩阵：(<i>F</i><sub><i>n</i>+1</sub>, <i>F<sub>n</sub></i>) = [[1, 1], [1, 0]]<sup><i>n</i></sup> 作用在 (1, 0) 上，用第三章的快速幂算矩阵的 <i>n</i> 次方，每一步取模，约 60 次 2 × 2 矩阵乘法（第二十三章讲矩阵乘法，第二十六章讲为什么这个矩阵的特征值就是 φ 和 ψ）。也可以用“倍增公式” <i>F</i><sub>2<i>k</i></sub> = <i>F<sub>k</sub></i>(2<i>F</i><sub><i>k</i>+1</sub> − <i>F<sub>k</sub></i>)、<i>F</i><sub>2<i>k</i>+1</sub> = <i>F<sub>k</sub></i>² + <i>F</i><sub><i>k</i>+1</sub>²。O(log <i>n</i>)。</p></div></details>
+      </div>
+      <div class="pass" data-id="math-q10b">
+        <div class="qq" data-a="1"><p>aₙ = 5aₙ₋₁ − 6aₙ₋₂ 的特征根是？</p><ol><li>1 和 6</li><li>2 和 3</li><li>−2 和 −3</li></ol><p class="ex">r² − 5r + 6 = 0。</p></div>
+        <div class="qq" data-a="0"><p>二重特征根 r 对应的通解部分是？</p><ol><li>(A + Bn)rⁿ</li><li>Arⁿ + Brⁿ</li><li>Ar²ⁿ</li></ol><p class="ex">重根要乘上 n。</p></div>
+        <div class="qq" data-a="2"><p>T(n) = 2T(n/2) + n 的解是？</p><ol><li>Θ(n)</li><li>Θ(n²)</li><li>Θ(n log n)</li></ol><p class="ex">每层 n，共 log n 层。</p></div>
+        <div class="qq" data-a="1"><p>T(n) = T(n − 1) + n 的解是？</p><ol><li>Θ(n log n)</li><li>Θ(n²)</li><li>Θ(2ⁿ)</li></ol><p class="ex">n + (n − 1) + … + 1。</p></div>
+        <div class="qq" data-in="42"><p>1, 2, 3, 4, 5 依次进栈，可能的出栈序列有几种？</p><p class="ex">卡特兰数 C₅ = 42。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c10-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">斐波那契、黄金比例的传说、解析组合学</span><span class="tm">约 20 分钟</span><span class="sum">1202 年的《算盘书》；比内公式其实棣莫弗更早；拉梅用斐波那契数分析欧几里得算法；“黄金比例无处不在”哪些站不住；生成函数从计数走向分析。</span></div>
+    <div class="lyb">
+      <h3>算盘书里的兔子</h3>
+      <p>比萨的列奥纳多（后人叫他斐波那契）1202 年写成《算盘书》，把印度—阿拉伯数字介绍到欧洲，兔子题只是书里众多练习之一。这串数在印度更早就出现过：古印度的韵律学家数“长短音节组成的诗行有几种”时，得到的正是它（长音节占两拍、短音节占一拍，和铺木板一模一样）。比内公式以 19 世纪法国数学家比内命名，但棣莫弗在一百多年前已经得到。1844 年，拉梅证明欧几里得算法的步数不超过较小数的十进制位数的五倍，用的就是斐波那契数：这常被认为是第一个对算法做复杂度分析的工作（第十二章）。</p>
+      <div class="story"><h5>黄金比例真的无处不在吗</h5><p>相邻斐波那契数之比趋向黄金比例 φ ≈ 1.618。向日葵花盘上的螺旋数常常是相邻的斐波那契数（如 34 和 55），这有植物学研究支持：新的种子以约 137.5° 的“黄金角”长出，排得最密。但很多流行的说法站不住：鹦鹉螺的螺线比例并不是 φ；帕特农神庙、《蒙娜丽莎》按黄金比例设计的说法缺乏可靠的证据，往往是事后挑选测量点凑出来的。本书把这类说法记为<b>存疑</b>。</p></div>
+      <h3>从计数到分析</h3>
+      <p>生成函数不只是记账本：把 <i>x</i> 当成复数，函数的奇点（分母为零的地方）决定了系数增长的速度。离原点最近的奇点在 1/φ，所以斐波那契数按 φ<sup><i>n</i></sup> 增长；卡特兰数的生成函数在 1/4 处有平方根奇点，所以 <i>C<sub>n</sub></i> ≈ 4<sup><i>n</i></sup>/(<i>n</i><sup>3/2</sup>√π)。弗拉若莱和塞奇威克把这一套写成了《解析组合学》，用来精确分析算法的平均性能。不能用主定理的分治递推，可以用阿克拉-巴齐方法（1998）。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>L. Sigler 英译,《Fibonacci's Liber Abaci》（2002）。</li>
+          <li>H. S. Wilf,《生成函数》（generatingfunctionology，作者网页上免费公开）。</li>
+          <li>P. Flajolet, R. Sedgewick,《解析组合学》（Analytic Combinatorics, 2009，作者网页上免费公开）。</li>
+          <li>G. Markowsky, “Misconceptions about the Golden Ratio”, <i>The College Mathematics Journal</i>, 1992（关于黄金比例的流行误解）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q10c">
+        <div class="qq" data-a="0"><p>拉梅 1844 年用斐波那契数分析了什么？</p><ol><li>欧几里得算法的步数</li><li>兔子的数量</li><li>排序的速度</li></ol><p class="ex">常被认为是最早的算法复杂度分析之一。</p></div>
+        <div class="qq" data-a="2"><p>“《蒙娜丽莎》按黄金比例构图”这种说法？</p><ol><li>有达·芬奇的手稿证明</li><li>已经被测量证实</li><li>缺乏可靠证据，存疑</li></ol><p class="ex">往往是事后挑点凑出来的。</p></div>
+        <div class="qq" data-a="1"><p>斐波那契数为什么按 φⁿ 增长？从生成函数看是因为？</p><ol><li>它的系数都是整数</li><li>离原点最近的奇点在 1/φ</li><li>它是多项式</li></ol><p class="ex">解析组合学：奇点决定增长速度。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="10">
+    <div class="mh"><b>主线 · 第 10 步</b><span>铺木板</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>递推、记忆化和填表、比内公式的浮点误差、特征根、生成函数、卡特兰数</i></p>
+      <p>长 n 格的桥用 1 格和 2 格的木板铺：看最后一块，f(n) = f(n − 1) + f(n − 2)。直接照式子递归，n = 30 要调用两百多万次；从小往大填表只要 29 次。比内公式用小数算，到 n = 70 就错了。二阶递推 aₙ = 5aₙ₋₁ − 6aₙ₋₂ 用特征根 2、3 写出通项。<code>coin_ways</code> 把每种硬币写成一个幂级数相乘，系数就是凑钱的方法数。卡特兰数数出括号的合法排法。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>用 <code>functools.lru_cache</code> 给 <code>planks_slow</code> 加记忆化，数一数调用次数；用 <code>Fraction</code> 和 √5 的“精确”表示（a + b√5 存成两个分数）重写比内公式，验证它对所有 n 都对；推导 T(n) = 2T(n/2) + n 的解，写程序算 T(2ᵏ) 和 n log₂ n 对照。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>递推式 <span class="en" data-say="recurrence relation">recurrence</span></b>这一项由前面几项算出来的式子。</div>
+    <div data-l="1"><b>斐波那契数列 <span class="en" data-say="Fibonacci sequence">Fibonacci sequence</span></b>1、1、2、3、5、8……</div>
+    <div data-l="1"><b>记忆化 <span class="en" data-say="memoization">memoization</span></b>算过的记在本子上，下次直接查。</div>
+    <div data-l="2"><b>特征方程 <span class="en" data-say="characteristic equation">characteristic equation</span></b>猜 aₙ = rⁿ 代入得到的方程。</div>
+    <div data-l="2"><b>主定理 <span class="en" data-say="master theorem">master theorem</span></b>解分治递推式的三种情况。</div>
+    <div data-l="2"><b>生成函数 <span class="en" data-say="generating function">generating function</span></b>把数列当成多项式的系数。</div>
+    <div data-l="2"><b>卡特兰数 <span class="en" data-say="Catalan numbers">Catalan numbers</span></b>括号、二叉树、出栈序列都数它。</div>
+    <div data-l="3"><b>黄金比例 <span class="en" data-say="golden ratio">golden ratio</span></b>φ ≈ 1.618，相邻斐波那契数之比的极限。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>先想最后一步，就能写出递推式；有了起点，后面全能推出来。直接递归会把同样的事算很多遍，记一记或者从小往大填表。</div>
+    <div><i>第二层带走</i>特征方程：不同根相加、重根乘 n、非齐次加特解；主定理比较 f(n) 和 n^(log_b a)；生成函数相乘就是卷积，卡特兰 C(2n, n)/(n + 1)。</div>
+    <div><i>第三层带走</i>斐波那契数出自印度韵律学和《算盘书》；黄金比例的很多传说存疑；生成函数的奇点决定增长速度。</div>
+  </div>
+</section>

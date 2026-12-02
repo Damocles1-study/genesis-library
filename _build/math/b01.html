@@ -1,0 +1,209 @@
+<section class="chap" id="c8" data-vol="卷三 · 计数">
+  <div class="vol-h">
+    <div class="k">卷三 · 计数</div>
+    <h2>有多少种</h2>
+    <p>数一数一件事有多少种做法，是计算机里最常做的数学：密码有多少种可能，算法要试多少次，两个东西撞车的机会有多大。这一卷四章：排列组合，鸽笼和容斥，递推和生成函数，和图。</p>
+  </div>
+  <div class="chead">
+    <div class="big">数</div>
+    <div>
+      <div class="no">卷三 · 第八章</div>
+      <h2>排列组合</h2>
+      <dl><dt>讲什么</dt><dd>加法原理和乘法原理；排队（排列）和挑一组（组合）；帕斯卡三角；网格上的路；可重复的组合和插板法；多重集的排列；二项式定理和组合恒等式</dd><dt>装置</dt><dd>网格上的路；挑和排</dd></dl>
+      <div class="crs" data-c="离散 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c8-1">第一层 · 35 分钟</a><a data-l="2" href="#c8-2">第二层 · 55 分钟</a><a data-l="3" href="#c8-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我的平板密码是四个数字。豆子说他试一下午就能试出来。</span></div>
+    <div class="l"><i class="j">舅</i><span>四个数字一共一万种。他一秒试一个，要差不多三个小时。要是改成六个字母呢？算算看。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用加法原理和乘法原理数出搭配、密码有多少种。</li>
+      <li><span class="lg lg1">一</span>分清“排队”（排列）和“挑一组”（组合），会算简单的排列数和组合数。</li>
+      <li><span class="lg lg1">一</span>用帕斯卡三角数出网格上的路有几条。</li>
+      <li><span class="lg lg2">二</span>熟练使用插板法、多重集排列、环排列，用组合论证证明恒等式。</li>
+      <li><span class="lg lg3">三</span>说出杨辉三角的来历、斯特林公式和组合爆炸在工程里的意思。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c8-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：乘法，第四章的“所有子集”</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>或者，和先……再……</h3>
+      <p>你出门要选一件上衣和一条裤子。上衣 3 件，裤子 2 条。一共几种穿法？先选上衣（3 种），<b>再</b>选裤子（每种上衣配 2 种），3 × 2 = 6 种。这叫<b>乘法原理</b>：分几步做，每步的选法乘起来。</p>
+      <p>如果是“吃饭<b>或者</b>吃面”：饭有 4 种，面有 3 种，一共 4 + 3 = 7 种。这叫<b>加法原理</b>：分几类，每类的做法加起来（类和类不重叠）。</p>
+      <p>四位数字密码：每一位都有 10 种，先选第一位再选第二位……10 × 10 × 10 × 10 = 10000 种。六位小写字母：26 × 26 × 26 × 26 × 26 × 26，超过三亿种。</p>
+
+      <h3>排队</h3>
+      <p>小格、豆子、阿乐三个人排一队，有几种排法？第一个位置 3 个人都能站，第二个位置剩 2 个，最后一个只剩 1 个：3 × 2 × 1 = 6 种。这种“全部排成一排”的数，写作 3!（读作“3 的阶乘”）。</p>
+      <p>从 10 种方块里挑 3 种，在快捷栏上排成一排（顺序不同算不同）：10 × 9 × 8 = 720 种。这叫<b>排列</b>。</p>
+
+      <h3>挑一组</h3>
+      <p>可如果只是挑 3 种方块放进箱子，不管顺序呢？刚才的 720 种里，同样的 3 种方块被排成了 3! = 6 种顺序，每一组被数了 6 次。所以只有 720 ÷ 6 = 120 组。这叫<b>组合</b>，写作 C(10, 3)。</p>
+      <div class="eq">排列：要管顺序　　组合 = 排列 ÷（挑出来的那几个自己排的方法数）</div>
+      <div class="fig" id="pickFig">
+        <div class="fig-label">装置 · 第八章 · 一</div>
+        <h4>挑和排</h4>
+        <p class="how">从 <i>n</i> 样东西里挑 <i>k</i> 样。左边列出所有的“排法”（顺序不同算不同），右边列出所有的“挑法”（只管挑了哪几样）。右边每一组，在左边都出现了好几次：用同一种颜色标出来了。</p>
+        <label class="lab">一共几样 <i>n</i>：<b id="pkNO"></b></label><input type="range" id="pkN" min="2" max="5" step="1" value="4">
+        <label class="lab">挑几样 <i>k</i>：<b id="pkKO"></b></label><input type="range" id="pkK" min="1" max="4" step="1" value="2">
+        <div class="grid2"><div><b>排法</b><div class="cells" data-k="p"></div></div><div><b>挑法</b><div class="cells" data-k="c"></div></div></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>帕斯卡三角</h3>
+      <p>把组合数排成一个三角形：最顶上是 1，每一行两头是 1，中间每个数等于它肩上两个数的和。</p>
+      <div class="eq" style="white-space:pre;text-align:center;line-height:1.5">        1
+      1   1
+    1   2   1
+  1   3   3   1
+1   4   6   4   1</div>
+      <p>第 4 行（从 0 开始数）是 1、4、6、4、1，正好是从 4 样东西里挑 0、1、2、3、4 样的方法数。为什么每个数是肩上两数之和？从 4 样里挑 2 样：要么挑了第一样（再从剩下 3 样里挑 1 样，3 种），要么没挑第一样（从剩下 3 样里挑 2 样，3 种），3 + 3 = 6。这个三角形中国人叫<b>杨辉三角</b>。</p>
+
+      <h3>网格上的路</h3>
+      <p>从左上角走到右下角，只能往右或往下，有几条路？走到每一格的路数，等于“从上面来的”加上“从左边来的”：又是“肩上两数之和”！所以方格纸上斜着看，就是帕斯卡三角。往右 <i>m</i> 步、往下 <i>n</i> 步，一共 <i>m</i> + <i>n</i> 步，挑出哪几步往下，C(<i>m</i> + <i>n</i>, <i>n</i>) 条路。</p>
+      <div class="fig" id="gridFig">
+        <div class="fig-label">装置 · 第八章 · 二</div>
+        <h4>网格上的路</h4>
+        <p class="how">每一格里的数是“从左上角只往右、往下走到这一格，有几条路”。点一格可以放一块石头挡住它（再点拿走），看数字怎样变。“随便走一条”会画出一条路。</p>
+        <label class="lab">宽：<b id="grWO"></b></label><input type="range" id="grW" min="2" max="9" step="1" value="6">
+        <label class="lab">高：<b id="grHO"></b></label><input type="range" id="grH" min="2" max="7" step="1" value="4">
+        <div class="row"><button class="btn" data-x="walk">随便走一条</button><button class="btn" data-x="clear">拿走所有石头</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 330" role="img" aria-label="网格上每一格的路数"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《链与树》第二十二章的“走格子”就是这张表，那里叫动态规划：每一格的答案由前面几格的答案算出来。主线第 8 步在方格岛上也数了一次：岛上有水和石头挡路，用广度优先顺便数“有几条最短的路”。</p>
+      </div>
+      <div class="task" data-id="math-t8a">
+        <div class="th"><b>数一数</b></div>
+        <div class="tb"><p>（1）你有 4 件上衣、3 条裤子、2 双鞋，一共几种穿法？（2）家里 4 个人拍照站成一排，有几种站法？（3）从 5 种水果里挑 2 种做果盘，有几种？把三个答案都写出来，再挑一个用纸列出来核对。</p></div>
+      </div>
+      <div class="pass" data-id="math-q8a">
+        <div class="qq" data-in="6"><p>3 件上衣、2 条裤子，一共几种穿法？</p><p class="ex">先选上衣再选裤子，3 × 2 = 6。</p></div>
+        <div class="qq" data-in="24"><p>4 个人排一队，有几种排法？</p><p class="ex">4! = 4 × 3 × 2 × 1 = 24。</p></div>
+        <div class="qq" data-a="1"><p>从 5 种方块里挑 2 种放进箱子（不管顺序），有几种？</p><ol><li>20</li><li>10</li><li>25</li></ol><p class="ex">排列 5 × 4 = 20，每组被数了 2 次，20 ÷ 2 = 10。</p></div>
+        <div class="qq" data-a="0"><p>帕斯卡三角里，每个数等于？</p><ol><li>它肩上两个数的和</li><li>它左边那个数的两倍</li><li>它所在的行号</li></ol><p class="ex">两头是 1，中间是肩上两数之和。</p></div>
+        <div class="qq" data-in="6"><p>往右 2 步、往下 2 步，只能往右或往下，有几条路？</p><p class="ex">C(4, 2) = 6。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c8-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照离散数学 · 组合计数；高中排列组合的加深</span><span class="tm">约 55 分钟</span><span class="sum">P(n, k) 和 C(n, k)；多重集的排列；插板法；环排列；二项式定理；帕斯卡、范德蒙德等恒等式和组合论证；生成全排列和下一个排列。</span></div>
+    <div class="lyb">
+      <h3>公式</h3>
+      <ul class="plain">
+        <li>排列 P(<i>n</i>, <i>k</i>) = <i>n</i>!/(<i>n</i> − <i>k</i>)!；组合 C(<i>n</i>, <i>k</i>) = <i>n</i>!/(<i>k</i>!(<i>n</i> − <i>k</i>)!)，也写作 (<sup><i>n</i></sup><sub><i>k</i></sub>)。约定 0! = 1。</li>
+        <li><b>多重集的排列</b>：<i>n</i> 个东西里有 <i>n</i>₁ 个一样的、<i>n</i>₂ 个一样的……排法有 <i>n</i>!/(<i>n</i>₁! <i>n</i>₂! …)（多项式系数）。</li>
+        <li><b>可重复的组合</b>：从 <i>n</i> 种东西里挑 <i>k</i> 个、可以重复，有 C(<i>n</i> + <i>k</i> − 1, <i>k</i>) 种。插板法：<i>k</i> 个球排成一排，插 <i>n</i> − 1 块板分成 <i>n</i> 段，第 <i>i</i> 段的球数就是第 <i>i</i> 种挑了几个；在 <i>k</i> + <i>n</i> − 1 个位置里选哪几个放板。</li>
+        <li><b>环排列</b>：<i>n</i> 个人围圆桌，转一圈算同一种，(<i>n</i> − 1)! 种；如果翻过来也算同一种（项链），再除以 2。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）<i>x</i>₁ + <i>x</i>₂ + <i>x</i>₃ = 10 有多少组非负整数解？正整数解呢？（2）“BANANA”有多少种不同的排列？（3）8 个人围圆桌，甲乙两人必须相邻，有几种坐法？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）非负：10 个球、2 块板，C(12, 2) = 66。正整数：先给每个变量发一个，剩 7 个再分，C(9, 2) = 36。</p>
+          <p>（2）6 个字母，A 三个、N 两个、B 一个：6!/(3! 2! 1!) = 60。</p>
+          <p>（3）把甲乙捆成一个人，7 个“人”围桌 6! 种，甲乙内部 2 种，共 1440 种。</p>
+        </div></details>
+      </div>
+
+      <h3>二项式定理和恒等式</h3>
+      <div class="eq">(x + y)ⁿ = ∑ₖ C(n, k) xᵏ yⁿ⁻ᵏ</div>
+      <p>展开 <i>n</i> 个 (<i>x</i> + <i>y</i>) 相乘，每一项是从每个括号里挑 <i>x</i> 或 <i>y</i>；挑 <i>k</i> 个 <i>x</i> 的方法有 C(<i>n</i>, <i>k</i>) 种。令 <i>x</i> = <i>y</i> = 1 得 ∑ C(<i>n</i>, <i>k</i>) = 2<sup><i>n</i></sup>（子集总数）；令 <i>x</i> = −1、<i>y</i> = 1 得奇数大小的子集和偶数大小的一样多。</p>
+      <ul class="plain">
+        <li>对称：C(<i>n</i>, <i>k</i>) = C(<i>n</i>, <i>n</i> − <i>k</i>)（挑出 <i>k</i> 个 = 留下 <i>n</i> − <i>k</i> 个）。</li>
+        <li>帕斯卡：C(<i>n</i>, <i>k</i>) = C(<i>n</i> − 1, <i>k</i> − 1) + C(<i>n</i> − 1, <i>k</i>)。</li>
+        <li>范德蒙德：C(<i>m</i> + <i>n</i>, <i>r</i>) = ∑ C(<i>m</i>, <i>k</i>) C(<i>n</i>, <i>r</i> − <i>k</i>)（从男生 <i>m</i> 人、女生 <i>n</i> 人里挑 <i>r</i> 人，按挑了几个男生分类）。</li>
+        <li>∑ <i>k</i> C(<i>n</i>, <i>k</i>) = <i>n</i> 2<sup><i>n</i>−1</sup>（数“一个委员会加一个组长”：先挑组长 <i>n</i> 种，其余的人各自进不进）。</li>
+      </ul>
+      <p>上面的括号里那种证明叫<b>组合论证</b>（双重计数）：把同一堆东西用两种方法数，两个答案必然相等。它往往比代数推导短，也更能看出式子“为什么对”。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 公版经典</div>
+        <p>用组合论证证明 ∑<sub><i>k</i>=0</sub><sup><i>n</i></sup> C(<i>n</i>, <i>k</i>)² = C(2<i>n</i>, <i>n</i>)。</p>
+        <details><summary>看解答</summary><div><p>右边：从 2<i>n</i> 个人（<i>n</i> 个男生、<i>n</i> 个女生）里挑 <i>n</i> 个。左边：按挑了 <i>k</i> 个男生分类，男生 C(<i>n</i>, <i>k</i>) 种，女生要挑 <i>n</i> − <i>k</i> 个，C(<i>n</i>, <i>n</i> − <i>k</i>) = C(<i>n</i>, <i>k</i>) 种。这是范德蒙德恒等式 <i>m</i> = <i>n</i> = <i>r</i> 的特例，也是封面装置里“网格上走 <i>n</i> 右 <i>n</i> 下”的路数。</p></div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：itertools 和 math.comb</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">import itertools, math
+print(len(list(itertools.permutations('木石沙煤', 2))), math.perm(4, 2))
+print(len(list(itertools.combinations('木石沙煤', 2))), math.comb(4, 2))
+print(len(list(itertools.combinations_with_replacement('木石沙煤', 3))), math.comb(6, 3))
+print(len(set(itertools.permutations('BANANA'))))
+print(math.comb(1000, 500).bit_length(), '位二进制')</pre>
+          <p><code>math.comb</code>、<code>math.perm</code> 在 Python 3.8 以后可用，结果是精确的大整数。<code>itertools</code> 是“挨个列出来”，适合验证小的情况；数大的时候只能用公式。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>给一个排列，求字典序的下一个排列（比如 1 3 5 4 2 的下一个是 1 4 2 3 5），要求原地、O(<i>n</i>)。</p>
+        <details><summary>看要点</summary><div><p>①从右往左找第一个“比右边邻居小”的位置 <i>i</i>（这里是 3）；找不到说明已经是最后一个排列。②从右往左找第一个比它大的位置 <i>j</i>（这里是 4），交换得 1 4 5 3 2。③把 <i>i</i> 右边的部分反转（原来是降序）得 1 4 2 3 5。道理：右边最长的降序段已经是它那几个数的“最后一个排列”，要进位到 <i>i</i>，换上一个刚好大一点的数，右边再回到最小（升序）。C++ 的 <code>std::next_permutation</code> 就是这样做的。</p></div></details>
+      </div>
+      <div class="pass" data-id="math-q8b">
+        <div class="qq" data-in="66"><p>x₁ + x₂ + x₃ = 10 的非负整数解有几组？</p><p class="ex">C(12, 2) = 66。</p></div>
+        <div class="qq" data-in="60"><p>BANANA 有几种不同的排列？</p><p class="ex">6!/(3!·2!) = 60。</p></div>
+        <div class="qq" data-in="120"><p>6 个人围圆桌（转一圈算同一种），几种坐法？</p><p class="ex">5! = 120。</p></div>
+        <div class="qq" data-a="2"><p>∑ₖ C(n, k) 等于？</p><ol><li>n!</li><li>n²</li><li>2ⁿ</li></ol><p class="ex">(1 + 1)ⁿ，所有子集的个数。</p></div>
+        <div class="qq" data-a="0"><p>(x + y)⁵ 展开后 x²y³ 的系数是？</p><ol><li>10</li><li>5</li><li>20</li></ol><p class="ex">C(5, 2) = 10。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c8-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">杨辉三角、斯特林公式、组合爆炸</span><span class="tm">约 20 分钟</span><span class="sum">贾宪和杨辉在帕斯卡之前几百年画出三角形；n! 有多大，斯特林公式和它的精度；组合爆炸是穷举搜索的天敌，格雷码和旋转门算法让枚举每一步只改一点。</span></div>
+    <div class="lyb">
+      <h3>谁先画的三角形</h3>
+      <p>南宋数学家杨辉在 1261 年的《详解九章算法》里画出了这个三角形，并注明出自北宋贾宪（约 11 世纪）的“开方作法本源”图，用来求高次方根的系数。波斯、印度和阿拉伯的数学家也各自知道它。帕斯卡 1654 年写的《论算术三角形》系统研究了它的性质并用于概率，所以西方以他命名。中国一般叫杨辉三角，也叫贾宪三角。</p>
+      <h3><i>n</i>! 有多大</h3>
+      <p>斯特林公式：<i>n</i>! ≈ √(2π<i>n</i>) (<i>n</i>/e)<sup><i>n</i></sup>，<i>n</i> = 10 时误差不到 1%，而且越来越准（相对误差约 1/(12<i>n</i>)）。两边取对数，log₂ <i>n</i>! ≈ <i>n</i> log₂ <i>n</i> − 1.44<i>n</i>，这正是“比较排序至少要比较 log₂ <i>n</i>! 次”下界为 Θ(<i>n</i> log <i>n</i>) 的来历（《链与树》<a href="../tree/four.html#c28">第二十八章</a>）。52 张扑克牌的排法 52! ≈ 8 × 10<sup>67</sup>：随手洗一次牌，几乎可以肯定得到一个人类历史上从没出现过的顺序。</p>
+      <div class="story"><h5>组合爆炸</h5><p>穷举搜索最怕的就是这些数：旅行商问题挨个试路线是 (<i>n</i> − 1)!/2，20 个城市就超过 6 × 10<sup>16</sup>。工程上对付它的办法有三类：剪枝（回溯时一看不行就不往下走）、动态规划（把重复的子问题只算一次，旅行商从 <i>n</i>! 降到 <i>n</i>² 2<sup><i>n</i></sup>）、近似和启发式（不求最好，求够好）。高德纳在《计算机程序设计艺术》第 4A 卷里专门讲“组合算法”，包括怎样高效地一个一个生成排列、组合、子集：格雷码让相邻两个子集只差一个元素，旋转门算法让相邻两个组合只换一个元素，这样每一步的代价是常数。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>杨辉,《详解九章算法》（1261）；B. Pascal, <i>Traité du triangle arithmétique</i>（1654 年写成，1665 年出版）。</li>
+          <li>R. L. Graham, D. E. Knuth, O. Patashnik,《具体数学》第 5 章（二项式系数）。</li>
+          <li>D. E. Knuth,《计算机程序设计艺术》第 4A 卷：组合算法。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q8c">
+        <div class="qq" data-a="1"><p>杨辉在书里说这个三角形出自谁？</p><ol><li>帕斯卡</li><li>贾宪</li><li>祖冲之</li></ol><p class="ex">北宋贾宪的“开方作法本源”图。</p></div>
+        <div class="qq" data-a="0"><p>由斯特林公式，log₂ n! 大约是？</p><ol><li>n log₂ n 量级</li><li>n² 量级</li><li>log n 量级</li></ol><p class="ex">n log₂ n − 1.44n，比较排序的下界。</p></div>
+        <div class="qq" data-a="2"><p>格雷码有什么好处？</p><ol><li>位数更少</li><li>不会出错</li><li>相邻两个只差一位，枚举每一步只改一点</li></ol><p class="ex">子集枚举每步只加或删一个元素。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="8">
+    <div class="mh"><b>主线 · 第 8 步</b><span>数路径</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>阶乘、排列、组合、帕斯卡三角、填表数路、岛上的最短路条数</i></p>
+      <p><code>perm</code>、<code>comb</code> 是排列和组合；<code>pascal</code> 每个数等于肩上两数之和。从你 (7, 3) 到树 (12, 5)，在空白方格纸上只往右往下走，C(7, 2) = 21 条路，<code>paths_grid</code> 一格一格填表也是 21。岛上有水和石头挡着，<code>shortest_paths</code> 在广度优先时顺便数“有几条最短路”：走到 (11, 5) 最短 6 步，有 15 条。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 suan.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>证明 <code>paths_grid</code> 填出的表就是帕斯卡三角斜过来的样子；把 <code>comb</code> 改成直接用 <code>math.comb</code>，量一量 C(1000, 500) 两种写法的时间；推导“可重复组合”C(n + k − 1, k) 的插板法，写一个挨个数的程序验证 n、k ≤ 6 的所有情况。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>乘法原理 <span class="en" data-say="rule of product">rule of product</span></b>分几步做，每步的选法乘起来。</div>
+    <div data-l="1"><b>排列 <span class="en" data-say="permutation">permutation</span></b>挑出来排成一排，顺序不同算不同。</div>
+    <div data-l="1"><b>组合 <span class="en" data-say="combination">combination</span></b>只管挑了哪几个，不管顺序。</div>
+    <div data-l="1"><b>阶乘 <span class="en" data-say="factorial">factorial</span></b>n! = n × (n − 1) × … × 1。</div>
+    <div data-l="2"><b>插板法 <span class="en" data-say="stars and bars">stars and bars</span></b>可重复组合 C(n + k − 1, k) 的来历。</div>
+    <div data-l="2"><b>二项式系数 <span class="en" data-say="binomial coefficient">binomial coefficient</span></b>C(n, k)，(x + y)ⁿ 展开的系数。</div>
+    <div data-l="2"><b>组合论证 <span class="en" data-say="combinatorial proof">combinatorial proof</span></b>同一堆东西数两遍，两个答案相等。</div>
+    <div data-l="3"><b>组合爆炸 <span class="en" data-say="combinatorial explosion">combinatorial explosion</span></b>可能性随规模指数或阶乘地增长。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>或者就加，先……再……就乘。排队要管顺序，挑一组不管：组合 = 排列 ÷ 自己排的方法数。帕斯卡三角每个数是肩上两数之和，网格上的路数就是它。</div>
+    <div><i>第二层带走</i>插板 C(n + k − 1, k)，多重集 n!/(n₁!n₂!…)，环排列 (n − 1)!；二项式令 x、y 取 ±1 得恒等式；组合论证：一堆东西数两遍。</div>
+    <div><i>第三层带走</i>贾宪、杨辉比帕斯卡早几百年；log n! ≈ n log n 给出排序下界；组合爆炸靠剪枝、动态规划、近似对付。</div>
+  </div>
+</section>

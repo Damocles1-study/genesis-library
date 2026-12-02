@@ -895,6 +895,677 @@ def demo():
         print(f'  {c!r:<12} {"√ 合格" if a else "× 不合格"}' + ('' if a == bool(re.fullmatch(CMD, c)) else '  （和 re 不一样！）'))
 
 
+#>> 8
+# ---------- 第 8 步 · 数路径 ----------
+# 从你这儿到那棵树，只往右、往下走，有多少条路？一条一条数太慢；排列组合一下就算出来。
+def fact(n):
+    r = 1
+    for k in range(2, n + 1):
+        r *= k
+    return r
+
+
+def perm(n, k):
+    """排列：从 n 个里挑 k 个排成一排"""
+    r = 1
+    for i in range(n, n - k, -1):
+        r *= i
+    return r
+
+
+def comb(n, k):
+    """组合：从 n 个里挑 k 个，不管顺序"""
+    if k < 0 or k > n:
+        return 0
+    return perm(n, k) // fact(k)
+
+
+def pascal(rows):
+    """帕斯卡三角（杨辉三角）：每个数是它肩上两个数之和"""
+    r = [1]
+    out = [r]
+    for _ in range(rows - 1):
+        r = [1] + [r[i] + r[i + 1] for i in range(len(r) - 1)] + [1]
+        out.append(r)
+    return out
+
+
+def paths_grid(dx, dy):
+    """一张空白方格纸上，只往右和往下，走 dx 步右、dy 步下：一步一步填表"""
+    t = [[1] * (dx + 1) for _ in range(dy + 1)]
+    for y in range(1, dy + 1):
+        for x in range(1, dx + 1):
+            t[y][x] = t[y - 1][x] + t[y][x - 1]
+    return t[dy][dx]
+
+
+def shortest_paths(src, dst, ok):
+    """岛上从 src 到 dst 的最短路有几条：广度优先，每一格记“最短距离”和“有几条最短路”"""
+    dist, ways = {src: 0}, {src: 1}
+    q = deque([src])
+    while q:
+        c = q.popleft()
+        for n in nbrs(*c):
+            if not ok(*n):
+                continue
+            if n not in dist:
+                dist[n], ways[n] = dist[c] + 1, ways[c]
+                q.append(n)
+            elif dist[n] == dist[c] + 1:
+                ways[n] += ways[c]
+    return dist.get(dst), ways.get(dst, 0)
+
+
+def demo():
+    print('第 8 步 · 数路径')
+    print('\n帕斯卡三角（第 n 行第 k 个就是 C(n, k)）：')
+    for r in pascal(8):
+        print('  ' + ' '.join(f'{v:>3}' for v in r).center(48))
+    me, tree = start(), (12, 5)
+    dx, dy = tree[0] - me[0], tree[1] - me[1]
+    print(f'\n从你 {me} 到树 {tree}：要往右 {dx} 步、往下 {dy} 步，一共 {dx + dy} 步。')
+    print(f'  在空白方格纸上，只往右往下的路：C({dx + dy}, {dy}) = {comb(dx + dy, dy)}，一格一格填表也是 {paths_grid(dx, dy)}')
+    d, w = shortest_paths(me, (11, 5), lambda x, y: tile(x, y) in '.:')
+    print(f'  在岛上（只走草和沙）走到树左边那格 (11, 5)：最短 {d} 步，最短的路有 {w} 条')
+    print('\n几种数法：')
+    print(f'  4 位数字密码：10⁴ = {10 ** 4} 种；4 位小写字母：26⁴ = {26 ** 4} 种')
+    print(f'  5 个人排队：5! = {fact(5)} 种；从 10 种方块里挑 3 种排成一排：P(10, 3) = {perm(10, 3)}')
+    print(f'  从 10 种方块里挑 3 种（不管顺序）：C(10, 3) = {comb(10, 3)}')
+    brute = len({tuple(sorted(c)) for c in itertools.product(range(5), repeat=3)})
+    print(f'  从 5 种东西里挑 3 个，可以重复：C(5 + 3 − 1, 3) = {comb(7, 3)}，挨个数也是 {brute}')
+    n = 5 ** (W * H)
+    print(f'  每格 5 种地形，16 × 10 的地图一共有 5¹⁶⁰ 种：这个数有 {len(str(n))} 位')
+    print(f'  二项式定理：(1 + 1)⁸ = C(8,0) + … + C(8,8) = {sum(comb(8, k) for k in range(9))} = 2⁸')
+
+
+#>> 9
+# ---------- 第 9 步 · 容斥和错排 ----------
+# 三支火把各照亮一片，合起来照亮了几格？加起来会把重叠的算重，要“减掉两两重叠的、再加回三个都重叠的”。
+def lit(cx, cy, r):
+    """火把照亮的格子：离它的走格子距离不超过 r（只算陆地）"""
+    return setof(lambda x, y: abs(x - cx) + abs(y - cy) <= r and tile(x, y) != '~')
+
+
+def union_size(sets):
+    """容斥原理：|A₁ ∪ … ∪ Aₙ| = 加上单个的 − 两两的交 + 三三的交 − ……"""
+    total = 0
+    for k in range(1, len(sets) + 1):
+        for group in itertools.combinations(sets, k):
+            inter = ALL
+            for s in group:
+                inter &= s
+            total += (-1) ** (k + 1) * size(inter)
+    return total
+
+
+def derange(n):
+    """错排数：n 个人都不坐自己的位子。D(n) = (n − 1)(D(n − 1) + D(n − 2))"""
+    d = [1, 0]
+    for k in range(2, n + 1):
+        d.append((k - 1) * (d[k - 1] + d[k - 2]))
+    return d[n]
+
+
+def surjections(m, n):
+    """从 m 个东西到 n 个东西的满射有几个：容斥，减掉“漏掉某几个”的"""
+    return sum((-1) ** k * comb(n, k) * (n - k) ** m for k in range(n + 1))
+
+
+def demo():
+    print('第 9 步 · 容斥和错排')
+    A, B, C = lit(5, 3, 3), lit(9, 3, 3), lit(7, 6, 3)
+    print(f'\n三支火把各照亮 {size(A)}、{size(B)}、{size(C)} 格（只算陆地）')
+    print(f'  加起来 {size(A) + size(B) + size(C)}，两两重叠 {size(A & B)}、{size(A & C)}、{size(B & C)}，三个都照到 {size(A & B & C)}')
+    print(f'  容斥原理算出：{union_size([A, B, C])} 格；直接数并集：{size(A | B | C)} 格')
+    show(lambda x, y: ('3' if A & B & C & bit(x, y) else '2' if ((A & B) | (A & C) | (B & C)) & bit(x, y) else '1' if (A | B | C) & bit(x, y) else None), '  （数字是被几支火把照到）')
+    print('\n错排：开局时 n 个玩家打乱出生点，没有一个人回到自己原来的点，有几种？')
+    for n in range(1, 9):
+        brute = sum(all(p[i] != i for i in range(n)) for p in itertools.permutations(range(n))) if n <= 7 else '—'
+        print(f'  n = {n}：公式 {derange(n):>5}，挨个试 {brute!s:>5}，占所有排列的 {derange(n) / fact(n):.4f}')
+    print(f'  越来越接近 1/e = {1 / math.e:.4f}')
+    print('\n满射：5 样东西放进 3 个箱子，每个箱子都不空，有几种放法？')
+    brute = sum(len(set(f)) == 3 for f in itertools.product(range(3), repeat=5))
+    print(f'  容斥公式 {surjections(5, 3)}，挨个试 {brute}')
+    print('\n鸽笼原理：160 格放进 97 个编号里，至少有一个编号上挤了 ⌈160 / 97⌉ =', -(-160 // 97), '格')
+
+
+#>> 10
+# ---------- 第 10 步 · 铺木板 ----------
+# 一座长 n 格的桥，用长 1 格和长 2 格的木板铺满，有几种铺法？先铺最后一块：
+# 最后是 1 格的，前面有 f(n − 1) 种；最后是 2 格的，前面有 f(n − 2) 种。这就是递推。
+CALLS = [0]
+
+
+def planks_slow(n):
+    """直接照递推式写的递归：会把同样的事算很多遍"""
+    CALLS[0] += 1
+    if n <= 1:
+        return 1
+    return planks_slow(n - 1) + planks_slow(n - 2)
+
+
+def planks(n):
+    """从小往大填表：只要记住最后两个数"""
+    a, b = 1, 1
+    for _ in range(n - 1):
+        a, b = b, a + b
+    return b if n >= 1 else 1
+
+
+def binet(n):
+    """比内公式：用无理数写出的通项。fib(n) = (φⁿ − ψⁿ) / √5，这里 planks(n) = fib(n + 1)"""
+    phi, psi = (1 + 5 ** 0.5) / 2, (1 - 5 ** 0.5) / 2
+    return round((phi ** (n + 1) - psi ** (n + 1)) / 5 ** 0.5)
+
+
+def solve2(c1, c2, a0, a1):
+    """二阶线性递推 aₙ = c1·aₙ₋₁ + c2·aₙ₋₂：特征方程 x² = c1·x + c2 的两个整数根 r、s，
+    通项 aₙ = A·rⁿ + B·sⁿ，用 a0、a1 解出 A、B（这里只处理两个不同整数根的情况）"""
+    for r in range(-50, 51):
+        if r * r == c1 * r + c2:
+            s = c1 - r
+            if s != r:
+                B = Fraction(a1 - a0 * r, s - r)
+                return r, s, a0 - B, B
+    return None
+
+
+def series_mul(a, b, N):
+    """两个幂级数（系数列表）相乘，只留到 x^N"""
+    out = [0] * (N + 1)
+    for i, x in enumerate(a[:N + 1]):
+        if x:
+            for j, y in enumerate(b[:N + 1 - i]):
+                out[i + j] += x * y
+    return out
+
+
+def coin_ways(coins, N):
+    """生成函数：每种硬币贡献 1 + x^c + x^2c + …，乘起来，x^N 的系数就是凑出 N 的方法数"""
+    g = [1] + [0] * N
+    for c in coins:
+        g = series_mul(g, [1 if k % c == 0 else 0 for k in range(N + 1)], N)
+    return g
+
+
+def catalan(n):
+    return comb(2 * n, n) // (n + 1)
+
+
+def brackets(n):
+    """挨个生成 n 对括号的合法排法（递归）"""
+    out = []
+
+    def go(s, op, cl):
+        if len(s) == 2 * n:
+            out.append(s); return
+        if op < n:
+            go(s + '(', op + 1, cl)
+        if cl < op:
+            go(s + ')', op, cl + 1)
+    go('', 0, 0)
+    return out
+
+
+def demo():
+    print('第 10 步 · 铺木板')
+    print('\n桥长 n 格，用 1 格和 2 格的木板铺：')
+    for n in range(1, 11):
+        print(f'  n = {n:>2}：{planks(n):>4} 种')
+    for n in (20, 25, 30):
+        CALLS[0] = 0
+        planks_slow(n)
+        print(f'  直接递归算 n = {n}：调用了 {CALLS[0]:>8} 次；填表只要循环 {n - 1} 次')
+    bad = next(n for n in range(200) if binet(n) != planks(n))
+    print(f'  比内公式用小数算，从 n = {bad} 开始出错（浮点数只有 53 位有效数字）；planks({bad}) = {planks(bad)}')
+    r, s, A, B = solve2(5, -6, 2, 5)
+    print(f'\naₙ = 5aₙ₋₁ − 6aₙ₋₂，a₀ = 2，a₁ = 5：特征根 {r} 和 {s}，aₙ = {A}·{r}ⁿ + {B}·{s}ⁿ')
+    a = [2, 5]
+    for k in range(2, 8):
+        a.append(5 * a[-1] - 6 * a[-2])
+    print('  递推算的前 8 项：', a)
+    print('  通项算的前 8 项：', [int(A * r ** k + B * s ** k) for k in range(8)])
+    g = coin_ways([1, 2, 5], 12)
+    print('\n用 1、2、5 分硬币凑钱（生成函数 1/((1 − x)(1 − x²)(1 − x⁵)) 的系数）：')
+    print('  ' + '，'.join(f'{n} 分 {g[n]} 种' for n in range(0, 13)))
+    print('\n卡特兰数：n 对括号的合法排法')
+    for n in range(1, 7):
+        print(f'  n = {n}：公式 C(2n, n)/(n + 1) = {catalan(n):>3}，挨个生成 {len(brackets(n)):>3}' + (f'  例如 {brackets(n)}' if n <= 3 else ''))
+
+
+#>> 11
+# ---------- 第 11 步 · 走遍每条路 ----------
+# 岛上有几个地方，地方之间有路。能不能每条路恰好走一次？欧拉在 1736 年给出了答案：看每个地方连着几条路。
+PLACES = ['家', '树林', '石场', '沙滩', '湖边', '码头']
+ROADS = [('家', '树林'), ('家', '石场'), ('家', '湖边'), ('树林', '石场'), ('树林', '沙滩'),
+         ('石场', '湖边'), ('沙滩', '码头'), ('湖边', '码头'), ('树林', '湖边')]
+
+
+def degrees(V, E):
+    d = {v: 0 for v in V}
+    for a, b in E:
+        d[a] += 1
+        d[b] += 1
+    return d
+
+
+def euler_path(V, E):
+    """希尔霍尔策算法：奇数度的点有 0 个或 2 个才有欧拉路；从奇数点出发，走不动就退回来接上"""
+    d = degrees(V, E)
+    odd = [v for v in V if d[v] % 2]
+    if len(odd) not in (0, 2):
+        return None
+    adj = {v: [] for v in V}
+    for i, (a, b) in enumerate(E):
+        adj[a].append((b, i))
+        adj[b].append((a, i))
+    used, stack, path = [False] * len(E), [odd[0] if odd else V[0]], []
+    while stack:
+        v = stack[-1]
+        while adj[v] and used[adj[v][-1][1]]:
+            adj[v].pop()
+        if adj[v]:
+            w, i = adj[v].pop()
+            used[i] = True
+            stack.append(w)
+        else:
+            path.append(stack.pop())
+    return path[::-1]
+
+
+def two_color(V, E):
+    """二分图检查：广度优先，邻居涂另一种颜色；碰到同色的邻居就不是二分图"""
+    adj = {v: [] for v in V}
+    for a, b in E:
+        adj[a].append(b)
+        adj[b].append(a)
+    col = {}
+    for s in V:
+        if s in col:
+            continue
+        col[s] = 0
+        q = deque([s])
+        while q:
+            v = q.popleft()
+            for w in adj[v]:
+                if w not in col:
+                    col[w] = 1 - col[v]; q.append(w)
+                elif col[w] == col[v]:
+                    return None, (v, w)
+    return col, None
+
+
+def regions():
+    """按地形把岛分成一片一片（第 5 步的等价类，这里用广度优先，快得多），返回 {格子: 片号}"""
+    rid, k = {}, 0
+    for c in cells():
+        if c in rid:
+            continue
+        t = tile(*c)
+        q = deque([c]); rid[c] = k
+        while q:
+            v = q.popleft()
+            for n in nbrs(*v):
+                if 0 <= n[0] < W and 0 <= n[1] < H and n not in rid and tile(*n) == t:
+                    rid[n] = k; q.append(n)
+        k += 1
+    return rid, k
+
+
+def color_graph(n, edges, k):
+    """回溯：用不超过 k 种颜色给 n 个点涂色，相邻的不同色"""
+    adj = [set() for _ in range(n)]
+    for a, b in edges:
+        adj[a].add(b); adj[b].add(a)
+    order = sorted(range(n), key=lambda v: -len(adj[v]))
+    col = [-1] * n
+
+    def go(i):
+        if i == n:
+            return True
+        v = order[i]
+        for c in range(k):
+            if all(col[w] != c for w in adj[v]):
+                col[v] = c
+                if go(i + 1):
+                    return True
+        col[v] = -1
+        return False
+    return col if go(0) else None
+
+
+def spanning_trees(V, E):
+    """挨个试：从 E 里挑 |V| − 1 条边，连通而且没有圈的就是一棵生成树"""
+    cnt = 0
+    for es in itertools.combinations(E, len(V) - 1):
+        parent = {v: v for v in V}
+
+        def find(x):
+            while parent[x] != x:
+                x = parent[x]
+            return x
+        ok = True
+        for a, b in es:
+            ra, rb = find(a), find(b)
+            if ra == rb:
+                ok = False; break
+            parent[ra] = rb
+        cnt += ok
+    return cnt
+
+
+def demo():
+    print('第 11 步 · 走遍每条路')
+    d = degrees(PLACES, ROADS)
+    print('\n岛上的路：', '，'.join(f'{a}—{b}' for a, b in ROADS))
+    print('  每个地方连着几条路：', '，'.join(f'{v} {d[v]}' for v in PLACES))
+    print(f'  度数加起来 {sum(d.values())} = 2 × 路数 {len(ROADS)}（握手定理）')
+    p = euler_path(PLACES, ROADS)
+    print('  奇数度的地方：', [v for v in PLACES if d[v] % 2], '→ 欧拉路：', ' → '.join(p) if p else '没有')
+    more = ROADS + [('沙滩', '湖边')]
+    print('  再修一条“沙滩—湖边”：奇数度的地方', [v for v in PLACES if degrees(PLACES, more)[v] % 2], '→', '有欧拉路' if euler_path(PLACES, more) else '没有欧拉路（奇数度的地方有 4 个）')
+    walk = [c for c in cells() if tile(*c) in '.:']
+    ws = set(walk)
+    E = [(a, b) for a in walk for b in nbrs(*a) if b in ws and a < b]
+    col, bad = two_color(walk, E)
+    print(f'\n岛上能走的格子当成图：{len(walk)} 个点、{len(E)} 条边。二分图吗？{"是：像国际象棋盘一样涂两种颜色" if col else "不是"}')
+    tri = [('a', 'b'), ('b', 'c'), ('c', 'a')]
+    print('  三角形 a—b—c—a 是二分图吗？', '是' if two_color(['a', 'b', 'c'], tri)[0] else f'不是，{two_color(["a", "b", "c"], tri)[1]} 两头同色（奇数长的圈）')
+    rid, n = regions()
+    adjr = {(min(rid[a], rid[b]), max(rid[a], rid[b])) for a in cells() for b in nbrs(*a) if 0 <= b[0] < W and 0 <= b[1] < H and rid[a] != rid[b]}
+    for k in (2, 3, 4):
+        c = color_graph(n, adjr, k)
+        print(f'  岛按地形分成 {n} 片，相邻的 {len(adjr)} 对片涂不同颜色：{k} 种颜色' + ('够了' if c else '不够'))
+        if c:
+            show(lambda x, y: 'ABCD'[c[rid[(x, y)]]])
+            break
+    K4 = ['1', '2', '3', '4']
+    print(f'\n4 个点两两相连（K₄）有几棵生成树？挨个试：{spanning_trees(K4, list(itertools.combinations(K4, 2)))}，凯莱公式 4^(4−2) = {4 ** 2}')
+    print(f'  岛上的路网有几棵生成树？{spanning_trees(PLACES, ROADS)}')
+
+
+#>> 12
+# ---------- 第 12 步 · 两只水桶 ----------
+# 只有一只 3 升的桶和一只 5 升的桶，怎样量出 4 升水？能量出哪些量，由 3 和 5 的最大公约数决定。
+def gcd(a, b):
+    """欧几里得算法：gcd(a, b) = gcd(b, a mod b)"""
+    while b:
+        a, b = b, a % b
+    return a
+
+
+def gcd_steps(a, b):
+    out = []
+    while b:
+        out.append(f'{a} = {a // b} × {b} + {a % b}')
+        a, b = b, a % b
+    return a, out
+
+
+def egcd(a, b):
+    """扩展欧几里得：返回 (g, x, y)，使 a·x + b·y = g = gcd(a, b)（贝祖等式）"""
+    if b == 0:
+        return a, 1, 0
+    g, x, y = egcd(b, a % b)
+    return g, y, x - (a // b) * y
+
+
+def jugs(A, B, goal):
+    """两只桶的所有状态 (a, b) 做广度优先：装满、倒空、互相倒。找最少的步骤量出 goal"""
+    start_s = (0, 0)
+    prev, q = {start_s: None}, deque([start_s])
+    while q:
+        a, b = s = q.popleft()
+        if goal in (a, b):
+            path = []
+            while s:
+                path.append(s); s = prev[s]
+            return path[::-1]
+        pour_ab, pour_ba = min(a, B - b), min(b, A - a)
+        for t in [(A, b), (a, B), (0, b), (a, 0), (a - pour_ab, b + pour_ab), (a + pour_ba, b - pour_ba)]:
+            if t not in prev:
+                prev[t] = s; q.append(t)
+    return None
+
+
+def demo():
+    print('第 12 步 · 两只水桶')
+    g, steps = gcd_steps(1071, 462)
+    print('\n欧几里得算法：gcd(1071, 462)')
+    for s in steps:
+        print('  ' + s)
+    print('  最大公约数是', g)
+    g, x, y = egcd(240, 46)
+    print(f'\n扩展欧几里得：240 × ({x}) + 46 × ({y}) = {240 * x + 46 * y} = gcd(240, 46)')
+    for A, B, goal in [(3, 5, 4), (4, 9, 6), (6, 9, 4)]:
+        p = jugs(A, B, goal)
+        print(f'\n{A} 升和 {B} 升的桶量 {goal} 升（gcd = {gcd(A, B)}）：', end='')
+        if p:
+            print(f'{len(p) - 1} 步')
+            print('  ' + ' → '.join(f'({a},{b})' for a, b in p))
+        else:
+            print(f'做不到：两只桶能量出的量都是 {gcd(A, B)} 的倍数，{goal} 不是')
+    print(f'\n两只团团巡逻：一只 6 步一圈，一只 10 步一圈，每隔 lcm(6, 10) = 6 × 10 / gcd = {6 * 10 // gcd(6, 10)} 步在起点碰头')
+    fibs = [1, 1]
+    while fibs[-1] < 200:
+        fibs.append(fibs[-1] + fibs[-2])
+    a, b = fibs[-2], fibs[-3]
+    print(f'  200 以内，让欧几里得算法走最多步的一对数里有 ({a}, {b})：相邻的斐波那契数，{len(gcd_steps(a, b)[1])} 步（拉梅定理）')
+
+
+#>> 13
+# ---------- 第 13 步 · 种子和周期 ----------
+# 钟面上 23 点再过 3 小时是 2 点：只看余数的算术叫“同余”。用它可以算模逆元、快速幂、中国剩余定理，
+# 还能做一个“伪随机数生成器”：同一个种子，永远造出同一张岛。
+def modinv(a, m):
+    """模逆元：a·x ≡ 1 (mod m)，有解当且仅当 gcd(a, m) = 1"""
+    g, x, _ = egcd(a % m, m)
+    if g != 1:
+        return None
+    return x % m
+
+
+def powmod(a, e, m):
+    """快速幂（模 m 版）：第 3 步的不变式，每一步都取余，数永远不会变大"""
+    r, a, k = 1, a % m, 0
+    while e:
+        if e & 1:
+            r = r * a % m; k += 1
+        a = a * a % m; e >>= 1; k += 1
+    return r, k
+
+
+def crt(rs, ms):
+    """中国剩余定理：x ≡ rs[i] (mod ms[i])，模数两两互质时在 0 到 M − 1 里有唯一解"""
+    M = 1
+    for m in ms:
+        M *= m
+    x = 0
+    for r, m in zip(rs, ms):
+        Mi = M // m
+        x += r * Mi * modinv(Mi, m)
+    return x % M, M
+
+
+class LCG:
+    """线性同余生成器：x ← (a·x + c) mod m。参数取自一本常见的教科书（m = 2³²）"""
+    def __init__(self, seed, a=1664525, c=1013904223, m=2 ** 32):
+        self.x, self.a, self.c, self.m = seed % m, a, c, m
+
+    def next(self):
+        self.x = (self.a * self.x + self.c) % self.m
+        return self.x
+
+    def rand(self):
+        return self.next() / self.m
+
+
+def period(a, c, m, seed=0):
+    x, seen = seed, {}
+    for k in range(m + 1):
+        if x in seen:
+            return k - seen[x]
+        seen[x] = k
+        x = (a * x + c) % m
+
+
+def make_island(seed):
+    """用种子造一张岛：中间更可能是陆地，边上一圈是水"""
+    g = LCG(seed)
+    rows = []
+    for y in range(H):
+        row = ''
+        for x in range(W):
+            if x in (0, W - 1) or y in (0, H - 1):
+                row += '~'; continue
+            d = ((x - 7.5) / 7) ** 2 + ((y - 4.5) / 4.2) ** 2
+            u = g.rand()
+            if u < d * 0.9:
+                row += '~'
+            else:
+                v = g.rand()
+                row += '.' if v < .7 else 'T' if v < .82 else '#' if v < .92 else ':'
+        rows.append(row)
+    return rows
+
+
+def demo():
+    print('第 13 步 · 种子和周期')
+    print(f'\n钟面：23 点过 3 小时是 {(23 + 3) % 24} 点；游戏里一天 24000 刻，第 100000 刻是当天的第 {100000 % 24000} 刻')
+    print(f'模逆元：3 × {modinv(3, 7)} ≡ 1 (mod 7)；4 在模 8 下没有逆元：{modinv(4, 8)}')
+    r, k = powmod(3, 200, 1000)
+    print(f'快速幂：3²⁰⁰ mod 1000 = {r}，只做了 {k} 次乘法（Python 自带的 pow(3, 200, 1000) = {pow(3, 200, 1000)}）')
+    x, M = crt([2, 3, 2], [3, 5, 7])
+    print(f'\n《孙子算经》“物不知数”：三三数之剩二，五五数之剩三，七七数之剩二 → {x}（每隔 {M} 一个解）')
+    print(f'三只团团巡逻：分别 4、7、9 步一圈，现在在第 1、4、0 步；再过几步同时回到起点？')
+    first = next(t for t in range(1, 1000) if (1 + t) % 4 == 0 and (4 + t) % 7 == 0 and t % 9 == 0)
+    print(f'  要 t ≡ 3 (mod 4)、t ≡ 3 (mod 7)、t ≡ 0 (mod 9)：中国剩余定理给出 {crt([3, 3, 0], [4, 7, 9])[0]}，挨个试也是 {first}')
+    print('\n线性同余生成器的周期（m = 16）：')
+    for a, c in [(5, 3), (5, 2), (3, 3), (1, 1), (4, 1)]:
+        print(f'  a = {a}，c = {c}：周期 {period(a, c, 16)}' + ('（满周期：c 是奇数，a − 1 是 4 的倍数）' if period(a, c, 16) == 16 else ''))
+    for seed in (2026, 7):
+        print(f'\n种子 {seed} 造的岛：')
+        for r in make_island(seed):
+            print('  ' + r)
+    print('  两次用种子 2026 造的岛一样吗？', make_island(2026) == make_island(2026))
+
+
+#>> 14
+# ---------- 第 14 步 · 签名的存档 ----------
+# 排行榜上的分数存在本地文件里，谁都能改。给存档签个名：只有拿着私钥的人能签，谁都能用公钥验。
+# 这里的 RSA 只有 128 位左右，是教学用的玩具；真正的程序用 2048 位以上，并且用标准库 ssl 或现成的密码库。
+import hashlib
+
+
+def sieve(n):
+    """埃拉托斯特尼筛：从 2 开始，把每个质数的倍数划掉"""
+    is_p = bytearray([1]) * (n + 1)
+    is_p[0] = is_p[1] = 0
+    for p in range(2, math.isqrt(n) + 1):
+        if is_p[p]:
+            is_p[p * p::p] = bytearray(len(range(p * p, n + 1, p)))
+    return [i for i in range(n + 1) if is_p[i]]
+
+
+def fermat_test(n, bases=(2, 3, 5, 7)):
+    return all(pow(a, n - 1, n) == 1 for a in bases if a % n)
+
+
+def miller_rabin(n, rng=None, rounds=20):
+    """米勒-拉宾：n − 1 = 2ˢ·d，看 a^d、a^(2d)、…… 里有没有“不该出现的 1 的平方根”"""
+    if n < 4:
+        return n in (2, 3)
+    if n % 2 == 0:
+        return False
+    s, d = 0, n - 1
+    while d % 2 == 0:
+        s += 1; d //= 2
+    rng = rng or random.Random(1)
+    for _ in range(rounds):
+        a = rng.randrange(2, n - 1)
+        x = pow(a, d, n)
+        if x in (1, n - 1):
+            continue
+        for _ in range(s - 1):
+            x = x * x % n
+            if x == n - 1:
+                break
+        else:
+            return False
+    return True
+
+
+def phi(n):
+    """欧拉函数：1 到 n 里和 n 互质的数有几个"""
+    r, m = n, n
+    for p in range(2, math.isqrt(m) + 1):
+        if m % p == 0:
+            while m % p == 0:
+                m //= p
+            r -= r // p
+    if m > 1:
+        r -= r // m
+    return r
+
+
+def gen_prime(bits, rng):
+    while True:
+        n = rng.getrandbits(bits) | (1 << (bits - 1)) | 1
+        if miller_rabin(n, rng):
+            return n
+
+
+def rsa_keys(bits, seed):
+    rng = random.Random(seed)       # 固定种子只是为了每次运行结果一样；真的密钥要用 secrets 模块
+    e = 65537
+    while True:
+        p, q = gen_prime(bits, rng), gen_prime(bits, rng)
+        if p != q and math.gcd(e, (p - 1) * (q - 1)) == 1:
+            break
+    n, phin = p * q, (p - 1) * (q - 1)
+    d = modinv(e, phin)
+    return (n, e), (n, d), (p, q)
+
+
+def digest(data, n):
+    """把存档的内容压成一个比 n 小的数（散列）"""
+    return int.from_bytes(hashlib.sha256(data.encode('utf-8')).digest(), 'big') % n
+
+
+def sign(data, priv):
+    n, d = priv
+    return pow(digest(data, n), d, n)
+
+
+def verify(data, sig, pub):
+    n, e = pub
+    return pow(sig, e, n) == digest(data, n)
+
+
+def demo():
+    print('第 14 步 · 签名的存档')
+    ps = sieve(100000)
+    print(f'\n筛法：10 万以内有 {len(ps)} 个质数（n / ln n 估计 {100000 / math.log(100000):.0f} 个），最大的是 {ps[-1]}')
+    print(f'  前 15 个：{ps[:15]}')
+    print(f'\n费马小定理：a^(p−1) ≡ 1 (mod p)。2^(101−1) mod 101 = {pow(2, 100, 101)}')
+    print(f'  561 = 3 × 11 × 17 不是质数，可它骗过了费马测试（底数 2、5、7）：{fermat_test(561, (2, 5, 7))}')
+    print(f'  米勒-拉宾识破了它：{miller_rabin(561)}；10⁹ + 7 是质数吗？{miller_rabin(10 ** 9 + 7)}')
+    print(f'  欧拉函数：φ(12) = {phi(12)}，φ(101) = {phi(101)}；欧拉定理 7^φ(12) mod 12 = {pow(7, phi(12), 12)}')
+    pub, priv, (p, q) = rsa_keys(64, 2026)
+    print(f'\n生成 RSA 钥匙（每个质数 64 位）：')
+    print(f'  p = {p}\n  q = {q}\n  n = p × q = {pub[0]}（{pub[0].bit_length()} 位）\n  公钥 e = {pub[1]}，私钥 d = {priv[1]}')
+    m = int.from_bytes('团团'.encode('utf-8'), 'big')
+    c = pow(m, pub[1], pub[0])
+    back = pow(c, priv[1], priv[0])
+    print(f'  加密“团团”：明文的数 {m} → 密文 {c} → 解密 {back.to_bytes((back.bit_length() + 7) // 8, "big").decode("utf-8")}')
+    save = '玩家=小格；木头=12；石头=5；最快通关=93 秒'
+    sig = sign(save, priv)
+    print(f'\n存档：{save}\n  签名：{sig}')
+    print(f'  用公钥验：{verify(save, sig, pub)}')
+    cheat = save.replace('93', '9')
+    print(f'  有人把通关时间改成 9 秒：{verify(cheat, sig, pub)}（签名对不上，改过的存档被发现了）')
+
+
 #>> 0
 if __name__ == '__main__':
     demo()

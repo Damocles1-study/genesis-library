@@ -1,0 +1,202 @@
+<section class="chap" id="c13" data-vol="卷四 · 模">
+  <div class="chead">
+    <div class="big">模</div>
+    <div>
+      <div class="no">卷四 · 第十三章</div>
+      <h2>同余</h2>
+      <dl><dt>讲什么</dt><dd>钟面上的算术；同余和剩余类；先取余再算；模逆元和线性同余方程；快速幂；中国剩余定理（物不知数）；校验码；线性同余生成器和“种子”</dd><dt>装置</dt><dd>钟面算术；物不知数；种子造岛</dd></dl>
+      <div class="crs" data-c="离散 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c13-1">第一层 · 40 分钟</a><a data-l="2" href="#c13-2">第二层 · 60 分钟</a><a data-l="3" href="#c13-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我的世界里，每个世界都有一个“种子”数字。同一个种子，生成的地图一模一样。它是怎么做到的？</span></div>
+    <div class="l"><i class="j">舅</i><span>电脑里的“随机”大多是算出来的：拿种子乘一个数、加一个数、再取余数，一个接一个地算下去。这一章就讲“只看余数”的算术。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用钟面算术算出“100 天后星期几”“23 点过 5 小时是几点”。</li>
+      <li><span class="lg lg1">一</span>解《孙子算经》的“物不知数”题，说出种子怎样变出一串“随机”数。</li>
+      <li><span class="lg lg2">二</span>熟练同余的运算，求模逆元、解线性同余方程，用中国剩余定理解同余方程组。</li>
+      <li><span class="lg lg2">二</span>说出散列函数为什么常取质数做模、线性同余生成器的满周期条件。</li>
+      <li><span class="lg lg3">三</span>说出秦九韶的大衍求一术、高斯的同余记号、坏的随机数生成器闹过的笑话。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c13-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十二章的第一层</span><span class="tm">约 40 分钟</span></div>
+    <div class="lyb">
+      <h3>钟面上的算术</h3>
+      <p>现在是 23 点，再过 3 个小时是几点？不是 26 点，是 2 点。钟面上的数到 24 就回到 0，所以只看“除以 24 的余数”：26 除以 24 余 2。</p>
+      <p>今天星期三，100 天后星期几？一星期 7 天，100 除以 7 余 2，所以往后数 2 天：星期五。</p>
+      <p>这种“只看余数”的算术叫<b>模运算</b>，24、7 叫<b>模</b>。两个数除以 7 的余数一样，就说它们<b>模 7 同余</b>：3 和 10 和 17 模 7 同余，写作 3 ≡ 10 (mod 7)。</p>
+      <h3>先取余，再算</h3>
+      <p>一个好消息：算加法和乘法时，可以先把每个数取余数，再算，最后再取一次余数，结果一样。</p>
+      <div class="eq">(1234 + 5678) 除以 7 的余数 = (2 + 1) 除以 7 的余数 = 3　（1234 ÷ 7 余 2，5678 ÷ 7 余 1）</div>
+      <p>这样数永远不会变大。电脑算很大很大的数的余数时（第十四章的加密），全靠这一招。</p>
+      <div class="fig" id="clockFig">
+        <div class="fig-label">装置 · 第十三章 · 一</div>
+        <h4>钟面算术</h4>
+        <p class="how">选一个模 <i>n</i>（钟面上有几个数），再选 <i>a</i>、<i>b</i> 和加法或乘法。指针从 0 出发走过去，停在答案上。下面是模 <i>n</i> 的乘法表：有 1 的那一行，说明这个数有“倒数”（第二层讲的模逆元）。试试 <i>n</i> = 7 和 <i>n</i> = 12，哪些行有 1？</p>
+        <label class="lab">模 <i>n</i>：<b id="ckNO"></b></label><input type="range" id="ckN" min="2" max="16" step="1" value="12">
+        <label class="lab"><i>a</i>：<b id="ckAO"></b></label><input type="range" id="ckA" min="0" max="40" step="1" value="23">
+        <label class="lab"><i>b</i>：<b id="ckBO"></b></label><input type="range" id="ckB" min="0" max="40" step="1" value="5">
+        <div class="row" data-k="op"></div>
+        <div class="grid2"><div><svg class="cv" viewBox="0 0 260 260" role="img" aria-label="钟面"></svg></div><div class="scroll-x" data-k="tab"></div></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>物不知数</h3>
+      <p>一千五百多年前的《孙子算经》里有一道题：有一堆东西不知道多少个，三个三个地数剩 2 个，五个五个地数剩 3 个，七个七个地数剩 2 个，问有多少个？答案是 23。而且因为 3 × 5 × 7 = 105，每加 105 又是一个答案：128、233……这种题的解法后来叫<b>中国剩余定理</b>。</p>
+      <div class="fig" id="crtFig">
+        <div class="fig-label">装置 · 第十三章 · 二</div>
+        <h4>物不知数</h4>
+        <p class="how">0 到 104 这 105 个数排成一张表。选三个余数：满足“除以 3 余几”的格子有一个红点，满足“除以 5 余几”的有一个青点，满足“除以 7 余几”的有一个蓝点。三个点都有的那一格，就是答案：不管怎么选，105 个数里恰好有一个。</p>
+        <label class="lab">除以 3 余：<b id="cr3O"></b></label><input type="range" id="cr3" min="0" max="2" step="1" value="2">
+        <label class="lab">除以 5 余：<b id="cr5O"></b></label><input type="range" id="cr5" min="0" max="4" step="1" value="3">
+        <label class="lab">除以 7 余：<b id="cr7O"></b></label><input type="range" id="cr7" min="0" max="6" step="1" value="2">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 250" role="img" aria-label="0 到 104 的表"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《一块一块》第六部讲过：游戏里一天 24000 刻，<code>/time query daytime</code> 告诉你的就是“总刻数除以 24000 的余数”。《链与树》第五章的循环队列，下标走到头就回到 0：<code>(rear + 1) % 大小</code>，也是钟面算术。</p>
+      </div>
+
+      <h3>种子</h3>
+      <p>电脑怎样“随机”造一张地图？最老的一种办法叫<b>线性同余生成器</b>：从一个数（种子）开始，每次乘一个大数、加一个数、再除以一个很大的模取余数，得到下一个数。这串数看起来乱七八糟，其实完全是算出来的：同一个种子，永远得到同一串数，也就造出同一张地图。下面的装置就是主线第 13 步造岛的办法。</p>
+      <div class="fig" id="seedFig">
+        <div class="fig-label">装置 · 第十三章 · 三</div>
+        <h4>种子造岛</h4>
+        <p class="how">在框里填一个种子（任何整数），点“造岛”。记住你喜欢的那张岛的种子：下次填同一个数，还是那张岛。</p>
+        <div class="row"><input class="tx" type="number" data-k="seed" value="2026" style="max-width:10rem" aria-label="种子"><button class="btn pri" data-x="go">造岛</button><button class="btn" data-x="rand">换一个种子</button></div>
+        <div data-k="map"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="math-t13a">
+        <div class="th"><b>算日子</b></div>
+        <div class="tb"><p>（1）今天星期几？算一算 365 天后星期几、1000 天后星期几，再查日历核对。（2）找一个朋友，让他想一个 100 以内的数，只告诉你它除以 3、5、7 的余数，你用装置（或者自己算）猜出这个数。</p></div>
+      </div>
+      <div class="pass" data-id="math-q13a">
+        <div class="qq" data-in="2"><p>23 点再过 3 小时是几点？</p><p class="ex">26 除以 24 余 2。</p></div>
+        <div class="qq" data-a="2"><p>今天星期三，100 天后星期几？</p><ol><li>星期三</li><li>星期四</li><li>星期五</li></ol><p class="ex">100 除以 7 余 2，往后数两天。</p></div>
+        <div class="qq" data-a="0"><p>3、10、17 有什么共同点？</p><ol><li>模 7 同余（除以 7 都余 3）</li><li>都是偶数</li><li>都能被 3 整除</li></ol><p class="ex">3 ≡ 10 ≡ 17 (mod 7)。</p></div>
+        <div class="qq" data-in="23"><p>三三数剩二、五五数剩三、七七数剩二，最小的答案是？</p><p class="ex">23。</p></div>
+        <div class="qq" data-a="1"><p>同一个种子造出来的地图？</p><ol><li>每次都不一样</li><li>每次都一样</li><li>只有晚上一样</li></ol><p class="ex">“随机”数是算出来的。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c13-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照离散数学 · 同余；数据结构 · 散列</span><span class="tm">约 60 分钟</span><span class="sum">同余是等价关系，和加乘相容；剩余类 ℤₙ；模逆元存在的条件；线性同余方程；快速幂；中国剩余定理的构造性证明；散列函数取质数模；线性同余生成器的满周期条件。</span></div>
+    <div class="lyb">
+      <h3>同余和剩余类</h3>
+      <p><i>a</i> ≡ <i>b</i> (mod <i>n</i>) ⇔ <i>n</i> | (<i>a</i> − <i>b</i>)。它是等价关系（第五章），把整数分成 <i>n</i> 个等价类 [0], [1], …, [<i>n</i> − 1]，叫模 <i>n</i> 的<b>剩余类</b>，全体记作 ℤ<sub><i>n</i></sub>。若 <i>a</i> ≡ <i>b</i>、<i>c</i> ≡ <i>d</i>，则 <i>a</i> + <i>c</i> ≡ <i>b</i> + <i>d</i>，<i>ac</i> ≡ <i>bd</i>，<i>a<sup>k</sup></i> ≡ <i>b<sup>k</sup></i>：所以 ℤ<sub><i>n</i></sub> 上的加法和乘法是良定义的。<b>除法不能随便约</b>：6 ≡ 2 (mod 4)，两边除以 2 得 3 和 1，并不同余。能约掉 <i>c</i> 的条件是 gcd(<i>c</i>, <i>n</i>) = 1。</p>
+
+      <h3>模逆元和线性同余方程</h3>
+      <p><i>a</i> 在模 <i>n</i> 下的<b>逆元</b>是满足 <i>ax</i> ≡ 1 (mod <i>n</i>) 的 <i>x</i>。它存在 ⇔ gcd(<i>a</i>, <i>n</i>) = 1：由贝祖 <i>ax</i> + <i>ny</i> = 1，两边取模就是 <i>ax</i> ≡ 1。用扩展欧几里得求（主线第 13 步的 <code>modinv</code>）；<i>n</i> 是质数时也可以用下一章的费马小定理：<i>a</i><sup>−1</sup> ≡ <i>a</i><sup><i>n</i>−2</sup>。<i>n</i> 是质数时，1 到 <i>n</i> − 1 每个数都有逆元，ℤ<sub><i>n</i></sub> 是一个“域”：加减乘除都能做（除以 0 除外）。</p>
+      <p><b>线性同余方程</b> <i>ax</i> ≡ <i>b</i> (mod <i>n</i>)：设 <i>g</i> = gcd(<i>a</i>, <i>n</i>)，有解 ⇔ <i>g</i> | <i>b</i>，此时模 <i>n</i> 下恰有 <i>g</i> 个解。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）解 7<i>x</i> ≡ 3 (mod 26)。（2）求 3<sup>100</sup> mod 7。（3）2<sup>2026</sup> 的个位数是几？（4）6<i>x</i> ≡ 4 (mod 10) 有几个解？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）7 × 15 = 105 = 4 × 26 + 1，所以 7<sup>−1</sup> ≡ 15。<i>x</i> ≡ 15 × 3 = 45 ≡ 19 (mod 26)。验算：7 × 19 = 133 = 5 × 26 + 3。</p>
+          <p>（2）3<sup>6</sup> = 729 ≡ 1 (mod 7)（下一章的费马小定理保证这件事），100 = 6 × 16 + 4，3<sup>100</sup> ≡ 3<sup>4</sup> = 81 ≡ 4。</p>
+          <p>（3）2 的幂的个位按 2, 4, 8, 6 循环，周期 4，2026 ≡ 2 (mod 4)，个位是 4。</p>
+          <p>（4）gcd(6, 10) = 2 | 4，有 2 个解：两边约成 3<i>x</i> ≡ 2 (mod 5)，<i>x</i> ≡ 4 (mod 5)，即模 10 下 <i>x</i> = 4 或 9。</p>
+        </div></details>
+      </div>
+
+      <h3>中国剩余定理</h3>
+      <p>若 <i>m</i>₁, …, <i>m<sub>k</sub></i> 两两互质，<i>M</i> = <i>m</i>₁…<i>m<sub>k</sub></i>，则方程组 <i>x</i> ≡ <i>r<sub>i</sub></i> (mod <i>m<sub>i</sub></i>) 在模 <i>M</i> 下有唯一解。构造：令 <i>M<sub>i</sub></i> = <i>M</i>/<i>m<sub>i</sub></i>，<i>t<sub>i</sub></i> = <i>M<sub>i</sub></i><sup>−1</sup> mod <i>m<sub>i</sub></i>，则 <i>x</i> = ∑ <i>r<sub>i</sub>M<sub>i</sub>t<sub>i</sub></i> mod <i>M</i>（第 <i>i</i> 项模 <i>m<sub>i</sub></i> 是 <i>r<sub>i</sub></i>，模别的 <i>m<sub>j</sub></i> 是 0）。唯一性：两个解的差被每个 <i>m<sub>i</sub></i> 整除，就被 <i>M</i> 整除。换个角度看：ℤ<sub><i>M</i></sub> 和 ℤ<sub><i>m</i>₁</sub> × … × ℤ<sub><i>m<sub>k</sub></i></sub> 一一对应，而且保持加法和乘法：一个大数可以拆成几个小余数分别计算。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 公版经典</div>
+        <p>用构造法解物不知数：<i>x</i> ≡ 2 (mod 3)，<i>x</i> ≡ 3 (mod 5)，<i>x</i> ≡ 2 (mod 7)。</p>
+        <details><summary>看解答</summary><div><p><i>M</i> = 105。<i>M</i>₁ = 35，35 ≡ 2 (mod 3)，逆元 2；<i>M</i>₂ = 21 ≡ 1 (mod 5)，逆元 1；<i>M</i>₃ = 15 ≡ 1 (mod 7)，逆元 1。<i>x</i> = 2 × 35 × 2 + 3 × 21 × 1 + 2 × 15 × 1 = 140 + 63 + 30 = 233 ≡ 23 (mod 105)。明代程大位《算法统宗》里的口诀“三人同行七十稀，五树梅花廿一支，七子团圆正半月，除百零五便得知”，说的正是 70（= 35 × 2）、21、15 这三个数。</p></div></details>
+      </div>
+
+      <h3>散列和随机数</h3>
+      <ul class="plain">
+        <li><b>除留余数法</b> <i>h</i>(<i>k</i>) = <i>k</i> mod <i>p</i>（408 数据结构）：<i>p</i> 一般取不大于表长的质数。如果 <i>p</i> 和关键字的某种规律有公因子（比如关键字全是偶数而 <i>p</i> 也是偶数），就只会用到一部分位置，冲突变多。</li>
+        <li><b>线性同余生成器</b> <i>x</i><sub><i>n</i>+1</sub> = (<i>ax<sub>n</sub></i> + <i>c</i>) mod <i>m</i>。赫尔-多贝尔定理：<i>c</i> ≠ 0 时周期为 <i>m</i>（满周期）⇔ gcd(<i>c</i>, <i>m</i>) = 1，<i>a</i> − 1 被 <i>m</i> 的每个质因数整除，且 <i>m</i> 是 4 的倍数时 <i>a</i> − 1 也是 4 的倍数。主线第 13 步在 <i>m</i> = 16 上验证了这个条件。<i>m</i> 是 2 的幂时，低位的周期很短（最低位只是 0、1 交替），所以要用高位。</li>
+      </ul>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：pow 的三个参数</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">print(pow(3, 100, 7), pow(2, 2026, 10))      # 快速幂取模
+print(pow(7, -1, 26))                        # Python 3.8 起：模逆元
+import random
+r = random.Random(2026)
+print([r.randrange(100) for _ in range(5)])  # 同一个种子，每次运行结果一样</pre>
+          <p><code>random</code> 模块用的是梅森旋转（第三层），不是线性同余；但“种子决定一切”是一样的。要做密码学用途的随机数，用 <code>secrets</code> 模块，它不可预测。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>计算 C(<i>n</i>, <i>k</i>) mod (10⁹ + 7)，<i>n</i> 最大 10⁶，有十万次询问。</p>
+        <details><summary>看要点</summary><div><p>10⁹ + 7 是质数。预处理阶乘 <i>f</i>[<i>i</i>] = <i>i</i>! mod <i>p</i>，再用费马小定理求 <i>f</i>[<i>n</i>]<sup><i>p</i>−2</sup> 得到 <i>n</i>! 的逆元，倒推出所有阶乘的逆元 <i>inv</i>[<i>i</i>] = <i>inv</i>[<i>i</i> + 1] × (<i>i</i> + 1)。每次询问 <i>f</i>[<i>n</i>] × <i>inv</i>[<i>k</i>] × <i>inv</i>[<i>n</i> − <i>k</i>] mod <i>p</i>，O(1)。不能直接把 <i>n</i>!/(<i>k</i>!(<i>n</i> − <i>k</i>)!) 取模后再除：模运算里“除”要换成“乘逆元”。</p></div></details>
+      </div>
+      <div class="pass" data-id="math-q13b">
+        <div class="qq" data-in="19"><p>7x ≡ 3 (mod 26) 的解（0 到 25 之间）是？</p><p class="ex">7⁻¹ ≡ 15，x ≡ 45 ≡ 19。</p></div>
+        <div class="qq" data-in="4"><p>2²⁰²⁶ 的个位数是？</p><p class="ex">2、4、8、6 循环，2026 ≡ 2 (mod 4)。</p></div>
+        <div class="qq" data-a="1"><p>4 在模 8 下有逆元吗？</p><ol><li>有，是 2</li><li>没有，gcd(4, 8) ≠ 1</li><li>有，是 4</li></ol><p class="ex">4x 永远是偶数，模 8 不可能余 1。</p></div>
+        <div class="qq" data-a="0"><p>中国剩余定理要求模数？</p><ol><li>两两互质</li><li>都是质数</li><li>都相等</li></ol><p class="ex">两两互质就行，不必是质数。</p></div>
+        <div class="qq" data-a="2"><p>除留余数法 h(k) = k mod p，p 一般取？</p><ol><li>2 的幂</li><li>表长本身</li><li>不大于表长的质数</li></ol><p class="ex">避免和关键字的规律有公因子。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c13-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">大衍求一术、高斯、坏的随机数</span><span class="tm">约 20 分钟</span><span class="sum">秦九韶 1247 年给出一般的同余方程组解法；高斯 1801 年发明 ≡；RANDU 的点都落在 15 个平面上；梅森旋转和密码学安全的随机数。</span></div>
+    <div class="lyb">
+      <h3>大衍求一术</h3>
+      <p>《孙子算经》只给了一道题和它的解法。南宋秦九韶在 1247 年的《数书九章》里给出了一般的算法“大衍求一术”，包括怎样求“乘率”（今天叫模逆元），用的正是辗转相除，模数不两两互质时也有处理办法。这比欧洲的同类工作早几百年，19 世纪传到欧洲后，西方称之为“中国剩余定理”。</p>
+      <p>同余的记号 ≡ 是高斯在 1801 年的《算术研究》里引入的。他说他选这个记号，是因为同余和相等很像。</p>
+      <div class="story"><h5>落在平面上的随机数</h5><p>20 世纪 60 年代，IBM 的计算机上流行一个叫 RANDU 的线性同余生成器：<i>x</i> ← 65539<i>x</i> mod 2³¹。它算得快，可是有个大毛病：把连续的三个数当成空间里一个点的坐标，所有的点都落在区区 15 个平行平面上。1968 年马尔萨格利亚发表文章，标题大意是“随机数主要落在平面上”，指出所有线性同余生成器都有类似的结构，只是好的参数让平面多、间隔小。用 RANDU 做的不少模拟实验后来都要重新检查。</p></div>
+      <p>今天 Python 的 <code>random</code> 用的是梅森旋转（松本真和西村拓士，1998），周期 2<sup>19937</sup> − 1，统计性质很好，但只要看到 624 个输出就能推算出它的全部状态，所以不能用在密码学里。密码学用的随机数来自操作系统收集的“熵”（硬件噪声、时间抖动），再经过密码学的处理（Python 的 <code>secrets</code>、<code>os.urandom</code>）。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>《孙子算经》卷下“物不知数”；秦九韶,《数书九章》（1247）；程大位,《算法统宗》（1592）。</li>
+          <li>C. F. Gauss, <i>Disquisitiones Arithmeticae</i>, 1801。</li>
+          <li>G. Marsaglia, “Random Numbers Fall Mainly in the Planes”, <i>PNAS</i>, 1968。</li>
+          <li>M. Matsumoto, T. Nishimura, “Mersenne Twister”, <i>ACM TOMACS</i>, 1998；D. E. Knuth,《计算机程序设计艺术》第 2 卷第 3 章（随机数）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q13c">
+        <div class="qq" data-a="1"><p>大衍求一术是谁在哪本书里给出的？</p><ol><li>孙子，《孙子算经》</li><li>秦九韶，《数书九章》</li><li>祖冲之，《缀术》</li></ol><p class="ex">1247 年。</p></div>
+        <div class="qq" data-a="0"><p>RANDU 的毛病是？</p><ol><li>连续三个数组成的点都落在 15 个平面上</li><li>太慢</li><li>周期只有 10</li></ol><p class="ex">马尔萨格利亚 1968。</p></div>
+        <div class="qq" data-a="2"><p>为什么梅森旋转不能用在密码学里？</p><ol><li>周期太短</li><li>统计性质不好</li><li>看到 624 个输出就能推出全部状态</li></ol><p class="ex">可预测。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="13">
+    <div class="mh"><b>主线 · 第 13 步</b><span>种子和周期</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>模逆元、模快速幂、中国剩余定理、线性同余生成器、用种子造岛</i></p>
+      <p><code>modinv</code> 用扩展欧几里得求模逆元；<code>powmod</code> 是第 3 步的快速幂，每一步都取余。<code>crt</code> 解出《孙子算经》的“物不知数”23，也算出三只团团 171 步后同时回到起点。<code>LCG</code> 是线性同余生成器：m = 16 时，c 是奇数、a − 1 是 4 的倍数才有满周期 16。同一个种子永远造出同一张岛。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 suan.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>实现不要求模数互质的中国剩余定理（先检查 rᵢ ≡ rⱼ (mod gcd)）；用 <code>random.Random(seed)</code> 造岛，和 LCG 版比较；把 LCG 的低位取出来看看周期多短（m 是 2 的幂时，最低位只是 0、1 交替），想一想为什么好的生成器只用高位。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>模 <span class="en" data-say="modulus">modulus</span></b>钟面上有几个数；取余数时的除数。</div>
+    <div data-l="1"><b>同余 <span class="en" data-say="congruent">congruent</span></b>除以同一个数余数一样。</div>
+    <div data-l="1"><b>种子 <span class="en" data-say="seed">seed</span></b>伪随机数生成器的起点。</div>
+    <div data-l="2"><b>剩余类 <span class="en" data-say="residue class">residue class</span></b>模 n 同余的数组成的一类。</div>
+    <div data-l="2"><b>模逆元 <span class="en" data-say="modular inverse">modular inverse</span></b>ax ≡ 1 (mod n) 的 x。</div>
+    <div data-l="2"><b>中国剩余定理 <span class="en" data-say="Chinese remainder theorem">CRT</span></b>两两互质的模数，同余方程组有唯一解。</div>
+    <div data-l="2"><b>线性同余生成器 <span class="en" data-say="linear congruential generator">LCG</span></b>x ← (ax + c) mod m。</div>
+    <div data-l="3"><b>伪随机 <span class="en" data-say="pseudorandom">pseudorandom</span></b>看起来随机、其实是算出来的。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>钟面算术只看余数；加和乘可以先取余再算。物不知数的答案每 105 重复一次。同一个种子，算出同一串“随机”数。</div>
+    <div><i>第二层带走</i>同余和加乘相容，除法要求互质；逆元存在 ⇔ gcd = 1，用扩展欧几里得或费马求；CRT 构造 x = ∑rᵢMᵢtᵢ；散列取质数模；LCG 满周期看赫尔-多贝尔。</div>
+    <div><i>第三层带走</i>秦九韶的大衍求一术早于欧洲几百年；坏的线性同余生成器让随机数落在平面上；密码学要用不可预测的随机数。</div>
+  </div>
+</section>

@@ -937,6 +937,18 @@ svg.tree{width:100%;height:auto;display:block;margin:6px auto}
 .hbars i.t{background:var(--ter)}.hbars i.g{background:var(--gold)}
 .hbars b{font-family:var(--f-mono);font-weight:400;font-size:13px;text-align:right}
 @media (max-width:480px){.hbars>div{grid-template-columns:6.5em 1fr 3.8em}}
+#domFig svg text,#colorFig svg text{pointer-events:none}
+.hbars .stk{display:flex;height:16px}.hbars .stk i{border-radius:0;min-width:0}
+.hbars .stk i:first-child{border-radius:3px 0 0 3px}.hbars .stk i:last-child{border-radius:0 3px 3px 0}
+p.note .sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-1px;margin-right:4px}
+table.tl{font-size:12.5px;border-collapse:collapse}
+table.tl th{font-weight:400;color:var(--ink-3);background:none;border:0;padding:2px 3px;min-width:18px;text-align:center}
+table.tl td{padding:0;border:1px solid var(--rule);height:22px;min-width:18px}
+table.tl td.ins{font-family:var(--f-mono);white-space:pre;padding:0 8px;border:0;text-align:left}
+table.tl td.on{background:var(--l2)}table.tl td.bad{background:var(--red)}
+table.tl tr.bub td.ins{color:var(--red);font-family:var(--f-sans)}
+#icFig .tag{background:var(--paper-2);color:var(--ink-2);font-size:12.5px;padding:2px 8px}
+#icFig .tag.on{background:var(--main);color:var(--paper)}
 </style>
 </head>
 <body>
@@ -2692,7 +2704,7 @@ const grp = (s, k) => s.replace(new RegExp('(.{' + (k || 4) + '})(?=.)', 'g'), '
 const BOOK = 'lang';   // 系列共用的本机记录里，id 前缀是 lang-
 const PFILE = ['index', 'two', 'three', 'four'];
 const PAGE = (() => { const m = location.pathname.match(/\/(two|three|four)\.html/); return m ? PFILE.indexOf(m[1]) + 1 : 1; })();
-const READY = 3; // 已经写好的部数
+const READY = 4; // 已经写好的部数
 const PURL = {}; PFILE.forEach((f, i) => PURL[i + 1] = i ? f + '.html' : './');
 const PARTS = [
   {k: '读', s: '词法分析、正则和自动机、文法、自顶向下和自底向上的分析、语法树 · 七章'},
@@ -3173,7 +3185,7 @@ function xxStep(m){
   if (op === 0) res = alu(fn, r[rs], r[rt]);
   else if (op === 1) { const a = xxS(r[rs]), b = xxS(r[rt]); const f = fn & 3; if (f === 0) res = (a * b) & 0xFFFF; else if (f === 1) res = Math.floor(a * b / 65536) & 0xFFFF; else if (!b) res = f === 2 ? 0xFFFF : a & 0xFFFF; else { const q = Math.trunc(a / b); res = (f === 2 ? q : a - q * b) & 0xFFFF; } m.f = [(res >> 15) & 1, +(res === 0), 0, 0]; }
   else if (op === 2) res = alu(0, r[rs], s(w, 6) & 0xFFFF);
-  else if (op === 3) res = m.mem[(r[rs] + s(w, 6)) & 0xFFFF];
+  else if (op === 3) { const a = (r[rs] + s(w, 6)) & 0xFFFF; res = m.load ? m.load(a) : m.mem[a]; }
   else if (op === 4) { const a = (r[rs] + s(w, 6)) & 0xFFFF; if (a === 0xFFF0) m.out += xxS(r[rd]) + ' '; else if (a === 0xFFF1) m.out += String.fromCharCode(r[rd] & 127); else m.mem[a] = r[rd]; }
   else if (op === 5) res = w & 255; else if (op === 6) res = (r[rd] & 255) | ((w & 255) << 8);
   else if (op === 7) { const [N, Z, C, V] = m.f; if ([true, Z === 1, Z === 0, N !== V, N === V, C === 1, C === 0, N === 1][rd]) nx = (m.pc + 1 + s(w, 9)) & 0xFFFF; }
@@ -3407,6 +3419,24 @@ dev('#coverFig3', fig => {
       say.textContent = '这是网页里的小芯跑出来的。主线的 Python 小芯跑的是 ' + P.steps + ' 条，' + (P.steps === m.steps ? '一模一样。' : '不一样？那就是哪里写错了。') + '第四部的优化会让这个数小很多。'; }
   };
   sel.addEventListener('change', draw);
+  draw();
+});
+
+/* 由 _build/lang/main/export4.py 从主线第 27 步的真实输出生成，别手改 */
+const LANG4 = {"bench": {"SAMPLE": {"17": {"steps": 8451, "cycles": 10299, "stalls": 148, "flush": 1700, "size": 128}, "19": {"steps": 7896, "cycles": 9734, "stalls": 138, "flush": 1700, "size": 119}, "21": {"steps": 7896, "cycles": 9734, "stalls": 138, "flush": 1700, "size": 119}, "23": {"steps": 7105, "cycles": 9352, "stalls": 547, "flush": 1700, "size": 111}, "24": {"steps": 7105, "cycles": 9086, "stalls": 281, "flush": 1700, "size": 111}}, "PRIMES": {"17": {"steps": 4347, "cycles": 5635, "stalls": 676, "flush": 612, "size": 219}, "19": {"steps": 3996, "cycles": 5034, "stalls": 426, "flush": 612, "size": 211}, "21": {"steps": 3996, "cycles": 5034, "stalls": 426, "flush": 612, "size": 211}, "23": {"steps": 2472, "cycles": 3183, "stalls": 99, "flush": 612, "size": 190}, "24": {"steps": 2472, "cycles": 3183, "stalls": 99, "flush": 612, "size": 190}}, "IFWHILE": {"17": {"steps": 311, "cycles": 399, "stalls": 20, "flush": 68, "size": 98}, "19": {"steps": 284, "cycles": 357, "stalls": 5, "flush": 68, "size": 93}, "21": {"steps": 284, "cycles": 357, "stalls": 5, "flush": 68, "size": 93}, "23": {"steps": 184, "cycles": 252, "stalls": 0, "flush": 68, "size": 77}, "24": {"steps": 184, "cycles": 252, "stalls": 0, "flush": 68, "size": 77}}, "LOOP21": {"17": {"steps": 12401, "cycles": 15848, "stalls": 2431, "flush": 1016, "size": 337}, "19": {"steps": 9988, "cycles": 12625, "stalls": 1621, "flush": 1016, "size": 318}, "21": {"steps": 8430, "cycles": 10438, "stalls": 1312, "flush": 696, "size": 310}, "23": {"steps": 4865, "cycles": 6083, "stalls": 522, "flush": 696, "size": 281}, "24": {"steps": 4865, "cycles": 5912, "stalls": 351, "flush": 696, "size": 281}}, "FLOW20": {"17": {"steps": 300, "cycles": 399, "stalls": 65, "flush": 34, "size": 128}, "19": {"steps": 272, "cycles": 348, "stalls": 42, "flush": 34, "size": 118}, "21": {"steps": 247, "cycles": 323, "stalls": 42, "flush": 34, "size": 102}, "23": {"steps": 150, "cycles": 196, "stalls": 12, "flush": 34, "size": 87}, "24": {"steps": 150, "cycles": 196, "stalls": 12, "flush": 34, "size": 87}}}, "opt": {"before": ["y = 0", "L1:", "if y >= h goto L2", "x = 0", "L3:", "if x >= w goto L4", "t1 = y * w", "t2 = t1 + x", "t3 = w * h", "t4 = y * w", "t5 = t4 + x", "t6 = t3 - t5", "t7 = t6 % 7", "grid[t2] = t7", "t8 = x + 1", "x = t8", "goto L3", "L4:", "t9 = y + 1", "y = t9", "goto L1", "L2:", "return"], "after": ["y = 0", "t3 = w * h", "L1:", "if y >= h goto L2", "x = 0", "t1 = y * w", "L3:", "if x >= w goto L4", "t2 = t1 + x", "t6 = t3 - t2", "t7 = t6 % 7", "grid[t2] = t7", "t8 = x + 1", "x = t8", "goto L3", "L4:", "t9 = y + 1", "y = t9", "goto L1", "L2:", "return"], "stat": {"循环不变式外提": 3, "常量传播": 1, "折掉的判断和走不到的块": 3, "删除死代码": 1}}, "ssa": {"before": ["a = 0", "b = 1", "i = 0", "t1 = n * 2", "unused = t1", "L1:", "if i >= n goto L2", "t2 = a + b", "t = t2", "a = b", "b = t", "t3 = i + 1", "i = t3", "goto L1", "L2:", "t4 = n + 1", "k = t4", "t5 = a * 2", "k = t5", "t6 = n * 2", "t7 = a + t6", "return t7"], "after": ["B0_:", "a_1 = 0", "b_1 = 1", "i_1 = 0", "t1_1 = n * 2", "unused_1 = t1_1", "L1:", "i_2 = φ(B0_:i_1, B2_:i_3)", "b_2 = φ(B0_:b_1, B2_:b_3)", "a_2 = φ(B0_:a_1, B2_:a_3)", "if i_2 >= n goto L2", "B2_:", "t2_1 = a_2 + b_2", "t_1 = t2_1", "a_3 = b_2", "b_3 = t_1", "t3_1 = i_2 + 1", "i_3 = t3_1", "goto L1", "L2:", "t4_1 = n + 1", "k_1 = t4_1", "t5_1 = a_2 * 2", "k_2 = t5_1", "t6_1 = n * 2", "t7_1 = a_2 + t6_1", "return t7_1"]}, "dom": {"blocks": [{"k": 0, "label": null, "code": ["i = 0", "s = 0"], "succ": [1]}, {"k": 1, "label": "L1", "code": ["if i >= 10 goto L2"], "succ": [10, 2]}, {"k": 2, "label": null, "code": ["t1 = i % 3", "if t1 == 0 goto L5"], "succ": [4, 3]}, {"k": 3, "label": null, "code": ["if i != 7 goto L3"], "succ": [5, 4]}, {"k": 4, "label": "L5", "code": ["t2 = s + i", "s = t2", "goto L4"], "succ": [9]}, {"k": 5, "label": "L3", "code": ["if i <= 8 goto L6"], "succ": [8, 6]}, {"k": 6, "label": null, "code": ["if s > 20 goto L6"], "succ": [8, 7]}, {"k": 7, "label": null, "code": ["goto L2"], "succ": [10]}, {"k": 8, "label": "L6", "code": [], "succ": [9]}, {"k": 9, "label": "L4", "code": ["t3 = i + 1", "i = t3", "goto L1"], "succ": [1]}, {"k": 10, "label": "L2", "code": ["param s", "call print, 1", "return"], "succ": []}], "idom": {"0": 0, "1": 0, "2": 1, "3": 2, "5": 3, "6": 5, "7": 6, "8": 5, "4": 2, "9": 2, "10": 1}, "df": {"0": [], "1": [1], "2": [1, 10], "3": [4, 9, 10], "4": [9], "5": [9, 10], "6": [8, 10], "7": [10], "8": [9], "9": [1], "10": []}}, "graphs": {"SAMPLE.fib": {"nodes": ["n", "t1", "t2", "t3", "t4", "t5"], "edges": [["n", "t1"], ["n", "t2"], ["t2", "t3"], ["t2", "t4"]], "reg": {"t5": "r1", "t4": "r1", "t3": "r1", "t1": "r1"}, "spilled": ["n", "t2"], "pre": ["n", "t2"], "cost": {"t2": 2, "t5": 2, "t1": 2, "t3": 2, "n": 4, "t4": 2}, "linear": 0}, "LOOP21.fill": {"nodes": ["h", "t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9", "w", "x", "y"], "edges": [["h", "t1"], ["h", "t2"], ["h", "t3"], ["h", "t6"], ["h", "t7"], ["h", "t8"], ["h", "t9"], ["h", "w"], ["h", "x"], ["h", "y"], ["t1", "t2"], ["t1", "t3"], ["t1", "t6"], ["t1", "t7"], ["t1", "t8"], ["t1", "w"], ["t1", "x"], ["t1", "y"], ["t2", "t3"], ["t2", "t6"], ["t2", "t7"], ["t2", "w"], ["t2", "x"], ["t2", "y"], ["t3", "t6"], ["t3", "t7"], ["t3", "t8"], ["t3", "t9"], ["t3", "w"], ["t3", "x"], ["t3", "y"], ["t6", "w"], ["t6", "x"], ["t6", "y"], ["t7", "w"], ["t7", "x"], ["t7", "y"], ["t8", "w"], ["t8", "y"], ["t9", "w"], ["w", "x"], ["w", "y"], ["x", "y"]], "reg": {"x": "r1", "t7": "r2", "t2": "r3", "t6": "r2", "t8": "r1", "t9": "r1"}, "spilled": ["w", "t1", "t3", "y", "h", "t4", "t5"], "pre": ["t4", "t5"], "cost": {"h": 11, "t8": 200, "t2": 300, "t6": 200, "x": 410, "t9": 20, "t5": 0, "w": 111, "t1": 110, "y": 41, "t3": 101, "t7": 200, "t4": 0}, "linear": 6}, "LOOP21.main": {"nodes": ["debug", "i", "s", "t1", "t2", "t3", "t4"], "edges": [["i", "s"], ["i", "t1"], ["i", "t2"], ["i", "t3"], ["s", "t1"], ["s", "t2"], ["s", "t4"]], "reg": {"t4": "r1", "t3": "r1", "s": "r2", "i": "r3", "t2": "r1", "t1": "r1"}, "spilled": ["debug"], "pre": ["debug"], "cost": {"t2": 20, "t1": 20, "debug": 0, "t3": 20, "s": 22, "t4": 20, "i": 41}, "linear": 1}}, "fibasm": {"before": ["f_fib:", "        PUSH r7", "        PUSH r5", "        MOV  r5, r6", "        ADDI r6, r6, -5", "        LW   r1, 2(r5)        ; n", "        LLI  r2, 2", "        CMP  r1, r2", "        BGE  f_fib.L1", "        LW   r1, 2(r5)        ; n", "        B    f_fib.ret", "f_fib.L1:", "        LW   r1, 2(r5)        ; n", "        LLI  r2, 1", "        SUB  r1, r1, r2", "        SW   r1, -1(r5)        ; t1", "        LW   r1, -1(r5)        ; t1", "        PUSH r1", "        CALL f_fib", "        ADDI r6, r6, 1", "        SW   r1, -2(r5)        ; t2", "        LW   r1, 2(r5)        ; n", "        LLI  r2, 2", "        SUB  r1, r1, r2", "        SW   r1, -3(r5)        ; t3", "        LW   r1, -3(r5)        ; t3", "        PUSH r1", "        CALL f_fib", "        ADDI r6, r6, 1", "        SW   r1, -4(r5)        ; t4", "        LW   r1, -2(r5)        ; t2", "        LW   r2, -4(r5)        ; t4", "        ADD  r1, r1, r2", "        SW   r1, -5(r5)        ; t5", "        LW   r1, -5(r5)        ; t5", "        B    f_fib.ret", "f_fib.ret:", "        MOV  r6, r5", "        POP  r5", "        POP  r7", "        RET"], "after": ["f_fib:", "        PUSH r7", "        PUSH r5", "        MOV  r5, r6", "        ADDI r6, r6, -5", "        LW   r4, 2(r5)        ; n", "        LLI  r7, 2", "        CMP  r4, r7", "        BGE  f_fib.L1", "        LW   r4, 2(r5)        ; n", "        MOV  r1, r4", "        B    f_fib.ret", "f_fib.L1:", "        LW   r4, 2(r5)        ; n", "        ADDI r1, r4, -1", "        PUSH r1", "        CALL f_fib", "        ADDI r6, r6, 1", "        SW   r1, -2(r5)        ; t2", "        LW   r4, 2(r5)        ; n", "        ADDI r1, r4, -2", "        PUSH r1", "        CALL f_fib", "        ADDI r6, r6, 1", "        LW   r4, -2(r5)        ; t2", "        ADD  r1, r4, r1", "f_fib.ret:", "        MOV  r6, r5", "        POP  r5", "        POP  r7", "        RET"]}, "sched": {"before": ["f_fill.L3:", "        LW   r7, 2(r5)        ; w", "        CMP  r1, r7", "        BGE  f_fill.L4", "        LW   r4, -3(r5)        ; t1", "        ADD  r3, r4, r1", "        LW   r4, -5(r5)        ; t3", "        SUB  r2, r4, r3", "        LLI  r7, 7", "        REM  r2, r2, r7", "        SET  r4, g_grid", "        ADD  r4, r4, r3", "        SW   r2, 0(r4)", "        ADDI r1, r1, 1", "        B    f_fill.L3"], "after": ["f_fill.L3:", "        LW   r7, 2(r5)        ; w", "        CMP  r1, r7", "        BGE  f_fill.L4", "        LW   r4, -3(r5)        ; t1", "        LLI  r7, 7", "        ADD  r3, r4, r1", "        LW   r4, -5(r5)        ; t3", "        SUB  r2, r4, r3", "        REM  r2, r2, r7", "        SET  r4, g_grid", "        ADD  r4, r4, r3", "        SW   r2, 0(r4)", "        ADDI r1, r1, 1", "        B    f_fill.L3"]}, "jit": "def jit_fib(l0):\n    pass\n    b = 0\n    while True:\n        if b == 0:\n            s0 = l0\n            s1 = 2\n            s0 = s0 < s1\n            if not s0: b = 6; continue\n            b = 4; continue\n        elif b == 4:\n            s0 = l0\n            return s0\n        elif b == 6:\n            s0 = l0\n            s1 = 1\n            s0 = ((s0 - s1) + 32768 & 65535) - 32768\n            s0 = CALL('fib')(s0)\n            s1 = l0\n            s2 = 2\n            s1 = ((s1 - s2) + 32768 & 65535) - 32768\n            s1 = CALL('fib')(s1)\n            s0 = ((s0 + s1) + 32768 & 65535) - 32768\n            return s0", "fibbc": "      0  LOAD      0\n      1  CONST     2\n      2  LT        \n      3  JF        6\n      4  LOAD      0\n      5  RET       \n      6  LOAD      0\n      7  CONST     1\n      8  SUB       \n      9  CALL      fib, 1\n     10  LOAD      0\n     11  CONST     2\n     12  SUB       \n     13  CALL      fib, 1\n     14  ADD       \n     15  RET       \n     16  RET0      ", "boot": {"lexer": "// 用岛语写的岛语词法分析器：源程序放在内存 9000 开始，一格一个字，0 结尾\nvar count: [int; 5];      // 0 名字和关键字  1 数  2 字符串  3 符号  4 注释\n\nfn is_alpha(c: int) -> bool {\n    return c >= 'a' and c <= 'z' or c >= 'A' and c <= 'Z' or c == '_';\n}\nfn is_digit(c: int) -> bool {\n    return c >= '0' and c <= '9';\n}\nfn is_hex(c: int) -> bool {\n    return is_digit(c) or c >= 'a' and c <= 'f' or c >= 'A' and c <= 'F';\n}\nfn two(a: int, b: int) -> bool {\n    return b == '=' and (a == '=' or a == '!' or a == '<' or a == '>') or a == '-' and b == '>';\n}\nfn main() {\n    var p = 0x9000;\n    var c = peek(p);\n    while c != 0 {\n        if c == ' ' or c == 10 or c == 9 {\n            p = p + 1;\n        } else if c == '/' and peek(p + 1) == '/' {\n            while peek(p) != 10 and peek(p) != 0 { p = p + 1; }\n            count[4] = count[4] + 1;\n        } else if is_alpha(c) {\n            while is_alpha(peek(p)) or is_digit(peek(p)) { p = p + 1; }\n            count[0] = count[0] + 1;\n        } else if is_digit(c) {\n            if c == '0' and peek(p + 1) == 'x' {\n                p = p + 2;\n                while is_hex(peek(p)) { p = p + 1; }\n            } else {\n                while is_digit(peek(p)) { p = p + 1; }\n            }\n            count[1] = count[1] + 1;\n        } else if c == 39 {\n            if peek(p + 1) == 92 { p = p + 4; } else { p = p + 3; }\n            count[1] = count[1] + 1;\n        } else if c == '\"' {\n            p = p + 1;\n            while peek(p) != '\"' { p = p + 1; }\n            p = p + 1;\n            count[2] = count[2] + 1;\n        } else {\n            if two(c, peek(p + 1)) { p = p + 2; } else { p = p + 1; }\n            count[3] = count[3] + 1;\n        }\n        c = peek(p);\n    }\n    var i = 0;\n    while i < 5 { print(count[i]); i = i + 1; }\n}", "lexasm": "start:  SET  r6, 0xF000         ; 栈从 F000 往下长\n        CALL f___init\n        CALL f_main\n        HALT\nf___init:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\nf___init.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\nf_is_alpha:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n        LW   r1, 2(r5)        ; c\n        ADDI r6, r6, -1\n        LLI  r7, 97\n        CMP  r1, r7\n        BLT  f_is_alpha.L4\n        LLI  r7, 122\n        CMP  r7, r1\n        BGE  f_is_alpha.L3\nf_is_alpha.L4:\n        LLI  r7, 65\n        CMP  r1, r7\n        BLT  f_is_alpha.L5\n        LLI  r7, 90\n        CMP  r7, r1\n        BGE  f_is_alpha.L3\nf_is_alpha.L5:\n        LLI  r7, 95\n        CMP  r1, r7\n        BNE  f_is_alpha.L1\nf_is_alpha.L3:\n        LLI  r1, 1\n        B    f_is_alpha.L2\nf_is_alpha.L1:\n        MOV  r1, r0\nf_is_alpha.L2:\nf_is_alpha.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\nf_is_digit:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n        LW   r1, 2(r5)        ; c\n        ADDI r6, r6, -1\n        LLI  r7, 48\n        CMP  r1, r7\n        BLT  f_is_digit.L1\n        LLI  r7, 57\n        CMP  r7, r1\n        BLT  f_is_digit.L1\n        LLI  r1, 1\n        B    f_is_digit.L2\nf_is_digit.L1:\n        MOV  r1, r0\nf_is_digit.L2:\nf_is_digit.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\nf_is_hex:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n        LW   r2, 2(r5)        ; c\n        ADDI r6, r6, -2\n        PUSH r2\n        PUSH r2\n        CALL f_is_digit\n        ADDI r6, r6, 1\n        MOV  r4, r1\n        MOV  r1, r4\n        POP  r2\n        CMP  r1, r0\n        BNE  f_is_hex.L3\n        LLI  r7, 97\n        CMP  r2, r7\n        BLT  f_is_hex.L4\n        LLI  r7, 102\n        CMP  r7, r2\n        BGE  f_is_hex.L3\nf_is_hex.L4:\n        LLI  r7, 65\n        CMP  r2, r7\n        BLT  f_is_hex.L1\n        LLI  r7, 70\n        CMP  r7, r2\n        BLT  f_is_hex.L1\nf_is_hex.L3:\n        LLI  r1, 1\n        B    f_is_hex.L2\nf_is_hex.L1:\n        MOV  r1, r0\nf_is_hex.L2:\nf_is_hex.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\nf_two:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n        LW   r1, 3(r5)        ; b\n        ADDI r6, r6, -1\n        LW   r2, 2(r5)        ; a\n        LLI  r7, 61\n        CMP  r1, r7\n        BNE  f_two.L4\n        LLI  r7, 61\n        CMP  r2, r7\n        BEQ  f_two.L3\n        LLI  r7, 33\n        CMP  r2, r7\n        BEQ  f_two.L3\n        LLI  r7, 60\n        CMP  r2, r7\n        BEQ  f_two.L3\n        LLI  r7, 62\n        CMP  r2, r7\n        BEQ  f_two.L3\nf_two.L4:\n        LLI  r7, 45\n        CMP  r2, r7\n        BNE  f_two.L1\n        LLI  r7, 62\n        CMP  r1, r7\n        BNE  f_two.L1\nf_two.L3:\n        LLI  r1, 1\n        B    f_two.L2\nf_two.L1:\n        MOV  r1, r0\nf_two.L2:\nf_two.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\nf_main:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n        SET  r4, 55\n        SUB  r6, r6, r4\n        SET  r4, 36864\n        LW   r2, 0(r4)\n        SET  r1, 36864\n        MOV  r3, r2\nf_main.L1:\n        CMP  r3, r0\n        BEQ  f_main.L2\n        LLI  r7, 32\n        CMP  r3, r7\n        BEQ  f_main.L5\n        LLI  r7, 10\n        CMP  r3, r7\n        BEQ  f_main.L5\n        LLI  r7, 9\n        CMP  r3, r7\n        BNE  f_main.L3\nf_main.L5:\n        ADDI r2, r1, 1\n        MOV  r1, r2\n        B    f_main.L4\nf_main.L3:\n        LLI  r7, 47\n        CMP  r3, r7\n        BNE  f_main.L6\n        ADDI r2, r1, 1\n        LW   r2, 0(r2)\n        LLI  r7, 47\n        CMP  r2, r7\n        BNE  f_main.L6\nf_main.L8:\n        LW   r2, 0(r1)\n        LLI  r7, 10\n        CMP  r2, r7\n        BEQ  f_main.L9\n        LW   r2, 0(r1)\n        CMP  r2, r0\n        BEQ  f_main.L9\n        ADDI r2, r1, 1\n        MOV  r1, r2\n        B    f_main.L8\nf_main.L9:\n        SET  r4, g_count\n        LW   r2, 4(r4)\n        ADDI r2, r2, 1\n        SW   r2, 4(r4)\n        B    f_main.L7\nf_main.L6:\n        PUSH r1\n        PUSH r3\n        PUSH r3\n        CALL f_is_alpha\n        ADDI r6, r6, 1\n        MOV  r4, r1\n        POP  r3\n        MOV  r2, r4\n        POP  r1\n        CMP  r2, r0\n        BEQ  f_main.L10\nf_main.L12:\n        LW   r2, 0(r1)\n        PUSH r1\n        PUSH r2\n        CALL f_is_alpha\n        ADDI r6, r6, 1\n        MOV  r4, r1\n        MOV  r2, r4\n        POP  r1\n        CMP  r2, r0\n        BNE  f_main.L14\n        LW   r2, 0(r1)\n        PUSH r1\n        PUSH r2\n        CALL f_is_digit\n        ADDI r6, r6, 1\n        MOV  r4, r1\n        MOV  r2, r4\n        POP  r1\n        CMP  r2, r0\n        BEQ  f_main.L13\nf_main.L14:\n        ADDI r2, r1, 1\n        MOV  r1, r2\n        B    f_main.L12\nf_main.L13:\n        SET  r4, g_count\n        LW   r2, 0(r4)\n        ADDI r2, r2, 1\n        SW   r2, 0(r4)\n        B    f_main.L11\nf_main.L10:\n        PUSH r1\n        PUSH r3\n        PUSH r3\n        CALL f_is_digit\n        ADDI r6, r6, 1\n        MOV  r4, r1\n        POP  r3\n        MOV  r2, r4\n        POP  r1\n        CMP  r2, r0\n        BEQ  f_main.L15\n        LLI  r7, 48\n        CMP  r3, r7\n        BNE  f_main.L17\n        ADDI r2, r1, 1\n        LW   r2, 0(r2)\n        LLI  r7, 120\n        CMP  r2, r7\n        BNE  f_main.L17\n        ADDI r1, r1, 2\nf_main.L19:\n        LW   r2, 0(r1)\n        PUSH r1\n        PUSH r2\n        CALL f_is_hex\n        ADDI r6, r6, 1\n        MOV  r4, r1\n        MOV  r2, r4\n        POP  r1\n        CMP  r2, r0\n        BEQ  f_main.L20\n        ADDI r2, r1, 1\n        MOV  r1, r2\n        B    f_main.L19\nf_main.L20:\n        B    f_main.L18\nf_main.L17:\nf_main.L21:\n        LW   r2, 0(r1)\n        PUSH r1\n        PUSH r2\n        CALL f_is_digit\n        ADDI r6, r6, 1\n        MOV  r4, r1\n        MOV  r2, r4\n        POP  r1\n        CMP  r2, r0\n        BEQ  f_main.L22\n        ADDI r2, r1, 1\n        MOV  r1, r2\n        B    f_main.L21\nf_main.L22:\nf_main.L18:\n        SET  r4, g_count\n        LW   r2, 1(r4)\n        ADDI r2, r2, 1\n        SW   r2, 1(r4)\n        B    f_main.L16\nf_main.L15:\n        LLI  r7, 39\n        CMP  r3, r7\n        BNE  f_main.L23\n        ADDI r2, r1, 1\n        LW   r2, 0(r2)\n        LLI  r7, 92\n        CMP  r2, r7\n        BNE  f_main.L25\n        ADDI r1, r1, 4\n        B    f_main.L26\nf_main.L25:\n        ADDI r1, r1, 3\nf_main.L26:\n        SET  r4, g_count\n        LW   r2, 1(r4)\n        ADDI r2, r2, 1\n        SW   r2, 1(r4)\n        B    f_main.L24\nf_main.L23:\n        LLI  r7, 34\n        CMP  r3, r7\n        BNE  f_main.L27\n        ADDI r2, r1, 1\n        MOV  r1, r2\nf_main.L29:\n        LW   r2, 0(r1)\n        LLI  r7, 34\n        CMP  r2, r7\n        BEQ  f_main.L30\n        ADDI r2, r1, 1\n        MOV  r1, r2\n        B    f_main.L29\nf_main.L30:\n        ADDI r2, r1, 1\n        MOV  r1, r2\n        SET  r4, g_count\n        LW   r2, 2(r4)\n        ADDI r2, r2, 1\n        SW   r2, 2(r4)\n        B    f_main.L28\nf_main.L27:\n        ADDI r2, r1, 1\n        LW   r4, 0(r2)\n        SET  r7, 65491\n        ADD  r7, r5, r7\n        SW   r4, 0(r7)         ; t43\n        PUSH r1\n        SET  r4, 65491\n        PUSH r2\n        ADD  r4, r5, r4\n        LW   r4, 0(r4)         ; t43\n        PUSH r4\n        PUSH r3\n        CALL f_two\n        ADDI r6, r6, 2\n        MOV  r4, r1\n        POP  r2\n        MOV  r3, r4\n        POP  r1\n        CMP  r3, r0\n        BEQ  f_main.L31\n        ADDI r1, r1, 2\n        B    f_main.L32\nf_main.L31:\n        MOV  r1, r2\nf_main.L32:\n        SET  r4, g_count\n        LW   r2, 3(r4)\n        ADDI r2, r2, 1\n        SW   r2, 3(r4)\nf_main.L28:\nf_main.L24:\nf_main.L16:\nf_main.L11:\nf_main.L7:\nf_main.L4:\n        LW   r2, 0(r1)\n        MOV  r3, r2\n        B    f_main.L1\nf_main.L2:\n        MOV  r2, r0\nf_main.L33:\n        LLI  r7, 5\n        CMP  r2, r7\n        BGE  f_main.L34\n        SET  r4, g_count\n        ADD  r4, r4, r2\n        LW   r1, 0(r4)\n        SET  r7, 0xFFF0\n        SW   r1, 0(r7)\n        ADDI r1, r2, 1\n        MOV  r2, r1\n        B    f_main.L33\nf_main.L34:\nf_main.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\n__puts: LW   r2, 0(r1)          ; r1 指着字符串，一个字一个字打，遇到 0 停\n        CMP  r2, r0\n        BEQ  __puts.end\n        SET  r4, 0xFFF1\n        SW   r2, 0(r4)\n        ADDI r1, r1, 1\n        B    __puts\n__puts.end:\n        LLI  r2, 10             ; 最后打一个换行\n        SET  r4, 0xFFF1\n        SW   r2, 0(r4)\n        RET\n__new:  SET  r4, __heap         ; 堆：从 __heap 指着的地方切 r1 格出去（只切不还，第 18 步讲回收）\n        LW   r2, 0(r4)\n        ADD  r3, r2, r1\n        SW   r3, 0(r4)\n        MOV  r1, r2\n        RET\n__heap: .word 0x8000\ng_count: .space 5", "lexsize": 436, "counts": [26, 6, 1, 38, 1], "steps": 14103, "login": "fn check(pin: int) -> int {\n    if pin == 1234 { return 1; }\n    return 0;\n}\nfn main() {\n    print(check(1234));\n    print(check(4321));\n    print(check(1111));\n}", "good": "1 0 0 ", "bad": "1 1 0 ", "tacgood": ["if pin != 1234 goto L1", "return 1", "L1:", "return 0"], "tacbad": ["if pin != 4321 goto EVIL3", "return 1", "EVIL3:", "if pin != 1234 goto L1", "return 1", "L1:", "return 0"]}, "island": {"src": "// 方格岛，用岛语重写：走到树上砍三棵树就赢；团团每两步追你一步，被它碰到就输\nvar map: [int; 160];\nvar px = 0;\nvar py = 0;\nvar mx = 12;\nvar my = 7;\nvar wood = 0;\n\nfn tile(x: int, y: int) -> int {\n    if x < 0 or x >= 16 or y < 0 or y >= 10 { return '~'; }\n    return map[y * 16 + x];\n}\nfn walkable(x: int, y: int) -> bool {\n    var t = tile(x, y);\n    return t == '.' or t == ':';\n}\nfn draw() {\n    var i = 0;\n    while i < 160 { poke(0xF000 + i, map[i]); i = i + 1; }\n    poke(0xF000 + my * 16 + mx, 'o');\n    poke(0xF000 + py * 16 + px, '@');\n}\nfn abs(v: int) -> int {\n    if v < 0 { return -v; }\n    return v;\n}\nfn sign(v: int) -> int {\n    if v > 0 { return 1; }\n    if v < 0 { return -1; }\n    return 0;\n}\nfn chase() {\n    var sx = sign(px - mx);\n    var sy = sign(py - my);\n    if abs(px - mx) >= abs(py - my) {\n        if sx != 0 and walkable(mx + sx, my) { mx = mx + sx; return; }\n        if sy != 0 and walkable(mx, my + sy) { my = my + sy; }\n    } else {\n        if sy != 0 and walkable(mx, my + sy) { my = my + sy; return; }\n        if sx != 0 and walkable(mx + sx, my) { mx = mx + sx; }\n    }\n}\nfn main() {\n    var i = 0;\n    while i < 160 {\n        var c = peek(0x9000 + i);\n        if c == '@' { px = i % 16; py = i / 16; c = '.'; }\n        map[i] = c;\n        i = i + 1;\n    }\n    draw();\n    var moves = 0;\n    while true {\n        var k = peek(0xFF00);\n        if k == 0 { break; }\n        var nx = px;\n        var ny = py;\n        if k == 'w' { ny = ny - 1; }\n        else if k == 's' { ny = ny + 1; }\n        else if k == 'a' { nx = nx - 1; }\n        else if k == 'd' { nx = nx + 1; }\n        else { continue; }\n        moves = moves + 1;\n        if tile(nx, ny) == 'T' {\n            map[ny * 16 + nx] = '.';\n            wood = wood + 1;\n        } else if walkable(nx, ny) and not (nx == mx and ny == my) {\n            px = nx;\n            py = ny;\n        }\n        if moves % 2 == 0 { chase(); }\n        draw();\n        if mx == px and my == py { puts(\"caught by tuantuan!\"); break; }\n        if wood >= 3 { puts(\"you win!\"); break; }\n    }\n    print(moves);\n    print(wood);\n}", "asm": "start:  SET  r6, 0xF000         ; 栈从 F000 往下长\n        CALL f___init\n        CALL f_main\n        HALT\nf___init:\n        PUSH r7\n        PUSH r5\n        SET  r7, g_px\n        SW   r0, 0(r7)         ; px\n        SET  r7, g_py\n        SW   r0, 0(r7)         ; py\n        LLI  r4, 12\n        SET  r7, g_mx\n        SW   r4, 0(r7)         ; mx\n        LLI  r4, 7\n        SET  r7, g_my\n        SW   r4, 0(r7)         ; my\n        SET  r7, g_wood\n        MOV  r5, r6\n        SW   r0, 0(r7)         ; wood\nf___init.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\nf_tile:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n        LW   r2, 2(r5)        ; x\n        ADDI r6, r6, -3\n        LW   r1, 3(r5)        ; y\n        CMP  r2, r0\n        BLT  f_tile.L3\n        LLI  r7, 16\n        CMP  r2, r7\n        BGE  f_tile.L3\n        CMP  r1, r0\n        BLT  f_tile.L3\n        LLI  r7, 10\n        CMP  r1, r7\n        BLT  f_tile.L1\nf_tile.L3:\n        LLI  r4, 126\n        MOV  r1, r4\n        B    f_tile.ret\nf_tile.L1:\n        LLI  r7, 16\n        MUL  r1, r1, r7\n        ADD  r1, r1, r2\n        SET  r4, g_map\n        ADD  r4, r4, r1\n        LW   r1, 0(r4)\nf_tile.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\nf_walkable:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n        LW   r2, 2(r5)        ; x\n        LW   r1, 3(r5)        ; y\n        ADDI r6, r6, -3\n        PUSH r1\n        PUSH r2\n        CALL f_tile\n        ADDI r6, r6, 2\n        LLI  r7, 46\n        CMP  r1, r7\n        BEQ  f_walkable.L3\n        LLI  r7, 58\n        CMP  r1, r7\n        BNE  f_walkable.L1\nf_walkable.L3:\n        LLI  r1, 1\n        B    f_walkable.L2\nf_walkable.L1:\n        MOV  r1, r0\nf_walkable.L2:\nf_walkable.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\nf_draw:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n        ADDI r6, r6, -10\n        MOV  r3, r0\nf_draw.L1:\n        LLI  r7, 160\n        CMP  r3, r7\n        BGE  f_draw.L2\n        SET  r4, 61440\n        ADD  r2, r4, r3\n        SET  r4, g_map\n        ADD  r4, r4, r3\n        LW   r1, 0(r4)\n        SW   r1, 0(r2)\n        ADDI r1, r3, 1\n        MOV  r3, r1\n        B    f_draw.L1\nf_draw.L2:\n        SET  r4, g_my\n        LW   r4, 0(r4)         ; my\n        LLI  r7, 16\n        MUL  r1, r4, r7\n        SET  r7, g_mx\n        SET  r4, 61440\n        LW   r7, 0(r7)         ; mx\n        ADD  r1, r4, r1\n        ADD  r1, r1, r7\n        LLI  r7, 111\n        SW   r7, 0(r1)\n        SET  r4, g_py\n        LW   r4, 0(r4)         ; py\n        LLI  r7, 16\n        MUL  r1, r4, r7\n        SET  r7, g_px\n        SET  r4, 61440\n        LW   r7, 0(r7)         ; px\n        ADD  r1, r4, r1\n        ADD  r1, r1, r7\n        LLI  r7, 64\n        SW   r7, 0(r1)\nf_draw.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\nf_abs:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n        LW   r1, 2(r5)        ; v\n        ADDI r6, r6, -1\n        CMP  r1, r0\n        BGE  f_abs.L1\n        SUB  r1, r0, r1\n        B    f_abs.ret\nf_abs.L1:\nf_abs.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\nf_sign:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n        LW   r1, 2(r5)        ; v\n        ADDI r6, r6, -1\n        CMP  r0, r1\n        BGE  f_sign.L1\n        LLI  r4, 1\n        MOV  r1, r4\n        B    f_sign.ret\nf_sign.L1:\n        CMP  r1, r0\n        BGE  f_sign.L3\n        LLI  r4, 1\n        SUB  r1, r0, r4\n        B    f_sign.ret\nf_sign.L3:\n        MOV  r1, r0\nf_sign.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\nf_chase:\n        PUSH r7\n        PUSH r5\n        SET  r4, g_px\n        SET  r7, g_mx\n        MOV  r5, r6\n        LW   r4, 0(r4)         ; px\n        LW   r7, 0(r7)         ; mx\n        ADDI r6, r6, -22\n        SUB  r1, r4, r7\n        PUSH r1\n        CALL f_sign\n        SW   r1, -3(r5)        ; t2\n        SET  r4, g_py\n        SET  r7, g_my\n        LW   r4, 0(r4)         ; py\n        LW   r7, 0(r7)         ; my\n        ADDI r6, r6, 1\n        SUB  r1, r4, r7\n        PUSH r1\n        CALL f_sign\n        SW   r1, -6(r5)        ; t4\n        SET  r4, g_px\n        SET  r7, g_mx\n        LW   r4, 0(r4)         ; px\n        LW   r7, 0(r7)         ; mx\n        ADDI r6, r6, 1\n        SUB  r1, r4, r7\n        PUSH r1\n        CALL f_abs\n        SW   r1, -8(r5)        ; t6\n        SET  r4, g_py\n        SET  r7, g_my\n        LW   r4, 0(r4)         ; py\n        LW   r7, 0(r7)         ; my\n        ADDI r6, r6, 1\n        SUB  r1, r4, r7\n        PUSH r1\n        CALL f_abs\n        LW   r4, -8(r5)        ; t6\n        ADDI r6, r6, 1\n        CMP  r4, r1\n        BLT  f_chase.L1\n        LW   r4, -3(r5)        ; t2\n        CMP  r4, r0\n        BEQ  f_chase.L3\n        SET  r4, g_mx\n        LW   r4, 0(r4)         ; mx\n        LW   r7, -3(r5)        ; t2\n        ADD  r1, r4, r7\n        SET  r4, g_my\n        LW   r4, 0(r4)         ; my\n        PUSH r4\n        PUSH r1\n        CALL f_walkable\n        ADDI r6, r6, 2\n        CMP  r1, r0\n        BEQ  f_chase.L3\n        SET  r4, g_mx\n        LW   r4, 0(r4)         ; mx\n        LW   r7, -3(r5)        ; t2\n        ADD  r1, r4, r7\n        SET  r7, g_mx\n        SW   r1, 0(r7)         ; mx\n        B    f_chase.ret\nf_chase.L3:\n        LW   r4, -6(r5)        ; t4\n        CMP  r4, r0\n        BEQ  f_chase.L5\n        SET  r4, g_my\n        LW   r4, 0(r4)         ; my\n        LW   r7, -6(r5)        ; t4\n        ADD  r1, r4, r7\n        PUSH r1\n        SET  r4, g_mx\n        LW   r4, 0(r4)         ; mx\n        PUSH r4\n        CALL f_walkable\n        ADDI r6, r6, 2\n        CMP  r1, r0\n        BEQ  f_chase.L5\n        SET  r4, g_my\n        LW   r4, 0(r4)         ; my\n        LW   r7, -6(r5)        ; t4\n        ADD  r1, r4, r7\n        SET  r7, g_my\n        SW   r1, 0(r7)         ; my\nf_chase.L5:\n        B    f_chase.L2\nf_chase.L1:\n        LW   r4, -6(r5)        ; t4\n        CMP  r4, r0\n        BEQ  f_chase.L7\n        SET  r4, g_my\n        LW   r4, 0(r4)         ; my\n        LW   r7, -6(r5)        ; t4\n        ADD  r1, r4, r7\n        PUSH r1\n        SET  r4, g_mx\n        LW   r4, 0(r4)         ; mx\n        PUSH r4\n        CALL f_walkable\n        ADDI r6, r6, 2\n        CMP  r1, r0\n        BEQ  f_chase.L7\n        SET  r4, g_my\n        LW   r4, 0(r4)         ; my\n        LW   r7, -6(r5)        ; t4\n        ADD  r1, r4, r7\n        SET  r7, g_my\n        SW   r1, 0(r7)         ; my\n        B    f_chase.ret\nf_chase.L7:\n        LW   r4, -3(r5)        ; t2\n        CMP  r4, r0\n        BEQ  f_chase.L9\n        SET  r4, g_mx\n        LW   r4, 0(r4)         ; mx\n        LW   r7, -3(r5)        ; t2\n        ADD  r1, r4, r7\n        SET  r4, g_my\n        LW   r4, 0(r4)         ; my\n        PUSH r4\n        PUSH r1\n        CALL f_walkable\n        ADDI r6, r6, 2\n        CMP  r1, r0\n        BEQ  f_chase.L9\n        SET  r4, g_mx\n        LW   r4, 0(r4)         ; mx\n        LW   r7, -3(r5)        ; t2\n        ADD  r1, r4, r7\n        SET  r7, g_mx\n        SW   r1, 0(r7)         ; mx\nf_chase.L9:\nf_chase.L2:\nf_chase.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\nf_main:\n        PUSH r7\n        PUSH r5\n        MOV  r5, r6\n        ADDI r6, r6, -25\n        MOV  r2, r0\nf_main.L1:\n        LLI  r7, 160\n        CMP  r2, r7\n        BGE  f_main.L2\n        SET  r4, 36864\n        ADD  r1, r4, r2\n        LW   r1, 0(r1)\n        LLI  r7, 64\n        CMP  r1, r7\n        BNE  f_main.L3\n        LLI  r7, 16\n        REM  r1, r2, r7\n        SET  r7, g_px\n        SW   r1, 0(r7)         ; px\n        LLI  r7, 16\n        DIV  r1, r2, r7\n        SET  r7, g_py\n        SW   r1, 0(r7)         ; py\n        LLI  r1, 46\nf_main.L3:\n        SET  r4, g_map\n        ADD  r4, r4, r2\n        SW   r1, 0(r4)\n        ADDI r1, r2, 1\n        MOV  r2, r1\n        B    f_main.L1\nf_main.L2:\n        CALL f_draw\n        SW   r0, -8(r5)        ; moves\nf_main.L5:\n        SET  r4, 65280\n        LW   r1, 0(r4)\n        CMP  r1, r0\n        BNE  f_main.L7\n        B    f_main.L6\nf_main.L7:\n        SET  r2, g_px\n        SET  r3, g_py\n        LW   r2, 0(r2)         ; px\n        LW   r3, 0(r3)         ; py\n        LLI  r7, 119\n        CMP  r1, r7\n        BNE  f_main.L9\n        ADDI r1, r3, -1\n        MOV  r3, r1\n        B    f_main.L10\nf_main.L9:\n        LLI  r7, 115\n        CMP  r1, r7\n        BNE  f_main.L11\n        ADDI r1, r3, 1\n        MOV  r3, r1\n        B    f_main.L12\nf_main.L11:\n        LLI  r7, 97\n        CMP  r1, r7\n        BNE  f_main.L13\n        ADDI r1, r2, -1\n        MOV  r2, r1\n        B    f_main.L14\nf_main.L13:\n        LLI  r7, 100\n        CMP  r1, r7\n        BNE  f_main.L15\n        ADDI r1, r2, 1\n        MOV  r2, r1\n        B    f_main.L16\nf_main.L15:\n        B    f_main.L5\nf_main.L16:\nf_main.L14:\nf_main.L12:\nf_main.L10:\n        LW   r4, -8(r5)        ; moves\n        ADDI r4, r4, 1\n        SW   r4, -17(r5)        ; t11\n        SW   r4, -8(r5)        ; moves\n        PUSH r2\n        PUSH r3\n        PUSH r3\n        PUSH r2\n        CALL f_tile\n        ADDI r6, r6, 2\n        MOV  r4, r1\n        POP  r3\n        MOV  r1, r4\n        LLI  r7, 84\n        POP  r2\n        CMP  r1, r7\n        BNE  f_main.L17\n        LLI  r7, 16\n        MUL  r1, r3, r7\n        ADD  r1, r1, r2\n        SET  r4, g_map\n        ADD  r4, r4, r1\n        LLI  r7, 46\n        SW   r7, 0(r4)\n        SET  r4, g_wood\n        LW   r4, 0(r4)         ; wood\n        SET  r7, g_wood\n        ADDI r1, r4, 1\n        SW   r1, 0(r7)         ; wood\n        B    f_main.L18\nf_main.L17:\n        PUSH r2\n        PUSH r3\n        PUSH r3\n        PUSH r2\n        CALL f_walkable\n        ADDI r6, r6, 2\n        MOV  r4, r1\n        POP  r3\n        MOV  r1, r4\n        POP  r2\n        CMP  r1, r0\n        BEQ  f_main.L19\n        SET  r7, g_mx\n        LW   r7, 0(r7)         ; mx\n        CMP  r2, r7\n        BNE  f_main.L21\n        SET  r7, g_my\n        LW   r7, 0(r7)         ; my\n        CMP  r3, r7\n        BEQ  f_main.L19\nf_main.L21:\n        SET  r7, g_px\n        SW   r2, 0(r7)         ; px\n        SET  r7, g_py\n        SW   r3, 0(r7)         ; py\nf_main.L19:\nf_main.L18:\n        LW   r4, -17(r5)        ; t11\n        LLI  r7, 2\n        REM  r1, r4, r7\n        CMP  r1, r0\n        BNE  f_main.L22\n        CALL f_chase\nf_main.L22:\n        CALL f_draw\n        SET  r4, g_mx\n        SET  r7, g_px\n        LW   r4, 0(r4)         ; mx\n        LW   r7, 0(r7)         ; px\n        CMP  r4, r7\n        BNE  f_main.L24\n        SET  r4, g_my\n        SET  r7, g_py\n        LW   r4, 0(r4)         ; my\n        LW   r7, 0(r7)         ; py\n        CMP  r4, r7\n        BNE  f_main.L24\n        SET  r1, s1\n        CALL __puts\n        B    f_main.L6\nf_main.L24:\n        SET  r4, g_wood\n        LW   r4, 0(r4)         ; wood\n        LLI  r7, 3\n        CMP  r4, r7\n        BLT  f_main.L26\n        SET  r1, s2\n        CALL __puts\n        B    f_main.L6\nf_main.L26:\n        B    f_main.L5\nf_main.L6:\n        LW   r4, -8(r5)        ; moves\n        SET  r7, 0xFFF0\n        SW   r4, 0(r7)\n        SET  r4, g_wood\n        LW   r4, 0(r4)         ; wood\n        SET  r7, 0xFFF0\n        SW   r4, 0(r7)\nf_main.ret:\n        MOV  r6, r5\n        POP  r5\n        POP  r7\n        RET\n__puts: LW   r2, 0(r1)          ; r1 指着字符串，一个字一个字打，遇到 0 停\n        CMP  r2, r0\n        BEQ  __puts.end\n        SET  r4, 0xFFF1\n        SW   r2, 0(r4)\n        ADDI r1, r1, 1\n        B    __puts\n__puts.end:\n        LLI  r2, 10             ; 最后打一个换行\n        SET  r4, 0xFFF1\n        SW   r2, 0(r4)\n        RET\n__new:  SET  r4, __heap         ; 堆：从 __heap 指着的地方切 r1 格出去（只切不还，第 18 步讲回收）\n        LW   r2, 0(r4)\n        ADD  r3, r2, r1\n        SW   r3, 0(r4)\n        MOV  r1, r2\n        RET\n__heap: .word 0x8000\ng_map: .space 160\ng_px: .word 0\ng_py: .word 0\ng_mx: .word 0\ng_my: .word 0\ng_wood: .word 0\ns1: .word 99, 97, 117, 103, 104, 116, 32, 98, 121, 32, 116, 117, 97, 110, 116, 117, 97, 110, 33, 0\ns2: .word 121, 111, 117, 32, 119, 105, 110, 33, 0", "map": ["~~~~~~~~~~~~~~~~", "~~....TT..::~~~~", "~...T.....:::~~~", "~..##..@...::~~~", "~..###......~~~~", "~~..~~~.....T.~~", "~~..~~~..T....~~", "~~~.......##..~~", "~~~~~::....~~~~~", "~~~~~~~~~~~~~~~~"], "size": 781, "naive": 951}};
+
+/* ---------- 第四部封面：同一个程序，五种编译（数据来自 04data.js） ---------- */
+dev('#coverFig4', fig => {
+  const sel = $('select', fig), box = $('[data-k="bars"]', fig), say = $('.say', fig);
+  let m = 'cycles';
+  const NAME = {'17': '第 17 步 · 最笨', '19': '第 19 步 · 整理和窥孔', '21': '第 21 步 · 全局优化', '23': '第 23 步 · 寄存器', '24': '第 24 步 · 重排'};
+  const draw = () => { const B = LANG4.bench[sel.value]; const ks = ['17', '19', '21', '23', '24']; const mx = Math.max(...ks.map(k => B[k][m]));
+    box.innerHTML = ks.map(k => '<div><span style="font-size:12.5px">' + NAME[k] + '</span><i class="' + (k === '24' ? 't' : '') + '" style="width:' + (B[k][m] / mx * 100) + '%"></i><b>' + B[k][m] + '</b></div>').join('');
+    const a = B['17'][m], b = B['24'][m];
+    say.textContent = (m === 'cycles' ? '拍数' : m === 'steps' ? '指令条数' : '机器码') + '：从 ' + a + ' 到 ' + b + '，' + (a / b >= 1.15 ? '快了 ' + (a / b).toFixed(1) + ' 倍。' : '只少了 ' + Math.round((1 - b / a) * 100) + '%。') +
+      (sel.value === 'SAMPLE' ? 'SAMPLE 的时间大多花在函数调用上（每次调用都要摆桌子、撤桌子，跳转还要白扔两拍），这几种优化管不着它；第二十一章第三层讲的“内联”才治得了。' : sel.value === 'LOOP21' ? '循环多、变量多的程序，全局优化和寄存器分配的效果最明显。' : ''); };
+  sel.addEventListener('change', draw);
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; m = b.dataset.m; $$('[data-m]', fig).forEach(x => x.classList.toggle('on', x === b)); draw(); });
   draw();
 });
 
@@ -4447,7 +4477,8 @@ dev('#frameFig', fig => {
     }
     let h = '', last = '';
     for (let a = m.r[6]; a < 0xF000; a++) { if (who[a] !== last) { last = who[a]; h += '<div class="lb">' + esc(who[a] || '（压进去的参数 / 还没归属）') + '</div>'; }
-      h += '<div><span class="a">' + hx(a) + '  </span>' + String(xxS(m.mem[a])).padStart(6) + '  <span class="c">' + esc(note[a] || '') + '</span></div>'; }
+      const v = /fp|返回/.test(note[a] || '') ? hx(m.mem[a]) : String(xxS(m.mem[a]));
+      h += '<div><span class="a">' + hx(a) + '  </span>' + v.padStart(6) + '  <span class="c">' + esc(note[a] || '') + '</span></div>'; }
     stackB.innerHTML = h || '<div class="c">（栈是空的）</div>';
     say.textContent = msg;
   };
@@ -4681,6 +4712,423 @@ dev('#dfQuizFig', fig => {
     $$('select', box).forEach(s => { const i = +s.dataset.i, j = +s.dataset.j; if (!s.value) return; n++; const right = s.value === A[i][1][j]; s.style.color = right ? 'var(--l1)' : 'var(--red)'; if (right) ok++; else msg.push(A[i][0] + '：' + Q[j][0] + '应该是“' + A[i][1][j] + '”'); });
     say.textContent = n ? '选了 ' + n + ' 格，对了 ' + ok + ' 格。' + (msg.length ? msg[0] + '。' : ok === 9 ? '全对！记住：“可能”的问题用并、从空集长大；“一定”的问题用交、从全集往下收。' : '') : '每格选一个。'; };
   box.addEventListener('change', check); check();
+});
+
+/* ---------- 第二十一章：优化前后；循环里哪些不变 ---------- */
+dev('#optFig', fig => {
+  const O = LANG4.opt, src = $('[data-k="src"]', fig), A = $('[data-k="a"]', fig), B = $('[data-k="b"]', fig), kvb = $('.kv', fig), say = $('.say', fig);
+  const lines = LANG4.island ? null : null;
+  const fillSrc = 'fn fill(w: int, h: int) {\n    var y = 0;\n    while y < h {\n        var x = 0;\n        while x < w {\n            grid[y * w + x] = (w * h - (y * w + x)) % 7;\n            x = x + 1;\n        }\n        y = y + 1;\n    }\n}';
+  src.innerHTML = daoHighlight(fillSrc);
+  // 被挪到循环前面的：优化以后出现在第一个标号之前、或两个标号之间的“外层”的乘法
+  const moved = new Set(); let depth = 0;
+  O.after.forEach((l, i) => { if (/^L\d+:$/.test(l)) depth++; if (/ \* /.test(l) && i < O.after.indexOf('L3:')) moved.add(i); });
+  A.innerHTML = tacHtml(O.before);
+  B.innerHTML = O.after.map((l, i) => /:$/.test(l) ? '<div class="lb">' + esc(l) + '</div>' : '<div' + (moved.has(i) ? ' class="hi"' : '') + '>    ' + esc(l) + '</div>').join('');
+  kv(kvb, Object.entries(O.stat).map(([k, v]) => [k, v + ' 处']).concat([['三地址码', O.before.length + ' → ' + O.after.length + ' 行'], ['小芯（LOOP21）', LANG4.bench.LOOP21['19'].steps + ' → ' + LANG4.bench.LOOP21['21'].steps + ' 条']]));
+  say.textContent = 'w * h 和 y * w 被挪到了循环前面（高亮）：w * h 在两层循环里都不变，挪到了最外面；y * w 只在里层不变，挪到了里层循环前面。原来算了两遍的 y * w + x 也只算一遍了。';
+});
+dev('#invFig', fig => {
+  const O = LANG4.opt.before, code = $('[data-k="code"]', fig), say = $('.say', fig);
+  const a = O.indexOf('L3:'), b = O.indexOf('goto L3'); const L = O.slice(a, b + 1);
+  const defined = new Set(L.map(l => (l.match(/^(\w+) = /) || [])[1]).filter(Boolean));
+  const inv = new Set(); let ch = true;
+  while (ch) { ch = false; L.forEach((l, i) => { const m = l.match(/^(\w+) = (\w+) (\S+) (\w+)$/); if (!m || inv.has(i) || m[3] === '/' || m[3] === '%') return;
+    const ok = [m[2], m[4]].every(x => /^-?\d+$/.test(x) || !defined.has(x) || L.some((l2, j) => inv.has(j) && l2.startsWith(x + ' = '))); if (ok) { inv.add(i); ch = true; } }); }
+  let pick = new Set(), checked = false;
+  const draw = () => { code.innerHTML = L.map((l, i) => '<div data-i="' + i + '" style="' + (pick.has(i) ? 'background:var(--hl);' : '') + (checked && inv.has(i) ? 'outline:2px solid var(--l1);' : '') + (checked && pick.has(i) && !inv.has(i) ? 'outline:2px solid var(--red);' : '') + '">' + (/:$/.test(l) ? '<span class="lb">' + esc(l) + '</span>' : '    ' + esc(l)) + '</div>').join(''); };
+  code.addEventListener('click', e => { const d = e.target.closest('[data-i]'); if (!d || checked) return; const i = +d.dataset.i; pick.has(i) ? pick.delete(i) : pick.add(i); draw(); });
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return;
+    if (b.dataset.x === 'reset') { pick = new Set(); checked = false; draw(); say.textContent = '点出你认为不变的行。'; return; }
+    checked = true; draw(); const right = [...pick].filter(i => inv.has(i)).length, wrong = [...pick].filter(i => !inv.has(i)).length;
+    say.textContent = '不变的一共 ' + inv.size + ' 行（绿框）：' + [...inv].map(i => L[i]).join('；') + '。你点对了 ' + right + ' 行' + (wrong ? '，点错了 ' + wrong + ' 行（红框）：用到了 x 或者用到了循环里算出来的临时变量，每一圈都不一样。' : '。'); });
+  draw(); say.textContent = '点出你认为不变的行。';
+});
+
+/* ---------- 第二十二章：改成 SSA；支配和边界 ---------- */
+dev('#ssaFig', fig => {
+  const S = LANG4.ssa, A = $('[data-k="a"]', fig), B = $('[data-k="b"]', fig), say = $('.say', fig);
+  A.innerHTML = tacHtml(S.before);
+  B.innerHTML = S.after.map(l => /:$/.test(l) ? '<div class="lb">' + esc(l) + '</div>' : '<div' + (/φ/.test(l) ? ' class="hi"' : '') + '>    ' + esc(l) + '</div>').join('');
+  const n = S.after.filter(l => /φ/.test(l)).length;
+  say.textContent = '一共 ' + n + ' 个 φ，都在循环头 L1 上：i、a、b 在循环前和循环里各被赋值一次。t、t1 这些临时变量只在一块里用，进循环头时不活跃，所以不用放 φ（剪枝的 SSA）。B0_、B2_ 是为了让每一块都有名字，自动加上的标号。';
+});
+dev('#domFig', fig => {
+  const D = LANG4.dom, svg = $('svg', fig), say = $('.say', fig);
+  const idom = D.idom, df = D.df;
+  const dominates = (a, b) => { let x = b; for (let g = 0; g < 50; g++) { if (x === a) return true; const p = idom[x]; if (p === undefined || p === x) return x === a; x = p; } return false; };
+  let pick = 2;
+  const draw = () => {
+    cfgSvg(svg, D.blocks, {hi: b => b.k !== pick && dominates(pick, b.k), note: b => (b.k === pick ? '  ← 选中' : df[pick].includes(b.k) ? '  ← 边界' : '') + (b.k ? '  idom=B' + idom[b.k] : '')});
+    // 给边界的块画红框
+    df[pick].forEach(k => { const rects = svg.querySelectorAll('rect'); const r = rects[k]; if (r) { r.setAttribute('stroke', 'var(--red)'); r.setAttribute('stroke-width', '3'); } });
+    const dom = D.blocks.filter(b => b.k !== pick && dominates(pick, b.k)).map(b => 'B' + b.k);
+    say.textContent = 'B' + pick + ' 支配：' + (dom.join('、') || '（没有别的块）') + '。支配边界：' + (df[pick].map(k => 'B' + k).join('、') || '空') + '。在 B' + pick + ' 里给变量赋值，φ 就放在边界上。点别的块试试。';
+  };
+  svg.addEventListener('click', e => { const r = e.target.closest('rect'); if (!r) return; const i = [...svg.querySelectorAll('rect')].indexOf(r); if (i >= 0) { pick = D.blocks[i].k; draw(); } });
+  draw();
+});
+
+/* ---------- 第二十三章：给冲突图涂色；寄存器前后 ---------- */
+dev('#colorFig', fig => {
+  const sel = $('select', fig), svg = $('svg', fig), say = $('.say', fig);
+  const COL = ['var(--l2)', 'var(--l1)', 'var(--gold)'], NAMES = ['r1', 'r2', 'r3', '内存'];
+  let G, pos, col;
+  const reset = () => { G = LANG4.graphs[sel.value]; col = {}; const n = G.nodes.length;
+    pos = {}; G.nodes.forEach((v, i) => { const a = -Math.PI / 2 + 2 * Math.PI * i / n; pos[v] = [260 + 190 * Math.cos(a), 180 + 145 * Math.sin(a)]; }); draw(); };
+  const draw = () => {
+    let h = '';
+    const bad = new Set();
+    G.edges.forEach(([a, b]) => { const same = col[a] !== undefined && col[a] === col[b] && col[a] < 3; if (same) { bad.add(a); bad.add(b); }
+      h += '<line x1="' + pos[a][0] + '" y1="' + pos[a][1] + '" x2="' + pos[b][0] + '" y2="' + pos[b][1] + '" stroke="' + (same ? 'var(--red)' : 'var(--ink-3)') + '" stroke-width="' + (same ? 3 : 1.4) + '"/>'; });
+    G.nodes.forEach(v => { const c = col[v], [x, y] = pos[v];
+      h += '<circle data-v="' + v + '" cx="' + x + '" cy="' + y + '" r="22" fill="' + (c === undefined ? 'var(--card)' : c === 3 ? 'var(--paper-2)' : COL[c]) + '" stroke="' + (bad.has(v) ? 'var(--red)' : 'var(--main)') + '" stroke-width="' + (bad.has(v) ? 3 : 1.6) + '" stroke-dasharray="' + (c === 3 ? '4 3' : '') + '" style="cursor:pointer"/>';
+      h += txt(x, y + 1, esc(v), {s: 12, w: true, halo: false, c: c !== undefined && c < 3 ? 'var(--paper)' : 'var(--ink)'}) + txt(x, y + 15, (c === undefined ? '' : NAMES[c]) + '（' + G.cost[v] + '）', {s: 9.5, halo: false, c: c !== undefined && c < 3 ? 'var(--paper)' : 'var(--ink-3)'}); });
+    svg.innerHTML = h;
+    const done = G.nodes.filter(v => col[v] !== undefined).length, mem = G.nodes.filter(v => col[v] === 3);
+    say.textContent = bad.size ? '有连着线的两个点颜色一样（红线），不行。' : done < G.nodes.length ? '涂了 ' + done + ' / ' + G.nodes.length + ' 个。' : '涂完了，没有冲突！放进内存的 ' + mem.length + ' 个' + (mem.length ? '（' + mem.join('、') + '，代价合计 ' + mem.reduce((s, v) => s + G.cost[v], 0) + '）' : '') + '。主线的答案放进内存 ' + G.spilled.length + ' 个。';
+  };
+  svg.addEventListener('click', e => { const c = e.target.closest('[data-v]'); if (!c) return; const v = c.dataset.v; col[v] = col[v] === undefined ? 0 : (col[v] + 1) % 4; draw(); });
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return;
+    if (b.dataset.x === 'clear') { col = {}; draw(); return; }
+    col = {}; G.nodes.forEach(v => { col[v] = G.reg[v] ? +G.reg[v][1] - 1 : 3; }); draw();
+    say.textContent = '主线的分配：' + (Object.entries(G.reg).map(([v, r]) => v + '→' + r).join('，') || '没有放进寄存器的') + '；放进内存：' + (G.spilled.join('、') || '没有') + '。' + (G.pre.length ? '其中 ' + G.pre.join('、') + ' 是因为要跨过函数调用，放寄存器每次都得 PUSH、POP，不如直接放内存。' : '') + '同一个函数用线性扫描会溢出 ' + G.linear + ' 个。'; });
+  sel.addEventListener('change', reset);
+  reset();
+});
+dev('#regFig', fig => {
+  const F = LANG4.fibasm, A = $('[data-k="a"]', fig), B = $('[data-k="b"]', fig), tb = $('[data-k="tbl"]', fig), say = $('.say', fig);
+  const show = L => L.map(l => '<div>' + esc(l).replace(/(;.*)$/, '<span class="c">$1</span>').replace(/^([\w.$]+:)/, '<span class="lb">$1</span>') + '</div>').join('');
+  A.innerHTML = show(F.before); B.innerHTML = show(F.after);
+  const names = ['SAMPLE', 'PRIMES', 'IFWHILE', 'LOOP21', 'FLOW20'];
+  tb.innerHTML = '<table class="gtab"><tr><th></th><th>第 17 步</th><th>第 21 步</th><th>第 23 步</th><th>剩下</th></tr>' + names.map(n => { const b = LANG4.bench[n]; return '<tr><th>' + n + '</th><td>' + b['17'].steps + '</td><td>' + b['21'].steps + '</td><td>' + b['23'].steps + '</td><td>' + Math.round(b['23'].steps / b['17'].steps * 100) + '%</td></tr>'; }).join('') + '</table>';
+  const lw = L => L.filter(l => /^\s+(LW|SW)\b/.test(l)).length;
+  say.textContent = 'fib 里读写内存的指令从 ' + lw(F.before) + ' 条降到 ' + lw(F.after) + ' 条。循环多的程序（PRIMES、LOOP21）效果最明显；SAMPLE 的时间多花在调用上，寄存器帮得不多。';
+});
+
+/* ---------- 第二十四章：流水线的气泡；拍数总表 ---------- */
+function schedTimeline(lines) {
+  // 按主线第 24 步的计时规矩：读了马上用多等 1 拍，真的跳了多扔 2 拍；SET 是两条
+  const rows = []; let c = 0, prevLoad = null;
+  lines.filter(l => !/:\s*$/.test(l)).forEach(l => {
+    const code = l.replace(/;.*$/, '').trim(), op = code.split(/\s+/)[0];
+    const regs = (code.slice(op.length).match(/\br\d\b/g) || []);
+    const noDest = /^(SW|CMP|B\w*|JR|JAL)$/.test(op);
+    const uses = noDest ? regs : regs.slice(1), dest = noDest ? null : regs[0];
+    if (prevLoad && uses.includes(prevLoad)) { rows.push({bub: '读了马上用：等 ' + prevLoad, c}); c++; }
+    rows.push({t: code, c, n: op === 'SET' ? 2 : 1}); c += op === 'SET' ? 2 : 1;
+    prevLoad = op === 'LW' ? dest : null;
+    if (op === 'B') { rows.push({bub: '跳了白扔', c, n: 2}); c += 2; }
+  });
+  return {rows, total: c};
+}
+dev('#pipeFig', fig => {
+  const box = $('[data-k="tl"]', fig), say = $('.say', fig);
+  const draw = v => {
+    const T = schedTimeline(LANG4.sched[v]), N = T.total;
+    let h = '<table class="gtab tl"><tr><th>指令</th>' + Array.from({length: N}, (_, i) => '<th>' + (i + 1) + '</th>').join('') + '</tr>';
+    T.rows.forEach(r => {
+      h += '<tr' + (r.bub ? ' class="bub"' : '') + '><td class="ins">' + esc(r.bub || r.t) + '</td>';
+      for (let i = 0; i < N; i++) { const on = i >= r.c && i < r.c + (r.n || 1); h += '<td' + (on ? ' class="' + (r.bub ? 'bad' : 'on') + '"' : '') + '></td>'; }
+      h += '</tr>';
+    });
+    box.innerHTML = h + '</table>';
+    const bub = T.rows.filter(r => r.bub && /读/.test(r.bub)).length;
+    say.textContent = (v === 'before' ? '重排以前' : '重排以后') + '：一圈 ' + T.total + ' 拍，其中“读了马上用”的气泡 ' + bub + ' 个、跳回循环头白扔 2 拍。' + (v === 'after' ? '主线把 LLI r7, 7 挪到了第一个 LW 后面，填上一个气泡；最后一个 LW 后面没有能挪过来的指令，只好等。（SET 是两条指令，占两拍。）' : '点“重排以后”看看。');
+  };
+  $$('.stages button', fig).forEach(b => b.addEventListener('click', () => { $$('.stages button', fig).forEach(x => x.classList.toggle('on', x === b)); draw(b.dataset.v); }));
+  draw('before');
+});
+dev('#cycFig', fig => {
+  const box = $('[data-k="bars"]', fig), say = $('.say', fig);
+  const names = ['SAMPLE', 'PRIMES', 'IFWHILE', 'LOOP21', 'FLOW20'];
+  const mx = Math.max(...names.map(n => LANG4.bench[n]['23'].cycles));
+  let h = '';
+  names.forEach(n => {
+    ['23', '24'].forEach(k => { const b = LANG4.bench[n][k], w = x => (x / mx * 100).toFixed(2) + '%';
+      h += '<div><span>' + (k === '23' ? n : '　重排以后') + '</span><span class="stk"><i style="width:' + w(b.steps) + '"></i><i class="t" style="width:' + w(b.stalls) + '"></i><i class="g" style="width:' + w(b.flush) + '"></i></span><span>' + b.cycles + '</span></div>'; });
+  });
+  box.innerHTML = '<div class="hbars">' + h + '</div><p class="note"><span class="sw" style="background:var(--main)"></span>执行指令　<span class="sw" style="background:var(--ter)"></span>读了马上用　<span class="sw" style="background:var(--gold)"></span>跳了白扔</p>';
+  const saved = names.map(n => LANG4.bench[n]['23'].cycles - LANG4.bench[n]['24'].cycles), tot = saved.reduce((a, b) => a + b, 0);
+  say.textContent = '重排一共省了 ' + tot + ' 拍（' + names.map((n, i) => n + ' ' + saved[i]).join('，') + '）。只有绿色那段能被调度消掉；金色的“跳了白扔”要靠别的办法：少跳几次（循环展开）、或者让硬件猜（《芯》第二十二章）。';
+});
+
+/* ---------- 第二十五章：把字节码翻成 JavaScript；猜类型，猜错了退回去 ----------
+   和主线第 25 步同一个办法：先算出每条字节码前栈有多深，栈格子就成了固定的变量 s0、s1……，
+   跳转目标切成块，用 for(;;) + switch(b) 跳。 */
+function bcDepths(f) {
+  const EFF = {CONST: 1, LOAD: 1, GLOAD: 1, STORE: -1, GSTORE: -1, NEG: 0, NOT: 0, JMP: 0, JF: -1, JT: -1, DUP: 1, POP: -1, NEWARR: 0, INDEX: -1, SETINDEX: -3, RET: -1, RET0: 0};
+  const D = new Array(f.code.length), work = [[0, 0]];
+  while (work.length) {
+    const [pc, d] = work.pop(); if (pc >= f.code.length || D[pc] !== undefined) continue; D[pc] = d;
+    const [op, a] = f.code[pc];
+    let e = op in EFF ? EFF[op] : (op === 'CALL' || op === 'BUILTIN') ? 1 - a[1] : -1;
+    if (op === 'RET' || op === 'RET0') continue;
+    if (op === 'JMP') { work.push([a, d]); continue; }
+    if (op === 'JF' || op === 'JT') work.push([a, d + e]);
+    work.push([pc + 1, d + e]);
+  }
+  return D;
+}
+function bcToJs(f) {
+  const D = bcDepths(f), C = f.code, lead = new Set([0]);
+  C.forEach(([op, a], i) => { if (op === 'JMP' || op === 'JF' || op === 'JT') { lead.add(a); lead.add(i + 1); } });
+  const W = x => '((' + x + ') << 16 >> 16)', L = n => 'l_' + n, S = k => 's' + k;
+  const lines = [], locals = new Set(f.params); let maxd = 0;
+  C.forEach(([op, a]) => { if (op === 'STORE' || op === 'LOAD') locals.add(a); });
+  const BIN = {ADD: '+', SUB: '-', LT: '<', LE: '<=', GT: '>', GE: '>=', EQ: '===', NE: '!=='};
+  C.forEach(([op, a], i) => {
+    if (D[i] === undefined) return;          // 走不到的字节码不翻
+    if (lead.has(i)) lines.push('    case ' + i + ':');
+    const d = D[i], t = S(d - 1), u = S(d - 2); maxd = Math.max(maxd, d + 1);
+    let s;
+    switch (op) {
+      case 'CONST': if (typeof a === 'string' && a.startsWith('函数')) throw new Error('这个装置不翻把函数当值用的程序'); s = S(d) + ' = ' + JSON.stringify(a); break;
+      case 'LOAD': s = S(d) + ' = ' + L(a); break;
+      case 'GLOAD': s = S(d) + ' = G.' + a; break;
+      case 'STORE': s = L(a) + ' = ' + t; break;
+      case 'GSTORE': s = 'G.' + a + ' = ' + t; break;
+      case 'MUL': s = u + ' = Math.imul(' + u + ', ' + t + ') << 16 >> 16'; break;
+      case 'DIV': case 'MOD': s = 'if (!' + t + ') throw new Error("除以 0"); ' + u + ' = ' + (op === 'DIV' ? W('Math.trunc(' + u + ' / ' + t + ')') : W(u + ' % ' + t)); break;
+      case 'NEG': s = t + ' = ' + W('-' + t); break;
+      case 'NOT': s = t + ' = !' + t; break;
+      case 'JMP': s = 'b = ' + a + '; continue'; break;
+      case 'JF': s = 'if (!' + t + ') { b = ' + a + '; continue; }'; break;
+      case 'JT': s = 'if (' + t + ') { b = ' + a + '; continue; }'; break;
+      case 'DUP': s = S(d) + ' = ' + t; break;
+      case 'POP': s = '// 扔掉 ' + t; break;
+      case 'NEWARR': s = t + ' = new Array(' + t + ').fill(0)'; break;
+      case 'INDEX': s = u + ' = ' + u + '[' + t + ']'; break;
+      case 'SETINDEX': s = S(d - 3) + '[' + u + '] = ' + t; break;
+      case 'BUILTIN': { const args = Array.from({length: a[1]}, (_, k) => S(d - a[1] + k)); s = S(d - a[1]) + ' = OUT.' + a[0] + '(' + args.join(', ') + ')'; break; }
+      case 'CALL': { const args = Array.from({length: a[1]}, (_, k) => S(d - a[1] + k)); s = S(d - a[1]) + ' = F.' + a[0] + '(' + args.join(', ') + ')'; break; }
+      case 'RET': s = 'return ' + t; break;
+      case 'RET0': s = 'return null'; break;
+      default: s = BIN[op] ? u + ' = ' + (/[<>=!]/.test(BIN[op]) ? u + ' ' + BIN[op] + ' ' + t : W(u + ' ' + BIN[op] + ' ' + t)) : '// ?' + op;
+    }
+    lines.push('      ' + s + ';');
+  });
+  const ps = f.params.map(L), ls = [...locals].filter(x => !f.params.includes(x)).map(L);
+  const vars = ['b = 0'].concat(ls.map(x => x + ' = 0'), Array.from({length: maxd}, (_, k) => S(k)));
+  return 'function jit_' + f.name + '(' + ps.join(', ') + ') {\n  let ' + vars.join(', ') + ';\n  for (;;) switch (b) {\n' + lines.join('\n') + '\n  }\n}';
+}
+function bcJit(P) {
+  const G = {}, F = {}, OUT = {text: '', print: v => { OUT.text += v + ' '; return null; }, puts: v => { OUT.text += v + '\n'; return null; }, putc: v => { OUT.text += String.fromCharCode(v & 127); return null; }};
+  const all = Object.values(P.funs).concat([P.init]);
+  const src = {};
+  all.forEach(f => { src[f.name] = bcToJs(f); });
+  Object.values(P.funs).forEach(f => { F[f.name] = new Function('G', 'F', 'OUT', src[f.name] + '\nreturn jit_' + f.name + ';')(G, F, OUT); });
+  return {F, G, OUT, src};
+}
+dev('#jitFig', fig => {
+  const bc = $('[data-k="bc"]', fig), js = $('[data-k="js"]', fig), box = $('[data-k="bars"]', fig), say = $('.say', fig);
+  const SRC = n => 'fn fib(n: int) -> int {\n    if n < 2 { return n; }\n    return fib(n - 1) + fib(n - 2);\n}\nfn main() { print(fib(' + n + ')); }';
+  const P0 = bcCompile(daoParse(SRC(20))), f = P0.funs.fib;
+  bc.innerHTML = f.code.map((c, i) => '<div><span class="a">' + String(i).padStart(3) + '  </span>' + c[0].padEnd(9) + ' ' + esc(bcArg(c[0], c[1])) + '</div>').join('');
+  js.innerHTML = bcToJs(f).split('\n').map(l => '<div>' + esc(l).replace(/(\/\/.*)$/, '<span class="c">$1</span>').replace(/^(\s*case \d+:)/, '<span class="lb">$1</span>') + '</div>').join('');
+  const getN = slider('jitN', v => v, () => { box.innerHTML = ''; say.textContent = '按“跑一次”。n 大一点差距更明显（n = 24 时树遍历要好几秒）。'; });
+  const time = fn => { const t = performance.now(); const r = fn(); return [performance.now() - t, r]; };
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x="go"]'); if (!b) return;
+    const n = getN(); say.textContent = '在算……'; box.innerHTML = '';
+    setTimeout(() => {
+      try {
+        const src = SRC(n);
+        const [t1, r1] = time(() => daoRun(src, {limit: 2e7}).out.trim());
+        const P = bcCompile(daoParse(src));
+        const [t2, r2] = time(() => { const M = bcVM(P); M.start('main'); while (!M.done) M.step(); return M.out.trim(); });
+        const [tc, J] = time(() => bcJit(P));
+        const [t3, r3] = time(() => { J.OUT.text = ''; J.F.main(); return J.OUT.text.trim(); });
+        const fibJs = k => k < 2 ? k : fibJs(k - 1) + fibJs(k - 2);
+        const [t4] = time(() => fibJs(n));
+        const rows = [['树遍历解释器', t1, r1], ['字节码虚拟机', t2, r2], ['翻成 JavaScript', t3 + tc, r3], ['直接写 JavaScript', t4, '']], mx = Math.max(...rows.map(r => r[1]));
+        box.innerHTML = '<div class="hbars">' + rows.map((r, i) => '<div><span>' + r[0] + '</span><i class="' + ['', 't', 'g', ''][i] + '" style="width:' + (r[1] / mx * 100).toFixed(1) + '%"></i><b>' + (r[1] < 10 ? r[1].toFixed(1) : Math.round(r[1])) + ' ms</b></div>').join('') + '</div>';
+        say.textContent = 'fib(' + n + ') = ' + r3 + '，三种办法算出来' + (r1 === r2 && r2 === r3 ? '一样' : '不一样（出错了）') + '。翻成 JavaScript 那一行里，翻译加上浏览器编译花了 ' + tc.toFixed(1) + ' ms。浏览器的 JavaScript 引擎自己也是即时编译的：它看到 jit_fib 很热，又把它编成了机器码。不同电脑、每次运行的时间都不一样，看倍数就好。';
+      } catch (err) { say.innerHTML = '<span class="err">' + esc(err.message) + '</span>'; }
+    }, 30);
+  });
+});
+dev('#icFig', fig => {
+  const st = $('[data-k="st"]', fig), kvb = $('.kv', fig), say = $('.say', fig);
+  const HOT = 300, C_INT = 10, C_COMP = 500, C_FAST = 1;
+  let S;
+  const reset = () => { S = {mode: 'interp', calls: 0, hot: 0, cost: 0, naive: 0, comps: 0, deopts: 0, seen: new Set(), log: '还没有调用。'}; draw(); };
+  const MODES = {interp: '解释执行（数着热度）', fast: '编译好的快代码（猜：都是整数）', generic: '编译好的通用代码（整数、字符串都会）'};
+  const draw = () => {
+    st.innerHTML = Object.entries(MODES).map(([k, v]) => '<span class="tag' + (S.mode === k ? ' on' : '') + '">' + v + '</span>').join('<span>→</span>');
+    kv(kvb, [['调用次数', S.calls], ['热度', S.mode === 'interp' ? S.hot + ' / ' + HOT : '—'], ['编译了', S.comps + ' 次'], ['去优化', S.deopts + ' 次'], ['花的时间', S.cost], ['一直解释要花', S.naive]]);
+    say.textContent = S.log;
+  };
+  const call = type => {
+    S.calls++; S.naive += C_INT; S.seen.add(type);
+    if (S.mode === 'fast' && type !== 'int') { S.mode = 'interp'; S.hot = 0; S.deopts++; S.cost += C_INT; S.ev = true; S.log = '守卫发现 a 不是整数！去优化：退回解释器。它记住了“这里会来字符串”，下次热了会编译成通用代码。'; return; }
+    if (S.mode === 'interp') {
+      S.cost += C_INT; S.hot++;
+      if (S.hot >= HOT) { S.comps++; S.cost += C_COMP; S.mode = S.seen.size > 1 ? 'generic' : 'fast'; S.ev = true; S.log = S.mode === 'fast' ? '热了！到目前为止只见过整数，于是编译成“只会整数加法”的快代码，前面加一个守卫。' : '又热了。这次见过两种类型，编译成通用代码：慢一点，但不会再退回去。'; }
+      else S.log = '解释执行中，热度 ' + S.hot + ' / ' + HOT + '。';
+      return;
+    }
+    S.cost += S.mode === 'fast' ? C_FAST : 3;
+    if (!S.ev) S.log = S.mode === 'fast' ? '跑的是快代码，每次只花 1。' : '跑的是通用代码，每次花 3。';
+  };
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return;
+    if (b.dataset.x === 'reset') return reset();
+    S.ev = false;
+    if (b.dataset.x === 'int') { for (let i = 0; i < 100; i++) call('int'); } else call('str');
+    draw(); });
+  reset();
+});
+
+/* ---------- 第二十六章：一步一步自举；小芯上的岛语词法分析器；坏编译器 ---------- */
+function tDiagram(x, y, S, T, I, o) {
+  // 横杠 [x, x+W]，竖杠在 stemX 处，宽 40；o: {W, stem (相对 x), dash, hi, name}
+  o = o || {}; const W = o.W || 120, sx = x + (o.stem === undefined ? (W - 40) / 2 : o.stem);
+  const st = 'fill="' + (o.hi ? 'color-mix(in srgb,var(--main) 14%,var(--card))' : 'var(--card)') + '" stroke="var(--main)" stroke-width="1.6"' + (o.dash ? ' stroke-dasharray="5 3"' : '');
+  let h = '<path d="M' + x + ' ' + y + 'h' + W + 'v30h' + (-(x + W - sx - 40)) + 'v40h-40v-40h' + (-(sx - x)) + 'z" ' + st + '/>';
+  h += txt(x + 22, y + 19, S, {s: 12.5, w: true}) + txt(x + W - 22, y + 19, T, {s: 12.5, w: true}) + txt(sx + 20, y + 54, I, {s: 12, c: 'var(--ter)', w: true});
+  if (o.name) h += txt(x + W / 2, y - 6, o.name, {s: 11.5, c: 'var(--ink-3)'});
+  return h;
+}
+function machineBox(x, y, label) {
+  return '<path d="M' + (x - 6) + ' ' + y + 'h52l-8 26h-36z" fill="var(--paper-2)" stroke="var(--ink-3)" stroke-width="1.2"/>' + txt(x + 20, y + 40, label, {s: 11, c: 'var(--ink-3)'});
+}
+dev('#bootFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  const STEPS = [
+    {say: '第一个编译器 C0：主线的 dao.py。它读岛语、出小芯汇编（岛 → 小芯），自己是用 Python 写的，所以要放在 Python 解释器上跑。'},
+    {say: '用岛语把编译器再写一遍，得到源程序 S（读岛语、出小芯，用岛语写）。虚线表示它还只是一堆源代码，没法跑。书里只写了其中词法分析器那一段（DAO_LEXER）。'},
+    {say: '把 S 交给 C0 编译。C0 在 Python 上跑，读的是岛语、出的是小芯码，于是 S 被翻成了 C1：还是“读岛语、出小芯”，但它自己已经是小芯机器码了。主线第 26 步对词法分析器做的就是这一步。'},
+    {say: '现在不需要 Python 了：把 S 交给在小芯上跑的 C1，再编译一次，得到 C2。'},
+    {say: 'C1 是 C0 编出来的，C2 是 C1 编出来的。如果编译器是对的，C1 和 C2 应该一个字都不差（不动点）。一样，就说明自举成功，Python 版可以退休；不一样，就有地方错了。GCC 的三阶段自举比较的就是这样两份。'}];
+  let k = 0;
+  const draw = () => {
+    let h = '';
+    if (k === 0) { h += tDiagram(250, 60, '岛', '小芯', 'Python', {name: 'C0'}) + machineBox(290, 130, 'Python 解释器'); }
+    else if (k === 1) { h += tDiagram(90, 60, '岛', '小芯', 'Python', {name: 'C0'}) + machineBox(130, 130, 'Python 解释器') + tDiagram(400, 60, '岛', '小芯', '岛', {name: 'S（源程序）', dash: true, hi: true}); }
+    else {
+      const second = k >= 3, comp = second ? 'C1' : 'C0', ci = second ? '小芯' : 'Python';
+      h += tDiagram(30, 30, '岛', '小芯', '岛', {name: 'S', dash: true});
+      h += tDiagram(70, 100, '岛', '小芯', ci, {W: 240, stem: 100, name: comp + '（编译 S 的编译器）'}) + machineBox(170, 170, second ? '小芯' : 'Python 解释器');
+      h += tDiagram(230, 30, '岛', '小芯', '小芯', {name: second ? 'C2（结果）' : 'C1（结果）', hi: true});
+      h += '<path d="M150 45 H222" stroke="var(--ink-3)" stroke-width="1.4" marker-end="url(#bootAr)" stroke-dasharray="4 3"/>';
+      if (k === 4) h += tDiagram(470, 30, '岛', '小芯', '小芯', {name: 'C1'}) + txt(410, 52, '=', {s: 22, w: true, c: 'var(--l1)'}) + txt(530, 140, '一样吗？逐字比较', {s: 12.5, c: 'var(--l1)', w: true});
+    }
+    svg.innerHTML = '<defs><marker id="bootAr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink-3)"/></marker></defs>' + h;
+    say.textContent = '第 ' + (k + 1) + ' / ' + STEPS.length + ' 步：' + STEPS[k].say;
+  };
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; k = b.dataset.x === 'reset' ? 0 : Math.min(STEPS.length - 1, k + 1); draw(); });
+  draw();
+});
+dev('#selfLexFig', fig => {
+  const B = LANG4.boot, sel = $('select', fig), ta = $('textarea', fig), tbl = $('[data-k="tbl"]', fig), say = $('.say', fig);
+  $('[data-k="size"]', fig).textContent = B.lexsize;
+  let prog = null;
+  const PROGS = {sample: DAO_PROGS.fib, self: B.lexer, mine: '// 自己写一段试试\nvar s = "hi"; // 一个字符串\nfn f(x: int) -> int { return x * 0x10 + \'a\'; }'};
+  const jsCount = src => { const r = daoLex(src, true); if (r.err) return {err: r.err}; const c = [0, 0, 0, 0, 0]; r.toks.forEach(t => { const i = {kw: 0, name: 0, num: 1, str: 2, op: 3, cmt: 4}[t.k]; if (i !== undefined) c[i]++; }); return {c}; };
+  const go = () => {
+    const src = ta.value;
+    if (src.length > 0xF000 - 0x9000 - 1) { say.textContent = '太长了，小芯的内存放不下。'; return; }
+    try { if (!prog) prog = xxAssemble(B.lexasm); } catch (e) { say.innerHTML = '<span class="err">' + esc(e.message) + '</span>'; return; }
+    const m = xxMachine(prog, prog.labels.start);
+    for (let i = 0; i < src.length; i++) m.mem[0x9000 + i] = src.charCodeAt(i);
+    m.mem[0x9000 + src.length] = 0;
+    xxRun(m, 3e6);
+    const got = m.halted ? m.out.trim().split(/\s+/).map(Number) : null, J = jsCount(src);
+    const names = ['名字和关键字', '数', '字符串', '符号', '注释'];
+    tbl.innerHTML = '<table class="gtab"><tr><th></th>' + names.map(n => '<th>' + n + '</th>').join('') + '</tr><tr><th>小芯上的岛语版</th>' + names.map((_, i) => '<td>' + (got ? got[i] : '—') + '</td>').join('') + '</tr><tr><th>第一章的切法</th>' + names.map((_, i) => '<td>' + (J.c ? J.c[i] : '—') + '</td>').join('') + '</tr></table>';
+    const same = got && J.c && got.every((v, i) => v === J.c[i]);
+    say.innerHTML = (got ? '小芯执行了 ' + m.steps + ' 条指令。' : '小芯跑了 ' + m.steps + ' 条指令还没停（多半是字符串没有结束，它一直往后找引号）。') + (J.err ? '第一章的切法报错：' + esc(J.err) + '。岛语版没有检查错误，这正是简化版的代价。' : got ? (same ? '两边一样。' : '两边不一样：岛语版很简陋（比如不认识的字符也算符号），这也是一种差分测试。') : '');
+  };
+  sel.addEventListener('change', () => { ta.value = PROGS[sel.value]; go(); });
+  fig.addEventListener('click', e => { if (e.target.closest('[data-x="go"]')) go(); });
+  ta.value = PROGS.sample; go();
+});
+function tacRunCheck(lines, pin) {
+  // 只认识这几种三地址码：if a != N goto L / return k / L:
+  const lab = {}; lines.forEach((l, i) => { const m = l.match(/^(\w+):$/); if (m) lab[m[1]] = i; });
+  for (let pc = 0, n = 0; pc < lines.length && n < 100; pc++, n++) {
+    const l = lines[pc]; let m;
+    if ((m = l.match(/^if (\w+) != (-?\d+) goto (\w+)$/))) { if (pin !== +m[2]) pc = lab[m[3]]; }
+    else if ((m = l.match(/^return (-?\d+)$/))) return +m[1];
+  }
+  return null;
+}
+dev('#trustFig', fig => {
+  const B = LANG4.boot, src = $('[data-k="src"]', fig), res = $('[data-k="res"]', fig), inp = $('input', fig), say = $('.say', fig);
+  src.innerHTML = daoHighlight(B.login);
+  let three = -1;
+  const T3 = ['第一步：在编译器里加一段——“如果正在编译的是 login，就插入后门”。这就是主线的坏编译器。可是编译器的源程序里有这一段，有人读源码就会发现。',
+    '第二步：再加一段——“如果正在编译的是编译器自己，就把第一步和第二步这两段代码也插进去”。用这个编译器把（干净的）编译器源码编译一遍，得到一个带着这两段本事的编译器二进制。',
+    '第三步：把这两段从编译器的源程序里删掉，发布干净的源码。以后每个人用那个二进制编译干净的源码，得到的新编译器照样带着这两段本事；编译 login 照样插后门。源码里什么都看不出来。'];
+  const tacTable = () => '<div class="grid2"><div><b style="font-size:13px">好编译器生成的 check</b><div class="asm">' + B.tacgood.map(l => '<div>' + esc(l) + '</div>').join('') + '</div></div><div><b style="font-size:13px">坏编译器生成的 check</b><div class="asm">' + B.tacbad.map((l, i) => '<div' + (i < B.tacbad.length - B.tacgood.length ? ' class="hi"' : '') + '>' + esc(l) + '</div>').join('') + '</div></div></div>';
+  const tryPin = () => {
+    const pin = parseInt(inp.value, 10);
+    if (isNaN(pin)) { say.textContent = '输入一个数。'; return; }
+    const g = tacRunCheck(B.tacgood, pin), b = tacRunCheck(B.tacbad, pin);
+    res.innerHTML = '<div class="kv"><div>好编译器编译的程序<b>' + (g ? '进去了' : '进不去') + '</b></div><div>坏编译器编译的程序<b>' + (b ? '进去了' : '进不去') + '</b></div></div>';
+    say.textContent = g === b ? '两个程序的反应一样。试试 4321。' : '同一份源程序，坏编译器编译的那个让 ' + pin + ' 进去了。源程序里没有这个数，只有看编译出来的代码才能发现（按“看三地址码”）。';
+  };
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return;
+    if (b.dataset.x === 'try') { three = -1; tryPin(); }
+    else if (b.dataset.x === 'tac') { three = -1; res.innerHTML = tacTable(); say.textContent = '坏编译器在 check 的开头加了三行（高亮）。机器码里也一样多出了这几条，可谁会去读机器码呢？'; }
+    else { three = (three + 1) % 3; res.innerHTML = '<ol class="plain">' + T3.map((t, i) => '<li' + (i === three ? ' style="font-weight:700"' : ' style="opacity:.55"') + '>' + t + '</li>').join('') + '</ol>'; say.textContent = three < 2 ? '再按一次看下一步。' : '这就是汤普森 1984 年描述的攻击。第三层讲人们怎样对付它。'; } });
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { three = -1; tryPin(); } });
+  tryPin();
+});
+
+/* ---------- 尾声：方格岛（岛语版，在网页里的小芯上跑）；全书地图 ---------- */
+dev('#islandFig', fig => {
+  const I = LANG4.island, mapBox = $('[data-k="map"]', fig), kvb = $('.kv', fig), say = $('.say', fig);
+  $('[data-k="src"]', fig).innerHTML = daoHighlight(I.src);
+  let prog = null, keys = '';
+  const data = I.map.join('');
+  const run = () => {
+    if (!prog) prog = xxAssemble(I.asm);
+    const m = xxMachine(prog, prog.labels.start);
+    for (let i = 0; i < data.length; i++) m.mem[0x9000 + i] = data.charCodeAt(i);
+    let q = 0;
+    m.load = a => a === 0xFF00 ? (q < keys.length ? keys.charCodeAt(q++) : 0) : m.mem[a];
+    xxRun(m, 5e6);
+    return m;
+  };
+  const draw = () => {
+    let m;
+    try { m = run(); } catch (e) { say.innerHTML = '<span class="err">' + esc(e.message) + '</span>'; return; }
+    const grid = [], mobs = []; let px = -1, py = -1;
+    for (let y = 0; y < 10; y++) { let row = ''; for (let x = 0; x < 16; x++) { const c = String.fromCharCode(m.mem[0xF000 + y * 16 + x] || 32);
+      if (c === '@') { px = x; py = y; row += '.'; } else if (c === 'o') { mobs.push([x, y]); row += '.'; } else row += c; } grid.push(row); }
+    isleDraw(mapBox, grid, {px, py, mobs});
+    const out = m.out.split('\n'), msg = out.length > 1 ? out[0] : '', nums = out[out.length - 1].trim().split(/\s+/);
+    const over = /win|caught/.test(msg);
+    kv(kvb, [['按了几个键', keys.length], ['砍到的木头', nums[1] || '0'], ['小芯执行了', m.steps + ' 条']]);
+    say.textContent = /win/.test(msg) ? '赢了！小芯打出：' + msg + '。按“重来”再玩一局。' : /caught/.test(msg) ? '被团团抓住了。小芯打出：' + msg + '。按“撤销”退一步，或者“重来”。' : keys.length ? '每按一个键，小芯从头把这 ' + keys.length + ' 个键重新跑一遍（程序里没有“暂停等键”，读到 0 就结束），所以画面就是按完这些键以后的样子。' : '小芯跑完了开头：画出地图，读键盘读到 0，就停下了。按一个方向键开始。';
+    fig._over = over;
+  };
+  const press = k => { if (fig._over) return; keys += k; draw(); };
+  fig.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.k) press(b.dataset.k);
+    else if (b.dataset.x === 'undo') { keys = keys.slice(0, -1); fig._over = false; draw(); }
+    else if (b.dataset.x === 'reset') { keys = ''; fig._over = false; draw(); } });
+  const KEYS = {ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd', w: 'w', a: 'a', s: 's', d: 'd', W: 'w', A: 'a', S: 's', D: 'd'};
+  document.addEventListener('keydown', e => {
+    const r = fig.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return;
+    if (/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) return;
+    const k = KEYS[e.key]; if (!k) return; e.preventDefault(); press(k);
+  });
+  draw();
+});
+dev('#bookMapFig', fig => {
+  const list = $('[data-k="list"]', fig);
+  const WHERE = ['所有编译器、解释器', '每个编译器的第一道；代码编辑器的高亮', 'flex、re2c、正则引擎', '语言规范、ANTLR', '手写的 GCC、clang、Go 的分析器', 'yacc、bison、Ruby 的 Prism', 'clang 和 Rust 的报错、代码格式化工具',
+    '编辑器里的“跳到定义”', 'Java、TypeScript 的类型检查', 'OCaml、Haskell、Rust 的类型推断', 'yacc 的动作、计算器、配置语言', '早期的 Ruby、脚本语言', 'JavaScript、Python 的函数', 'CPython、JVM、Lua、WebAssembly',
+    'LLVM IR、GCC 的 GIMPLE', '所有 if 和 while', 'C 的调用约定、调试器看栈', '每个后端', 'Java、Go、Python 的内存管理', 'LLVM 的 SimplifyCFG、InstCombine', '静态检查工具、优化的前提',
+    'GCC 和 LLVM 的 -O2', 'LLVM、GCC、V8、HotSpot 的中间表示', '所有后端', '有序小核、GPU、DSP', 'V8、HotSpot、PyPy、CPython 3.13', 'GCC、Rust、Go 的构建', '把全书串起来'];
+  const rows = chapList.map((c, i) => ({c, i}));
+  const draw = p => {
+    const sel = rows.filter(r => p === 0 ? true : chapPage[r.c.id] === p);
+    list.innerHTML = '<table class="t"><tr><th>章</th><th>讲什么</th><th>真实世界里哪儿用</th><th>主线</th></tr>' + sel.map(({c, i}) => '<tr><td><a href="' + href(c.id) + '"><b>' + c.n + '</b> ' + c.t + '</a></td><td style="font-size:13px">' + c.s + '</td><td style="font-size:13px">' + WHERE[i] + '</td><td style="font-size:13px">第 ' + i + ' 步 · ' + MAIN_PART[i] + '</td></tr>').join('') + '</table>';
+  };
+  btnRow($('[data-k="part"]', fig), ['全部', '读', '懂', '写', '快'], 0, draw);
+  draw(0);
 });
 
 /* ===== 书房瘦身（_build/slim.js；build.py 自动插进每一本分部的书，别在各书里复制）=====

@@ -79,6 +79,8 @@ def available(f, tp, bs=None):
             if x.op == 'bin':
                 allx.add((x.extra,) + tuple(x.args))
 
+    glob = lambda x: isinstance(x, str) and x not in f.locals
+
     def transfer(b, ins):
         cur = set(ins)
         for x in b.code:
@@ -88,6 +90,8 @@ def available(f, tp, bs=None):
                     cur.add(e)
             if x.d:
                 cur = {e for e in cur if x.d not in e[1:]}
+            if x.op == 'call':                   # 调用可能改了全局变量
+                cur = {e for e in cur if not any(glob(a) for a in e[1:])}
         return cur
     return solve(bs, True, allx, set(), transfer, inter) + (bs,)
 

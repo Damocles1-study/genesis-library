@@ -1,0 +1,32 @@
+fib 的字节码翻译成的 Python 源代码：
+def jit_fib(l0):
+    pass
+    b = 0
+    while True:
+        if b == 0:
+            s0 = l0
+            s1 = 2
+            s0 = s0 < s1
+            if not s0: b = 6; continue
+            b = 4; continue
+        elif b == 4:
+            s0 = l0
+            return s0
+        elif b == 6:
+            s0 = l0
+            s1 = 1
+            s0 = ((s0 - s1) + 32768 & 65535) - 32768
+            s0 = CALL('fib')(s0)
+            s1 = l0
+            s2 = 2
+            s1 = ((s1 - s2) + 32768 & 65535) - 32768
+            s1 = CALL('fib')(s1)
+            s0 = ((s0 + s1) + 32768 & 65535) - 32768
+            return s0
+SAMPLE：0 1 1 2 3 5 8 13 21 34 done\n（即时编译了 fib）
+和树遍历解释器一样吗？ True ；筛法一样吗？ True ；LOOP21 一样吗？ True
+算 fib(22) = 17711：
+    树遍历解释器  0.247 秒
+    字节码虚拟机  0.185 秒
+    即时编译      0.014 秒（比虚拟机快约 14 倍）
+    直接写 Python 0.003 秒（参照：CPython 自己的字节码虚拟机）

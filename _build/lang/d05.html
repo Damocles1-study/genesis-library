@@ -1,0 +1,188 @@
+<section class="chap" id="c25" data-vol="卷八 · 外">
+  <div class="vol-h">
+    <div class="k">卷八 · 外</div>
+    <h2>编译器之外</h2>
+    <p>前面二十四章的编译器都是“先编完、再运行”。这一卷两章往外走一步：一种是边运行边编译，看着程序真正怎样跑再决定怎样编；另一种是回头看编译器自己——它是谁编译出来的，我们凭什么信它。</p>
+  </div>
+  <div class="chead">
+    <div class="big">即</div>
+    <div>
+      <div class="no">卷八 · 第二十五章</div>
+      <h2>即时编译</h2>
+      <dl><dt>讲什么</dt><dd>边跑边翻译；哪段代码“热”；把字节码翻成宿主语言；分层：解释器、基线编译器、优化编译器；猜类型和内联缓存；猜错了就退回去（去优化）；跑到一半换上编译好的版本；方法即时编译和轨迹即时编译；苹果芯片上写可执行内存；主线第 25 步</dd><dt>装置</dt><dd>把字节码翻成 JavaScript；猜类型，猜错了退回去</dd></dl>
+      <div class="crs" data-c="编译 系统 组成"></div>
+      <div class="lvs"><a data-l="1" href="#c25-1">第一层 · 30 分钟</a><a data-l="2" href="#c25-2">第二层 · 50 分钟</a><a data-l="3" href="#c25-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>解释器慢、编译器要先等它编完。有没有两头都占的？</span></div>
+    <div class="l"><i class="j">舅</i><span>有。先解释着跑，看哪段代码跑得最多，就当场把那一段编译了。你的浏览器现在就在这么干。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出即时编译是什么，为什么只编译“热”的代码。</li>
+      <li><span class="lg lg1">一</span>说出“猜一猜，猜错了退回去”是怎么回事。</li>
+      <li><span class="lg lg2">二</span>说出分层编译、栈上替换、类型反馈、内联缓存的三种状态、去优化；比较方法和轨迹两种即时编译；比较即时编译和提前编译。</li>
+      <li><span class="lg lg3">三</span>说出 Smalltalk、Self、HotSpot、V8、LuaJIT、PyPy 和 CPython 3.13 的即时编译各有什么特点。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c25-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十一章（解释器）、第十三章（字节码）</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>两头都占</h3>
+      <p>第零章说过两种翻译：<b>同声传译</b>（解释器，马上开始，但每句都要现场翻，慢）和<b>笔译</b>（编译器，先全部翻好，再跑得飞快，但要等）。</p>
+      <p><b>即时编译</b>（JIT，“just in time”，正好赶上的意思）把两者合起来：程序先用解释器跑起来；同时数一数每个函数被调用了几次、每个循环转了几圈；跑得多的那一段叫<b>热</b>代码，就当场把它编译成机器码，以后直接跑编译好的版本。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>你在我的世界里第一次合成工作台，要打开配方书一格一格对。合成了一百次以后，手已经记住了，不看配方也能一下摆好。常做的事“编译”进手里，偶尔做一次的事照着配方慢慢来就行。</p>
+      </div>
+      <h3>为什么只编译热代码</h3>
+      <p>编译本身也要花时间。一个只跑一次的函数，花一秒编译、省下千分之一秒，不划算。大部分程序有个规律：<b>九成的时间花在一成的代码上</b>（多半是循环和常被调用的小函数）。只编译那一成，又快又省。</p>
+      <h3>主线：把字节码翻成 Python</h3>
+      <p>第十三章的字节码虚拟机每执行一条字节码，都要先看它是什么指令、再跳到对应的处理代码，这个“看一眼再跳”很费时。主线第 25 步把 fib 函数的字节码<b>一次性</b>翻译成一段 Python 源代码，再让 Python 把它编译好：</p>
+<pre class="out">字节码          翻成的 Python
+LOAD 0          s0 = l0
+CONST 2         s1 = 2
+LT              s0 = s0 &lt; s1
+JF 6            if not s0: b = 6; continue</pre>
+      <p>栈上的格子变成了普通变量 s0、s1，“看一眼再跳”没有了。算 fib(22)，本机上：树遍历解释器 0.233 秒，字节码虚拟机 0.145 秒，翻成 Python 以后 0.013 秒，快了十来倍。</p>
+      <h3>猜一猜</h3>
+      <p>即时编译还有一个提前编译没有的本事：<b>它能看见程序真的在怎么跑</b>。比如 JavaScript 的 <code>a + b</code>，a、b 可能是数，也可能是字符串，编译器事先不知道该按哪种算。即时编译器先观察：前一万次都是整数，那就<b>猜</b>它以后也是整数，编译出一段只会做整数加法的快代码，前面放一个“检查”。</p>
+      <p>万一哪天来了一个字符串，检查不通过，就<b>退回</b>解释器（这叫去优化），过一阵再按新的情况重新编译。猜对了快很多，猜错了也不会算错，只是慢一下。</p>
+      <div class="fig" id="jitFig">
+        <div class="fig-label">装置 · 第二十五章 · 一</div>
+        <h4>把字节码翻成 JavaScript</h4>
+        <p class="how">左边是第十三章的字节码，右边是装置把它翻成的 JavaScript（和主线翻成 Python 是一个办法）。拖动 n，用三种方式各算一次 fib(n)，比比时间。</p>
+        <label class="lab"><i>n</i> = <b id="jitNO"></b></label><input type="range" id="jitN" min="14" max="24" step="1" value="20">
+        <div class="row"><button class="btn pri" data-x="go">跑一次</button></div>
+        <div class="grid2"><div><b style="font-size:13px">字节码</b><div class="asm" data-k="bc"></div></div><div><b style="font-size:13px">翻成的 JavaScript</b><div class="asm" data-k="js"></div></div></div>
+        <div data-k="bars"></div>
+        <div class="say"></div>
+      </div>
+      <div class="fig" id="icFig">
+        <div class="fig-label">装置 · 第二十五章 · 二</div>
+        <h4>猜类型，猜错了退回去</h4>
+        <p class="how">一个函数 <code>add(a, b)</code> 在被反复调用。按按钮喂它不同的参数，看即时编译器怎样从“解释”变成“编译好的快代码”，又怎样因为猜错退回去。（时间是示意的：解释一次算 10，编译一次算 500，快代码一次算 1。）</p>
+        <div class="row"><button class="btn pri" data-x="int">喂 100 次整数</button><button class="btn" data-x="str">喂 1 次字符串</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="row" data-k="st"></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="lang-t25a">
+        <div class="th"><b>算一笔账</b></div>
+        <div class="tb"><p>一个函数解释执行一次要 10 微秒，编译要 2000 微秒，编译后一次 1 微秒。它要被调用多少次以上，编译才划算？（答案：2000 ÷ (10 − 1) ≈ 223 次。）再想想：如果它只会被调用 50 次呢？</p></div>
+      </div>
+      <div class="pass" data-id="lang-q25a">
+        <div class="qq" data-a="1"><p>即时编译编译的是？</p><ol><li>程序开始前的全部代码</li><li>跑起来以后发现跑得多的“热”代码</li><li>只编译 main</li></ol><p class="ex">先解释，热了再编。</p></div>
+        <div class="qq" data-a="0"><p>为什么不把所有代码都即时编译？</p><ol><li>编译也花时间，只跑几次的代码不划算</li><li>编不出来</li><li>机器码太大放不下</li></ol><p class="ex">九成的时间花在一成的代码上。</p></div>
+        <div class="qq" data-a="2"><p>即时编译器猜“都是整数”猜错了，会怎样？</p><ol><li>算错</li><li>程序崩溃</li><li>检查不通过，退回解释器（去优化），之后可能重新编译</li></ol><p class="ex">慢一下，但不会错。</p></div>
+        <div class="qq" data-a="1"><p>主线把 fib 的字节码翻成 Python，主要省掉了什么？</p><ol><li>递归调用</li><li>每条字节码“看一眼是什么再跳过去”的开销</li><li>加法</li></ol><p class="ex">栈格子也变成了普通变量。</p></div>
+        <div class="qq" data-in="223|222|224"><p>任务里那笔账，大约调用多少次以上编译才划算？</p><p class="ex">2000 ÷ 9 ≈ 222.2，所以第 223 次起。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c25-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 运行时编译；面试常考</span><span class="tm">约 50 分钟</span><span class="sum">热度计数和阈值；分层编译；栈上替换；类型反馈和内联缓存（单态、多态、超多态）；守卫和去优化；方法 JIT 和轨迹 JIT；主线怎样把栈式字节码翻成源代码；可执行内存和 W^X；即时编译和提前编译的比较。</span></div>
+    <div class="lyb">
+      <h3>分层</h3>
+      <p>常见的即时编译系统有好几层：<b>解释器</b>（启动最快，同时收集统计）→ <b>基线编译器</b>（编得很快、几乎不优化，主要省掉分派开销）→ <b>优化编译器</b>（编得慢，用前几章的全部本事，再加上根据运行时统计做的投机优化）。每个函数、每个循环有热度计数器，超过阈值就升一层。</p>
+      <p><b>栈上替换</b>（OSR）：一个函数只被调用一次，但里面的循环要转一亿圈（比如 main 里的大循环），等它下次被调用才换上编译版就晚了。OSR 在循环回边处把解释器的栈帧“翻译”成编译代码的栈帧，跑到一半直接跳进编译好的循环。</p>
+      <h3>类型反馈和内联缓存</h3>
+      <p>动态语言里 <code>obj.x</code> 要先查 obj 的“形状”（有哪些字段、各在第几格）才能读。<b>内联缓存</b>在这条指令旁边记住上一次见到的形状和结果位置：下次形状一样，一次比较就直接读，不用查表。</p>
+      <ul class="plain">
+        <li><b>单态</b>：这里只见过一种形状——最快，优化编译器可以直接把字段偏移写死、甚至内联方法。</li>
+        <li><b>多态</b>：见过两到四种——缓存几项，依次比较（多态内联缓存，PIC）。</li>
+        <li><b>超多态</b>：太多种——放弃缓存，走通用的慢路。</li>
+      </ul>
+      <p>优化编译器根据这些反馈<b>投机</b>：“这里 a 一直是小整数”，就生成整数加法，并在前面插一个<b>守卫</b>（检查类型、检查溢出）。守卫失败时<b>去优化</b>：把编译代码的寄存器和栈状态还原成解释器的栈帧，从对应的字节码位置接着解释执行。为此编译器要为每个守卫记录一份“怎样还原”的映射，这是实现上最难的部分之一。</p>
+      <h3>方法和轨迹</h3>
+      <p><b>方法即时编译</b>（HotSpot、V8）以函数为单位。<b>轨迹即时编译</b>（LuaJIT、早期的 TraceMonkey、PyPy）记录一条热循环里实际走过的路径（一条“轨迹”，把调用内联进去、分支变成守卫），只编译这条直路；直路上的优化非常简单有效，但分支多的代码会产生很多条轨迹（“轨迹爆炸”）。</p>
+      <h3>主线怎样翻</h3>
+      <p>第 25 步的 <code>stack_depths</code> 先算出每条字节码执行前栈有多深（栈式字节码的一个好性质：同一个位置的栈深度总是一样的，第十三章的校验也靠它），于是“栈顶往下第几格”就能写成固定的变量名 s0、s1……；跳转目标切成块，用一个 <code>while True</code> 加块号 b 来跳；最后 <code>compile()</code> 加 <code>exec()</code> 交给 CPython。这就是“把字节码翻成宿主语言的源代码”的即时编译，CPython 3.13 的实验性即时编译走的是另一条路（把预先编好的机器码模板拷过来、填空，见第三层）。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：可执行的内存</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+          <p>即时编译器要把生成的机器码写进内存再跳过去执行。安全起见，现代系统默认一块内存“能写就不能执行，能执行就不能写”（W^X，《地基》第十三章）。在苹果芯片的 macOS 上，即时编译器要用 <code>MAP_JIT</code> 标志申请内存，并在写和执行之间用 <code>pthread_jit_write_protect_np()</code> 切换当前线程看到的权限；上架的程序还要有对应的权限声明。可以在 Safari 的“开发”菜单里打开网页检查器，在“时间线”里录一段，看 JavaScript 的执行情况；也可以看看你的 Mac 上：</p>
+<pre class="sh">% sysctl -n machdep.cpu.brand_string
+% python3 -c "import sys; print(sys.version)"
+% python3 -c "import sys; print(getattr(sys, '_jit', None))"</pre>
+          <p>最后一行在 CPython 3.13 及以后的版本里会有内容（即时编译默认关着、要在构建时打开，以你的版本为准）；更早的版本打出 None。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>即时编译（JIT）和提前编译（AOT）各有什么优劣？</p>
+        <details><summary>看要点</summary><div>
+          <p>JIT 的好处：能用运行时信息（真实的类型、热路径、分支概率、实际加载的类）做投机优化和内联，动态语言尤其受益；一份字节码到处跑，针对当前处理器生成指令。坏处：启动慢、要预热；编译占 CPU 和内存；需要可写又可执行的内存，安全面更大（有的平台干脆禁止，例如 iOS 上第三方程序不能 JIT）；性能不够稳定，去优化会造成抖动。</p>
+          <p>AOT 的好处：启动快、性能稳定、可以花很长时间做全程序优化，适合手机和嵌入式。坏处：只能按静态信息猜，动态特性难优化。折中：基于剖析的优化（PGO，第二十一章）、带缓存的 JIT、Android 的“先解释 + JIT + 空闲时按剖析结果 AOT”。</p>
+        </div></details>
+      </div>
+      <div class="pass" data-id="lang-q25b">
+        <div class="qq" data-a="2"><p>栈上替换（OSR）解决的问题是？</p><ol><li>栈溢出</li><li>寄存器不够</li><li>函数只被调用一次但里面的循环很热，要跑到一半换成编译版</li></ol><p class="ex">在循环回边处换栈帧。</p></div>
+        <div class="qq" data-a="0"><p>一个属性读取点只见过一种对象形状，内联缓存处于？</p><ol><li>单态</li><li>多态</li><li>超多态</li></ol><p class="ex">最快的情况。</p></div>
+        <div class="qq" data-a="1"><p>去优化时要做什么？</p><ol><li>删掉程序</li><li>把编译代码的状态还原成解释器的栈帧，从对应位置接着解释</li><li>重启进程</li></ol><p class="ex">每个守卫都要记录怎样还原。</p></div>
+        <div class="qq" data-a="1"><p>轨迹即时编译的单位是？</p><ol><li>整个函数</li><li>热循环里实际走过的一条路径</li><li>整个文件</li></ol><p class="ex">分支变成守卫。</p></div>
+        <div class="qq" data-a="2"><p>为什么主线能把栈格子写成固定变量 s0、s1？</p><ol><li>Python 规定的</li><li>栈最多两格</li><li>同一位置的栈深度总是一样，可以事先算出来</li></ol><p class="ex"><code>stack_depths</code>。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c25-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">四十年</span><span class="tm">约 20 分钟</span><span class="sum">从 Smalltalk 到 Self 的去优化；HotSpot 和 V8；轨迹编译和 PyPy 的元追踪；复制粘贴编译和 CPython 3.13。</span></div>
+    <div class="lyb">
+      <h3>从 Smalltalk 到 Self</h3>
+      <p>1984 年，彼得·多伊奇和艾伦·希夫曼为 Smalltalk-80 实现了“动态翻译”：方法第一次被调用时翻成机器码并缓存，内联缓存也是他们提出的。1990 年代初，斯坦福的 Self 语言项目（克雷格·钱伯斯、厄尔斯·霍尔兹勒、大卫·昂加尔等）发展出了多态内联缓存、基于类型反馈的优化和去优化——今天几乎所有高性能动态语言虚拟机都沿用这套思路。Self 团队的不少人后来做了 Java 的 HotSpot 虚拟机（1999 年发布）。</p>
+      <h3>浏览器大战</h3>
+      <p>2008 年，Mozilla 的 TraceMonkey（轨迹编译）和谷歌的 V8 先后发布，JavaScript 的速度在几年里提高了几十倍，网页应用从此可行。V8 后来几经改版，今天是解释器 Ignition 加上几层编译器（其中优化编译器叫 TurboFan）。苹果 Safari 的 JavaScriptCore 也是多层：解释器、基线编译器、DFG、FTL。</p>
+      <div class="story"><h5>编译器的编译器</h5><p>PyPy 用 RPython（Python 的受限子集）写一个 Python 解释器，然后让工具链<b>追踪这个解释器自己</b>在执行用户程序时的轨迹，自动得到一个即时编译器——叫“元追踪”（Bolz 等，2009）。这也是第二十六章的二村映射的一种实用版本：给解释器加上一个合适的“特化器”，就得到了编译器。</p></div>
+      <h3>复制粘贴</h3>
+      <p>2021 年，徐昊然和弗雷德里克·谢尔斯塔德提出“复制粘贴编译”：提前用 LLVM 把每种字节码的实现编译成带“空洞”的机器码模板，即时编译时只需把模板拷到一起、把常量和跳转地址填进空洞，编译速度极快，生成的代码却比解释器好得多。CPython 3.13（2024 年）按这个办法加入了实验性的即时编译器（PEP 744），默认不开启。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>L. P. Deutsch, A. M. Schiffman, “Efficient Implementation of the Smalltalk-80 System”, POPL 1984。</li>
+          <li>U. Hölzle, C. Chambers, D. Ungar, “Optimizing Dynamically-Typed Object-Oriented Languages with Polymorphic Inline Caches”, ECOOP 1991；“Debugging Optimized Code with Dynamic Deoptimization”, PLDI 1992。</li>
+          <li>A. Gal 等, “Trace-based Just-in-Time Type Specialization for Dynamic Languages”, PLDI 2009。</li>
+          <li>C. F. Bolz 等, “Tracing the Meta-Level: PyPy's Tracing JIT Compiler”, 2009。</li>
+          <li>H. Xu, F. Kjolstad, “Copy-and-Patch Compilation”, OOPSLA 2021；PEP 744。</li>
+          <li>J. Aycock, “A Brief History of Just-In-Time”, <i>ACM Computing Surveys</i>, 2003。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q25c">
+        <div class="qq" data-a="1"><p>多态内联缓存和去优化主要来自哪个项目？</p><ol><li>FORTRAN</li><li>Self</li><li>GCC</li></ol><p class="ex">后来影响了 HotSpot。</p></div>
+        <div class="qq" data-a="0"><p>PyPy 的“元追踪”追踪的是？</p><ol><li>用 RPython 写的解释器自己的执行</li><li>CPython 的源代码</li><li>操作系统</li></ol><p class="ex">自动得到即时编译器。</p></div>
+        <div class="qq" data-a="2"><p>复制粘贴编译为什么快？</p><ol><li>不生成机器码</li><li>只编译 main</li><li>模板事先编好，即时编译时只拷贝、填空</li></ol><p class="ex">CPython 3.13 的实验性 JIT。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="25">
+    <div class="mh"><b>主线 · 第 25 步</b><span>即时编译</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>栈深度分析、把字节码翻成 Python 源代码、compile 加 exec、JitVM：热了才编译、四种跑法比速度</i></p>
+      <p><code>stack_depths</code> 算出每条字节码前栈有多深，栈格子于是变成固定的变量 s0、s1……；<code>jit_source</code> 按跳转目标切块，用 while True 加块号 b 跳；<code>JitVM</code> 给每个函数数调用次数，过了阈值才把它编译好换上。fib(22)：树遍历解释器 0.233 秒、字节码虚拟机 0.145 秒、即时编译 0.013 秒（本机，约快 12 倍）。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>加上“类型守卫”：只在参数都是整数时用编译版，否则退回虚拟机（去优化）；给循环加回边计数器，实现最简单的栈上替换；把 32768 那一串绕圈运算去掉，量一量差多少，想一想什么时候能安全地去掉。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>即时编译 <span class="en" data-say="just in time compilation">JIT</span></b>跑起来以后再把热代码编译成机器码。</div>
+    <div data-l="1"><b>热代码 <span class="en" data-say="hot code">hot code</span></b>跑得特别多的那部分代码。</div>
+    <div data-l="1"><b>去优化 <span class="en" data-say="deoptimization">deoptimization</span></b>猜错了，退回解释器。</div>
+    <div data-l="2"><b>栈上替换 <span class="en" data-say="on stack replacement">OSR</span></b>跑到一半换上编译好的版本。</div>
+    <div data-l="2"><b>内联缓存 <span class="en" data-say="inline cache">inline cache</span></b>在指令旁边记住上次见到的类型和结果。</div>
+    <div data-l="2"><b>守卫 <span class="en" data-say="guard">guard</span></b>投机代码前面的检查。</div>
+    <div data-l="3"><b>元追踪 <span class="en" data-say="meta tracing">meta-tracing</span></b>追踪解释器自己，得到即时编译器。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>先解释着跑，热了再编译；编译只花在常跑的一成代码上；可以猜，猜错了退回去。</div>
+    <div><i>第二层带走</i>分层编译、OSR、类型反馈和内联缓存、守卫和去优化；方法 JIT 和轨迹 JIT；JIT 和 AOT 各有所长。</div>
+    <div><i>第三层带走</i>Smalltalk 和 Self 奠定了这套思路；浏览器大战让它普及；元追踪和复制粘贴让写即时编译器变得便宜。</div>
+  </div>
+</section>

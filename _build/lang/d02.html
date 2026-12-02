@@ -1,0 +1,182 @@
+<section class="chap" id="c22" data-vol="卷七 · 优">
+  <div class="chead">
+    <div class="big">单</div>
+    <div>
+      <div class="no">卷七 · 第二十二章</div>
+      <h2>静态单赋值</h2>
+      <dl><dt>讲什么</dt><dd>每个变量只赋值一次：x 变成 x_1、x_2；几条路汇合的地方放 φ；支配和直接支配者；支配树；支配边界：φ 放在哪儿；剪枝的 SSA；沿着支配树改名；离开 SSA 和关键边；SSA 上的优化为什么简单；LLVM 的 phi；块参数；主线第 22 步</dd><dt>装置</dt><dd>改成 SSA；支配和边界</dd></dl>
+      <div class="crs" data-c="编译 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c22-1">第一层 · 30 分钟</a><a data-l="2" href="#c22-2">第二层 · 60 分钟</a><a data-l="3" href="#c22-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>第二十章为了知道“这个 a 是哪一次赋的值”，要算一大堆集合。有没有更省事的办法？</span></div>
+    <div class="l"><i class="j">舅</i><span>有：让每个变量只赋值一次。第二次赋值就换个名字。这样一看名字，就知道值是从哪儿来的。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>把一小段直线代码改写成“每个变量只赋值一次”的样子。</li>
+      <li><span class="lg lg1">一</span>说出 φ 是什么，为什么只在几条路汇合的地方才需要它。</li>
+      <li><span class="lg lg2">二</span>求支配关系、直接支配者和支配树，算支配边界，用赛特朗的方法放 φ、沿支配树改名；把 SSA 转回普通代码并处理关键边。</li>
+      <li><span class="lg lg3">三</span>说出 SSA 在 LLVM、GCC、Go 里的地位，“SSA 就是函数式程序”的说法，以及用块参数代替 φ 的设计。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c22-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十九、二十章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>每个名字只用一次</h3>
+      <p>看这一段：</p>
+<pre class="out">x = 1          x_1 = 1
+y = x + 2      y_1 = x_1 + 2
+x = y * 3      x_2 = y_1 * 3
+z = x + 1      z_1 = x_2 + 1</pre>
+      <p>右边是改写以后的样子：每次给 x 赋值，就给它一个新名字 x_1、x_2。于是每个名字<b>只被赋值一次</b>，看到 <code>x_2</code> 就知道它是第三行算出来的，不用像第二十章那样去算“到达定值”。这种写法叫<b>静态单赋值</b>（SSA）：“静态”是说在程序的文字里只出现一次赋值（循环跑起来以后，那一句可能执行很多次）。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>写作文时，老师让你改了一稿又一稿，聪明的做法是每一稿都另存一个名字：作文 1、作文 2、作文 3，而不是一直覆盖同一个文件。这样任何时候说“作文 2 里那句话”，大家都知道是哪一句。我的世界里给世界存档备份，也是一样的道理。</p>
+      </div>
+
+      <h3>几条路汇合的地方</h3>
+      <p>麻烦出现在 if 和循环：</p>
+<pre class="out">if c { x = 1; } else { x = 2; }
+print(x);</pre>
+      <p>改写成 <code>x_1 = 1</code> 和 <code>x_2 = 2</code> 以后，最后那个 print 该用哪个？取决于刚才走的是哪条路。于是在汇合的地方放一个特别的东西：</p>
+      <div class="eq">x_3 = φ(x_1, x_2)</div>
+      <p>φ（读作“斐”）的意思是：<b>从哪条路来，就取哪一个</b>。从 then 那条路来就是 x_1，从 else 那条路来就是 x_2。它不是一条真的机器指令，只是给编译器看的记号；最后生成代码时，再变回普通的赋值（在两条路的末尾各加一句 <code>x_3 = x_1</code>、<code>x_3 = x_2</code>）。</p>
+      <p>循环也一样：循环头是“刚进来”和“转了一圈回来”两条路的汇合处，所以那里要放 φ，比如 <code>i_2 = φ(i_1, i_3)</code>：第一次是开头赋的 i_1，以后是上一圈算出的 i_3。</p>
+      <div class="fig" id="ssaFig">
+        <div class="fig-label">装置 · 第二十二章 · 一</div>
+        <h4>改成 SSA</h4>
+        <p class="how">主线第 22 步把第二十章那个函数 f 改成了 SSA。左边是原来的三地址码，右边是 SSA，高亮的是放在循环头上的 φ。注意 a 被赋值了两次（循环前、循环里），所以有 a_1 和 a_3，循环头上用 φ 把它们合成 a_2。</p>
+        <div class="grid2"><div class="asm" data-k="a"></div><div class="asm" data-k="b"></div></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>φ 放在哪儿</h3>
+      <p>不是每个汇合处都要放：只有当两条路上来的是<b>同一个变量的不同版本</b>，而且这个变量后面还要用，才需要。编译器用一个叫<b>支配边界</b>的概念来找这些地方：一句赋值“管得着”的地盘（从入口到那里一定要经过这句赋值的那些块）的边界上，就是别的版本可能混进来的地方，φ 就放在这里。装置二可以点一点，看每一块管得着哪些地方、边界在哪儿。</p>
+      <div class="fig" id="domFig">
+        <div class="fig-label">装置 · 第二十二章 · 二</div>
+        <h4>支配和边界</h4>
+        <p class="how">这是第十五章那个程序的流图。点一块：绿色是它<b>支配</b>的块（从入口到那里一定经过它），红框是它的<b>支配边界</b>（它管不着、但它的地盘有一条箭头指过去的块）。如果在这一块里给某个变量赋值，φ 就要放在红框那些块里。</p>
+        <div class="scroll-x"><svg class="cv" role="img" aria-label="流图"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="lang-t22a">
+        <div class="th"><b>手写一段 SSA</b></div>
+        <div class="tb"><p>把下面这段改写成 SSA，在需要的地方放 φ：<br><code>s = 0; i = 0; while i &lt; n { s = s + i; i = i + 1; } print(s);</code><br>提示：循环头上要两个 φ。写完以后用主线第 22 步的 <code>to_ssa</code> 检查。</p></div>
+      </div>
+      <div class="pass" data-id="lang-q22a">
+        <div class="qq" data-a="1"><p>SSA 的意思是？</p><ol><li>每个变量只读一次</li><li>程序文字里每个变量只被赋值一次</li><li>程序只运行一次</li></ol><p class="ex">第二次赋值就换个名字。</p></div>
+        <div class="qq" data-a="0"><p>φ(x_1, x_2) 的意思是？</p><ol><li>从哪条路来就取哪一个</li><li>x_1 加 x_2</li><li>取大的那个</li></ol><p class="ex">只在汇合的地方需要。</p></div>
+        <div class="qq" data-a="2"><p>循环头为什么常常需要 φ？</p><ol><li>循环头最长</li><li>循环头没有变量</li><li>它是“刚进来”和“转一圈回来”两条路的汇合处</li></ol><p class="ex">两条路上的版本不同。</p></div>
+        <div class="qq" data-in="x_3|x_3 = 1"><p>x_1 = 1; x_2 = x_1 + 1; x = 5 改写成 SSA 时，最后一句的 x 叫什么？</p><p class="ex">第三次赋值。</p></div>
+        <div class="qq" data-a="1"><p>φ 最后会变成什么？</p><ol><li>一条特别的机器指令</li><li>在各条路的末尾加普通的赋值</li><li>被删掉</li></ol><p class="ex">离开 SSA。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c22-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 支配、SSA</span><span class="tm">约 60 分钟</span><span class="sum">支配、严格支配、直接支配者和支配树；库珀-哈维-肯尼迪算法；支配边界的定义和求法；赛特朗的 φ 放置：迭代支配边界；最小、剪枝、半剪枝的 SSA；用栈沿支配树改名；离开 SSA：前驱里的复制、关键边、丢失复制和交换问题；SSA 上的死代码删除和常量传播；一道支配边界的例题。</span></div>
+    <div class="lyb">
+      <h3>支配树</h3>
+      <p>A <b>严格支配</b> B：A 支配 B 且 A ≠ B。B 的<b>直接支配者</b> idom(B)：严格支配 B 的结点里离 B 最近的那个（它被所有其他严格支配 B 的结点支配）。除入口外每个结点恰好有一个直接支配者，把 idom(B) → B 画成边就得到<b>支配树</b>。求法：第二十一章用的“dom(B) = {B} ∪ 所有前驱的 dom 的交”是最直接的迭代；库珀、哈维、肯尼迪 2001 年给出的算法直接迭代 idom：按逆后序处理结点，用一个“两个指针沿 idom 往上走到相遇”的函数求前驱们的公共支配者，实际上和更复杂的 Lengauer-Tarjan 算法一样快（主线 <code>idoms</code>）。</p>
+      <h3>支配边界</h3>
+      <p><b>DF(A)</b> = { X | A 支配 X 的某个前驱，但 A 不严格支配 X }。直观地说：从 A 的“地盘”出去的第一步落到的那些块。求法（主线 <code>frontiers</code>）：对每个有两个以上前驱的结点 X，从它的每个前驱 p 出发沿 idom 往上走，直到 idom(X)，途经的每个结点的 DF 都加入 X。</p>
+      <h3>放 φ 和改名</h3>
+      <ol class="plain">
+        <li>对每个变量 v，找出所有给它赋值的块，对这些块的支配边界放 φ；φ 本身也是一次赋值，所以它所在的块的支配边界也要放（<b>迭代支配边界</b> DF<sup>+</sup>，用一个工作表）。</li>
+        <li>这样放出的是“最小 SSA”，仍可能有没用的 φ。<b>剪枝 SSA</b> 只在 v 在 X 入口处活跃时才放（主线就是这样做的：先算一遍活跃变量）；<b>半剪枝 SSA</b> 只给跨块活跃的变量放，算起来更便宜。</li>
+        <li><b>改名</b>：对每个变量维护一个栈，前序遍历支配树：进入一块时，先把它的 φ 和普通语句里用到的变量换成栈顶的名字，每个定值换成一个新名字并压栈；然后填它所有后继块的 φ 里“从这一块来”的那一项；再递归处理支配树上的孩子；离开时把这一块压的名字弹掉（主线 <code>to_ssa</code> 的 <code>rename</code>）。</li>
+      </ol>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>装置二里的流图（第十五章的 main）：B1 是循环头，B9 是循环体的末尾。（1）B2 的支配边界是什么？（2）如果 s 在 B0 和 B4 里被赋值，φ 要放在哪些块？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）DF(B2) = {B1, B10}。B2 支配 B3 到 B9 这些块（要到它们，一定先经过 B2）；它们里面 B9 有箭头指向 B1、B7 有箭头指向 B10，而 B1、B10 都不被 B2 严格支配（从入口可以不经过 B2 到达 B1 和 B10）。这和主线算出的一致。</p>
+          <p>（2）DF(B4) = {B9}，所以在 B9 放 <code>s = φ(…)</code>；B9 本身成为 s 的定值点，DF(B9) = {B1}，所以 B1 也要放；DF(B1) = {B1}，已经有了。DF(B0) = ∅。答案：B9 和 B1（剪枝的话还要看 s 在那里是否活跃：s 在循环后要打印，所以两处都活跃）。</p>
+        </div></details>
+      </div>
+      <h3>离开 SSA</h3>
+      <p>机器没有 φ，最后要把 <code>x_3 = φ(x_1 来自 P1, x_2 来自 P2)</code> 变成在 P1 末尾 <code>x_3 = x_1</code>、在 P2 末尾 <code>x_3 = x_2</code>。两个坑：</p>
+      <ul class="plain">
+        <li><b>关键边</b>：P1 有两个后继、X 有两个前驱时，加在 P1 末尾的复制在去另一个后继时也会执行。要先在这条边上插一个新块（拆边），复制放在新块里（主线 <code>from_ssa</code>）。</li>
+        <li><b>丢失复制和交换问题</b>：如果先做了复制传播，同一块里的几个 φ 可能互相引用（<code>a_2 = φ(…, b_2)</code>、<code>b_2 = φ(…, a_2)</code>，交换两个变量），把它们按顺序写成复制会覆盖掉还要用的值。正确的做法是把一块里所有的 φ 当成<b>同时发生的</b>并行复制，再排序或借一个临时变量。主线在离开 SSA 前没有做复制传播，所以碰不到这个坑。</li>
+      </ul>
+      <h3>SSA 上的优化</h3>
+      <p>每个名字只有一个定值，UD 链就是“看名字”，DU 链是这个名字的使用列表。死代码删除：一个名字没人用，就删掉它的定值，再看它用到的名字是不是也没人用了（主线 <code>ssa_dce</code> 在 f 上删了 6 条）。常量传播：定值是常量，所有用到它的地方都换掉，沿着 DU 链传下去，不用迭代整个流图。全局值编号（GVN）也在 SSA 上最好做。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：LLVM IR 里的 phi</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">int sum(int n) { int s = 0; for (int i = 0; i &lt; n; i++) s += i; return s; }</pre>
+<pre class="sh">% clang -O1 -S -emit-llvm sum.c -o - | grep -A12 'define'
+% clang -O0 -S -emit-llvm sum.c -o - | grep -E 'alloca|load|store' | head</pre>
+          <p><code>-O1</code> 下能看到 <code>%s.0 = phi i32 [ 0, %entry ], [ %add, %for.body ]</code> 这样的行（具体名字随版本变化，较新的版本可能把整个循环算成一个公式）；<code>-O0</code> 下变量都放在 <code>alloca</code> 出来的栈槽里、用 load/store 读写，那还不是 SSA。LLVM 的 mem2reg 遍负责把栈槽提升成 SSA 值，用的正是这一章的算法。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么现代编译器几乎都用 SSA 作为主要的中间表示？</p>
+        <details><summary>看要点</summary><div><p>（1）定值—使用关系变成显式的：每个使用直接指向唯一的定值，很多分析从“在整个流图上迭代”变成“沿着使用链稀疏地传播”，又快又简单。（2）同一个变量的不同生命周期被拆成不同的名字，便于寄存器分配（SSA 形式的冲突图是弦图，可以多项式时间最优着色）。（3）很多优化（常量传播、GVN、死代码、循环优化）在 SSA 上表述得更清楚、更不容易出错。代价是构造和离开 SSA 本身的开销，以及 φ 带来的特殊情况。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q22b">
+        <div class="qq" data-a="1"><p>直接支配者 idom(B) 是？</p><ol><li>B 的任一前驱</li><li>严格支配 B 的结点里离 B 最近的那个</li><li>入口</li></ol><p class="ex">支配树上 B 的父亲。</p></div>
+        <div class="qq" data-a="2"><p>为什么要用“迭代”支配边界放 φ？</p><ol><li>为了更快</li><li>支配边界算不准</li><li>φ 本身也是一次定值，它所在块的边界也要放</li></ol><p class="ex">DF⁺。</p></div>
+        <div class="qq" data-a="0"><p>剪枝 SSA 比最小 SSA 少放了什么样的 φ？</p><ol><li>变量在那里不活跃的 φ</li><li>循环头的 φ</li><li>所有 φ</li></ol><p class="ex">先算活跃变量。</p></div>
+        <div class="qq" data-in="B9 B1|B1 B9|B9,B1|B1,B9"><p>典型题（2）的答案是哪两块？</p><p class="ex">DF(B4) = {B9}，DF(B9) = {B1}。</p></div>
+        <div class="qq" data-a="1"><p>离开 SSA 时为什么要拆关键边？</p><ol><li>为了让代码变短</li><li>否则加在前驱末尾的复制，在去另一个后继时也会执行</li><li>SSA 不允许分支</li></ol><p class="ex">在边上插一个新块。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c22-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">SSA 的来历和变种</span><span class="tm">约 15 分钟</span><span class="sum">IBM 的赛特朗等人 1989—1991；GCC 的 tree-ssa、Go 1.7 的 SSA 后端；阿佩尔说“SSA 就是函数式程序”；块参数：MLIR、Swift SIL、Cranelift 不用 φ。</span></div>
+    <div class="lyb">
+      <h3>来历</h3>
+      <p>SSA 在 1980 年代末出自 IBM 的研究组：罗森、韦格曼、扎德克 1988 年用它做全局值编号，赛特朗、费兰特、罗森、韦格曼、扎德克 1991 年发表了用支配边界高效构造 SSA 的方法。此后它迅速成为优化编译器的标准：GCC 在 4.0 版（2005 年）加入了基于 SSA 的 tree-ssa 优化框架；LLVM 从一开始就以 SSA 为核心；Go 在 1.7 版（2016 年）把后端换成了基于 SSA 的新实现，生成的代码明显变快；Java 的 HotSpot、JavaScript 的 V8 也都用 SSA。</p>
+      <div class="story"><h5>SSA 就是函数式程序</h5><p>1998 年，阿佩尔写了一篇短文《SSA 就是函数式程序》：把每个基本块看成一个函数，φ 看成这个函数的参数，跳转看成带参数的调用，SSA 程序就变成了一组互相（尾）调用的函数；每个变量只赋值一次，正是函数式语言里“绑定之后不再改变”。这也启发了另一种写法：不用 φ，而让基本块<b>带参数</b>，跳转时显式地传值。MLIR、Swift 的 SIL、Rust 后端 Cranelift 都用块参数，它们说这样更规整，离开 SSA 时的那些坑也更少。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>B. K. Rosen, M. N. Wegman, F. K. Zadeck, “Global Value Numbers and Redundant Computations”, POPL 1988。</li>
+          <li>R. Cytron, J. Ferrante, B. K. Rosen, M. N. Wegman, F. K. Zadeck, “Efficiently Computing Static Single Assignment Form and the Control Dependence Graph”, <i>TOPLAS</i>, 1991。</li>
+          <li>K. D. Cooper, T. J. Harvey, K. Kennedy, “A Simple, Fast Dominance Algorithm”, 2001；A. W. Appel, “SSA is Functional Programming”, <i>SIGPLAN Notices</i>, 1998。</li>
+          <li>《SSA-based Compiler Design》（Rastello、Bouchez Tichadou 主编，2022）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q22c">
+        <div class="qq" data-a="0"><p>用支配边界高效构造 SSA 的论文出自？</p><ol><li>IBM 的赛特朗等人，1991</li><li>LLVM 团队，2003</li><li>龙书</li></ol><p class="ex">TOPLAS 1991。</p></div>
+        <div class="qq" data-a="2"><p>阿佩尔说 SSA 就是函数式程序，φ 对应的是？</p><ol><li>全局变量</li><li>循环</li><li>块（函数）的参数</li></ol><p class="ex">跳转是带参数的调用。</p></div>
+        <div class="qq" data-a="1"><p>用块参数代替 φ 的有？</p><ol><li>GCC 的 GIMPLE</li><li>MLIR、Swift SIL、Cranelift</li><li>CPython</li></ol><p class="ex">跳转时显式传值。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="22">
+    <div class="mh"><b>主线 · 第 22 步</b><span>静态单赋值</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>直接支配者（Cooper-Harvey-Kennedy 算法）、支配边界、剪枝的 φ、改名、在 SSA 上删死代码、离开 SSA</i></p>
+      <p><code>idoms</code> 用逆后序反复求交算出直接支配者，<code>frontiers</code> 算支配边界；<code>to_ssa</code> 在边界上放 φ（只给进块时还活着的变量放），再沿支配树用栈改名，得到 a_1、a_2 这样的名字。<code>ssa_dce</code> 在 SSA 上删死代码：每个名字只有一处定义，谁没人用一眼就知道。<code>from_ssa</code> 把 φ 变成前驱块末尾的复制，遇到关键边先切开。FLOW20 的 f 插了 3 个 φ，五个程序进出 SSA 以后输出都不变。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>在 SSA 上实现稀疏条件常量传播（SCCP）；比较“最小 SSA”和“剪枝 SSA”各插了几个 φ；构造一个需要切关键边、而且 φ 之间互相交换（“交换问题”）的例子，检查 from_ssa 是否正确。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>静态单赋值 <span class="en" data-say="static single assignment">SSA</span></b>程序文字里每个变量只被赋值一次的形式。</div>
+    <div data-l="1"><b>φ 函数 <span class="en" data-say="phi function">φ-function</span></b>汇合处的记号：从哪条路来就取哪个版本。</div>
+    <div data-l="1"><b>支配 <span class="en" data-say="dominate">dominate</span></b>从入口到 B 的每条路都经过 A。</div>
+    <div data-l="2"><b>直接支配者 <span class="en" data-say="immediate dominator">idom</span></b>离 B 最近的严格支配者。</div>
+    <div data-l="2"><b>支配边界 <span class="en" data-say="dominance frontier">dominance frontier</span></b>一个结点的地盘出去的第一步落到的块，φ 放在这里。</div>
+    <div data-l="2"><b>关键边 <span class="en" data-say="critical edge">critical edge</span></b>从有多个后继的块指向有多个前驱的块的边。</div>
+    <div data-l="3"><b>块参数 <span class="en" data-say="block argument">block argument</span></b>用带参数的块代替 φ 的写法。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>每次赋值换个新名字，一看名字就知道值从哪来；只有几条路汇合时才需要 φ；φ 最后变回普通的赋值。</div>
+    <div><i>第二层带走</i>支配树、支配边界、迭代边界放 φ、沿支配树用栈改名；剪枝 SSA 看活跃；离开时拆关键边，φ 是并行复制。</div>
+    <div><i>第三层带走</i>SSA 出自 IBM，成了几乎所有优化编译器的核心；它就是函数式程序；块参数是另一种写法。</div>
+  </div>
+</section>

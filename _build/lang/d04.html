@@ -1,0 +1,197 @@
+<section class="chap" id="c24" data-vol="卷七 · 优">
+  <div class="chead">
+    <div class="big">排</div>
+    <div>
+      <div class="no">卷七 · 第二十四章</div>
+      <h2>指令调度</h2>
+      <dl><dt>讲什么</dt><dd>流水线的两种气泡：读了马上用、跳了白扔；不改结果地重排指令；三种依赖；依赖图和关键路径；表调度；在小芯上数拍子；先调度还是先分配寄存器；轨迹调度和软件流水；乱序执行的处理器还需要调度吗；安腾的教训；主线第 24 步</dd><dt>装置</dt><dd>流水线的气泡；拍数总表</dd></dl>
+      <div class="crs" data-c="编译 组成"></div>
+      <div class="lvs"><a data-l="1" href="#c24-1">第一层 · 30 分钟</a><a data-l="2" href="#c24-2">第二层 · 50 分钟</a><a data-l="3" href="#c24-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>指令的条数已经很少了，还能更快吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>能。小芯的流水线有时候要等一拍。把指令的先后换一换，让它等的时候顺手干点别的。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出小芯的流水线在什么时候要白等，举一个“换个顺序就不用等”的例子。</li>
+      <li><span class="lg lg1">一</span>说出哪两条指令不能交换顺序。</li>
+      <li><span class="lg lg2">二</span>画出一个基本块的依赖图，区分三种依赖，算关键路径，用表调度排出更少拍数的顺序；说出调度和寄存器分配的先后矛盾。</li>
+      <li><span class="lg lg3">三</span>说出轨迹调度、软件流水、乱序处理器和安腾的故事。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c24-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：《芯》第二十、二十一章的流水线（不读也行）</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>流水线的两种气泡</h3>
+      <p>《芯》里的小芯是流水线：像工厂的流水线一样，一条指令还没做完，下一条就开始了，所以大多数时候一拍完成一条。但有两种情况要白等，等的那几拍叫<b>气泡</b>：</p>
+      <ul class="plain">
+        <li><b>读了马上用</b>：<code>LW r1, …</code> 从内存读数比较慢，紧挨着的下一条如果就要用 r1，得多等一拍。</li>
+        <li><b>跳了白扔</b>：小芯总是先当“不跳”，把后面的指令先拿进来；结果真的跳了，拿进来的两条白做了，扔掉，多花两拍。</li>
+      </ul>
+      <p>主线第 24 步给小芯装了一个按这两条规矩数拍子的计时器。比如 LOOP21 经过第 23 步以后要 4865 条指令，却要 6083 拍：多出来的 522 拍是“读了马上用”，696 拍是“跳了白扔”。</p>
+
+      <h3>换个顺序</h3>
+      <p>做饭的时候，聪明人会先把水烧上，趁水还没开去切菜，而不是站在锅边干等。指令也是这样：</p>
+<pre class="out">原来：                     换一换：
+LW  r4, t1    ← 读           LW  r4, t1
+ADD r3, r4, r1 ← 马上用，等一拍   LLI r7, 7      ← 趁等的时候做这一条
+LLI r7, 7                    ADD r3, r4, r1 ← 现在 r4 已经到了</pre>
+      <p><code>LLI r7, 7</code> 和前后两条都没关系，挪到中间正好填上那个气泡。这件事叫<b>指令调度</b>：在不改变结果的前提下，重新排一排指令的先后。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>在我的世界里，你会先把矿石放进熔炉，再去砍树，回来铁锭已经炼好了，而不是盯着熔炉的进度条。熔炉在炼的时候你能干别的事，前提是你要干的事不需要那些铁锭。</p>
+      </div>
+
+      <h3>哪些不能换</h3>
+      <p>不是什么都能随便换。两条指令如果有关系，就必须保持原来的先后：</p>
+      <ul class="plain">
+        <li>B 要用 A 算出来的东西（先有 r4，才能用 r4）；</li>
+        <li>B 要改 A 还没用完的东西（A 还要读 r7，B 就不能先把 r7 改了）；</li>
+        <li>两条都往同一个地方写（最后留下的得是后写的那个）。</li>
+      </ul>
+      <p>编译器把这些关系画成箭头，箭头连着的不许颠倒，其余的随便排。跳转指令是一道墙：主线只在两道墙之间（一个基本块里）重排。</p>
+      <div class="fig" id="pipeFig">
+        <div class="fig-label">装置 · 第二十四章 · 一</div>
+        <h4>流水线的气泡</h4>
+        <p class="how">这是 LOOP21 里层循环的一圈（第 23 步编译出来的小芯汇编）。每一行是一条指令，格子是它在哪一拍开始执行；红色的格子是气泡。切换“重排以前 / 重排以后”比一比。</p>
+        <div class="stages"><button class="on" data-v="before">重排以前</button><button data-v="after">重排以后</button></div>
+        <div class="scroll-x" data-k="tl"></div>
+        <div class="say"></div>
+      </div>
+      <div class="fig" id="cycFig">
+        <div class="fig-label">装置 · 第二十四章 · 二</div>
+        <h4>拍数总表</h4>
+        <p class="how">五个程序在小芯上的拍数，拆成三块：真正执行指令的拍、“读了马上用”的气泡、“跳了白扔”的气泡。上面一行是第 23 步，下面一行是重排以后（第 24 步）。</p>
+        <div data-k="bars"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="lang-t24a">
+        <div class="th"><b>纸上排一排</b></div>
+        <div class="tb"><p>下面五条，读内存的结果下一拍就用要多等一拍：<br><code>1: LW r1, 0(r5)</code>　<code>2: ADD r2, r1, r1</code>　<code>3: LW r3, 1(r5)</code>　<code>4: ADD r4, r3, r2</code>　<code>5: LLI r7, 7</code><br>按原来的顺序要几拍？换一个顺序，最少要几拍？（答案在第二层的典型题里。）</p></div>
+      </div>
+      <div class="pass" data-id="lang-q24a">
+        <div class="qq" data-a="0"><p>小芯什么时候要因为“读了马上用”多等一拍？</p><ol><li>LW 读进的寄存器，紧接着的下一条就要用</li><li>每次读内存都要</li><li>每次加法都要</li></ol><p class="ex">隔一条就不用等了。</p></div>
+        <div class="qq" data-a="1"><p>真的跳了，小芯要多花几拍？</p><ol><li>1</li><li>2</li><li>0</li></ol><p class="ex">先当不跳，拿进来的两条要扔掉。</p></div>
+        <div class="qq" data-a="2"><p>指令调度做的是？</p><ol><li>删掉指令</li><li>增加寄存器</li><li>不改结果地重排指令的先后</li></ol><p class="ex">让等的时候干点别的。</p></div>
+        <div class="qq" data-a="0"><p>B 要用 A 算出的 r4，它们能交换吗？</p><ol><li>不能</li><li>能</li></ol><p class="ex">先有才能用。</p></div>
+        <div class="qq" data-in="5"><p>任务里那五条，换一个好顺序最少要几拍？</p><p class="ex">比如 1、3、2、4、5：两条读内存的先发，正好不用等。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c24-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 指令级并行和调度；计算机组成 · 流水线冒险</span><span class="tm">约 50 分钟</span><span class="sum">数据依赖的三种（真、反、输出）和控制依赖；延迟和依赖图；关键路径和表调度；一道调度的典型题；调度和寄存器分配谁先；跨块的调度；用多个累加器在 Mac 上测出指令级并行。</span></div>
+    <div class="lyb">
+      <h3>依赖</h3>
+      <ul class="plain">
+        <li><b>真依赖</b>（写后读，RAW）：B 读 A 写的东西。只能按顺序，而且要隔开 A 的延迟。</li>
+        <li><b>反依赖</b>（读后写，WAR）：B 写 A 要读的东西。只是因为“名字”重用造成的，换个寄存器名就消失。</li>
+        <li><b>输出依赖</b>（写后写，WAW）：两个都写同一处。也是名字造成的。</li>
+        <li><b>控制依赖</b>：B 执不执行取决于 A 处的分支。跨过分支移动指令要格外小心（投机执行可能出错）。</li>
+      </ul>
+      <p>内存也是一种“名字”：两次读内存可以随便交换，读和写、写和写之间如果不知道地址是否相同，就只能保守地保持顺序（又是别名分析）。小芯的比较结果放在标志位里，<code>CMP</code> 和后面的条件跳转之间、以及所有会改标志位的指令之间，也有依赖（主线 <code>deps_of</code> 把标志位当成一个叫 f 的“寄存器”）。</p>
+      <h3>表调度</h3>
+      <p>对一个基本块建<b>依赖图</b>：结点是指令，边是依赖，边上标前一条的延迟（小芯：LW 是 2，其余是 1）。每个结点的<b>优先级</b>是从它到图的终点最长的那条路（关键路径）的长度。然后模拟时钟：每一拍从“依赖都已满足、操作数已经算好”的指令里挑优先级最高的发出；没有能发的就只能等（气泡）。这就是<b>表调度</b>（主线 <code>schedule_block</code>）。它是贪心的，一般问题（带资源约束的最优调度）是 NP 难的。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>指令：1 <code>LW r1, 0(r5)</code>，2 <code>ADD r2, r1, r1</code>，3 <code>LW r3, 1(r5)</code>，4 <code>ADD r4, r3, r2</code>，5 <code>LLI r7, 7</code>。LW 的结果要隔一拍才能用，其他一拍。（1）画依赖图；（2）原顺序要几拍；（3）表调度的结果和拍数。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）1 → 2（延迟 2）、2 → 4（1）、3 → 4（延迟 2），5 独立。</p>
+          <p>（2）1、2 之间等 1 拍，3、4 之间等 1 拍：5 条 + 2 个气泡 = 7 拍。</p>
+          <p>（3）优先级（到终点最长的路）：1 是 2 + 1 + 1 = 4，3 是 2 + 1 = 3，2 是 1 + 1 = 2，4 和 5 都是 1。第 0 拍发 1；第 1 拍 2 还在等 r1，能发的有 3 和 5，3 优先级高，发 3；第 2 拍 r1 到了，发 2；第 3 拍 r2、r3 都到了，4 和 5 优先级一样，按原顺序发 4；第 4 拍发 5。顺序 1、3、2、4、5，5 拍，一个气泡也没有。</p>
+        </div></details>
+      </div>
+      <h3>先调度还是先分配</h3>
+      <p>寄存器分配会让不同的值<b>共用</b>同一个寄存器，于是引入新的反依赖和输出依赖，捆住调度的手脚；而先调度，又会把很多值同时“摊开”，让同时活着的变量变多、寄存器不够用。两者是一对矛盾。常见的折中：分配前调度一次（考虑寄存器压力），分配后再调度一次（只做局部调整）。主线只在分配之后调度，所以能挪动的余地不多：LOOP21 只省了 171 拍。</p>
+      <h3>跨过基本块</h3>
+      <p>一个基本块往往只有几条指令，能重排的余地小。<b>轨迹调度</b>：沿着最常走的一条路径把几个块连成一条“轨迹”一起调度，在旁路上补上修正代码。<b>超块</b>：只有一个入口、多个出口的块序列，省去入口处的修正。<b>软件流水</b>（模数调度）：让循环的第 <i>i</i> 圈的后半段和第 <i>i</i>+1 圈的前半段重叠执行，像流水线一样，特别适合没有分支的数值循环。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：多几个累加器为什么快</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+<pre class="code">#include &lt;stdio.h&gt;
+#include &lt;time.h&gt;
+#define N 100000000
+int main(void) {
+    double a = 0, b = 0, c = 0, d = 0, x = 1e-9;
+    clock_t t = clock();
+    for (long i = 0; i &lt; N; i++) a += x;                       /* 一条依赖链 */
+    printf("1 个累加器 %.2f 秒\n", (double)(clock() - t) / CLOCKS_PER_SEC);
+    t = clock();
+    for (long i = 0; i &lt; N; i += 4) { a += x; b += x; c += x; d += x; }  /* 四条独立的链 */
+    printf("4 个累加器 %.2f 秒（%g）\n", (double)(clock() - t) / CLOCKS_PER_SEC, a + b + c + d);
+}</pre>
+<pre class="sh">% clang -O1 acc.c -o acc &amp;&amp; ./acc</pre>
+          <p>浮点加法要好几拍才出结果，一个累加器时每一次加法都要等上一次（真依赖），处理器干等；四个累加器之间没有依赖，处理器可以同时算，常常快两三倍。编译器在 <code>-O1</code> 下不敢替你这样改（浮点加法没有结合律，改了结果会有细微差别），加上 <code>-ffast-math</code> 它才敢。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>现代处理器都是乱序执行的，编译器还需要做指令调度吗？</p>
+        <details><summary>看要点</summary><div><p>需要得少了，但仍有用。乱序处理器在硬件里用保留站、重命名、重排序缓冲区（《芯》第二十二章，托马苏洛算法）动态地调度，能看到几百条指令的窗口，局部的气泡它自己就填了。但：窗口有限，长延迟（缓存缺失）仍然要靠编译器提前把读内存的指令挪前、做预取；有序的小核（手机的能效核、很多嵌入式处理器）和 GPU、DSP 仍然依赖编译器调度；编译器还要考虑解码、发射宽度这些前端的限制。LLVM 为每种处理器维护一份“调度模型”，就是为了这些。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q24b">
+        <div class="qq" data-a="1"><p>哪种依赖换个寄存器名就能消失？</p><ol><li>真依赖</li><li>反依赖和输出依赖</li><li>控制依赖</li></ol><p class="ex">它们只是名字重用造成的。</p></div>
+        <div class="qq" data-a="0"><p>表调度里结点的优先级通常是？</p><ol><li>从它到终点最长的路径长度</li><li>原来的序号</li><li>随机</li></ol><p class="ex">关键路径上的先发。</p></div>
+        <div class="qq" data-in="7"><p>典型题按原顺序要几拍？</p><p class="ex">5 条加 2 个气泡。</p></div>
+        <div class="qq" data-a="2"><p>先分配寄存器再调度的坏处是？</p><ol><li>编译变慢</li><li>没有坏处</li><li>寄存器共用引入新的反依赖、输出依赖，限制了重排</li></ol><p class="ex">先调度又会让寄存器压力变大。</p></div>
+        <div class="qq" data-a="1"><p>软件流水是让？</p><ol><li>循环展开一倍</li><li>相邻几圈的不同部分重叠执行</li><li>把循环变成递归</li></ol><p class="ex">像流水线一样。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c24-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">靠编译器还是靠硬件</span><span class="tm">约 15 分钟</span><span class="sum">费希尔的轨迹调度和 Multiflow 的超长指令字机器；安腾把并行完全交给编译器的教训；托马苏洛和乱序执行；LLVM 的机器调度器和调度模型。</span></div>
+    <div class="lyb">
+      <h3>超长指令字</h3>
+      <p>1981 年，约瑟夫·费希尔提出轨迹调度，并据此设计了超长指令字（VLIW）机器：一条“指令”里并排放好几个操作，由编译器保证它们互不依赖、正好填满各个功能单元，硬件就可以做得很简单。他创办的 Multiflow 公司造出了这样的机器。这个想法后来在数字信号处理器里大获成功（今天的很多 DSP 和一些 AI 加速器仍是 VLIW）。</p>
+      <div class="story"><h5>安腾的教训</h5><p>1990 年代，英特尔和惠普把这条路推到了通用处理器上：安腾（IA-64，2001 年上市）的“显式并行指令计算”要求编译器在编译时找出并行、安排好每一拍做什么。可是程序里的分支、缓存缺失的延迟在编译时很难预测，编译器做不到原先设想的那么好；与此同时，乱序执行的 x86 处理器在硬件里动态地做调度，越来越快。安腾的市场份额一直很小，2021 年最后一批出货后停产。它常被当作“把太多事情交给编译器”的例子。</p></div>
+      <h3>硬件调度和编译器调度</h3>
+      <p>1967 年，IBM 360/91 上的托马苏洛算法第一次在硬件里做了动态调度（《芯》第二十二章）。今天的高性能处理器（包括苹果的 M 系列）都是宽发射、深窗口的乱序机器，编译器的调度从“决定每一拍做什么”变成了“给硬件铺好路”。LLVM 的机器调度器（MachineScheduler）用 TableGen 写成的<b>调度模型</b>描述每种处理器的延迟、功能单元和发射宽度，在寄存器分配前后各调度一次。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>J. A. Fisher, “Trace Scheduling: A Technique for Global Microcode Compaction”, <i>IEEE Trans. Computers</i>, 1981。</li>
+          <li>B. R. Rau, “Iterative Modulo Scheduling”, 1994；龙书第十章（指令级并行）。</li>
+          <li>R. M. Tomasulo, “An Efficient Algorithm for Exploiting Multiple Arithmetic Units”, 1967。</li>
+          <li>J. L. Hennessy, D. A. Patterson,《计算机体系结构：量化研究方法》（第三章，指令级并行）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q24c">
+        <div class="qq" data-a="1"><p>VLIW 机器把“找并行”交给谁？</p><ol><li>硬件</li><li>编译器</li><li>操作系统</li></ol><p class="ex">硬件因此可以很简单。</p></div>
+        <div class="qq" data-a="0"><p>安腾不成功的一个主要原因是？</p><ol><li>编译时很难预测分支和缓存缺失，编译器做不到设想的那么好</li><li>它太便宜</li><li>它没有编译器</li></ol><p class="ex">而乱序 x86 越来越快。</p></div>
+        <div class="qq" data-a="2"><p>托马苏洛算法是？</p><ol><li>一种寄存器分配算法</li><li>一种编译器调度算法</li><li>硬件里的动态调度</li></ol><p class="ex">IBM 360/91，1967。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="24">
+    <div class="mh"><b>主线 · 第 24 步</b><span>指令调度</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>带计时的小芯（读了马上用 +1、真的跳了 +2）、依赖（含标志位）、表调度、五个程序的拍数</i></p>
+      <p><code>TimedXiaoxin</code> 在小芯上按两条规矩数拍子。<code>deps_of</code> 找出两条指令之间的三种依赖（把比较结果的标志位当成一个寄存器，读写内存保守地保持顺序），<code>schedule_block</code> 在每个基本块里建依赖图，按关键路径做表调度，<code>schedule</code> 对整段汇编逐块调度。只在寄存器分配之后调度，余地不大：LOOP21 从 6083 拍降到 5912 拍，SAMPLE 省了 266 拍，有三个程序一拍没省。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>给小芯加一条“乘法要 3 拍”的规矩再调度；在寄存器分配之前也调度一次（把临时变量的寄存器换成虚拟寄存器），比较拍数和寄存器压力；把循环展开两倍后再调度，看“跳了白扔”少了多少。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>流水线 <span class="en" data-say="pipeline">pipeline</span></b>前一条没做完下一条就开始的执行方式。</div>
+    <div data-l="1"><b>气泡 <span class="en" data-say="bubble, stall">stall</span></b>流水线白等的那几拍。</div>
+    <div data-l="1"><b>指令调度 <span class="en" data-say="instruction scheduling">instruction scheduling</span></b>不改结果地重排指令的先后。</div>
+    <div data-l="2"><b>依赖图 <span class="en" data-say="dependence graph">dependence graph</span></b>“谁必须在谁前面”的图，边上标延迟。</div>
+    <div data-l="2"><b>表调度 <span class="en" data-say="list scheduling">list scheduling</span></b>每拍从就绪的指令里挑优先级最高的。</div>
+    <div data-l="2"><b>关键路径 <span class="en" data-say="critical path">critical path</span></b>依赖图里最长的那条路。</div>
+    <div data-l="3"><b>超长指令字 <span class="en" data-say="V L I W">VLIW</span></b>一条指令里并排放几个操作，由编译器安排。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>读了马上用等一拍，跳了白扔两拍；换个顺序让等的时候干点别的；有关系的指令不能颠倒。</div>
+    <div><i>第二层带走</i>真依赖、反依赖、输出依赖、控制依赖；依赖图 + 关键路径 + 表调度；调度和寄存器分配互相掣肘；轨迹调度和软件流水跨过块。</div>
+    <div><i>第三层带走</i>VLIW 把调度交给编译器，安腾证明了这样走不通通用处理器；乱序硬件让编译器从“决定每一拍”变成“铺好路”。</div>
+  </div>
+</section>

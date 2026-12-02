@@ -1,0 +1,50 @@
+同样的机器码，按流水线算要多少拍（第 23 步的编译结果）：
+    SAMPLE   指令   7105 条：读后马上用   547 拍、跳转扔掉  1700 拍，一共   9352 拍 → 重排   7 行以后   281 +  1700，一共   9086 拍，输出一样：True
+    PRIMES   指令   2472 条：读后马上用    99 拍、跳转扔掉   612 拍，一共   3183 拍 → 重排   4 行以后    99 +   612，一共   3183 拍，输出一样：True
+    IFWHILE  指令    184 条：读后马上用     0 拍、跳转扔掉    68 拍，一共    252 拍 → 重排   0 行以后     0 +    68，一共    252 拍，输出一样：True
+    LOOP21   指令   4865 条：读后马上用   522 拍、跳转扔掉   696 拍，一共   6083 拍 → 重排  11 行以后   351 +   696，一共   5912 拍，输出一样：True
+    FLOW20   指令    150 条：读后马上用    12 拍、跳转扔掉    34 拍，一共    196 拍 → 重排   6 行以后    12 +    34，一共    196 拍，输出一样：True
+fill 开头一段，重排前后（左：原来，右：重排以后）：
+    f_fill:                          f_fill:
+    PUSH r7                          PUSH r7
+    PUSH r5                          PUSH r5
+    MOV  r5, r6                      MOV  r5, r6
+    ADDI r6, r6, -11                 SW   r0, -1(r5)        ; y   ←
+    SW   r0, -1(r5)        ; y       LW   r4, 2(r5)        ; w   ←
+    LW   r4, 2(r5)        ; w        LW   r7, 3(r5)        ; h   ←
+    LW   r7, 3(r5)        ; h        ADDI r6, r6, -11   ←
+    MUL  r4, r4, r7                  MUL  r4, r4, r7
+    SW   r4, -5(r5)        ; t3      SW   r4, -5(r5)        ; t3
+    f_fill.L1:                       f_fill.L1:
+    LW   r4, -1(r5)        ; y       LW   r4, -1(r5)        ; y
+    LW   r7, 3(r5)        ; h        LW   r7, 3(r5)        ; h
+    CMP  r4, r7                      CMP  r4, r7
+    BGE  f_fill.L2                   BGE  f_fill.L2
+    MOV  r1, r0                      LW   r4, -1(r5)        ; y   ←
+    LW   r4, -1(r5)        ; y       LW   r7, 2(r5)        ; w   ←
+    LW   r7, 2(r5)        ; w        MOV  r1, r0   ←
+    MUL  r4, r4, r7                  MUL  r4, r4, r7
+    SW   r4, -3(r5)        ; t1      SW   r4, -3(r5)        ; t1
+    f_fill.L3:                       f_fill.L3:
+    LW   r7, 2(r5)        ; w        LW   r7, 2(r5)        ; w
+    CMP  r1, r7                      CMP  r1, r7
+    BGE  f_fill.L4                   BGE  f_fill.L4
+    LW   r4, -3(r5)        ; t1      LW   r4, -3(r5)        ; t1
+    ADD  r3, r4, r1                  LLI  r7, 7   ←
+    LW   r4, -5(r5)        ; t3      ADD  r3, r4, r1   ←
+    SUB  r2, r4, r3                  LW   r4, -5(r5)        ; t3   ←
+    LLI  r7, 7                       SUB  r2, r4, r3   ←
+    REM  r2, r2, r7                  REM  r2, r2, r7
+    SET  r4, g_grid                  SET  r4, g_grid
+    ADD  r4, r4, r3                  ADD  r4, r4, r3
+    SW   r2, 0(r4)                   SW   r2, 0(r4)
+    ADDI r1, r1, 1                   ADDI r1, r1, 1
+    B    f_fill.L3                   B    f_fill.L3
+    f_fill.L4:                       f_fill.L4:
+    LW   r4, -1(r5)        ; y       LW   r4, -1(r5)        ; y
+    ADDI r1, r4, 1                   ADDI r1, r4, 1
+    SW   r1, -1(r5)        ; y       SW   r1, -1(r5)        ; y
+    B    f_fill.L1                   B    f_fill.L1
+SAMPLE  第 17 步  10299 拍 → 第 24 步   9086 拍，快了 1.1 倍
+PRIMES  第 17 步   5635 拍 → 第 24 步   3183 拍，快了 1.8 倍
+LOOP21  第 17 步  15848 拍 → 第 24 步   5912 拍，快了 2.7 倍

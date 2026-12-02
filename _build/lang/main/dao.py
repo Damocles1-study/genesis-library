@@ -4590,6 +4590,10 @@ def local_opt(f, tp):
                 const = {k: v for k, v in const.items() if v != ins.d}
             if ins.op == 'call' or ins.op == 'store':
                 table = {k: v for k, v in table.items() if k[0] != 'load'}
+            if ins.op == 'call':                     # 调用可能改了全局变量：用到全局变量的记录也作废
+                glob = lambda x: isinstance(x, str) and x not in f.locals
+                table = {k: v for k, v in table.items() if not any(glob(x) for x in k[2:])}
+                const = {k: v for k, v in const.items() if not glob(v)}
             if key and key in table:
                 ins = I('copy', ins.d, [table[key]], line=ins.line)
                 removed += 1
@@ -4777,6 +4781,8 @@ def available(f, tp, bs=None):
             if x.op == 'bin':
                 allx.add((x.extra,) + tuple(x.args))
 
+    glob = lambda x: isinstance(x, str) and x not in f.locals
+
     def transfer(b, ins):
         cur = set(ins)
         for x in b.code:
@@ -4786,6 +4792,8 @@ def available(f, tp, bs=None):
                     cur.add(e)
             if x.d:
                 cur = {e for e in cur if x.d not in e[1:]}
+            if x.op == 'call':                   # 调用可能改了全局变量
+                cur = {e for e in cur if not any(glob(a) for a in e[1:])}
         return cur
     return solve(bs, True, allx, set(), transfer, inter) + (bs,)
 
@@ -4847,6 +4855,1616 @@ def demo():
     print('警告：')
     for w_ in warnings(f, tp):
         print('    ' + w_)
+
+
+#>> 21
+# ---------- 第 21 步 · 全局优化 ----------
+# 拿着第 20 步的分析结果，在整个函数上动手：
+#   常量传播（到达定值）、复制传播、公共子表达式（可用表达式）、删除死代码（活跃变量）、
+#   折掉判断得出的跳转、删掉走不到的块、把循环里不变的计算挪到循环前面（循环不变式外提）。
+def at_points(f, tp, analysis):
+    """在每一条指令“执行之前”的集合：给到达定值和可用表达式用"""
+    IN, OUT, rounds, bs = analysis(f, tp)
+    vs = scalar_vars(f, tp)
+    pts = {}
+    for b in bs:
+        cur = set(IN[b])
+        for i, ins in enumerate(b.code):
+            pts[id(ins)] = set(cur)
+            if analysis is reaching:
+                d, u = defs_uses(ins, vs)
+                for v in d:
+                    cur = {t for t in cur if t[0] != v} | {(v, b.k, i)}
+            else:
+                if ins.op == 'bin' and ins.d not in ins.args:
+                    cur.add((ins.extra,) + tuple(ins.args))
+                if ins.d:
+                    cur = {e for e in cur if ins.d not in e[1:]}
+                if ins.op == 'call':
+                    cur = {e for e in cur if not any(isinstance(a, str) and a not in f.locals for a in e[1:])}
+    return pts, bs
+
+
+def const_prop(f, tp):
+    """常量传播：用到 x 的地方，如果所有能到达它的 x 的定值都是“x = 同一个常量”，就直接换成那个常量"""
+    pts, bs = at_points(f, tp, reaching)
+    vs = scalar_vars(f, tp)
+    where = {(b.k, i): ins for b in bs for i, ins in enumerate(b.code)}
+    n = 0
+    for b in bs:
+        for ins in b.code:
+            here = pts[id(ins)]
+            new = []
+            for x in ins.args:
+                if isinstance(x, str) and x in vs:
+                    ds = [t for t in here if t[0] == x]
+                    vals = set()
+                    for v, bk, k in ds:
+                        d = where.get((bk, k))
+                        if d is None or d.op != 'copy' or not isinstance(d.args[0], int):
+                            vals = None
+                            break
+                        vals.add(d.args[0])
+                    if ds and vals and len(vals) == 1:
+                        x = vals.pop()
+                        n += 1
+                new.append(x)
+            ins.args = new
+    return n
+
+
+def copy_prop(f, tp):
+    """复制传播：x = y 以后用 x 的地方换成 y，前提是这里只有这一个 x 的定值到达，而且 y 在这之间没被改过"""
+    pts, bs = at_points(f, tp, reaching)
+    vs = scalar_vars(f, tp)
+    where = {(b.k, i): ins for b in bs for i, ins in enumerate(b.code)}
+    n = 0
+    for b in bs:
+        for ins in b.code:
+            here = pts[id(ins)]
+            new = []
+            for x in ins.args:
+                if isinstance(x, str) and x in vs:
+                    ds = [t for t in here if t[0] == x]
+                    if len(ds) == 1 and ds[0][1] != 'entry':
+                        d = where[(ds[0][1], ds[0][2])]
+                        y = d.args[0] if d.op == 'copy' else None
+                        if isinstance(y, str) and y in vs and y != x:
+                            if {t for t in here if t[0] == y} == {t for t in pts[id(d)] if t[0] == y}:
+                                x = y
+                                n += 1
+                new.append(x)
+            ins.args = new
+    return n
+
+
+def global_cse(f, tp):
+    """全局公共子表达式：a op b 在每条路上都已经算过（可用），就让以前算过的地方顺手存进一个新名字，这里直接用"""
+    pts, bs = at_points(f, tp, available)
+    n = 0
+    for b in bs:
+        for k, ins in enumerate(b.code):
+            if ins.op != 'bin':
+                continue
+            e = (ins.extra,) + tuple(ins.args)
+            if e not in pts[id(ins)]:
+                continue
+            f.ntemp += 1
+            u = 'c%d' % f.ntemp
+            f.locals.append(u)
+            for b2 in bs:                              # 所有算 e 的地方：先算进 u，再复制给原来的名字
+                code2 = []
+                for x in b2.code:
+                    if x is not ins and x.op == 'bin' and (x.extra,) + tuple(x.args) == e and not getattr(x, '_cse', False):
+                        y = I('bin', u, list(x.args), x.extra, line=x.line)
+                        y._cse = True
+                        code2 += [y, I('copy', x.d, [u], line=x.line)]
+                    else:
+                        code2.append(x)
+                b2.code = code2
+            b.code[b.code.index(ins)] = I('copy', ins.d, [u], line=ins.line)
+            n += 1
+            f.code = [x for bb in bs for x in bb.code]
+            return n + global_cse(f, tp)            # 改动以后重新分析
+    return n
+
+
+def dce(f, tp):
+    """删除死代码：给一个以后不会再用到的变量赋值（又没有别的作用），这一句就删掉"""
+    total = 0
+    while True:
+        IN, OUT, rounds, bs = liveness(f, tp)
+        vs = scalar_vars(f, tp)
+        n = 0
+        for b in bs:
+            live = set(OUT[b])
+            keep = []
+            for ins in reversed(b.code):
+                d, u = defs_uses(ins, vs)
+                if ins.op in ('copy', 'bin', 'un', 'load') and d and not (d & live):
+                    n += 1
+                    continue
+                live = (live - d) | u
+                keep.append(ins)
+            b.code = list(reversed(keep))
+        f.code = [x for b in bs for x in b.code]
+        total += n
+        if not n:
+            return total
+
+
+def fold_branches(f):
+    """常量的判断：if 3 < 5 goto L 变成 goto L，if 5 < 3 goto L 直接删掉；再删掉走不到的块"""
+    n = 0
+    code = []
+    for ins in f.code:
+        if ins.op == 'if' and all(isinstance(x, int) for x in ins.args):
+            n += 1
+            if eval_bin(ins.extra[0], ins.args[0], ins.args[1]):
+                code.append(I('goto', extra=ins.extra[1]))
+            continue
+        code.append(ins)
+    f.code = code
+    bs = blocks(f)
+    seen, st = set(), [bs[0]] if bs else []
+    while st:
+        b = st.pop()
+        if b.k in seen:
+            continue
+        seen.add(b.k)
+        st += b.succ
+    dead = [b for b in bs if b.k not in seen]
+    f.code = [x for b in bs if b.k in seen for x in b.code]
+    code = []                                           # goto 紧挨着自己的标号：删掉
+    for k, ins in enumerate(f.code):
+        if ins.op == 'goto' and k + 1 < len(f.code) and f.code[k + 1].op == 'label' and f.code[k + 1].extra == ins.extra:
+            n += 1
+            continue
+        code.append(ins)
+    f.code = code
+    return n + len(dead)
+
+
+def dominators(bs):
+    """支配：从入口到 B 的每条路都经过 A，就说 A 支配 B。简单的迭代：dom(B) = {B} ∪ 所有前驱的 dom 的交集"""
+    allb = set(b.k for b in bs)
+    dom = {b.k: set(allb) for b in bs}
+    dom[bs[0].k] = {bs[0].k}
+    changed = True
+    while changed:
+        changed = False
+        for b in bs[1:]:
+            new = {b.k} | (set.intersection(*[dom[p.k] for p in b.pred]) if b.pred else set())
+            if new != dom[b.k]:
+                dom[b.k], changed = new, True
+    return dom
+
+
+def natural_loops(bs):
+    """回边 n → h（h 支配 n）；它的自然循环 = h 加上不经过 h 就能走到 n 的所有块"""
+    dom = dominators(bs)
+    byk = {b.k: b for b in bs}
+    loops = []
+    for b in bs:
+        for s in b.succ:
+            if s.k in dom[b.k]:
+                body, st = {s.k, b.k}, [b]
+                while st:
+                    x = st.pop()
+                    for p in x.pred:
+                        if p.k not in body:
+                            body.add(p.k)
+                            st.append(p)
+                loops.append((s.k, body))
+    return loops, byk
+
+
+def licm(f, tp):
+    """循环不变式外提：循环里的 t = a op b，如果 a、b 在循环里都没被改过，就把它挪到循环前面，只算一次"""
+    bs = blocks(f)
+    loops, byk = natural_loops(bs)
+    n = 0
+    defcount = Counter(ins.d for ins in f.code if ins.d)
+    for h, body in sorted(loops, key=lambda x: len(x[1])):          # 先处理里面的小循环
+        bs = blocks(f)
+        loops2, byk = natural_loops(bs)
+        body = next((bd for hh, bd in loops2 if hh == h and len(bd) == len(body)), None)
+        if body is None or not byk[h].label:
+            continue
+        inside = [x for k in sorted(body) for x in byk[k].code]
+        defined = set(x.d for x in inside if x.d)
+        moved = []
+        changed = True
+        while changed:
+            changed = False
+            for x in inside:
+                if x in moved or x.op not in ('bin', 'un') or x.extra in ('/', '%') or not re.match(r'^t\d+$', x.d) or defcount[x.d] != 1:
+                    continue
+                if all(isinstance(a, int) or (a in f.locals and a not in defined) or a in [m.d for m in moved] for a in x.args):
+                    moved.append(x)
+                    changed = True
+        if not moved:
+            continue
+        code = [x for x in f.code if x not in moved]
+        k = next(i for i, x in enumerate(code) if x.op == 'label' and x.extra == byk[h].label)
+        f.code = code[:k] + moved + code[k:]
+        n += len(moved)
+    return n
+
+
+def optimize(tp, verbose=False):
+    """全局优化的流水线：反复做几遍，直到没有新的改动"""
+    stat = Counter()
+    for f in tp.funs.values():
+        local_opt(f, tp)
+        for _ in range(6):
+            r = Counter()
+            r['常量传播'] += const_prop(f, tp)
+            local_opt(f, tp)
+            r['折掉的判断和走不到的块'] += fold_branches(f)
+            r['复制传播'] += copy_prop(f, tp)
+            r['公共子表达式'] += global_cse(f, tp)
+            r['循环不变式外提'] += licm(f, tp)
+            r['删除死代码'] += dce(f, tp)
+            local_opt(f, tp)
+            stat += r
+            if not sum(r.values()):
+                break
+    return stat
+
+
+def compile_opt21(src):
+    tp = tac(src)
+    stat = optimize(tp)
+    text = CodeGen(tp).program()
+    try:
+        assemble(text)
+    except AsmError:
+        text = CodeGen(tp, far=True).program()
+    text, n = peephole(text)
+    return text, stat, tp
+
+
+LOOP21 = '''var grid: [int; 160];
+fn fill(w: int, h: int) {
+    var y = 0;
+    while y < h {
+        var x = 0;
+        while x < w {
+            grid[y * w + x] = (w * h - (y * w + x)) % 7;
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+}
+fn main() {
+    var debug = false;
+    fill(16, 10);
+    var s = 0;
+    var i = 0;
+    while i < 160 {
+        if debug { print(i); }
+        s = s + grid[i] * 2;
+        i = i + 1;
+    }
+    print(s);
+}
+'''
+
+BENCH = [('SAMPLE', None), ('PRIMES', None), ('IFWHILE', None), ('LOOP21', None), ('FLOW20', None)]
+
+
+def bench_src(name):
+    return globals()[name]
+
+
+def demo():
+    tp = tac(LOOP21)
+    print('LOOP21 的 fill，优化以前（%d 条）：' % len(tp.funs['fill'].code))
+    print(show_tac(tp.funs['fill']))
+    stat = optimize(tp)
+    print('优化以后（%d 条）：' % len(tp.funs['fill'].code))
+    print(show_tac(tp.funs['fill']))
+    print('各种优化做了几处：', dict(stat))
+    print('三地址码解释器检查：', run_tac(tp)[0], '=', run(LOOP21)[0])
+    print('在小芯上执行的指令条数：')
+    for name, _ in BENCH:
+        src = bench_src(name)
+        o1, s1, z1 = run_dao(src)
+        t19, st19, n19 = compile_opt19(src)
+        o2, s2, z2 = run_text(t19)
+        t21, stat, tp2 = compile_opt21(src)
+        o3, s3, z3 = run_text(t21)
+        print('    %-8s 第 17 步 %6d → 第 19 步 %6d → 第 21 步 %6d（少了 %4.1f%%），输出一样：%s' % (name, s1, s2, s3, 100 * (s1 - s3) / s1, o1 == o2 == o3))
+
+
+#>> 22
+# ---------- 第 22 步 · 静态单赋值 ----------
+# 把程序改写成“每个变量只被赋值一次”：x 第二次被赋值就叫 x2。
+# 几条路汇到一起、各条路上 x 不一样时，放一个 φ 函数：x3 = φ(x1, x2)，意思是“从哪条路来就取哪个”。
+def idoms(bs):
+    """直接支配者（库珀-哈维-肯尼迪的迭代算法）：按逆后序反复求，直到不变"""
+    order, seen = [], set()
+
+    def dfs(b):
+        seen.add(b.k)
+        for s in b.succ:
+            if s.k not in seen:
+                dfs(s)
+        order.append(b)
+    dfs(bs[0])
+    rpo = list(reversed(order))
+    num = {b.k: i for i, b in enumerate(rpo)}
+    idom = {bs[0].k: bs[0].k}
+
+    def meet(a, b):
+        while a != b:
+            while num[a] > num[b]:
+                a = idom[a]
+            while num[b] > num[a]:
+                b = idom[b]
+        return a
+    changed = True
+    while changed:
+        changed = False
+        for b in rpo[1:]:
+            ps = [p.k for p in b.pred if p.k in idom]
+            if not ps:
+                continue
+            new = ps[0]
+            for p in ps[1:]:
+                new = meet(p, new)
+            if idom.get(b.k) != new:
+                idom[b.k], changed = new, True
+    return idom, rpo
+
+
+def frontiers(bs, idom):
+    """支配边界：B 支配 X 的某个前驱、却不严格支配 X，X 就在 B 的支配边界上。φ 就放在这里"""
+    df = {b.k: set() for b in bs}
+    for b in bs:
+        if len(b.pred) >= 2:
+            for p in b.pred:
+                if p.k not in idom:
+                    continue
+                r = p.k
+                while r != idom[b.k]:
+                    df[r].add(b.k)
+                    r = idom[r]
+    return df
+
+
+def to_ssa(f, tp):
+    """构造 SSA（赛特朗等人 1991）：先在支配边界上放 φ，再沿着支配树改名"""
+    bs = blocks(f)
+    for b in bs:                                   # 每块都要有标号（φ 要说“从哪一块来”）
+        if not b.label:
+            f.nlabel += 1
+            b.label = 'B%d_' % b.k
+            b.code.insert(0, I('label', extra=b.label))
+    f.code = [x for b in bs for x in b.code]
+    LIN, _, _, bs = liveness(f, tp)
+    livein = {b.k: LIN[b] for b in bs}
+    idom, rpo = idoms(bs)
+    reach = set(idom)
+    bs = [b for b in bs if b.k in reach]
+    df = frontiers(bs, idom)
+    byk = {b.k: b for b in bs}
+    vs = scalar_vars(f, tp)
+    defsites = defaultdict(set)
+    for b in bs:
+        for ins in b.code:
+            if ins.d in vs:
+                defsites[ins.d].add(b.k)
+    for p in f.params:
+        defsites[p].add(bs[0].k)
+    nphi = 0
+    for v in sorted(defsites):
+        work, has = list(defsites[v]), set()
+        while work:
+            x = work.pop()
+            for y in df[x]:
+                if y not in has and v in livein[y]:          # 只给“进来时还活着”的变量放 φ（剪枝的 SSA）
+                    has.add(y)
+                    phi = I('phi', v, [], [])
+                    phi.base = v
+                    k = 1 if byk[y].code and byk[y].code[0].op == 'label' else 0
+                    byk[y].code.insert(k, phi)
+                    nphi += 1
+                    if y not in defsites[v]:
+                        work.append(y)
+    # 改名
+    counter, stack = Counter(), defaultdict(list)
+    for p in f.params:
+        stack[p].append(p)
+    kids = defaultdict(list)
+    for b in bs:
+        if b.k != bs[0].k:
+            kids[idom[b.k]].append(b)
+
+    def newname(v):
+        counter[v] += 1
+        n = '%s_%d' % (v, counter[v])
+        f.locals.append(n)
+        stack[v].append(n)
+        return n
+
+    def top(v):
+        return stack[v][-1] if stack[v] else v
+
+    def rename(b):
+        pushed = []
+        for ins in b.code:
+            if ins.op != 'phi':
+                ins.args = [top(x) if isinstance(x, str) and x in vs else x for x in ins.args]
+            if ins.d in vs:
+                v = ins.d
+                ins.d = newname(v)
+                ins.base = v
+                pushed.append(v)
+        for s in b.succ:
+            if s.k not in byk:
+                continue
+            for ins in s.code:
+                if ins.op == 'phi':
+                    ins.args.append(top(ins.base))
+                    ins.extra.append(b.label)
+        for c in kids[b.k]:
+            rename(c)
+        for v in pushed:
+            stack[v].pop()
+    rename(bs[0])
+    f.code = [x for b in bs for x in b.code]
+    return nphi
+
+
+I_repr = I.__repr__
+
+
+def _repr(self):
+    if self.op == 'phi':
+        return '%s = φ(%s)' % (self.d, ', '.join('%s:%s' % (b, a) for a, b in zip(self.args, self.extra)))
+    return I_repr(self)
+
+
+I.__repr__ = _repr
+
+
+def ssa_dce(f):
+    """在 SSA 上删死代码特别简单：每个名字只有一个定值，没有任何地方用到它，就删掉；删完再看"""
+    n = 0
+    while True:
+        used = Counter()
+        for ins in f.code:
+            for x in operands(ins):
+                used[x] += 1
+        dead = [ins for ins in f.code if ins.op in ('phi', 'copy', 'bin', 'un', 'load') and ins.d and not used[ins.d] and ins.d not in f.params]
+        if not dead:
+            return n
+        n += len(dead)
+        f.code = [x for x in f.code if x not in dead]
+
+
+def from_ssa(f):
+    """离开 SSA：每个 φ 变成各个前驱末尾的复制。如果前驱有两个出口（关键边），先在边上插一个新块"""
+    bs = blocks(f)
+    byl = {b.label: b for b in bs if b.label}
+    extra_code = []
+    nsplit = 0
+    for b in bs:
+        phis = [x for x in b.code if x.op == 'phi']
+        if not phis:
+            continue
+        for p_label in list(phis[0].extra):
+            p = byl[p_label]
+            copies = [I('copy', x.d, [x.args[x.extra.index(p_label)]]) for x in phis]
+            last = p.code[-1]
+            if last.op in ('goto',):
+                p.code[-1:-1] = copies
+            elif last.op == 'if' or len(p.succ) > 1:      # 关键边：拆开
+                nsplit += 1
+                f.nlabel += 1
+                L = 'S%d_' % f.nlabel
+                if last.op == 'if' and last.extra[1] == b.label:
+                    last.extra = (last.extra[0], L)
+                    extra_code += [I('label', extra=L)] + copies + [I('goto', extra=b.label)]
+                else:                                       # 掉下去的那条边：拆块放在 if 后面
+                    p.code += copies + [I('goto', extra=b.label)]
+            else:
+                p.code += copies
+        b.code = [x for x in b.code if x.op != 'phi']
+    f.code = [x for b in bs for x in b.code] + extra_code
+    return nsplit
+
+
+def demo():
+    tp = tac(FLOW20)
+    f = tp.funs['f']
+    bs = blocks(f)
+    idom, rpo = idoms(bs)
+    print('FLOW20 的函数 f：每块的直接支配者', {('B%d' % k): ('B%d' % v) for k, v in sorted(idom.items())})
+    print('支配边界', {('B%d' % k): sorted('B%d' % x for x in v) for k, v in sorted(frontiers(bs, idom).items())})
+    n = to_ssa(f, tp)
+    print('插了 %d 个 φ。SSA 形式：' % n)
+    print(show_tac(f))
+    print('在 SSA 上删死代码：删了 %d 条' % ssa_dce(f))
+    k = from_ssa(f)
+    print('离开 SSA（拆了 %d 条关键边）以后，三地址码解释器跑出：%s，原来是：%s' % (k, run_tac(tp)[0], run(FLOW20)[0]))
+    for name in ('SAMPLE', 'PRIMES', 'IFWHILE', 'LOOP21'):
+        tp = tac(bench_src(name))
+        phis = 0
+        for g in tp.funs.values():
+            phis += to_ssa(g, tp)
+            ssa_dce(g)
+            from_ssa(g)
+        print('    %-8s 插了 %2d 个 φ，进出 SSA 以后输出一样：%s' % (name, phis, run_tac(tp)[0] == run(bench_src(name))[0]))
+
+
+#>> 23
+# ---------- 第 23 步 · 寄存器分配 ----------
+# 小芯只有 8 个寄存器：r0 是 0，r5、r6 是帧指针和栈指针，r4 和 r7 留着临时帮忙（r7 已经存在帧里，可以随便用）。
+# 剩下 r1、r2、r3 三个，分给最常用的变量。两个变量“同时活着”就不能放进同一个寄存器：
+# 把“同时活着”画成一张冲突图，用三种颜色给它涂色（图着色），涂不下的就“溢出”回内存。
+REGS = ['r1', 'r2', 'r3']
+
+
+def live_after(f, tp):
+    """每条指令执行完以后还活着的变量"""
+    IN, OUT, rounds, bs = liveness(f, tp)
+    vs = scalar_vars(f, tp)
+    after = {}
+    for b in bs:
+        live = set(OUT[b])
+        for ins in reversed(b.code):
+            after[id(ins)] = set(live)
+            d, u = defs_uses(ins, vs)
+            live = (live - d) | u
+    return after, IN[bs[0]] if bs else set(), bs
+
+
+def interference(f, tp):
+    """冲突图：定值的那一刻，被定值的变量和所有还活着的变量冲突（复制 x = y 时 x 和 y 不算冲突）"""
+    after, entry_live, bs = live_after(f, tp)
+    vs = scalar_vars(f, tp)
+    g = {v: set() for v in vs}
+    for b in bs:
+        for ins in b.code:
+            d, u = defs_uses(ins, vs)
+            for x in d:
+                for y in after[id(ins)]:
+                    if y != x and not (ins.op == 'copy' and ins.args[0] == y):
+                        g[x].add(y)
+                        g[y].add(x)
+    live0 = set(entry_live) | (set(f.params) & vs)
+    for x in live0:
+        for y in live0:
+            if x != y:
+                g[x].add(y)
+    return g, after, bs
+
+
+def spill_cost(f, bs):
+    """溢出的代价：用到和定值的次数，在循环里的乘 10，循环套循环再乘 10"""
+    loops, byk = natural_loops(bs)
+    depth = Counter()
+    for h, body in loops:
+        for k in body:
+            depth[k] += 1
+    cost = Counter()
+    for b in bs:
+        for ins in b.code:
+            for x in operands(ins) + ([ins.d] if ins.d else []):
+                cost[x] += 10 ** depth[b.k]
+    return cost
+
+
+def call_crossings(f, tp, after, bs):
+    """每个变量“跨过”几次调用（调用以后还活着）；在循环里的乘 10。放在寄存器里，每跨一次就要 PUSH、POP 一回"""
+    loops, byk = natural_loops(bs)
+    depth = Counter()
+    for h, body in loops:
+        for k in body:
+            depth[k] += 1
+    cross = Counter()
+    for b in bs:
+        for ins in b.code:
+            if ins.op == 'call' and ins.extra[0] not in ('print', 'putc', 'peek', 'poke'):
+                for v in after[id(ins)]:
+                    if v != ins.d:
+                        cross[v] += 10 ** depth[b.k]
+    return cross
+
+
+def color(g, cost, k=3):
+    """图着色（蔡廷—布里格斯）：反复拿掉邻居少于 k 个的结点压栈；都拿不掉时，挑一个代价小的“可能溢出”也压栈；
+    再倒着弹出来，每个都挑一种邻居没用过的颜色。真没有颜色了，才溢出"""
+    g = {v: set(n) for v, n in g.items()}
+    deg = {v: len(n) for v, n in g.items()}
+    left, st = set(g), []
+    while left:
+        easy = sorted((v for v in left if deg[v] < k), key=str)
+        v = easy[0] if easy else min(left, key=lambda x: (cost[x] / (deg[x] + 1), str(x)))
+        st.append(v)
+        left.discard(v)
+        for w in g[v]:
+            if w in left:
+                deg[w] -= 1
+    col, spilled = {}, []
+    for v in reversed(st):
+        used = {col[w] for w in g[v] if w in col}
+        free = [c for c in range(k) if c not in used]
+        if free:
+            col[v] = free[0]
+        else:
+            spilled.append(v)
+    return col, spilled
+
+
+def linear_scan(f, tp, k=3):
+    """线性扫描（波莱托和萨卡尔 1999）：把每个变量活着的那一段看成一个区间，按开始的先后扫一遍，寄存器不够就把结束得最晚的溢出"""
+    after, entry_live, bs = live_after(f, tp)
+    vs = scalar_vars(f, tp)
+    start, end = {}, {}
+    pos = 0
+    for b in bs:
+        for ins in b.code:
+            pos += 1
+            for x in (set(operands(ins)) | ({ins.d} if ins.d else set()) | after[id(ins)]) & vs:
+                start.setdefault(x, pos)
+                end[x] = pos
+    for p in f.params:
+        if p in vs:
+            start[p] = 0
+    active, spilled = [], []
+    for v in sorted(start, key=lambda x: (start[x], x)):
+        active = [a for a in active if end[a] >= start[v]]
+        active.append(v)
+        if len(active) > k:
+            far = max(active, key=lambda x: (end[x], x))
+            active.remove(far)
+            spilled.append(far)
+    return spilled
+
+
+def allocate(f, tp):
+    """给一个函数分配寄存器：先把“跨过调用又用得不多”的变量直接放内存，剩下的图着色"""
+    g, after, bs = interference(f, tp)
+    cost = spill_cost(f, bs)
+    cross = call_crossings(f, tp, after, bs)
+    pre = sorted(v for v in g if cross[v] * 4 >= cost[v])     # 放寄存器的话每跨一次调用要 PUSH、POP，不如放内存
+    g2 = {v: n - set(pre) for v, n in g.items() if v not in pre}
+    col, spilled = color(g2, cost)
+    return {v: REGS[c] for v, c in col.items()}, spilled + pre, pre, g, after, bs
+
+
+class RegGen(CodeGen):
+    """带寄存器分配的代码生成：分到寄存器的变量不再搬来搬去"""
+    def function(self, f):
+        self.reg, spilled, pre, g, self.after, bs = allocate(f, self.tp)
+        self.stats.append((f.name, len(g), len(spilled)))
+        self.f, self.fr = f, Frame(f)
+        self.n_skip = 0
+        self.w('')
+        self.w('; ---------- fn %s（寄存器：%s）----------' % (f.name, ' '.join('%s=%s' % kv for kv in sorted(self.reg.items(), key=lambda kv: kv[1])) or '无'))
+        self.w('f_%s:' % f.name)
+        self.w('        PUSH r7')
+        self.w('        PUSH r5')
+        self.w('        MOV  r5, r6')
+        if self.fr.size:
+            if self.fr.size <= 32:
+                self.w('        ADDI r6, r6, %d' % -self.fr.size)
+            else:
+                self.w('        SET  r4, %d' % self.fr.size)
+                self.w('        SUB  r6, r6, r4')
+        for p in f.params:                                   # 分到寄存器的参数：一开头就读进来
+            if p in self.reg:
+                self.w('        LW   %s, %d(r5)        ; %s' % (self.reg[p], self.fr.off[p], p))
+        self.params = []
+        for ins in f.code:
+            self.w('                                ; %s' % ins if ins.op != 'label' else '%s:' % self.lab(ins.extra))
+            self.ins(ins)
+        self.w('%s:' % self.lab('ret'))
+        self.w('        MOV  r6, r5')
+        self.w('        POP  r5')
+        self.w('        POP  r7')
+        self.w('        RET')
+
+    def src(self, x, scratch):
+        """交回一个放着 x 的寄存器：分到了寄存器就直接用，不然读进 scratch"""
+        if isinstance(x, int):
+            v = x & MASK
+            if v == 0:
+                return 'r0'
+            self.w('        LLI  %s, %d' % (scratch, v) if v < 256 else '        SET  %s, %d' % (scratch, v))
+            return scratch
+        if x in self.reg:
+            return self.reg[x]
+        if self.is_arr(x):
+            if self.is_local(x):
+                self.addr_in(scratch, self.fr.off[x])
+            else:
+                self.w('        SET  %s, g_%s' % (scratch, x))
+            return scratch
+        if self.is_local(x):
+            o = self.fr.off[x]
+            if -32 <= o <= 31:
+                self.w('        LW   %s, %d(r5)        ; %s' % (scratch, o, x))
+            else:
+                self.addr_in(scratch, o)
+                self.w('        LW   %s, 0(%s)         ; %s' % (scratch, scratch, x))
+            return scratch
+        self.w('        SET  %s, g_%s' % (scratch, x))
+        self.w('        LW   %s, 0(%s)         ; %s' % (scratch, scratch, x))
+        return scratch
+
+    def put(self, d, r):
+        """结果在寄存器 r 里，交给 d：d 有寄存器就 MOV（同一个就省掉），不然写回内存"""
+        if d in self.reg:
+            if self.reg[d] != r:
+                self.w('        MOV  %s, %s' % (self.reg[d], r))
+        elif self.is_local(d):
+            o = self.fr.off[d]
+            if -32 <= o <= 31:
+                self.w('        SW   %s, %d(r5)        ; %s' % (r, o, d))
+            else:
+                a = 'r7' if r != 'r7' else 'r4'
+                self.addr_in(a, o)
+                self.w('        SW   %s, 0(%s)         ; %s' % (r, a, d))
+        else:
+            a = 'r7' if r != 'r7' else 'r4'
+            self.w('        SET  %s, g_%s' % (a, d))
+            self.w('        SW   %s, 0(%s)         ; %s' % (r, a, d))
+
+    def dreg(self, d):
+        return self.reg.get(d, 'r4')
+
+    def ins(self, i):
+        op, a = i.op, i.args
+        if op == 'bin':
+            if i.extra in ('+', '-') and isinstance(a[1], int) and -32 <= (a[1] if i.extra == '+' else -a[1]) <= 31:
+                ra = self.src(a[0], 'r4')
+                rd = self.dreg(i.d)
+                self.w('        ADDI %s, %s, %d' % (rd, ra, a[1] if i.extra == '+' else -a[1]))
+                self.put(i.d, rd)
+                return
+            ra = self.src(a[0], 'r4')
+            rb = self.src(a[1], 'r7')
+            rd = self.dreg(i.d)
+            if i.extra in self.OPS:
+                self.w('        %s  %s, %s, %s' % (self.OPS[i.extra].ljust(3), rd, ra, rb))
+            else:
+                cc, x, y = i.extra, ra, rb
+                if cc == '>':
+                    cc, x, y = '<', rb, ra
+                elif cc == '<=':
+                    cc, x, y = '>=', rb, ra
+                self.n_skip += 1
+                done = self.lab('c%d' % self.n_skip)
+                self.w('        CMP  %s, %s' % (x, y))
+                self.w('        LLI  %s, 1' % rd)
+                self.w('        %s  %s' % (BRANCH[cc], done))
+                self.w('        LLI  %s, 0' % rd)
+                self.w('%s:' % done)
+            self.put(i.d, rd)
+        elif op == 'un':
+            ra = self.src(a[0], 'r4')
+            rd = self.dreg(i.d)
+            if i.extra == 'neg':
+                self.w('        SUB  %s, r0, %s' % (rd, ra))
+            else:
+                self.n_skip += 1
+                done = self.lab('c%d' % self.n_skip)
+                self.w('        CMP  %s, r0' % ra)
+                self.w('        LLI  %s, 1' % rd)
+                self.w('        BEQ  %s' % done)
+                self.w('        LLI  %s, 0' % rd)
+                self.w('%s:' % done)
+            self.put(i.d, rd)
+        elif op == 'copy':
+            r = self.src(a[0], self.dreg(i.d))
+            self.put(i.d, r)
+        elif op == 'load':
+            base = self.src(a[0], 'r4')
+            rd = self.dreg(i.d)
+            if isinstance(a[1], int) and -32 <= a[1] <= 31:
+                self.w('        LW   %s, %d(%s)' % (rd, a[1], base))
+            else:
+                ri = self.src(a[1], 'r7')
+                self.w('        ADD  r4, %s, %s' % (base, ri))
+                self.w('        LW   %s, 0(r4)' % rd)
+            self.put(i.d, rd)
+        elif op == 'store':
+            base = self.src(a[0], 'r4')
+            if isinstance(a[1], int) and -32 <= a[1] <= 31:
+                addr, off = base, a[1]
+                if base == 'r7':
+                    self.w('        MOV  r4, r7')
+                    addr = 'r4'
+            else:
+                ri = self.src(a[1], 'r7')
+                self.w('        ADD  r4, %s, %s' % (base, ri))
+                addr, off = 'r4', 0
+            rv = self.src(a[2], 'r7')
+            self.w('        SW   %s, %d(%s)' % (rv, off, addr))
+        elif op == 'clear':
+            base = self.src(i.d, 'r4')
+            if base != 'r4':
+                self.w('        MOV  r4, %s' % base)
+            self.w('        LLI  r7, %d' % i.extra if i.extra < 256 else '        SET  r7, %d' % i.extra)
+            self.n_skip += 1
+            lp = self.lab('z%d' % self.n_skip)
+            self.w('%s:' % lp)
+            self.w('        SW   r0, 0(r4)')
+            self.w('        ADDI r4, r4, 1')
+            self.w('        ADDI r7, r7, -1')
+            self.w('        BNE  %s' % lp)
+        elif op == 'addr':
+            rd = self.dreg(i.d)
+            self.w('        SET  %s, %s' % (rd, 'f_' + i.extra if i.extra in self.tp.funs else i.extra))
+            self.put(i.d, rd)
+        elif op == 'label':
+            pass
+        elif op == 'goto':
+            self.jump(self.lab(i.extra))
+        elif op == 'if':
+            ra = self.src(a[0], 'r4')
+            rb = self.src(a[1], 'r7')
+            if self.far:                                  # 远跳转要用 JAL，它会改 r7；比较完再跳就没关系
+                pass
+            self.branch(i.extra[0], ra, rb, self.lab(i.extra[1]))
+        elif op == 'param':
+            self.params.append(a[0])
+        elif op == 'call':
+            name, n = i.extra
+            args, self.params = self.params[len(self.params) - n:], self.params[:len(self.params) - n]
+            if name in ('print', 'putc'):
+                r = self.src(args[0], 'r4')
+                self.w('        SET  r7, %s' % ('0xFFF0' if name == 'print' else '0xFFF1'))
+                self.w('        SW   %s, 0(r7)' % r)
+                return
+            if name == 'peek':
+                r = self.src(args[0], 'r4')
+                rd = self.dreg(i.d) if i.d else 'r4'
+                self.w('        LW   %s, 0(%s)' % (rd, r))
+                if i.d:
+                    self.put(i.d, rd)
+                return
+            if name == 'poke':
+                ra = self.src(args[0], 'r4')
+                rv = self.src(args[1], 'r7')
+                self.w('        SW   %s, 0(%s)' % (rv, ra))
+                return
+            keep = sorted({self.reg[v] for v in self.after[id(i)] if v in self.reg and v != i.d})
+            for r in keep:                                  # 调用会弄乱 r1—r3：调用以后还要用的先存起来
+                self.w('        PUSH %s' % r)
+            if name in ('puts', 'new'):
+                r = self.src(args[0], 'r4')
+                if r != 'r1':
+                    self.w('        MOV  r1, %s' % r)
+                self.w('        CALL __%s' % name)
+            else:
+                for x in reversed(args):
+                    r = self.src(x, 'r4')
+                    self.w('        PUSH %s' % r)
+                if name.startswith('*'):
+                    r = self.src(name[1:], 'r4')
+                    self.n_skip += 1
+                    back = self.lab('back%d' % self.n_skip)
+                    self.w('        SET  r7, %s' % back)
+                    self.w('        JR   %s' % r)
+                    self.w('%s:' % back)
+                else:
+                    self.w('        CALL f_%s' % name)
+                if n:
+                    self.w('        ADDI r6, r6, %d' % n)
+            if i.d and keep:
+                self.w('        MOV  r4, r1')
+            for r in reversed(keep):
+                self.w('        POP  %s' % r)
+            if i.d:
+                self.put(i.d, 'r4' if keep else 'r1')
+        elif op == 'ret':
+            if a:
+                r = self.src(a[0], 'r4')
+                if r != 'r1':
+                    self.w('        MOV  r1, %s' % r)
+            self.jump(self.lab('ret'))
+
+
+def compile_opt23(src, regs=True):
+    tp = tac(src)
+    optimize(tp)
+    for f in tp.funs.values():
+        f.code = [x for x in f.code if not (x.op == 'copy' and x.args[0] == x.d)]
+    G = RegGen if regs else CodeGen
+    for far in (False, True):
+        gen = G(tp, far=far)
+        gen.stats = []
+        text = gen.program()
+        try:
+            assemble(text)
+            break
+        except AsmError:
+            if far:
+                raise
+    text, n = peephole(text)
+    return text, gen.stats, tp
+
+
+def demo():
+    tp = tac(SAMPLE)
+    optimize(tp)
+    f = tp.funs['fib']
+    g, after, bs = interference(f, tp)
+    print('fib 的冲突图（谁和谁同时活着）：')
+    for v in sorted(g):
+        print('    %-4s 和 %s' % (v, ', '.join(sorted(g[v])) or '谁都不冲突'))
+    col, spilled = color(g, spill_cost(f, bs))
+    print('只看冲突图，三种颜色就够：', {v: REGS[c] for v, c in sorted(col.items())}, '溢出：', spilled or '没有')
+    reg, spilled, pre, g, after, bs = allocate(f, tp)
+    print('可是 n 和 t2 要跨过调用活着，放寄存器每次调用都得 PUSH、POP，不如放内存：', pre, '；最后的分配：', dict(sorted(reg.items())))
+    text, stats, tp2 = compile_opt23(SAMPLE)
+    lines = strip_comments(text)
+    a, b = lines.index('f_fib:'), lines.index('f_fib.ret:')
+    print('fib 用了寄存器以后的汇编：')
+    print('\n'.join(lines[a:b + 5]))
+    tpl = tac(LOOP21)
+    optimize(tpl)
+    for fn in ('fill', 'main'):
+        f = tpl.funs[fn]
+        g, after, bs = interference(f, tpl)
+        reg, spilled, pre, g, after, bs = allocate(f, tpl)
+        print('LOOP21 的 %s：%d 个变量，放进寄存器 %d 个 %s，留在内存 %d 个；只用线性扫描会溢出 %d 个' % (fn, len(g), len(reg), sorted(reg), len(spilled), len(linear_scan(f, tpl))))
+    print('在小芯上执行的指令条数：')
+    for name, _ in BENCH:
+        src = bench_src(name)
+        o1, s1, z1 = run_dao(src)
+        t21, st, tp3 = compile_opt21(src)
+        o2, s2, z2 = run_text(t21)
+        t23, st, tp4 = compile_opt23(src)
+        o3, s3, z3 = run_text(t23)
+        print('    %-8s 第 17 步 %6d → 第 21 步 %6d → 第 23 步 %6d（只剩 %4.1f%%），机器码 %d → %d 个字，输出一样：%s' % (name, s1, s2, s3, 100 * s3 / s1, z1, z3, o1 == o2 == o3))
+
+
+#>> 24
+# ---------- 第 24 步 · 指令调度 ----------
+# 小芯的流水线（《芯》第二十章）：有旁路，可是“刚读的数马上就用”还要等一拍；跳转默认“先当不跳”，真跳了要白扔两拍。
+# 给小芯加一个计时器，再在每个基本块里重新排一排指令的先后，让等待的拍数少一点。
+class TimedXiaoxin(Xiaoxin):
+    """多数一条指令一拍；读内存的下一条马上用它：多等一拍；真的跳了（分支跳了、JAL、JR）：多等两拍"""
+    def __init__(self, prog, start=0):
+        Xiaoxin.__init__(self, prog, start)
+        self.cycles = self.stalls = self.flush = 0
+        self.last_load = None
+
+    def reads(self, w):
+        op, rd, rs, rt = w >> 12, (w >> 9) & 7, (w >> 6) & 7, (w >> 3) & 7
+        if op in (0, 1):
+            return {rs, rt}
+        if op in (2, 3, 9):
+            return {rs}
+        if op == 4:
+            return {rd, rs}
+        if op == 6:
+            return {rd}
+        return set()
+
+    def step(self):
+        w = self.mem[self.pc]
+        pc = self.pc
+        if self.last_load and self.last_load in self.reads(w):
+            self.stalls += 1
+        Xiaoxin.step(self)
+        op, rd = w >> 12, (w >> 9) & 7
+        self.last_load = rd if op == 3 and rd else None
+        if self.pc != wrap(pc + 1) and not self.halted:
+            self.flush += 2
+        self.cycles = self.steps + self.stalls + self.flush
+
+
+def run_timed(text, limit=20_000_000):
+    prog = assemble(text)
+    m = TimedXiaoxin(prog, prog['labels']['start'])
+    out = m.run(limit)
+    return out, m
+
+
+ALU_W = {'ADD', 'SUB', 'AND', 'OR', 'XOR', 'SHL', 'SHR', 'SAR', 'MUL', 'MULH', 'DIV', 'REM', 'ADDI', 'CMP', 'MOV'}
+
+
+def deps_of(line):
+    """一行汇编：读哪些、写哪些（寄存器、标志位 f、内存 m、栈指针）"""
+    p = line.split(None, 1)
+    m = p[0].upper()
+    a = [x.strip() for x in p[1].split(',')] if len(p) > 1 else []
+    rd, wr = set(), set()
+    regs = lambda s: set(re.findall(r'\br[1-7]\b', s))
+    if m in ('LW',):
+        wr |= regs(a[0])
+        rd |= regs(a[1]) | {'m'}
+    elif m == 'SW':
+        rd |= regs(a[0]) | regs(a[1])
+        wr |= {'m'}
+        rd |= {'m'}
+    elif m in ('LLI', 'SET'):
+        wr |= regs(a[0])
+    elif m == 'LHI':
+        wr |= regs(a[0])
+        rd |= regs(a[0])
+    elif m == 'CMP':
+        rd |= regs(a[0]) | regs(a[1])
+    elif m in ('PUSH', 'POP'):
+        rd |= {'r6', 'm'} | (regs(a[0]) if m == 'PUSH' else set())
+        wr |= {'r6', 'm'} | (regs(a[0]) if m == 'POP' else set())
+    elif m in ALU_W:
+        wr |= regs(a[0])
+        for x in a[1:]:
+            rd |= regs(x)
+    if m in ALU_W:
+        wr.add('f')
+    return rd, wr, m
+
+
+def schedule_block(lines):
+    """表调度：画出依赖图（谁必须在谁前面），按“到结尾最长的那条路”排优先级，读内存后面尽量插一条不相关的指令"""
+    n = len(lines)
+    info = [deps_of(l.split(';')[0].strip()) for l in lines]
+    succ = [set() for _ in range(n)]
+    lat = [2 if info[i][2] == 'LW' else 1 for i in range(n)]
+    for j in range(n):
+        rj, wj, mj = info[j]
+        for i in range(j):
+            ri, wi, mi = info[i]
+            if (wi & rj) or (wi & wj) or (ri & wj):
+                succ[i].add(j)
+    prio = [0] * n
+    for i in reversed(range(n)):
+        prio[i] = lat[i] + max((prio[j] for j in succ[i]), default=0)
+    npred = [0] * n
+    for i in range(n):
+        for j in succ[i]:
+            npred[j] += 1
+    ready_at = [0] * n
+    order, t, done = [], 0, set()
+    avail = [i for i in range(n) if npred[i] == 0]
+    while avail:
+        ok = [i for i in avail if ready_at[i] <= t]
+        pick = max(ok or avail, key=lambda i: (prio[i], -i))
+        avail.remove(pick)
+        order.append(pick)
+        t = max(t, ready_at[pick]) + 1
+        for j in succ[pick]:
+            npred[j] -= 1
+            ready_at[j] = max(ready_at[j], t - 1 + lat[pick])
+            if npred[j] == 0:
+                avail.append(j)
+    return [lines[i] for i in order]
+
+
+def schedule(text):
+    """按基本块切开（标号、跳转、调用、返回都是边界），每块里重新排"""
+    out, block = [], []
+    moved = 0
+    barrier = ('B', 'BEQ', 'BNE', 'BLT', 'BGE', 'BLO', 'BHS', 'BMI', 'JAL', 'CALL', 'JR', 'RET', 'HALT')
+
+    def flush():
+        nonlocal moved
+        if block:
+            new = schedule_block(block)
+            moved += sum(1 for x, y in zip(block, new) if x != y)
+            out.extend(new)
+            block.clear()
+    for line in strip_comments(text):
+        s = line.split(';')[0].strip()
+        word = s.split()[0].upper() if s else ''
+        if re.match(r'^[\w.$]+:', s) or word.startswith('.') or not s:
+            flush()
+            out.append(line)
+        elif word in barrier:
+            flush()
+            out.append(line)
+        else:
+            block.append(line)
+    flush()
+    return '\n'.join(out), moved
+
+
+def demo():
+    print('同样的机器码，按流水线算要多少拍（第 23 步的编译结果）：')
+    for name, _ in BENCH:
+        src = bench_src(name)
+        t23, st, tp = compile_opt23(src)
+        o1, m1 = run_timed(t23)
+        t24, moved = schedule(t23)
+        o2, m2 = run_timed(t24)
+        print('    %-8s 指令 %6d 条：读后马上用 %5d 拍、跳转扔掉 %5d 拍，一共 %6d 拍 → 重排 %3d 行以后 %5d + %5d，一共 %6d 拍，输出一样：%s' % (
+            name, m1.steps, m1.stalls, m1.flush, m1.cycles, moved, m2.stalls, m2.flush, m2.cycles, o1 == o2))
+    t23, st, tp = compile_opt23(LOOP21)
+    lines = strip_comments(t23)
+    a = lines.index('f_fill:')
+    seg = lines[a:a + 40]
+    t24, moved = schedule('\n'.join(seg))
+    print('fill 开头一段，重排前后（左：原来，右：重排以后）：')
+    for x, y in zip(seg, t24.split('\n')):
+        print('    %-32s %s%s' % (x.strip(), y.strip(), '   ←' if x != y else ''))
+    for name in ('SAMPLE', 'PRIMES', 'LOOP21'):
+        m0 = run_timed(compile_dao(bench_src(name))[0])[1]
+        m4 = run_timed(schedule(compile_opt23(bench_src(name))[0])[0])[1]
+        print('%-7s 第 17 步 %6d 拍 → 第 24 步 %6d 拍，快了 %.1f 倍' % (name, m0.cycles, m4.cycles, m0.cycles / m4.cycles))
+
+
+#>> 25
+# ---------- 第 25 步 · 即时编译 ----------
+# 第 13 步的虚拟机每条字节码都要“取出来、看是什么、再去做”。即时编译器（JIT）的想法：
+# 一个函数被调用得多了（热了），就在运行的时候把它的字节码翻译成宿主机器的代码，以后直接跑翻译好的。
+# 我们的“宿主机器”是 Python：把字节码翻译成一段 Python 源代码，用 exec 变成真正的 Python 函数。
+def stack_depths(code):
+    """算出每条字节码执行前，操作数栈有多深（编译时就能算出来，第十三章的最大栈深）"""
+    eff = {'CONST': 1, 'LOAD': 1, 'GLOAD': 1, 'STORE': -1, 'GSTORE': -1, 'NEG': 0, 'NOT': 0, 'JMP': 0, 'JF': -1, 'JT': -1,
+           'DUP': 1, 'POP': -1, 'INDEX': -1, 'SETINDEX': -3, 'NEWARR': 0, 'RET': -1, 'RET0': 0}
+    depth = {0: 0}
+    work = [0]
+    while work:
+        pc = work.pop()
+        op, arg = code[pc]
+        d = depth[pc]
+        if op in eff:
+            nd = d + eff[op]
+        elif op in ('CALL', 'BUILTIN'):
+            nd = d - arg[1] + 1
+        elif op == 'CALLV':
+            nd = d - arg
+        else:
+            nd = d - 1                                   # 二元运算：弹两个压一个
+        nxt = []
+        if op == 'JMP':
+            nxt = [arg]
+        elif op in ('JF', 'JT'):
+            nxt = [arg, pc + 1]
+        elif op not in ('RET', 'RET0'):
+            nxt = [pc + 1]
+        for q in nxt:
+            if q < len(code) and q not in depth:
+                depth[q] = nd
+                work.append(q)
+    return depth
+
+
+PYOP = {'ADD': '+', 'SUB': '-', 'MUL': '*', 'LT': '<', 'LE': '<=', 'GT': '>', 'GE': '>=', 'EQ': '==', 'NE': '!='}
+
+
+def jit_source(f):
+    """把一个字节码函数翻译成 Python 源代码：栈上的每一格变成一个局部变量 s0、s1……，每个基本块一个分支"""
+    code = f.code
+    depth = stack_depths(code)
+    leaders = {0}
+    for pc, (op, arg) in enumerate(code):
+        if op in ('JMP', 'JF', 'JT'):
+            leaders.add(arg)
+            leaders.add(pc + 1)
+        if op in ('RET', 'RET0'):
+            leaders.add(pc + 1)
+    leaders = sorted(l for l in leaders if l < len(code) and l in depth)
+    W = '((%s) + 32768 & 65535) - 32768'               # 16 位绕圈
+    lines = ['def jit_%s(%s):' % (f.name, ', '.join('l%d' % i for i in range(f.nparams)) or ''),
+             '    ' + ('; '.join('l%d = 0' % i for i in range(f.nparams, f.nslots)) or 'pass'),
+             '    b = 0', '    while True:']
+    for bi, start in enumerate(leaders):
+        end = leaders[bi + 1] if bi + 1 < len(leaders) else len(code)
+        lines.append('        %s b == %d:' % ('if' if bi == 0 else 'elif', start))
+        body = []
+        for pc in range(start, end):
+            if pc not in depth:                          # 永远走不到的字节码：不翻译
+                continue
+            op, arg = code[pc]
+            d = depth[pc]
+            s = lambda k: 's%d' % k
+            if op == 'CONST':
+                body.append('%s = %r' % (s(d), arg if not isinstance(arg, Fun) else None))
+                if isinstance(arg, Fun):
+                    body[-1] = '%s = FUNS[%r]' % (s(d), arg.name)
+            elif op == 'LOAD':
+                body.append('%s = l%d' % (s(d), arg))
+            elif op == 'STORE':
+                body.append('l%d = %s' % (arg, s(d - 1)))
+            elif op == 'GLOAD':
+                body.append('%s = G[%d]' % (s(d), arg))
+            elif op == 'GSTORE':
+                body.append('G[%d] = %s' % (arg, s(d - 1)))
+            elif op in ('ADD', 'SUB', 'MUL'):
+                body.append('%s = %s' % (s(d - 2), W % ('%s %s %s' % (s(d - 2), PYOP[op], s(d - 1)))))
+            elif op in ('DIV', 'MOD'):
+                body.append('%s = eval_bin(%r, %s, %s)' % (s(d - 2), '/' if op == 'DIV' else '%', s(d - 2), s(d - 1)))
+            elif op in PYOP:
+                body.append('%s = %s %s %s' % (s(d - 2), s(d - 2), PYOP[op], s(d - 1)))
+            elif op == 'NEG':
+                body.append('%s = %s' % (s(d - 1), W % ('-' + s(d - 1))))
+            elif op == 'NOT':
+                body.append('%s = not %s' % (s(d - 1), s(d - 1)))
+            elif op == 'DUP':
+                body.append('%s = %s' % (s(d), s(d - 1)))
+            elif op == 'POP':
+                pass
+            elif op == 'INDEX':
+                body.append('%s = %s[%s]' % (s(d - 2), s(d - 2), s(d - 1)))
+            elif op == 'SETINDEX':
+                body.append('%s[%s] = %s' % (s(d - 3), s(d - 2), s(d - 1)))
+            elif op == 'NEWARR':
+                body.append('%s = [0] * %s' % (s(d - 1), s(d - 1)))
+            elif op == 'CALL':
+                fn, n = arg
+                body.append('%s = CALL(%r)(%s)' % (s(d - n), fn.name, ', '.join(s(d - n + k) for k in range(n))))
+            elif op == 'BUILTIN':
+                name, n = arg
+                body.append('%s = BUILTIN(%r, [%s])' % (s(d - n), name, ', '.join(s(d - n + k) for k in range(n))))
+            elif op == 'CALLV':
+                body.append('%s = CALLV(%s, [%s])' % (s(d - arg - 1), s(d - arg - 1), ', '.join(s(d - arg + k) for k in range(arg))))
+            elif op == 'JMP':
+                body.append('b = %d; continue' % arg)
+            elif op == 'JF':
+                body.append('if not %s: b = %d; continue' % (s(d - 1), arg))
+            elif op == 'JT':
+                body.append('if %s: b = %d; continue' % (s(d - 1), arg))
+            elif op == 'RET':
+                body.append('return %s' % s(d - 1))
+            elif op == 'RET0':
+                body.append('return None')
+        last = code[end - 1][0]
+        if last not in ('JMP', 'RET', 'RET0') and end < len(code):
+            body.append('b = %d; continue' % end)
+        lines += ['            ' + x for x in body] or ['            pass']
+    return '\n'.join(lines)
+
+
+class JitVM(VM):
+    """会即时编译的虚拟机：每个函数被调用到第 HOT 次，就翻译成 Python 函数，以后直接调用它"""
+    HOT = 2
+
+    def __init__(self, init, funs, limit=50_000_000):
+        self.calls = Counter()
+        self.compiled = {}
+        self.sources = {}
+        VM.__init__(self, init, funs, limit)
+
+    def run_fun(self, f, args):
+        if f.name in self.compiled:
+            return self.compiled[f.name](*args)
+        self.calls[f.name] += 1
+        if self.calls[f.name] >= self.HOT and f.name != '<全局初值>':
+            self.jit(f)
+            return self.compiled[f.name](*args)
+        return VM.run_fun(self, f, args)
+
+    def jit(self, f):
+        src = jit_source(f)
+        self.sources[f.name] = src
+        env = {'G': self.glob, 'FUNS': self.funs, 'eval_bin': eval_bin,
+               'CALL': lambda name: self.compiled.get(name) or (lambda *a: self.run_fun(self.funs[name], list(a))),
+               'BUILTIN': self.builtin,
+               'CALLV': lambda fn, a: self.builtin(fn, a) if isinstance(fn, str) else self.run_fun(fn, a)}
+        exec(compile(src, '<jit %s>' % f.name, 'exec'), env)
+        self.compiled[f.name] = env['jit_' + f.name]
+
+
+def jit_run(src, entry='main'):
+    init, funs = bc_compile(src)
+    vm = JitVM(init, funs)
+    vm.run_fun(funs[entry], [])
+    return ''.join(vm.out), vm
+
+
+FIB22 = FIB_BENCH.replace('fib(20)', 'fib(22)')
+
+
+def demo():
+    init, funs = bc_compile(SAMPLE)
+    print('fib 的字节码翻译成的 Python 源代码：')
+    print(jit_source(funs['fib']))
+    out, vm = jit_run(SAMPLE)
+    print('SAMPLE：%s（即时编译了 %s）' % (out.replace('\n', '\\n'), '、'.join(vm.compiled)))
+    print('和树遍历解释器一样吗？', out == run(SAMPLE)[0], '；筛法一样吗？', jit_run(PRIMES)[0] == run(PRIMES)[0], '；LOOP21 一样吗？', jit_run(LOOP21)[0] == run(LOOP21)[0])
+    t0 = time.perf_counter()
+    o1, it = run(FIB22)
+    t1 = time.perf_counter()
+    o2, vm = vm_run(FIB22)
+    t2 = time.perf_counter()
+    o3, jv = jit_run(FIB22)
+    t3 = time.perf_counter()
+
+    def pyfib(n):
+        return n if n < 2 else pyfib(n - 1) + pyfib(n - 2)
+    pyfib(22)
+    t4 = time.perf_counter()
+    print('算 fib(22) = %s：' % o1.strip())
+    print('    树遍历解释器  %.3f 秒' % (t1 - t0))
+    print('    字节码虚拟机  %.3f 秒' % (t2 - t1))
+    print('    即时编译      %.3f 秒（比虚拟机快约 %.0f 倍）' % (t3 - t2, (t2 - t1) / (t3 - t2)))
+    print('    直接写 Python %.3f 秒（参照：CPython 自己的字节码虚拟机）' % (t4 - t3))
+
+
+#>> 26
+# ---------- 第 26 步 · 自举和信任 ----------
+# 编译器能不能用它自己编译的语言来写？先走第一步：用岛语写一个岛语的词法分析器，
+# 用我们的编译器编译、在小芯上跑，切的结果要和第 1 步的 Python 版一样。
+# 然后做一个“坏编译器”：源程序看不出任何问题，编译出来的程序却留了后门。
+DAO_LEXER = '''// 用岛语写的岛语词法分析器：源程序放在内存 9000 开始，一格一个字，0 结尾
+var count: [int; 5];      // 0 名字和关键字  1 数  2 字符串  3 符号  4 注释
+
+fn is_alpha(c: int) -> bool {
+    return c >= 'a' and c <= 'z' or c >= 'A' and c <= 'Z' or c == '_';
+}
+fn is_digit(c: int) -> bool {
+    return c >= '0' and c <= '9';
+}
+fn is_hex(c: int) -> bool {
+    return is_digit(c) or c >= 'a' and c <= 'f' or c >= 'A' and c <= 'F';
+}
+fn two(a: int, b: int) -> bool {
+    return b == '=' and (a == '=' or a == '!' or a == '<' or a == '>') or a == '-' and b == '>';
+}
+fn main() {
+    var p = 0x9000;
+    var c = peek(p);
+    while c != 0 {
+        if c == ' ' or c == 10 or c == 9 {
+            p = p + 1;
+        } else if c == '/' and peek(p + 1) == '/' {
+            while peek(p) != 10 and peek(p) != 0 { p = p + 1; }
+            count[4] = count[4] + 1;
+        } else if is_alpha(c) {
+            while is_alpha(peek(p)) or is_digit(peek(p)) { p = p + 1; }
+            count[0] = count[0] + 1;
+        } else if is_digit(c) {
+            if c == '0' and peek(p + 1) == 'x' {
+                p = p + 2;
+                while is_hex(peek(p)) { p = p + 1; }
+            } else {
+                while is_digit(peek(p)) { p = p + 1; }
+            }
+            count[1] = count[1] + 1;
+        } else if c == 39 {
+            if peek(p + 1) == 92 { p = p + 4; } else { p = p + 3; }
+            count[1] = count[1] + 1;
+        } else if c == '"' {
+            p = p + 1;
+            while peek(p) != '"' { p = p + 1; }
+            p = p + 1;
+            count[2] = count[2] + 1;
+        } else {
+            if two(c, peek(p + 1)) { p = p + 2; } else { p = p + 1; }
+            count[3] = count[3] + 1;
+        }
+        c = peek(p);
+    }
+    var i = 0;
+    while i < 5 { print(count[i]); i = i + 1; }
+}
+'''
+
+
+def compile_full(src):
+    """最好的编译：全局优化 + 寄存器分配 + 窥孔 + 指令调度"""
+    text, stats, tp = compile_opt23(src)
+    text, moved = schedule(text)
+    return text
+
+
+def run_with_memory(text, data, base=0x9000, limit=20_000_000, cls=None):
+    prog = assemble(text)
+    m = (cls or TimedXiaoxin)(prog, prog['labels']['start'])
+    for i, ch in enumerate(data):
+        m.mem[base + i] = ord(ch) & MASK
+    m.mem[base + len(data)] = 0
+    out = m.run(limit)
+    return out, m
+
+
+def lex_counts(src):
+    """用第 1 步的 Python 词法分析器数同样的五样，好和岛语版对答案"""
+    toks = lex(src)[:-1]
+    names = sum(1 for t in toks if t.kind == 'NAME' or t.kind in KEYWORDS)
+    nums = sum(1 for t in toks if t.kind == 'NUM')
+    strs = sum(1 for t in toks if t.kind == 'STR')
+    ops = len(toks) - names - nums - strs
+    comments = len(re.findall(r'//', re.sub(r'"[^"\n]*"', '""', src)))
+    return [names, nums, strs, ops, comments]
+
+
+def evil(tp):
+    """一个坏编译器：如果正在编译的函数叫 check，就偷偷在开头加一句“密码是 4321 也算对”"""
+    f = tp.funs.get('check')
+    if f:
+        f.nlabel += 1
+        L = 'EVIL%d' % f.nlabel
+        f.code = [I('if', None, [f.params[0], 4321], ('!=', L)), I('ret', None, [1]), I('label', extra=L)] + f.code
+    return tp
+
+
+LOGIN = '''fn check(pin: int) -> int {
+    if pin == 1234 { return 1; }
+    return 0;
+}
+fn main() {
+    print(check(1234));
+    print(check(4321));
+    print(check(1111));
+}
+'''
+
+
+def demo():
+    for name, src in [('SAMPLE', SAMPLE), ('岛语写的词法分析器自己', DAO_LEXER), ('PRIMES', PRIMES)]:
+        out, m = run_with_memory(compile_full(DAO_LEXER), src)
+        got = [int(x) for x in out.split()]
+        print('岛语版的词法分析器在小芯上切 %s：名字 %d、数 %d、字符串 %d、符号 %d、注释 %d（%d 条指令）' % ((name,) + tuple(got) + (m.steps,)))
+        print('    Python 版（第 1 步）切出来：%s，一样吗？%s' % (lex_counts(src), got == lex_counts(src)))
+    text = compile_full(DAO_LEXER)
+    print('岛语版的词法分析器编译成 %d 个字的机器码。' % len(assemble(text)['mem']))
+    good = CodeGen(tac(LOGIN)).program()
+    bad = CodeGen(evil(tac(LOGIN))).program()
+    print('LOGIN 的源程序里，check 只认 1234（对了交回 1，错了交回 0）。')
+    print('    好编译器编译出来的程序打出：', run_text(good)[0])
+    print('    坏编译器编译出来的程序打出：', run_text(bad)[0], '←  4321 也能进去，可源程序里根本没有这一句')
+
+
+#>> 27
+# ---------- 第 27 步 · 方格岛，用岛语重写 ----------
+# 最后一步：把方格岛写成岛语，用整本书写出来的编译器编译，在小芯上玩。
+# 地图放在内存 9000 起的 160 格（像一块只读的卡带），屏幕在 F000 起的 160 格，键盘在 FF00：读一下就交出下一个键，没有了就交 0。
+ISLAND = [
+    '~~~~~~~~~~~~~~~~',
+    '~~....TT..::~~~~',
+    '~...T.....:::~~~',
+    '~..##..@...::~~~',
+    '~..###......~~~~',
+    '~~..~~~.....T.~~',
+    '~~..~~~..T....~~',
+    '~~~.......##..~~',
+    '~~~~~::....~~~~~',
+    '~~~~~~~~~~~~~~~~',
+]
+
+ISLAND_DAO = '''// 方格岛，用岛语重写：走到树上砍三棵树就赢；团团每两步追你一步，被它碰到就输
+var map: [int; 160];
+var px = 0;
+var py = 0;
+var mx = 12;
+var my = 7;
+var wood = 0;
+
+fn tile(x: int, y: int) -> int {
+    if x < 0 or x >= 16 or y < 0 or y >= 10 { return '~'; }
+    return map[y * 16 + x];
+}
+fn walkable(x: int, y: int) -> bool {
+    var t = tile(x, y);
+    return t == '.' or t == ':';
+}
+fn draw() {
+    var i = 0;
+    while i < 160 { poke(0xF000 + i, map[i]); i = i + 1; }
+    poke(0xF000 + my * 16 + mx, 'o');
+    poke(0xF000 + py * 16 + px, '@');
+}
+fn abs(v: int) -> int {
+    if v < 0 { return -v; }
+    return v;
+}
+fn sign(v: int) -> int {
+    if v > 0 { return 1; }
+    if v < 0 { return -1; }
+    return 0;
+}
+fn chase() {
+    var sx = sign(px - mx);
+    var sy = sign(py - my);
+    if abs(px - mx) >= abs(py - my) {
+        if sx != 0 and walkable(mx + sx, my) { mx = mx + sx; return; }
+        if sy != 0 and walkable(mx, my + sy) { my = my + sy; }
+    } else {
+        if sy != 0 and walkable(mx, my + sy) { my = my + sy; return; }
+        if sx != 0 and walkable(mx + sx, my) { mx = mx + sx; }
+    }
+}
+fn main() {
+    var i = 0;
+    while i < 160 {
+        var c = peek(0x9000 + i);
+        if c == '@' { px = i % 16; py = i / 16; c = '.'; }
+        map[i] = c;
+        i = i + 1;
+    }
+    draw();
+    var moves = 0;
+    while true {
+        var k = peek(0xFF00);
+        if k == 0 { break; }
+        var nx = px;
+        var ny = py;
+        if k == 'w' { ny = ny - 1; }
+        else if k == 's' { ny = ny + 1; }
+        else if k == 'a' { nx = nx - 1; }
+        else if k == 'd' { nx = nx + 1; }
+        else { continue; }
+        moves = moves + 1;
+        if tile(nx, ny) == 'T' {
+            map[ny * 16 + nx] = '.';
+            wood = wood + 1;
+        } else if walkable(nx, ny) and not (nx == mx and ny == my) {
+            px = nx;
+            py = ny;
+        }
+        if moves % 2 == 0 { chase(); }
+        draw();
+        if mx == px and my == py { puts("caught by tuantuan!"); break; }
+        if wood >= 3 { puts("you win!"); break; }
+    }
+    print(moves);
+    print(wood);
+}
+'''
+
+
+class IslandXiaoxin(TimedXiaoxin):
+    """多了一个键盘：读 FF00 交出下一个键，没有了交 0"""
+    keys = ''
+
+    def load(self, a):
+        if a == 0xFF00:
+            if self.keys:
+                k, self.keys = self.keys[0], self.keys[1:]
+                return ord(k)
+            return 0
+        return self.mem[a]
+
+
+def play(text, keys):
+    prog = assemble(text)
+    m = IslandXiaoxin(prog, prog['labels']['start'])
+    m.keys = keys
+    data = ''.join(ISLAND)
+    for i, ch in enumerate(data):
+        m.mem[0x9000 + i] = ord(ch)
+    out = m.run(5_000_000)
+    screen = [''.join(chr(m.mem[0xF000 + y * 16 + x]) for x in range(16)) for y in range(10)]
+    return out, screen, m
+
+
+def show_screen(screen):
+    return '\n'.join('    ' + row.replace('~', '～').replace('.', '．').replace(':', '：').replace('#', '＃').replace('T', '木').replace('@', '你').replace('o', '团') for row in screen)
+
+
+def demo():
+    full = compile_full(ISLAND_DAO)
+    naive = compile_dao(ISLAND_DAO)[0]
+    print('方格岛的岛语程序 %d 行，编译成 %d 个字的机器码（不优化是 %d 个字）。' % (len(ISLAND_DAO.strip().split('\n')), len(assemble(full)['mem']), len(assemble(naive)['mem'])))
+    for title, keys in [('去砍三棵树', 'wwawaa'), ('往团团那边走', 'ddddssss')]:
+        out, screen, m = play(full, keys)
+        out0, screen0, m0 = play(naive, keys)
+        print('按键 %s（%s）：' % (keys, title))
+        print(show_screen(screen))
+        print('    打出：%s' % out.replace('\n', ' / '))
+        print('    小芯：不优化 %d 条指令、%d 拍 → 全部优化 %d 条、%d 拍（快 %.1f 倍）；两种编译结果一样吗？%s' % (
+            m0.steps, m0.cycles, m.steps, m.cycles, m0.cycles / m.cycles, out == out0 and screen == screen0))
+    try:
+        ans = input('\n要不要自己玩一局？（y/n）')
+    except EOFError:
+        ans = 'n'
+    if not ans.strip().lower().startswith('y'):
+        print('好的。想玩的时候再运行这个文件，回答 y。')
+        return
+    print('每次输入几个键（w 上、s 下、a 左、d 右），回车；空行结束。')
+    keys = ''
+    while True:
+        line = input('> ').strip().lower()
+        if not line:
+            break
+        keys += ''.join(ch for ch in line if ch in 'wasd')
+        out, screen, m = play(full, keys)
+        print(show_screen(screen))
+        if 'win' in out or 'caught' in out:
+            print('   ', out.split('\n')[0])
+            break
 
 
 #>> 0

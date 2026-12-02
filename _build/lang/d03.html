@@ -1,0 +1,178 @@
+<section class="chap" id="c23" data-vol="卷七 · 优">
+  <div class="chead">
+    <div class="big">色</div>
+    <div>
+      <div class="no">卷七 · 第二十三章</div>
+      <h2>寄存器分配</h2>
+      <dl><dt>讲什么</dt><dd>寄存器很少、变量很多；同时活着的不能挤在一个寄存器里；冲突图；用三种颜色涂图；邻居少的先拿走；涂不下就溢出；溢出的代价和循环；跨过调用的变量；合并；线性扫描；SSA 的冲突图是弦图；LLVM 的贪心分配器；主线第 23 步</dd><dt>装置</dt><dd>给冲突图涂色；寄存器前后</dd></dl>
+      <div class="crs" data-c="编译 结构 组成"></div>
+      <div class="lvs"><a data-l="1" href="#c23-1">第一层 · 35 分钟</a><a data-l="2" href="#c23-2">第二层 · 60 分钟</a><a data-l="3" href="#c23-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>小芯只剩 r1、r2、r3 三个寄存器能随便用，可是一个函数有十几个变量。</span></div>
+    <div class="l"><i class="j">舅</i><span>不是每个变量都一直活着。两个变量只要不同时活着，就可以轮流用同一个寄存器。这是一道涂颜色的题。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出两个变量什么时候“冲突”，画出一小段代码的冲突图。</li>
+      <li><span class="lg lg1">一</span>用三种颜色给冲突图涂色，涂不下时说出“溢出”是什么意思。</li>
+      <li><span class="lg lg2">二</span>用活跃变量建冲突图；写出蔡廷和布里格斯的图着色算法；估计溢出代价；说出合并、预着色、调用者保存的处理；比较图着色和线性扫描。</li>
+      <li><span class="lg lg3">三</span>说出为什么 SSA 的冲突图能最优着色，以及 LLVM、GCC、JIT 各用什么分配器。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c23-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第二十章的活跃变量；《算筹》第十一章的着色更好</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>快捷栏只有九格</h3>
+      <p>到第二十二章为止，变量都住在内存里（桌子上），每次用都要 LW 读进来、算完 SW 写回去。寄存器快得多，可是小芯除去 r0（永远是 0）、r4 和 r7（帮忙的）、r5 和 r6（帧指针和栈指针），只剩 r1、r2、r3 三个能分给变量。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>我的世界的快捷栏只有九格，背包却能装很多东西。你会把最常用的（镐子、火把、食物）放进快捷栏，伸手就拿；不常用的放进背包，要用时再翻。寄存器就是编译器的快捷栏，内存是背包。这一章讲编译器怎样决定“谁进快捷栏”。</p>
+      </div>
+
+      <h3>同时活着的不能挤一格</h3>
+      <p>关键在于：变量不是一直“活着”的。第二十章说，一个变量的值以后还要用，它才是活着的。两个变量如果<b>同一时刻都活着</b>，就不能放进同一个寄存器，否则一个会把另一个盖掉；不同时活着的，就可以轮流用同一个寄存器。</p>
+      <p>把每个变量画成一个点，同时活着的两个变量之间连一条线，这张图叫<b>冲突图</b>。分寄存器就变成了涂颜色：每个寄存器是一种颜色，<b>连着线的两个点不能同色</b>。小芯有三个寄存器，就是三种颜色。这正是《算筹》第十一章的图着色。</p>
+      <div class="fig" id="colorFig">
+        <div class="fig-label">装置 · 第二十三章 · 一</div>
+        <h4>给冲突图涂色</h4>
+        <p class="how">这些冲突图来自主线编译的真实函数。点一个点，它的颜色在 r1、r2、r3、“放内存”之间轮换。目标：连着线的两个点颜色不能一样，放进内存的越少越好（放内存的最好是用得少的，括号里是它被用到的次数，在循环里的算十倍）。点“让编译器来涂”看主线的答案。</p>
+        <div class="row"><select aria-label="函数"><option value="LOOP21.main">LOOP21 的 main</option><option value="SAMPLE.fib">fib</option><option value="LOOP21.fill">LOOP21 的 fill</option></select><button class="btn" data-x="auto">让编译器来涂</button><button class="btn" data-x="clear">全部擦掉</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 520 360" role="img" aria-label="冲突图"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>涂不下怎么办</h3>
+      <p>有时候三种颜色真的不够（比如四个点两两相连）。这时只好挑一个变量<b>溢出</b>：让它回到内存里住，每次用再读进来。挑谁？挑“用得少”的：循环里每一圈都要用的变量最不该溢出。</p>
+      <p>编译器涂色有个窍门（蔡廷的办法）：一个点如果邻居少于三个，那它一定能涂上（邻居最多用掉两种颜色），所以可以先把它拿开不管，图就变小了；一直拿，拿到最后，再按相反的顺序一个个放回去涂。都拿不动时，才挑一个溢出。</p>
+
+      <h3>调用会弄乱寄存器</h3>
+      <p>还有一个麻烦：调用别的函数时，那个函数也要用 r1、r2、r3，会把里面的东西弄乱。所以“跨过调用还活着”的变量，要么调用前先存起来、调用后再取回来（PUSH、POP 各一条），要么干脆住在内存里。主线的办法是比一比哪样便宜：fib 里的 n 用得不多，却每次都要跨过调用，就让它住在内存里。</p>
+      <div class="fig" id="regFig">
+        <div class="fig-label">装置 · 第二十三章 · 二</div>
+        <h4>寄存器前后</h4>
+        <p class="how">fib 编译成的汇编：左边是第 17 步（全在内存里），右边是第 23 步（t1、t3、t4、t5 放进了 r1）。下面的表是五个程序在小芯上的指令条数。</p>
+        <div class="grid2"><div class="asm" data-k="a" style="max-height:24em;overflow:auto"></div><div class="asm" data-k="b" style="max-height:24em;overflow:auto"></div></div>
+        <div class="scroll-x" data-k="tbl"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="lang-t23a">
+        <div class="th"><b>纸上涂一张图</b></div>
+        <div class="tb"><p>这段代码：<code>a = 1; b = 2; c = a + b; d = a * c; e = b + d; return c + e;</code>。先写出每一句之后还活着的变量，画冲突图，再用三种颜色涂。试试只用两种颜色行不行？为什么不行？（提示：找一个三角形。）</p></div>
+      </div>
+      <div class="pass" data-id="lang-q23a">
+        <div class="qq" data-a="1"><p>两个变量什么时候不能放进同一个寄存器？</p><ol><li>名字一样时</li><li>同一时刻都活着时</li><li>都是整数时</li></ol><p class="ex">否则一个会盖掉另一个。</p></div>
+        <div class="qq" data-a="0"><p>冲突图里一条线连着的两个点，涂色时要？</p><ol><li>颜色不同</li><li>颜色相同</li><li>都不涂</li></ol><p class="ex">每种颜色是一个寄存器。</p></div>
+        <div class="qq" data-a="2"><p>颜色不够时，“溢出”是指？</p><ol><li>程序崩溃</li><li>多造一个寄存器</li><li>让某个变量回内存里住，用的时候再读</li></ol><p class="ex">挑用得少的溢出。</p></div>
+        <div class="qq" data-a="1"><p>邻居少于三个的点，为什么可以先拿开不管？</p><ol><li>它不重要</li><li>邻居最多用掉两种颜色，它总能涂上</li><li>它没有颜色</li></ol><p class="ex">蔡廷的窍门。</p></div>
+        <div class="qq" data-in="3"><p>纸上那道题，最少要几种颜色？</p><p class="ex">a、b、c 两两冲突，是个三角形。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c23-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 寄存器分配和指派</span><span class="tm">约 60 分钟</span><span class="sum">活跃区间和冲突图的构造；蔡廷的简化—溢出—选择和布里格斯的乐观着色；溢出代价；溢出代码的插入和重新分配；合并和两种保守测试；预着色和调用约定；调用者保存和被调用者保存；线性扫描；一道冲突图的典型题。</span></div>
+    <div class="lyb">
+      <h3>冲突图</h3>
+      <p>用每条指令之后的活跃变量集合建图（主线 <code>interference</code>）：在每个定值点，被定值的变量和此刻所有活跃的变量冲突。例外：复制 <code>x = y</code> 时 x 和 y 不加边（它们的值相同，放同一个寄存器正好省掉这条复制，见“合并”）。函数入口处同时活着的变量（参数）两两冲突。图的结点有时不是变量而是“网”（web）：同一个变量的不相交的定值—使用链各算一个结点，能给更多的自由，SSA 改名天然地做到了这一点。</p>
+      <h3>图着色</h3>
+      <p>判断一个图能不能用 <i>k</i> 种颜色着色是 NP 完全的，编译器用启发式：</p>
+      <ol class="plain">
+        <li><b>简化</b>：只要有度数小于 <i>k</i> 的结点，就把它连同它的边从图里拿掉、压栈。</li>
+        <li><b>溢出</b>：剩下的结点度数都 ≥ <i>k</i> 时，按“溢出代价 ÷ 度数”挑一个最小的，当作可能溢出也拿掉、压栈。</li>
+        <li><b>选择</b>：倒着弹栈，每个结点挑一种邻居没用过的颜色；蔡廷（1981）的原始算法在第 2 步就决定溢出，布里格斯（1994）的<b>乐观着色</b>先压栈，到这一步真的没颜色了才溢出，常常能多保住几个。</li>
+        <li><b>重写</b>：给真正溢出的变量插入读写内存的代码（每次使用前读进一个临时变量、定值后写回），这些新的临时变量活得很短，再重新建图分配，直到没有溢出。</li>
+      </ol>
+      <p><b>溢出代价</b>通常是 Σ 使用和定值次数 × 10<sup>循环深度</sup>（主线 <code>spill_cost</code>）。可以“重新算出来”的值（常量、帧地址）溢出时不必写内存，用时重算即可（rematerialization）。</p>
+      <h3>合并、预着色和调用</h3>
+      <p><b>合并</b>：复制 <code>x = y</code> 的两端如果不冲突，可以并成一个结点，复制就消失了。但合并会让结点的度数变大，可能把能着色的图变成不能着色的。<b>保守合并</b>只在安全时合并：布里格斯测试（合并后的结点度数 ≥ <i>k</i> 的邻居少于 <i>k</i> 个）或乔治测试（x 的每个邻居要么已经和 y 冲突，要么度数小于 <i>k</i>）。<b>预着色</b>：调用约定规定参数、返回值必须在某些寄存器里，这些结点一开始就有颜色。<b>调用</b>：跨过调用活着的变量，放进调用者保存的寄存器就要在调用前后存取；放进被调用者保存的寄存器，代价落在被调用函数的开头结尾。小芯的 r1—r3 都是调用者保存的，主线的 <code>allocate</code> 比较“跨调用次数 × 4”和溢出代价，决定先溢出哪些。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>对代码 <code>a = 1; b = 2; c = a + b; d = a * c; e = b + d; return c + e;</code>：（1）写出每句之后的活跃变量；（2）画冲突图；（3）<i>k</i> = 3 时着色；<i>k</i> = 2 时溢出谁？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）a = 1 之后 {a}；b = 2 之后 {a, b}；c = a + b 之后 {a, b, c}；d = a * c 之后 {b, c, d}；e = b + d 之后 {c, e}。</p>
+          <p>（2）边：a–b、a–c、b–c、b–d、c–d、c–e。</p>
+          <p>（3）<i>k</i> = 3：e 度数 1，先拿掉；a 度数 2，拿掉；剩下 b、c、d 互相连成三角形，度数都是 2，依次拿掉。倒着涂：d = r1、c = r2、b = r3、a = r1（a 不和 d 冲突）、e = r1（e 只和 c 冲突）。<i>k</i> = 2：a、b、c 是三角形，必须在它们中间溢出一个（溢出 d 或 e 破不掉三角形）。按“代价 ÷ 度数”，c 连着 4 条边、最“碍事”，溢出 c 以后剩下 a–b、b–d 两条边，两种颜色就够了。</p>
+        </div></details>
+      </div>
+      <h3>线性扫描</h3>
+      <p>把每个变量从第一次出现到最后一次活着看成一个<b>区间</b>，按开始的先后扫一遍：维护“正在用寄存器的区间”，遇到新区间时先把已经结束的放掉；寄存器不够时，溢出结束得最晚的那个（波莱托和萨卡尔 1999，主线 <code>linear_scan</code>）。它是线性时间的，比图着色快得多，代码质量稍差（主线：LOOP21 的 main 图着色不溢出，线性扫描溢出 1 个）。所以即时编译器（要求编译快）和 <code>-O0</code> 常用线性扫描。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：比一比两种分配器</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% clang -O2 -S fill.c -o greedy.s
+% clang -O2 -S -mllvm -regalloc=fast fill.c -o fast.s
+% grep -cE 'ldr|str' greedy.s fast.s</pre>
+          <p>LLVM 默认用“贪心”分配器，<code>-regalloc=fast</code> 是给 <code>-O0</code> 用的最简单的分配器：它一块一块地分，块结束时把所有东西写回内存，所以读写内存的指令（ldr、str）多得多。（arm64 有 31 个通用寄存器，比小芯宽裕得多，这里的差别主要来自块边界上的写回。）</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>寄存器分配为什么是 NP 难的？编译器实际上怎样应对？</p>
+        <details><summary>看要点</summary><div><p>一般图的 <i>k</i> 着色是 NP 完全的，而任何图都可以构造成某个程序的冲突图（蔡廷等人的证明），所以“用最少的溢出完成分配”一般是 NP 难的。应对：用启发式（简化、乐观着色、按代价溢出），实践中效果很好；在 SSA 形式上冲突图是弦图，可以多项式时间最优着色，难点转移到“离开 SSA 时的复制”和“溢出多少”上；对编译速度要求高的场合用线性扫描。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q23b">
+        <div class="qq" data-a="1"><p>复制 x = y 时为什么不给 x 和 y 加冲突边？</p><ol><li>为了更快</li><li>它们的值相同，放同一个寄存器正好省掉这条复制</li><li>复制不算定值</li></ol><p class="ex">为合并留机会。</p></div>
+        <div class="qq" data-a="2"><p>布里格斯的乐观着色和蔡廷的原始算法有什么不同？</p><ol><li>颜色更多</li><li>不建冲突图</li><li>可能溢出的结点先压栈，选择时真没颜色才溢出</li></ol><p class="ex">常常能多保住几个。</p></div>
+        <div class="qq" data-a="0"><p>为什么要“保守”地合并？</p><ol><li>合并会让结点度数变大，可能把能着色的图变得不能着色</li><li>合并很慢</li><li>合并会改变程序的结果</li></ol><p class="ex">布里格斯测试、乔治测试。</p></div>
+        <div class="qq" data-a="1"><p>即时编译器常用哪种分配器？</p><ol><li>图着色</li><li>线性扫描</li><li>不分配</li></ol><p class="ex">编译要快。</p></div>
+        <div class="qq" data-in="6"><p>典型题的冲突图有几条边？</p><p class="ex">a–b、a–c、b–c、b–d、c–d、c–e。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c23-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">分配器的家谱</span><span class="tm">约 15 分钟</span><span class="sum">蔡廷在 IBM 的 PL.8 编译器里第一次用图着色；SSA 的冲突图是弦图（哈克 2006）；LLVM 的贪心分配器；GCC 的 IRA 和 LRA；JIT 里的线性扫描。</span></div>
+    <div class="lyb">
+      <h3>从 PL.8 开始</h3>
+      <p>1981 年，格雷戈里·蔡廷等人在 IBM 为 801 处理器（第一批精简指令集的研究机器）写 PL.8 编译器时，第一次把寄存器分配做成图着色，并在 1982 年的论文里加入了溢出。精简指令集的机器寄存器多、访问内存贵，好的寄存器分配正是它能跑快的关键之一；编译器和处理器是一起设计的。</p>
+      <div class="story"><h5>SSA 让着色变简单</h5><p>2006 年前后，哈克等几组研究者各自证明：严格 SSA 形式的程序，冲突图是<b>弦图</b>（每个长度大于 3 的环都有一条弦），而弦图可以在多项式时间内最优着色，需要的颜色数就等于同一时刻最多有几个变量活着（寄存器压力）。于是出现了“在 SSA 上分配”的思路：先决定溢出谁，让压力降到 <i>k</i> 以下，再着色就一定成功；难点只剩下离开 SSA 时插入的复制。</p></div>
+      <h3>今天的分配器</h3>
+      <p>LLVM 2011 年起默认用<b>贪心分配器</b>：按优先级一个个给活跃区间分寄存器，冲突时可以把已经分了的区间踢出去重新排队、或者把区间拆成几段（分割），比经典的图着色更灵活。GCC 用 IRA（集成的寄存器分配，基于区域的图着色）加 LRA（局部重载）。HotSpot 的客户端编译器、V8 等即时编译器多用线性扫描的变种，在编译速度和质量之间取舍。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>G. J. Chaitin 等, “Register Allocation via Coloring”, 1981；G. J. Chaitin, “Register Allocation &amp; Spilling via Graph Coloring”, 1982。</li>
+          <li>P. Briggs, K. D. Cooper, L. Torczon, “Improvements to Graph Coloring Register Allocation”, <i>TOPLAS</i>, 1994；L. George, A. W. Appel, “Iterated Register Coalescing”, 1996。</li>
+          <li>M. Poletto, V. Sarkar, “Linear Scan Register Allocation”, <i>TOPLAS</i>, 1999；S. Hack, G. Goos, “Optimal Register Allocation for SSA-form Programs in Polynomial Time”, 2006。</li>
+          <li>LLVM 博客 “Greedy Register Allocation in LLVM 3.0”, 2011。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q23c">
+        <div class="qq" data-a="0"><p>图着色寄存器分配最早用在哪个编译器里？</p><ol><li>IBM 的 PL.8</li><li>GCC</li><li>第一个 FORTRAN 编译器</li></ol><p class="ex">蔡廷，1981。</p></div>
+        <div class="qq" data-a="2"><p>严格 SSA 程序的冲突图有什么特点？</p><ol><li>没有边</li><li>是树</li><li>是弦图，可以多项式时间最优着色</li></ol><p class="ex">颜色数等于寄存器压力。</p></div>
+        <div class="qq" data-a="1"><p>LLVM 的贪心分配器比经典图着色多了什么本事？</p><ol><li>不需要活跃分析</li><li>能把已分配的区间踢出去重排，能把区间拆成几段</li><li>能增加寄存器</li></ol><p class="ex">更灵活。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="23">
+    <div class="mh"><b>主线 · 第 23 步</b><span>寄存器分配</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>活跃区间、冲突图、按代价除以度数溢出的图着色（3 个寄存器）、跨调用的变量先放内存、线性扫描、RegGen</i></p>
+      <p><code>interference</code> 用活跃变量建冲突图，<code>color</code> 按“化简—选择”给它涂 r1、r2、r3 三种颜色，涂不下就按 <code>spill_cost</code> ÷ 度数挑一个放进内存。<code>call_crossings</code> 发现：跨过函数调用还活着的变量，放在寄存器里每次调用都要 PUSH、POP，不如直接放内存，<code>allocate</code> 会先把这种变量放进内存。<code>RegGen</code> 在第 17 步的代码生成上改：放进寄存器的变量不再 LW、SW。PRIMES 的指令从第 21 步的 3996 条降到 2472 条；<code>linear_scan</code> 是对照：按活跃区间从左到右扫一遍，快，但只看区间、不看冲突图。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>实现合并（coalescing）：把 x = y 这种复制两端涂成同一色、删掉复制；把寄存器数改成 2 和 4，量一量各程序的指令条数；实现乔伊丁的“溢出时重写代码再分配”而不是全程放内存。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>寄存器分配 <span class="en" data-say="register allocation">register allocation</span></b>决定哪些变量放进寄存器、放进哪一个。</div>
+    <div data-l="1"><b>冲突图 <span class="en" data-say="interference graph">interference graph</span></b>同时活着的变量之间连线的图。</div>
+    <div data-l="1"><b>溢出 <span class="en" data-say="spill">spill</span></b>寄存器不够，让变量回内存里住。</div>
+    <div data-l="2"><b>图着色 <span class="en" data-say="graph coloring">graph coloring</span></b>相邻结点不同色地给图涂色。</div>
+    <div data-l="2"><b>合并 <span class="en" data-say="coalescing">coalescing</span></b>把复制两端的变量并成一个，省掉复制。</div>
+    <div data-l="2"><b>线性扫描 <span class="en" data-say="linear scan">linear scan</span></b>按区间的开始顺序扫一遍来分配寄存器。</div>
+    <div data-l="3"><b>寄存器压力 <span class="en" data-say="register pressure">register pressure</span></b>同一时刻最多有几个变量活着。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>寄存器是快捷栏；同时活着的不能挤一格；画冲突图、三种颜色涂；邻居少的先拿走；涂不下就把用得少的放回内存。</div>
+    <div><i>第二层带走</i>简化、溢出、选择、重写；代价按循环深度加权；保守合并消复制；预着色对付调用约定；线性扫描快而略差。</div>
+    <div><i>第三层带走</i>图着色出自 IBM 的 PL.8；SSA 的冲突图是弦图；LLVM 用贪心分配器，JIT 用线性扫描。</div>
+  </div>
+</section>

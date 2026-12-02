@@ -1,0 +1,216 @@
+<section class="chap" id="c21" data-vol="卷七 · 优">
+  <div class="vol-h">
+    <div class="k">卷七 · 优</div>
+    <h2>又对又快</h2>
+    <p>优化有一条铁律：结果必须和原来一模一样，只是更快、更小。这一卷四章：拿着第二十章的分析，在整个函数上删掉白干的活；把程序改写成每个变量只赋值一次的样子，让分析变简单；把最常用的变量放进寄存器；再按流水线的脾气重新排一排指令。</p>
+  </div>
+  <div class="chead">
+    <div class="big">优</div>
+    <div>
+      <div class="no">卷七 · 第二十一章</div>
+      <h2>全局优化</h2>
+      <dl><dt>讲什么</dt><dd>常量传播和折叠；永远走不到的代码；复制传播；跨块的公共子表达式；删除死代码；循环和回边；循环不变式外提；归纳变量和强度削弱；循环展开；内联；部分冗余消除；稀疏条件常量传播；阶段顺序问题；弗朗西丝·艾伦；主线第 21 步</dd><dt>装置</dt><dd>优化前后；循环里哪些不变</dd></dl>
+      <div class="crs" data-c="编译 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c21-1">第一层 · 35 分钟</a><a data-l="2" href="#c21-2">第二层 · 60 分钟</a><a data-l="3" href="#c21-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>循环跑一千圈，<code>w * h</code> 就算一千遍？可 w 和 h 根本没变啊。</span></div>
+    <div class="l"><i class="j">舅</i><span>所以编译器要看出来：这个算式在循环里不变，挪到循环前面算一次就够了。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出常量传播、删除死代码、循环不变式外提各做什么，各举一个例子。</li>
+      <li><span class="lg lg1">一</span>在一段循环里找出“循环不变”的计算。</li>
+      <li><span class="lg lg1">一</span>说出优化的铁律：结果必须和原来一样。</li>
+      <li><span class="lg lg2">二</span>写出每种优化需要的数据流条件；用支配和回边找自然循环；做强度削弱和归纳变量删除；判断一条语句能不能外提。</li>
+      <li><span class="lg lg3">三</span>说出内联、部分冗余消除、稀疏条件常量传播，以及“先做哪个优化”的难题。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c21-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十九、二十章</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>五个本事</h3>
+      <p>第十九章只敢在一段直路里整理。有了第二十章的分析，编译器能看清整个函数，就能做更大胆的事：</p>
+      <ul class="plain">
+        <li><b>常量传播</b>：<code>var debug = false;</code> 以后 debug 再没被改过，那么所有用到 debug 的地方都可以直接写成 false。于是 <code>if debug { print(i); }</code> 变成 <code>if false { … }</code>，整块永远走不到，<b>删掉</b>。</li>
+        <li><b>复制传播</b>：<code>x = y</code> 以后用 x 的地方，如果 x、y 都没再变过，就直接用 y。</li>
+        <li><b>公共子表达式</b>：一个算式在前面每一条路上都已经算过，这里就不用再算。</li>
+        <li><b>删除死代码</b>：算出来的值以后再也没人用（第二十章的活跃变量说的），这一句删掉。</li>
+        <li><b>循环不变式外提</b>：循环里有一个算式，它用到的变量在循环里从来不变，每一圈算出来都一样，那就挪到循环前面，只算一次。</li>
+      </ul>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>我的世界的命令方块有“脉冲”（只执行一次）和“循环”（每一刻都执行）两种。把“设置计分板、召唤一次的东西”放进循环型的方块里，每秒要白白做二十遍；聪明的做法是放进脉冲型的方块，先做一次，循环型的只放每一刻真的要变的事。循环不变式外提，就是编译器替你做这个整理。</p>
+      </div>
+      <div class="fig" id="optFig">
+        <div class="fig-label">装置 · 第二十一章 · 一</div>
+        <h4>优化前后</h4>
+        <p class="how">这是主线第 21 步优化的函数 <code>fill</code>（两层循环，往一个表里填数）。左边是优化以前的三地址码，右边是以后的。高亮的是被挪到循环外面的计算。</p>
+        <div class="src" data-k="src" style="font-size:12.5px"></div>
+        <div class="grid2"><div><b style="font-size:13px">优化以前</b><div class="asm" data-k="a"></div></div><div><b style="font-size:13px">优化以后</b><div class="asm" data-k="b"></div></div></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>铁律</h3>
+      <p>优化可以让程序更快、更小，但有一条不能破：<b>程序打出来的结果必须和原来一模一样</b>。所以编译器挪动、删除每一句之前，都要先“证明”这样做不会改变结果。证明不了，就不动。比如：</p>
+      <ul class="plain">
+        <li>循环里有 <code>x = a / b</code>，b 不变，可是如果循环一圈都不转、而 b 又是 0，挪出去就会在原来不会出错的地方出错。主线干脆不挪除法。</li>
+        <li>循环里调用了一个函数，它可能改了全局变量；那么用到全局变量的算式就不能当成“不变”。</li>
+      </ul>
+      <p>主线第 21 步对 LOOP21 做完这些，小芯要执行的指令从 12401 条（第 17 步）降到 8430 条，少了 32%。</p>
+      <div class="fig" id="invFig">
+        <div class="fig-label">装置 · 第二十一章 · 二</div>
+        <h4>循环里哪些不变</h4>
+        <p class="how">下面是 fill 里层循环（L3 到 goto L3）的三地址码，循环里只有 x 和临时变量在变。点出你认为“每一圈都算得一样、可以挪出去”的行，再点“对答案”。</p>
+        <div class="asm" data-k="code" style="cursor:pointer"></div>
+        <div class="row"><button class="btn pri" data-x="check">对答案</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="lang-t21a">
+        <div class="th"><b>给编译器出难题</b></div>
+        <div class="tb"><p>下载主线第 21 步，写一个岛语程序：循环里有一个 <code>var k = n * n + 1;</code>（n 在循环里不变），还有一个 <code>if false { … }</code>。用 <code>compile_opt21</code> 编译，打出三地址码，看 <code>n * n</code> 是不是被挪到了循环前面、<code>if false</code> 那一块是不是没了。再在循环里加一句 <code>n = n + 0;</code>，看看还挪不挪，想一想为什么。</p></div>
+      </div>
+      <div class="pass" data-id="lang-q21a">
+        <div class="qq" data-a="1"><p><code>var debug = false;</code> 以后没再改过，<code>if debug { … }</code> 会怎样？</p><ol><li>每次照样判断</li><li>常量传播以后变成 if false，整块删掉</li><li>报错</li></ol><p class="ex">永远走不到的代码。</p></div>
+        <div class="qq" data-a="0"><p>什么样的算式可以挪到循环外面？</p><ol><li>它用到的变量在循环里从来不变</li><li>写在循环第一行的</li><li>所有算式</li></ol><p class="ex">每一圈算出来都一样。</p></div>
+        <div class="qq" data-a="2"><p>优化的铁律是？</p><ol><li>一定要更快</li><li>一定要更短</li><li>结果必须和原来一样</li></ol><p class="ex">证明不了就不动。</p></div>
+        <div class="qq" data-a="1"><p>为什么主线不把除法挪出循环？</p><ol><li>除法太快了</li><li>循环一圈都不转时，挪出去的除法可能在原来不会出错的地方除以 0</li><li>小芯没有除法</li></ol><p class="ex">要保证不引入新的错误。</p></div>
+        <div class="qq" data-in="32|32%"><p>主线第 21 步让 LOOP21 的指令条数少了百分之几？（整数）</p><p class="ex">12401 → 8430。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c21-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 机器无关的优化、循环优化</span><span class="tm">约 60 分钟</span><span class="sum">每种优化用哪种分析、条件是什么；支配、回边和自然循环；前置首结点；循环不变计算的判定和外提的三个条件；归纳变量、强度削弱和删除归纳变量；一道经典的强度削弱题；用 clang 的优化备注看它做了什么。</span></div>
+    <div class="lyb">
+      <h3>每种优化靠哪种分析</h3>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>优化</th><th>分析</th><th>条件（简述）</th></tr>
+          <tr><td>常量传播</td><td>到达定值</td><td>到达 x 的使用点的所有定值都是 x = 同一个常量</td></tr>
+          <tr><td>复制传播</td><td>到达定值</td><td>到达这里的 x 的定值只有 x = y，而且从那里到这里 y 没被重新定值</td></tr>
+          <tr><td>全局公共子表达式</td><td>可用表达式</td><td>y op z 在这里可用：新建 u，把所有算 y op z 的地方改成 u = y op z; w = u，这里改成 x = u</td></tr>
+          <tr><td>删除死代码</td><td>活跃变量</td><td>x 在这条语句之后不活跃，并且这条语句没有别的作用（不是调用、不写内存）</td></tr>
+          <tr><td>循环不变式外提</td><td>到达定值 + 支配</td><td>见下</td></tr>
+        </table>
+      </div>
+      <p>它们互相成全：常量传播之后能做常量折叠，折出一个恒真恒假的判断，删掉一个分支，又可能让别的变量变成常量。所以主线的 <code>optimize</code> 把它们放在一个循环里反复做，直到没有改动（最多 6 遍）。</p>
+      <h3>循环</h3>
+      <p>在流图里，若从入口到 B 的每条路都经过 A，则 <b>A 支配 B</b>。边 n → h 如果 h 支配 n，叫<b>回边</b>；它的<b>自然循环</b>是 h 加上不经过 h 就能到达 n 的所有结点，h 叫循环的<b>首结点</b>（主线 <code>natural_loops</code>）。为了有地方放外提出来的代码，在首结点前面加一个<b>前置首结点</b>：所有从循环外面进入首结点的边都改成先进入它。岛语的 while 翻译出来，首结点前面那条“掉下去”的路就是唯一的入口，所以主线直接把外提的代码放在首结点的标号前面。</p>
+      <h3>循环不变计算的外提</h3>
+      <p>一条语句 <code>x = y op z</code> 是<b>循环不变</b>的，如果 y、z 各自是常量，或者它们所有的到达定值都在循环外，或者只有一个到达定值而它本身是循环不变的（迭代地标记）。要把它外提到前置首结点，还要满足：</p>
+      <ol class="plain">
+        <li>它所在的块支配循环的所有出口（或者 x 在出口处不活跃）；</li>
+        <li>循环里没有别的语句给 x 赋值；</li>
+        <li>循环里用到 x 的地方，只有这一条定值能到达。</li>
+      </ol>
+      <p>主线只外提给临时变量赋值的、不是除法的运算，临时变量只定值一次、只在附近被用到，这三条自然满足，代价是会错过一些机会。</p>
+      <h3>归纳变量和强度削弱</h3>
+      <p>每一圈都按一个固定的量变化的变量叫<b>归纳变量</b>：基本归纳变量 i = i + c，以及由它线性算出的 j = a × i + b。乘法比加法贵，于是可以把 j 改成在循环前算好初值、每圈加上 a × c（<b>强度削弱</b>）；如果 i 最后只剩下循环判断一处用，还能把判断改成用 j，删掉 i（<b>删除归纳变量</b>）。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>对下面的循环做强度削弱和删除归纳变量（a 是 4 字节一个的整数数组）：</p>
+<pre class="out">    i = 0
+L:  t1 = i * 4
+    t2 = a[t1]
+    s = s + t2
+    i = i + 1
+    if i &lt; 100 goto L</pre>
+        <details><summary>看解答</summary><div>
+          <p>i 是基本归纳变量（每圈加 1），t1 = 4i 是由它导出的归纳变量。强度削弱：循环前 <code>t1 = 0</code>，循环里去掉乘法，在 <code>i = i + 1</code> 后加 <code>t1 = t1 + 4</code>。这时 i 只剩判断用：把 <code>if i &lt; 100</code> 换成 <code>if t1 &lt; 400</code>，再删掉 i 的两句：</p>
+<pre class="out">    t1 = 0
+L:  t2 = a[t1]
+    s = s + t2
+    t1 = t1 + 4
+    if t1 &lt; 400 goto L</pre>
+          <p>循环体从 5 条变成 4 条，而且没有乘法了。主线没有实现这一项，是第二层的主线任务。</p>
+        </div></details>
+      </div>
+      <p><b>循环展开</b>：把循环体复制几份、减少判断和跳转的次数（每一圈的跳转在小芯上要白扔两拍，第二十四章），代价是代码变大。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：让 clang 说出它做了什么</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">void fill(int *g, int w, int h) {
+    for (int y = 0; y &lt; h; y++)
+        for (int x = 0; x &lt; w; x++)
+            g[y * w + x] = (w * h - (y * w + x)) % 7;
+}</pre>
+<pre class="sh">% clang -O2 -c -Rpass=licm -Rpass=loop-unroll fill.c
+% clang -O2 -c -Rpass-missed=licm fill.c</pre>
+          <p><code>-Rpass</code> 让 clang 打出“优化备注”：哪一行的什么被外提了（licm）、哪个循环被展开了（loop-unroll）；<code>-Rpass-missed</code> 打出它想做却没做成的地方和原因。不同版本的备注写法略有不同。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“编译器会帮我优化，所以代码随便写”对吗？举出编译器常常优化不了的情况。</p>
+        <details><summary>看要点</summary><div><p>不全对。编译器只做它能证明安全的变换。常见的拦路虎：指针别名（不知道两个指针是不是指向同一块，就不敢复用读到的值，C 的 <code>restrict</code> 可以帮忙）；函数调用（看不到函数体就不知道它改了什么，内联和跨模块的链接时优化能帮忙）；浮点运算（结合律不成立，不能随便重排，除非 <code>-ffast-math</code>）；可能出错的操作（除法、越界读不能投机执行）；还有数据结构和算法本身的选择，那永远是程序员的事。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q21b">
+        <div class="qq" data-a="2"><p>删除死代码靠哪种分析？</p><ol><li>到达定值</li><li>可用表达式</li><li>活跃变量</li></ol><p class="ex">不活跃又没有副作用就删。</p></div>
+        <div class="qq" data-a="0"><p>回边 n → h 的条件是？</p><ol><li>h 支配 n</li><li>n 支配 h</li><li>n 在 h 前面</li></ol><p class="ex">首结点支配循环里的每一块。</p></div>
+        <div class="qq" data-a="1"><p>前置首结点是做什么用的？</p><ol><li>存放循环里的变量</li><li>放外提出来的代码，所有从外面进入循环的路都先经过它</li><li>结束循环</li></ol><p class="ex">只在进入循环时执行一次。</p></div>
+        <div class="qq" data-in="t1 = t1 + 4|t1=t1+4"><p>典型题里强度削弱后，循环里给 t1 的那一句是？（写成 t1 = …）</p><p class="ex">每圈加 4。</p></div>
+        <div class="qq" data-a="0"><p>为什么常量传播、折叠、删分支要反复做？</p><ol><li>一个的结果会给另一个创造新机会</li><li>每次都会出错</li><li>为了凑时间</li></ol><p class="ex">删掉一个分支，可能让别的变量变成常量。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c21-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">最重要的优化和最难的问题</span><span class="tm">约 20 分钟</span><span class="sum">弗朗西丝·艾伦开创了控制流分析和优化；内联是所有优化的“开门人”；部分冗余消除和惰性代码移动；稀疏条件常量传播；阶段顺序问题；clang 的 -O 级别。</span></div>
+    <div class="lyb">
+      <h3>弗朗西丝·艾伦</h3>
+      <p>1960 年代，IBM 的弗朗西丝·艾伦和约翰·科克为编译器优化打下了理论基础：1970 年她的论文《控制流分析》提出用区间和支配来理解程序的循环结构，又和科克一起整理出一张“优化目录”，今天教科书里的大多数优化都在上面。2006 年她获得图灵奖，是第一位获得这个奖的女性。</p>
+      <h3>内联</h3>
+      <p>封面的装置里，SAMPLE 几乎没有变快，因为它的时间都花在调用上。最有效的治法是<b>内联</b>：把被调用的函数体直接抄到调用处。省掉了摆桌子、撤桌子、传参数和跳转；更重要的是，抄过来以后，常量传播、公共子表达式这些优化就能跨过原来的函数边界。所以内联常被叫作“打开其他优化大门的优化”。代价是代码变大，递归函数不能完全内联，于是编译器要靠代价模型决定内联谁。</p>
+      <div class="story"><h5>部分冗余和稀疏常量</h5><p>循环不变式外提和公共子表达式其实是一件事的两种情况：一个计算在某些路径上是多余的。1979 年莫雷尔和勒努瓦兹提出<b>部分冗余消除</b>，统一处理“有的路上算过、有的路上没算过”的情况：在没算过的路上补一次，让后面那一次在所有路上都变成多余的；1992 年克诺普等人的<b>惰性代码移动</b>进一步保证补的位置尽量晚，少占寄存器。1991 年韦格曼和扎德克的<b>稀疏条件常量传播</b>同时考虑“哪些分支可能走到”和“哪些值是常量”，比分开做两件事找到更多常量；它在第二十二章的 SSA 上做最自然。</p></div>
+      <h3>先做哪个</h3>
+      <p>优化之间互相影响，先做 A 再做 B 和先做 B 再做 A，结果可能不同，而且没有对所有程序都最好的顺序，这叫<b>阶段顺序问题</b>。实际的编译器靠经验排一条很长的流水线（LLVM 的 <code>-O2</code> 有上百个遍，其中不少遍被安排了好几次），也有研究用机器学习或搜索去为某个程序找更好的顺序。clang 的 <code>-O0</code> 几乎不优化，<code>-O1</code> 做便宜的，<code>-O2</code> 做大部分，<code>-O3</code> 再加上更激进的内联和循环变换，<code>-Os</code> 和 <code>-Oz</code> 优先让代码变小。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>F. E. Allen, “Control Flow Analysis”, 1970；F. E. Allen, J. Cocke, “A Catalogue of Optimizing Transformations”, 1971。</li>
+          <li>E. Morel, C. Renvoise, “Global Optimization by Suppression of Partial Redundancies”, <i>CACM</i>, 1979；J. Knoop, O. Rüthing, B. Steffen, “Lazy Code Motion”, PLDI 1992。</li>
+          <li>M. N. Wegman, F. K. Zadeck, “Constant Propagation with Conditional Branches”, <i>TOPLAS</i>, 1991。</li>
+          <li>龙书第九章；S. S. Muchnick, <i>Advanced Compiler Design and Implementation</i>。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q21c">
+        <div class="qq" data-a="1"><p>为什么说内联是“打开其他优化大门的优化”？</p><ol><li>它最简单</li><li>抄过来以后，别的优化能跨过原来的函数边界</li><li>它让代码变小</li></ol><p class="ex">代价是代码变大。</p></div>
+        <div class="qq" data-a="0"><p>部分冗余消除处理的是？</p><ol><li>有的路上算过、有的路上没算过的计算</li><li>每条路上都算过的计算</li><li>从来没算过的计算</li></ol><p class="ex">在没算过的路上补一次。</p></div>
+        <div class="qq" data-a="2"><p>第一位获得图灵奖的女性是？</p><ol><li>格蕾丝·霍珀</li><li>芭芭拉·利斯科夫</li><li>弗朗西丝·艾伦</li></ol><p class="ex">2006 年，因为编译器优化。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="21">
+    <div class="mh"><b>主线 · 第 21 步</b><span>全局优化</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>常量传播、复制传播、全局公共子表达式、死代码删除、折掉的判断；支配、自然循环、循环不变式外提</i></p>
+      <p><code>optimize</code> 把几种优化轮流做，直到三地址码不再变化：<code>const_prop</code> 和 <code>copy_prop</code> 用到达定值，<code>global_cse</code> 用可用表达式，<code>dce</code> 用活跃变量，<code>fold_branches</code> 把永远成立或永远不成立的判断折掉、删去走不到的块。<code>dominators</code> 和 <code>natural_loops</code> 找出循环，<code>licm</code> 把循环里不变的计算（只限局部变量，不挪除法）提到循环前面。LOOP21 的 fill 里 w * h、y * w 被提了出去；在小芯上，LOOP21 从第 19 步的 9988 条指令降到 8430 条。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>加上强度削弱（把循环里的 i * 4 换成每圈加 4 的新变量）和归纳变量删除；量一量每种优化各贡献了多少；故意把 licm 改成也挪除法，构造一个除以 0 的程序，看它怎样“优化”出错。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>常量传播 <span class="en" data-say="constant propagation">constant propagation</span></b>把肯定是常量的变量换成那个常量。</div>
+    <div data-l="1"><b>死代码 <span class="en" data-say="dead code">dead code</span></b>算出来没人用、或者永远走不到的代码。</div>
+    <div data-l="1"><b>循环不变式外提 <span class="en" data-say="loop invariant code motion">loop-invariant code motion</span></b>把每一圈都一样的计算挪到循环前面。</div>
+    <div data-l="2"><b>回边 <span class="en" data-say="back edge">back edge</span></b>从循环里指回首结点的边。</div>
+    <div data-l="2"><b>归纳变量 <span class="en" data-say="induction variable">induction variable</span></b>每一圈按固定的量变化的变量。</div>
+    <div data-l="2"><b>强度削弱 <span class="en" data-say="strength reduction">strength reduction</span></b>用便宜的运算（加法）代替贵的（乘法）。</div>
+    <div data-l="3"><b>内联 <span class="en" data-say="inlining">inlining</span></b>把被调用的函数体抄到调用处。</div>
+    <div data-l="3"><b>部分冗余消除 <span class="en" data-say="partial redundancy elimination">PRE</span></b>补上缺的那一次，让后面的计算在所有路上都多余。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>常量传播、复制传播、公共子表达式、删死代码、外提不变式；循环里不变的挪出去算一次；铁律：结果必须一样。</div>
+    <div><i>第二层带走</i>每种优化配一种分析和几个条件；支配找回边，回边找自然循环；外提三条件；归纳变量用加法代替乘法。</div>
+    <div><i>第三层带走</i>艾伦开创了优化的理论；内联是开门人；PRE 统一了外提和公共子表达式；优化的先后顺序没有标准答案。</div>
+  </div>
+</section>

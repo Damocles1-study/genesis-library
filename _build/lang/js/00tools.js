@@ -210,7 +210,7 @@ function xxStep(m){
   if (op === 0) res = alu(fn, r[rs], r[rt]);
   else if (op === 1) { const a = xxS(r[rs]), b = xxS(r[rt]); const f = fn & 3; if (f === 0) res = (a * b) & 0xFFFF; else if (f === 1) res = Math.floor(a * b / 65536) & 0xFFFF; else if (!b) res = f === 2 ? 0xFFFF : a & 0xFFFF; else { const q = Math.trunc(a / b); res = (f === 2 ? q : a - q * b) & 0xFFFF; } m.f = [(res >> 15) & 1, +(res === 0), 0, 0]; }
   else if (op === 2) res = alu(0, r[rs], s(w, 6) & 0xFFFF);
-  else if (op === 3) res = m.mem[(r[rs] + s(w, 6)) & 0xFFFF];
+  else if (op === 3) { const a = (r[rs] + s(w, 6)) & 0xFFFF; res = m.load ? m.load(a) : m.mem[a]; }
   else if (op === 4) { const a = (r[rs] + s(w, 6)) & 0xFFFF; if (a === 0xFFF0) m.out += xxS(r[rd]) + ' '; else if (a === 0xFFF1) m.out += String.fromCharCode(r[rd] & 127); else m.mem[a] = r[rd]; }
   else if (op === 5) res = w & 255; else if (op === 6) res = (r[rd] & 255) | ((w & 255) << 8);
   else if (op === 7) { const [N, Z, C, V] = m.f; if ([true, Z === 1, Z === 0, N !== V, N === V, C === 1, C === 0, N === 1][rd]) nx = (m.pc + 1 + s(w, 9)) & 0xFFFF; }

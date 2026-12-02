@@ -1,4 +1,4 @@
-# 第 20 步（共 20 步）的完整代码：包含第 0—20 步
+# 第 20 步（共 27 步）的完整代码：包含第 0—20 步
 # ---------- 第 0 步 · 翻译官的工作台 ----------
 # 编译器是个翻译官：把人写的程序，翻译成机器认得的指令。
 # 这一步先把“机器”搬上桌：《芯》里的小芯（16 位，8 个寄存器，r0 永远是 0，r6 是栈指针，r7 存返回地址）。
@@ -4565,6 +4565,10 @@ def local_opt(f, tp):
                 const = {k: v for k, v in const.items() if v != ins.d}
             if ins.op == 'call' or ins.op == 'store':
                 table = {k: v for k, v in table.items() if k[0] != 'load'}
+            if ins.op == 'call':                     # 调用可能改了全局变量：用到全局变量的记录也作废
+                glob = lambda x: isinstance(x, str) and x not in f.locals
+                table = {k: v for k, v in table.items() if not any(glob(x) for x in k[2:])}
+                const = {k: v for k, v in const.items() if not glob(v)}
             if key and key in table:
                 ins = I('copy', ins.d, [table[key]], line=ins.line)
                 removed += 1
@@ -4751,6 +4755,8 @@ def available(f, tp, bs=None):
             if x.op == 'bin':
                 allx.add((x.extra,) + tuple(x.args))
 
+    glob = lambda x: isinstance(x, str) and x not in f.locals
+
     def transfer(b, ins):
         cur = set(ins)
         for x in b.code:
@@ -4760,6 +4766,8 @@ def available(f, tp, bs=None):
                     cur.add(e)
             if x.d:
                 cur = {e for e in cur if x.d not in e[1:]}
+            if x.op == 'call':                   # 调用可能改了全局变量
+                cur = {e for e in cur if not any(glob(a) for a in e[1:])}
         return cur
     return solve(bs, True, allx, set(), transfer, inter) + (bs,)
 

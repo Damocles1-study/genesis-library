@@ -90,6 +90,10 @@ def local_opt(f, tp):
                 const = {k: v for k, v in const.items() if v != ins.d}
             if ins.op == 'call' or ins.op == 'store':
                 table = {k: v for k, v in table.items() if k[0] != 'load'}
+            if ins.op == 'call':                     # 调用可能改了全局变量：用到全局变量的记录也作废
+                glob = lambda x: isinstance(x, str) and x not in f.locals
+                table = {k: v for k, v in table.items() if not any(glob(x) for x in k[2:])}
+                const = {k: v for k, v in const.items() if not glob(v)}
             if key and key in table:
                 ins = I('copy', ins.d, [table[key]], line=ins.line)
                 removed += 1

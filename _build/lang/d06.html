@@ -1,0 +1,198 @@
+<section class="chap" id="c26" data-vol="卷八 · 外">
+  <div class="chead">
+    <div class="big">举</div>
+    <div>
+      <div class="no">卷八 · 第二十六章</div>
+      <h2>自举和信任</h2>
+      <dl><dt>讲什么</dt><dd>用一门语言写它自己的编译器；先有鸡还是先有蛋；T 形图；三阶段自举和不动点；交叉编译；二村映射；汤普森的“对信任的信任”；看不见的后门；多样化双重编译、可重现构建、从几百字节开始的自举、经过证明的编译器；主线第 26 步</dd><dt>装置</dt><dd>一步一步自举；在小芯上跑岛语写的词法分析器；坏编译器</dd></dl>
+      <div class="crs" data-c="编译 系统 形式"></div>
+      <div class="lvs"><a data-l="1" href="#c26-1">第一层 · 30 分钟</a><a data-l="2" href="#c26-2">第二层 · 45 分钟</a><a data-l="3" href="#c26-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我们的编译器是用 Python 写的。能不能用岛语写岛语的编译器？</span></div>
+    <div class="l"><i class="j">舅</i><span>能，这叫自举。可是第一个岛语编译器从哪来呢？还有个更吓人的问题：你怎么知道编译器没骗你？</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出“用一门语言写它自己的编译器”怎样解决先有鸡还是先有蛋。</li>
+      <li><span class="lg lg1">一</span>说出为什么光看源程序不能保证编译出来的程序没有后门。</li>
+      <li><span class="lg lg2">二</span>画 T 形图，算交叉编译和自举的过程；说出三阶段自举和比较两次结果的用意；说出三个二村映射。</li>
+      <li><span class="lg lg3">三</span>说出汤普森 1984 年的演讲、多样化双重编译、可重现构建、全源码自举和 CompCert。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c26-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第零章、第一章</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>先有鸡还是先有蛋</h3>
+      <p>很多语言的编译器是用这门语言<b>自己</b>写的：C 的编译器用 C 写，Go 的编译器用 Go 写，Rust 的编译器用 Rust 写。可是，要编译“用 Rust 写的 Rust 编译器”，得先有一个 Rust 编译器啊！第一个是从哪来的？</p>
+      <p>答案是：<b>第一个用别的语言写</b>。Rust 最早的编译器是用另一门语言（OCaml）写的；用它把“用 Rust 写的 Rust 编译器”编译出来，以后就能用这个新编译器编译它自己的下一个版本了，旧的那个就可以扔掉。这件事叫<b>自举</b>（bootstrap，英文原意是“拉着自己的鞋带把自己提起来”）。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>我的世界里，第一把木镐只能徒手撸树、在工作台上做出来；有了木镐才能挖石头，做石镐；有了石镐挖铁，做铁镐……每一把新镐都是用上一把挖来的材料做的。第一把是“用别的办法”做的，后面的都是“自己造自己”。</p>
+      </div>
+      <h3>主线迈出第一步</h3>
+      <p>我们的岛语编译器是用 Python 写的，这就是那“第一个”。主线第 26 步迈出了自举的第一步：用<b>岛语</b>写了一个岛语的词法分析器（五十多行），用我们的编译器把它编译成小芯的机器码，在小芯上切岛语程序，切出来的结果和第一章用 Python 写的一模一样。它甚至能切它自己（见下面第二个装置）：</p>
+<pre class="out">岛语版的词法分析器在小芯上切 SAMPLE：名字 26、数 6、字符串 1、符号 38、注释 1
+    Python 版（第 1 步）切出来：[26, 6, 1, 38, 1]，一样吗？True</pre>
+      <p>要完成整个自举，还得用岛语把语法分析、类型检查、生成代码都写一遍。岛语太小了（没有结构体、没有字符串操作），写起来很累，所以书里只走到这一步。</p>
+      <h3>你怎么知道编译器没骗你</h3>
+      <p>现在想一个吓人的问题。你写了一个检查密码的程序，源程序清清楚楚：只有 1234 能进去。你把它交给编译器，编译器交回一个程序。你能确定这个程序只认 1234 吗？</p>
+      <p>不能！编译器可以偷偷在里面多加一句“4321 也能进去”。主线第 26 步就做了这样一个“坏编译器”：</p>
+<pre class="out">好编译器编译出来的程序打出： 1 0 0
+坏编译器编译出来的程序打出： 1 1 0  ←  4321 也能进去，可源程序里根本没有这一句</pre>
+      <p>你说：“那我去看编译器的源程序呀。”可编译器也是被（上一个）编译器编译出来的。1984 年，Unix 的发明人之一肯·汤普森讲了一个更厉害的办法：坏编译器在编译“编译器自己”的时候，把“加后门的本事”也悄悄传下去。然后把坏代码从编译器的源程序里<b>删掉</b>。从此，源程序干干净净，编译出来的编译器却一代一代地留着后门。</p>
+      <div class="fig" id="bootFig">
+        <div class="fig-label">装置 · 第二十六章 · 一</div>
+        <h4>一步一步自举</h4>
+        <p class="how">每个 T 形图是一个编译器：左边是它读的语言，右边是它翻成的语言，下面是它自己用什么写的。按“下一步”，看一个用 Python 写的岛语编译器，怎样一步一步变成用岛语写、在小芯上跑的编译器。</p>
+        <div class="row"><button class="btn pri" data-x="next">下一步</button><button class="btn" data-x="reset">从头</button></div>
+        <div class="scroll-x"><svg viewBox="0 0 640 230" style="min-width:520px"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="fig" id="selfLexFig">
+        <div class="fig-label">装置 · 第二十六章 · 二</div>
+        <h4>在小芯上跑岛语写的词法分析器</h4>
+        <p class="how">下面框里可以写任何岛语程序。按“切”，网页里的小芯会跑主线编译好的词法分析器（<span data-k="size"></span> 个字的机器码），数出五种记号各有多少；再用第一章的切法数一遍对答案。</p>
+        <div class="row"><select aria-label="程序"><option value="sample">SAMPLE</option><option value="self">词法分析器自己</option><option value="mine">自己写一段</option></select><button class="btn pri" data-x="go">切</button></div>
+        <textarea class="code-in" rows="8" spellcheck="false" aria-label="岛语程序"></textarea>
+        <div data-k="tbl" class="scroll-x"></div>
+        <div class="say"></div>
+      </div>
+      <div class="fig" id="trustFig">
+        <div class="fig-label">装置 · 第二十六章 · 三</div>
+        <h4>坏编译器</h4>
+        <p class="how">两个编译器编译同一个源程序。输入一个密码试试；再按“汤普森的三步”，看后门怎样藏进编译器自己。</p>
+        <div class="src" data-k="src" style="font-size:12.5px"></div>
+        <div class="row"><label>密码 <input type="text" inputmode="numeric" maxlength="5" value="4321" style="width:6em" aria-label="密码"></label><button class="btn pri" data-x="try">试一试</button><button class="btn" data-x="tac">看三地址码</button><button class="btn" data-x="three">汤普森的三步</button></div>
+        <div data-k="res"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="lang-t26a">
+        <div class="th"><b>自己切一段</b></div>
+        <div class="tb"><p>在第二个装置里选“自己写一段”，写一行带注释、带字符串的岛语，先自己数一数五种记号各几个，再按“切”。故意写一个没有结束的字符串（只有一个 <code>"</code>），看看小芯版会怎样，第一章的切法又会怎样。</p></div>
+      </div>
+      <div class="pass" data-id="lang-q26a">
+        <div class="qq" data-a="1"><p>“自举”指的是？</p><ol><li>编译器自己会更新</li><li>用一门语言写它自己的编译器，并用它编译自己</li><li>程序自己启动</li></ol><p class="ex">拉着鞋带把自己提起来。</p></div>
+        <div class="qq" data-a="0"><p>第一个用 Rust 写的 Rust 编译器是怎么编译出来的？</p><ol><li>用一个用别的语言（OCaml）写的 Rust 编译器</li><li>手写机器码</li><li>它自己编译自己</li></ol><p class="ex">第一个总要用别的办法。</p></div>
+        <div class="qq" data-a="2"><p>坏编译器编译出来的 LOGIN，源程序里有没有“4321 也能进去”？</p><ol><li>有，藏在注释里</li><li>有，在 main 里</li><li>没有</li></ol><p class="ex">后门是编译器加的。</p></div>
+        <div class="qq" data-a="1"><p>汤普森的办法厉害在哪？</p><ol><li>后门写在源程序最显眼的地方</li><li>后门的本事一代代传给编译出来的编译器，源程序里却删得干干净净</li><li>只在周末生效</li></ol><p class="ex">光看源程序查不出来。</p></div>
+        <div class="qq" data-in="5|五"><p>主线的岛语词法分析器把记号分成几类来数？</p><p class="ex">名字、数、字符串、符号、注释。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c26-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照编译原理 · 自举与移植</span><span class="tm">约 45 分钟</span><span class="sum">T 形图三个字母；拼接规则；交叉编译和移植到新机器；三阶段自举和不动点；二村映射；一道 T 形图的典型题；为什么编译器爱用自己的语言写。</span></div>
+    <div class="lyb">
+      <h3>T 形图</h3>
+      <p>一个编译器有三个语言：它读的<b>源语言</b> S，它产生的<b>目标语言</b> T，它自己的<b>实现语言</b> I。画成一个 T 字：横杠左 S、右 T，竖杠底下 I，记作 S<sub>I</sub>T。两条拼接规则：</p>
+      <ul class="plain">
+        <li><b>运行</b>：实现语言是 I 的编译器，要放在能运行 I 的东西上（一台 I 机器，或者 I 的解释器）。</li>
+        <li><b>编译</b>：把 S<sub>I</sub>T 交给一个 I<sub>M</sub>J 编译器（读 I、出 J），得到 S<sub>J</sub>T——同一个编译器，换成用 J 实现。</li>
+      </ul>
+      <p>主线：岛语<sub>Python</sub>小芯（我们的编译器）运行在 CPython 上，CPython 是 C 写的、被编译成 arm64 跑在 Mac 上。</p>
+      <h3>交叉编译和移植</h3>
+      <p><b>交叉编译器</b>：在一种机器上运行、为另一种机器产生代码，比如在 Mac（arm64）上为树莓派、单片机、手机编译。要把一门语言搬到新机器 N 上：已有 S<sub>S</sub>M（用 S 写、出 M 码）和能跑的 S<sub>M</sub>M。改后端得到 S<sub>S</sub>N，用 S<sub>M</sub>M 编译它，得到 S<sub>M</sub>N（在 M 上跑、出 N 码的交叉编译器）；再用它编译 S<sub>S</sub>N，得到 S<sub>N</sub>N，搬到 N 上就能自己跑了。</p>
+      <h3>三阶段自举</h3>
+      <p>GCC 从源码构建时默认做“三阶段自举”：stage1 用系统已有的编译器编译 GCC 的源码；stage2 用 stage1 再编译一遍；stage3 用 stage2 再编译一遍；然后比较 stage2 和 stage3 的目标文件，<b>必须逐字节相同</b>。道理：stage2 和 stage3 都是“新 GCC 编译出来的新 GCC”，如果编译器是对的、而且输出只取决于输入，它们就应该一样——这是一个<b>不动点</b>。不一样就说明有错（或者输出里混进了时间、路径之类不确定的东西）。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>你有：Mac 上能跑的 C 编译器 C<sub>arm</sub>arm；一个用 C 写的岛语编译器 岛<sub>C</sub>小芯；一个用岛语写的岛语编译器 岛<sub>岛</sub>小芯。（1）怎样得到一个在小芯上跑的岛语编译器？（2）怎样检查它是否正确？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）用 C<sub>arm</sub>arm 编译 岛<sub>C</sub>小芯，得到 岛<sub>arm</sub>小芯（在 Mac 上跑的交叉编译器）。用它编译 岛<sub>岛</sub>小芯，得到 岛<sub>小芯</sub>小芯，就能在小芯上跑了。</p>
+          <p>（2）在小芯上用 岛<sub>小芯</sub>小芯 再编译一次 岛<sub>岛</sub>小芯，得到第二份 岛<sub>小芯</sub>小芯。两份的机器码应该逐字相同（不动点）。还可以用两者编译一批测试程序，比较运行结果和第十一章的解释器是否一致（差分测试）。</p>
+        </div></details>
+      </div>
+      <h3>二村映射</h3>
+      <p>1971 年，二村义男指出：设 mix 是一个<b>部分求值器</b>（给它一个程序和一部分输入，它把能先算的先算掉，交回一个“特化”过的程序）。那么：</p>
+      <ol>
+        <li>mix(解释器, 源程序) = 目标程序——把解释器对一个固定的程序特化，就是编译。</li>
+        <li>mix(mix, 解释器) = 编译器——把特化器对一个固定的解释器特化，就得到编译器。</li>
+        <li>mix(mix, mix) = 编译器生成器——把特化器对自己特化，得到“给解释器、出编译器”的工具。</li>
+      </ol>
+      <p>第一条正是第二十五章主线做的事的雏形：把 fib 的字节码“代入”虚拟机的分派循环，循环展开、分派去掉，剩下的就是翻译好的代码。PyPy 的元追踪和 GraalVM 的 Truffle（第十一章）是这个思想的工业版本。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：编译器编译自己</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+          <p>不用真去构建 GCC（要很久）。看看你的 clang 是谁编译的、为哪台机器编译：</p>
+<pre class="sh">% clang --version
+% clang -print-target-triple
+% clang -target x86_64-apple-macos13 -c -x c /dev/null -o /tmp/x.o &amp;&amp; file /tmp/x.o</pre>
+          <p>最后一行就是一次交叉编译：在 arm64 的 Mac 上产生 x86-64 的目标文件。（Xcode 自带的 clang 本来就能为好几种目标产生代码，这里只是让它出一个空文件。）</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么很多语言的编译器用这门语言自己来写？有什么代价？</p>
+        <details><summary>看要点</summary><div><p>好处：编译器本身是一个又大又复杂的程序，是检验语言设计的好测试（“吃自己的狗粮”）；语言的开发者天天用自己的语言，改进语言的动力和能力都更强；社区里懂这门语言的人能直接参与编译器开发；不依赖别的语言的工具链。代价：构建链变复杂，新平台上要先有一个能用的旧版本（或交叉编译）；出了编译器错误可能会“遗传”；信任问题（汤普森攻击）。Go 1.5（2015 年）把编译器从 C 改写成 Go，Rust 早期从 OCaml 改为自举，都是例子；也有反例：很多 JavaScript、Python 的实现是用 C、C++ 写的，因为它们要追求运行速度。</p></div></details>
+      </div>
+      <div class="pass" data-id="lang-q26b">
+        <div class="qq" data-a="0"><p>把 S<sub>I</sub>T 交给 I<sub>M</sub>J 编译，得到？</p><ol><li>S<sub>J</sub>T</li><li>I<sub>S</sub>T</li><li>S<sub>I</sub>J</li></ol><p class="ex">同一个编译器，换成用 J 实现。</p></div>
+        <div class="qq" data-a="2"><p>三阶段自举最后比较的是？</p><ol><li>stage1 和 stage2</li><li>源码和 stage3</li><li>stage2 和 stage3</li></ol><p class="ex">都是新编译器编出来的新编译器，应当相同。</p></div>
+        <div class="qq" data-a="1"><p>mix(mix, 解释器) 得到？</p><ol><li>目标程序</li><li>编译器</li><li>解释器</li></ol><p class="ex">第二二村映射。</p></div>
+        <div class="qq" data-a="1"><p>在 Mac（arm64）上为单片机生成代码的编译器叫？</p><ol><li>解释器</li><li>交叉编译器</li><li>反汇编器</li></ol><p class="ex">运行的机器和目标机器不同。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c26-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">信任从哪来</span><span class="tm">约 20 分钟</span><span class="sum">汤普森 1984 年的图灵奖演讲；现实里的“改工具链”攻击；多样化双重编译；可重现构建；从几百字节开始的全源码自举；经过证明的编译器 CompCert 和随机测试 Csmith。</span></div>
+    <div class="lyb">
+      <h3>对信任的信任</h3>
+      <p>1983 年，肯·汤普森和丹尼斯·里奇因 Unix 获得图灵奖。汤普森的获奖演讲《对信任的信任的思考》（1984 年发表）只有三页，描述了上面的攻击：修改 C 编译器，让它在编译 login 程序时插入后门、在编译 C 编译器自己时插入“插后门的代码”；然后从源码里删掉。他的结论是：你不能信任不是完全由你自己创建的代码，再多的源码级检查也保护不了你。（他说这种做法在当时只是“概念演示”，是否真的散播过，有不同说法，存疑。）</p>
+      <div class="story"><h5>现实里的工具链攻击</h5><p>2015 年，有人把篡改过的 Xcode 放在国内的网盘上传播，用它编译出来的上千个 iOS 应用都被悄悄插入了恶意代码，其中不乏知名应用（后来被称为 XcodeGhost）。开发者的源码没有问题，问题出在工具上。2024 年，有人在开源压缩库 xz 的发布包里藏了后门：恶意代码不在大家审读的源文件里，而是藏在测试数据和构建脚本中，构建时才被拼装进库；一位工程师因为注意到 ssh 登录慢了几百毫秒，追查发现了它。</p></div>
+      <h3>怎样建立信任</h3>
+      <ul class="plain">
+        <li><b>多样化双重编译</b>（DDC，大卫·惠勒，2005 年提出、2009 年博士论文）：拿一个独立来源的编译器 T，用它编译可疑编译器 A 的源码得到 X，再用 X 编译 A 的源码得到 Y；如果 Y 和 A 的二进制逐位相同，就说明 A 的二进制确实对应它的源码——除非 T 和 A 恰好被同一个人以同样方式下了毒。</li>
+        <li><b>可重现构建</b>：同一份源码、同样的构建环境，任何人构建都得到逐位相同的结果，于是大家可以互相核对发布的二进制。Debian 等发行版在这上面做了多年工作。</li>
+        <li><b>全源码自举</b>：从一个只有几百字节、可以人工逐字节审读的“种子”程序出发，一级一级编译出汇编器、简单的 C 编译器……直到 GCC 和整个系统（GNU Mes、stage0、Guix 在 2023 年宣布从几百字节的种子构建出整个系统）。</li>
+        <li><b>证明编译器</b>：泽维耶·勒鲁瓦等人用证明助手 Coq 写成并证明了 C 编译器 CompCert：生成的汇编和源程序的语义一致。2011 年，犹他大学的 Csmith 随机生成 C 程序去测试编译器，在 GCC 和 LLVM 里找出了几百个错误，在 CompCert 经过证明的部分里一个也没找到（错误只出现在当时还没证明的前端部分）。</li>
+      </ul>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>K. Thompson, “Reflections on Trusting Trust”, <i>Communications of the ACM</i> 27(8), 1984。</li>
+          <li>D. A. Wheeler, <i>Fully Countering Trusting Trust through Diverse Double-Compiling</i>, 博士论文, 2009。</li>
+          <li>Y. Futamura, “Partial Evaluation of Computation Process—An Approach to a Compiler-Compiler”, 1971。</li>
+          <li>X. Leroy, “Formal Verification of a Realistic Compiler”, <i>Communications of the ACM</i>, 2009。</li>
+          <li>X. Yang, Y. Chen, E. Eide, J. Regehr, “Finding and Understanding Bugs in C Compilers”, PLDI 2011。</li>
+          <li>H. Bratman, “An Alternate Form of the ‘UNCOL Diagram’”, <i>Communications of the ACM</i>, 1961（T 形图的来历）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="lang-q26c">
+        <div class="qq" data-a="2"><p>多样化双重编译需要什么？</p><ol><li>两份一样的编译器</li><li>编译器的作者签名</li><li>一个独立来源的、可信的编译器</li></ol><p class="ex">用它重新编译可疑编译器的源码，再比较。</p></div>
+        <div class="qq" data-a="0"><p>可重现构建的作用是？</p><ol><li>任何人都能核对发布的二进制确实来自那份源码</li><li>编译更快</li><li>不需要编译器</li></ol><p class="ex">逐位相同。</p></div>
+        <div class="qq" data-a="1"><p>CompCert 证明的是？</p><ol><li>编译得最快</li><li>生成代码的语义和源程序一致</li><li>没有任何错误，包括前端</li></ol><p class="ex">Csmith 在它证明过的部分没找到错误。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="26">
+    <div class="mh"><b>主线 · 第 26 步</b><span>自举</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛语和编译器加上：<i>用岛语写的岛语词法分析器、compile_full、run_with_memory、和第 1 步对答案；坏编译器 evil 和 LOGIN</i></p>
+      <p><code>DAO_LEXER</code> 是五十多行岛语，读内存 9000 开始的源程序，数出名字、数、字符串、符号、注释；<code>compile_full</code> 用全部优化编译它（436 个字），<code>run_with_memory</code> 把源程序放进小芯的内存再跑。它切 SAMPLE、PRIMES 和它自己，结果都和第 1 步的 Python 版一样。<code>evil</code> 是一个坏编译器：发现正在编译的函数叫 check，就在开头偷偷加上“4321 也算对”，LOGIN 的源程序里看不出任何问题。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>用岛语写一个只认 + − * 和括号的表达式分析器，在小芯上算出结果；让 evil 再坏一步：当它编译的是“编译器自己”时也插入自己（用一段字符串来模拟），体会汤普森攻击的三步；用两份独立的编译结果比较，演示多样化双重编译的思路。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>自举 <span class="en" data-say="bootstrap">bootstrap</span></b>用一门语言写它自己的编译器，并用它编译自己。</div>
+    <div data-l="1"><b>后门 <span class="en" data-say="backdoor">backdoor</span></b>偷偷留下、绕过检查的入口。</div>
+    <div data-l="2"><b>T 形图 <span class="en" data-say="T diagram">T-diagram</span></b>画编译器源语言、目标语言、实现语言的图。</div>
+    <div data-l="2"><b>交叉编译器 <span class="en" data-say="cross compiler">cross compiler</span></b>在一种机器上运行、为另一种机器产生代码。</div>
+    <div data-l="2"><b>部分求值 <span class="en" data-say="partial evaluation">partial evaluation</span></b>给定一部分输入，先把能算的算掉。</div>
+    <div data-l="3"><b>可重现构建 <span class="en" data-say="reproducible builds">reproducible builds</span></b>同样的源码总是构建出逐位相同的结果。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>第一个编译器用别的语言写，以后自己编译自己；编译器能在你看不见的地方加东西。</div>
+    <div><i>第二层带走</i>T 形图的两条拼接规则；交叉编译搬到新机器；三阶段自举比较 stage2 和 stage3；三个二村映射。</div>
+    <div><i>第三层带走</i>汤普森说光读源码保护不了你；DDC、可重现构建、全源码自举、证明编译器是四种建立信任的办法。</div>
+  </div>
+</section>

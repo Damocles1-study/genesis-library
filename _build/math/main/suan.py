@@ -1960,6 +1960,521 @@ def demo():
         print(f'  {v}：{r[v]:.3f}  ' + '█' * int(r[v] * 100))
 
 
+#>> 22
+# ---------- 第 22 步 · 视线 ----------
+# 位置和方向都可以写成一对数（向量）。点积告诉我们两个方向夹角多大：团团只能看见前方 90° 以内的东西；
+# 叉积的正负告诉我们在左边还是右边；沿着连线一点一点走过去，碰到树和石头就是被挡住了。
+def vsub(a, b):
+    return (a[0] - b[0], a[1] - b[1])
+
+
+def dot(a, b):
+    return a[0] * b[0] + a[1] * b[1]
+
+
+def cross(a, b):
+    """二维叉积（只取 z 分量）：正说明 b 在 a 的逆时针一侧"""
+    return a[0] * b[1] - a[1] * b[0]
+
+
+def norm(a):
+    return math.hypot(a[0], a[1])
+
+
+def angle(a, b):
+    return math.degrees(math.acos(max(-1, min(1, dot(a, b) / (norm(a) * norm(b))))))
+
+
+def blocked(a, b):
+    """从格子 a 的中心到格子 b 的中心画一条线，线经过树或石头就被挡住"""
+    n = int(max(abs(b[0] - a[0]), abs(b[1] - a[1])) * 4) + 1
+    for k in range(1, n):
+        t = k / n
+        x, y = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+        c = (int(round(x)), int(round(y)))
+        if c not in (a, b) and tile(*c) in 'T#':
+            return c
+    return None
+
+
+def sees(tuan, facing, target, fov=90, reach=8):
+    """团团在 tuan、面朝 facing，能看见 target 吗：够近、在视野角度里、没被挡住"""
+    d = vsub(target, tuan)
+    if d == (0, 0):
+        return True, '就在脚下'
+    if norm(d) > reach:
+        return False, f'太远（{norm(d):.1f} 格 > {reach}）'
+    a = angle(facing, d)
+    if a > fov / 2:
+        return False, f'不在视野里（夹角 {a:.0f}° > {fov // 2}°）'
+    b = blocked(tuan, target)
+    if b:
+        return False, f'被 {NAME[tile(*b)]} {b} 挡住了'
+    return True, f'看见了（距离 {norm(d):.1f}，夹角 {a:.0f}°）'
+
+
+def cos_sim(u, v):
+    return dot_n(u, v) / (math.sqrt(dot_n(u, u)) * math.sqrt(dot_n(v, v)))
+
+
+def dot_n(u, v):
+    """任意维的点积"""
+    return sum(a * b for a, b in zip(u, v))
+
+
+def demo():
+    print('第 22 步 · 视线')
+    a, b = (3, 4), (2, -1)
+    print(f'\n向量 a = {a}，b = {b}：a + b = {(a[0] + b[0], a[1] + b[1])}，2a = {(2 * a[0], 2 * a[1])}，|a| = {norm(a)}')
+    print(f'  点积 a·b = {dot(a, b)}，夹角 {angle(a, b):.1f}°；叉积 {cross(a, b)}（负的：b 在 a 的顺时针一侧）')
+    me = start()
+    print(f'\n你在 {me}。团团的视野：前方 90° 以内、8 格以内、不被树和石头挡住。')
+    for tuan, facing in [((10, 3), (-1, 0)), ((10, 3), (1, 0)), ((7, 7), (0, -1)), ((2, 3), (1, 0)), ((7, 8), (0, -1)), ((12, 6), (-1, -1))]:
+        ok, why = sees(tuan, facing, me)
+        print(f'  团团在 {tuan} 面朝 {facing}：{why}')
+    seen = setof(lambda x, y: tile(x, y) in '.:' and sees((10, 3), (-1, 0), (x, y))[0])
+    print('\n团团在 (10, 3) 面朝西（←）能看见的格子（* 标出）：')
+    show(lambda x, y: '团' if (x, y) == (10, 3) else '*' if seen & bit(x, y) else None)
+    feats = ['木头', '石头', '煤', '沙子']
+    rec = {'木镐': [3, 0, 0, 0], '石镐': [2, 3, 0, 0], '火把': [1, 0, 1, 0], '玻璃': [0, 0, 1, 4], '石剑': [1, 2, 0, 0]}
+    print(f'\n把合成配方写成“用了多少{"、".join(feats)}”的向量，用余弦相似度找最像石镐的：')
+    for k, v in sorted(rec.items(), key=lambda kv: -cos_sim(rec['石镐'], kv[1])):
+        print(f'  {k:<3} {v}  相似度 {cos_sim(rec["石镐"], v):.3f}')
+
+
+#>> 23
+# ---------- 第 23 步 · 转动地图 ----------
+# 矩阵是一张数表；矩阵乘向量，就是把一个点搬到新的位置。旋转、缩放、错切、翻转都是矩阵；
+# 加一维（齐次坐标）以后，连平移也能写成矩阵。几步变换合起来就是矩阵相乘，顺序不能换。
+def matmul(A, B):
+    return [[sum(A[i][k] * B[k][j] for k in range(len(B))) for j in range(len(B[0]))] for i in range(len(A))]
+
+
+def matvec(A, v):
+    return [sum(A[i][k] * v[k] for k in range(len(v))) for i in range(len(A))]
+
+
+def transpose(A):
+    return [list(r) for r in zip(*A)]
+
+
+def eye(n):
+    return [[1 if i == j else 0 for j in range(n)] for i in range(n)]
+
+
+def rot(deg):
+    t = math.radians(deg)
+    return [[math.cos(t), -math.sin(t), 0], [math.sin(t), math.cos(t), 0], [0, 0, 1]]
+
+
+def scale(sx, sy):
+    return [[sx, 0, 0], [0, sy, 0], [0, 0, 1]]
+
+
+def shear(k):
+    return [[1, k, 0], [0, 1, 0], [0, 0, 1]]
+
+
+def move(tx, ty):
+    return [[1, 0, tx], [0, 1, ty], [0, 0, 1]]
+
+
+def render(M, w=34, h=18, cx=7.5, cy=4.5):
+    """把岛按矩阵 M（以岛中心为原点）变换以后画出来：屏幕上每一格，用 M 的逆找回原来是哪一格（最近邻）"""
+    Mi = inv3(M)
+    out = []
+    for sy in range(h):
+        row = ''
+        for sx in range(w):
+            u, v, _ = matvec(Mi, [sx - w / 2 + 0.5, sy - h / 2 + 0.5, 1])
+            x, y = int(round(u + cx)), int(round(v + cy))
+            row += ISLAND[y][x] if 0 <= x < W and 0 <= y < H else ' '
+        out.append(row.rstrip())
+    return out
+
+
+def inv3(M):
+    """3 × 3 矩阵的逆：伴随矩阵除以行列式（第 25 步细讲）"""
+    a = M
+    det = (a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
+           + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]))
+    cof = [[(a[(i + 1) % 3][(j + 1) % 3] * a[(i + 2) % 3][(j + 2) % 3] - a[(i + 1) % 3][(j + 2) % 3] * a[(i + 2) % 3][(j + 1) % 3]) for j in range(3)] for i in range(3)]
+    return [[cof[j][i] / det for j in range(3)] for i in range(3)]
+
+
+def demo():
+    print('第 23 步 · 转动地图')
+    p = [2, 1, 1]
+    R90 = [[0, -1, 0], [1, 0, 0], [0, 0, 1]]
+    print(f'\n点 (2, 1) 转 90°：{matvec(R90, p)[:2]}；放大 2 倍：{matvec(scale(2, 2), p)[:2]}；错切：{matvec(shear(1), p)[:2]}；平移 (5, 0)：{matvec(move(5, 0), p)[:2]}')
+    A, B = matmul(move(5, 0), R90), matmul(R90, move(5, 0))
+    print(f'  先转后移：{matvec(A, p)[:2]}；先移后转：{matvec(B, p)[:2]}：顺序换了，结果不一样（AB ≠ BA）')
+    print(f'  转 30° 再转 60° = 转 90° 吗？{all(abs(x - y) < 1e-12 for r1, r2 in zip(matmul(rot(60), rot(30)), rot(90)) for x, y in zip(r1, r2))}')
+    for title, M in [('转 30°（每格画成两个字符宽，所以先把 x 放大 2 倍）', matmul(scale(2, 1), rot(30))),
+                     ('错切（像平行四边形一样斜过去）', matmul(scale(2, 1), shear(0.6))),
+                     ('左右翻转', matmul(scale(2, 1), [[-1, 0, 0], [0, 1, 0], [0, 0, 1]]))]:
+        print('\n' + title + '：')
+        for r in render(M):
+            if r.strip():
+                print('  ' + r)
+
+
+#>> 24
+# ---------- 第 24 步 · 集市的账 ----------
+# 岛上的集市不标价，只记着几笔交易。从交易反推每样东西值多少，就是解一组线性方程。
+# 高斯消元：把方程排成一张表，一行一行消，用分数算，一点误差都没有。
+def gauss(A, b):
+    """解 Ax = b。返回 (解, 秩, 状态)：状态是“唯一解”“无穷多解”“无解”；无穷多解时自由变量取 0"""
+    n, m = len(A), len(A[0])
+    M = [[Fraction(x) for x in row] + [Fraction(bi)] for row, bi in zip(A, b)]
+    piv, r = [], 0
+    for c in range(m):
+        p = next((i for i in range(r, n) if M[i][c] != 0), None)
+        if p is None:
+            continue
+        M[r], M[p] = M[p], M[r]
+        M[r] = [x / M[r][c] for x in M[r]]
+        for i in range(n):
+            if i != r and M[i][c] != 0:
+                f = M[i][c]
+                M[i] = [x - f * y for x, y in zip(M[i], M[r])]
+        piv.append(c)
+        r += 1
+        if r == n:
+            break
+    if any(all(x == 0 for x in row[:m]) and row[m] != 0 for row in M):
+        return None, r, '无解'
+    x = [Fraction(0)] * m
+    for i, c in enumerate(piv):
+        x[c] = M[i][m]
+    return x, r, '唯一解' if r == m else '无穷多解'
+
+
+def fmt_eq(row, b, names):
+    terms = [f'{c}·{v}' for c, v in zip(row, names) if c]
+    return ' + '.join(terms) + f' = {b}'
+
+
+def demo():
+    print('第 24 步 · 集市的账')
+    names = ['木头', '石头', '煤']
+    trades = [([2, 1, 1], 12), ([1, 3, 0], 9), ([0, 2, 3], 16)]
+    print('\n集市上记着三笔交易（单位：金币）：')
+    for row, b in trades:
+        print('  ' + fmt_eq(row, b, names))
+    x, r, st = gauss([t[0] for t in trades], [t[1] for t in trades])
+    print(f'  消元：{st}，秩 {r}。' + '，'.join(f'{n} {v} 金' for n, v in zip(names, x)))
+    two = trades[:2]
+    x, r, st = gauss([t[0] for t in two], [t[1] for t in two])
+    print(f'\n只有前两笔：{st}（秩 {r} < 3 个未知数），比如煤取 0 时 ' + '，'.join(f'{n} {v}' for n, v in zip(names, x)))
+    bad = trades + [([3, 4, 1], 25)]
+    x, r, st = gauss([t[0] for t in bad], [t[1] for t in bad])
+    print(f'再记一笔“3·木头 + 4·石头 + 1·煤 = 25”：{st}（按前三笔的价钱它应该是 3·3 + 4·2 + 1·4 = 21，账记错了）')
+    print('\n第 21 步的首达时间也是一组方程：h(c) = 1 + 邻居的 h 的平均，h(你) = 0。68 个未知数，直接消元：')
+    me = start()
+    idx = {c: i for i, c in enumerate(WALK)}
+    A = [[0] * len(WALK) for _ in WALK]
+    bb = [0] * len(WALK)
+    for c in WALK:
+        i = idx[c]
+        A[i][i] = 1
+        if c == me:
+            continue
+        for n in NB[c]:
+            A[i][idx[n]] -= Fraction(1, len(NB[c]))
+        bb[i] = 1
+    x, r, st = gauss(A, bb)
+    v = x[idx[TUAN0]]
+    print(f'  {st}；从窝 {TUAN0} 出发平均 {v.numerator // v.denominator} 又 {v - v.numerator // v.denominator} 步 ≈ {float(v):.2f} 步（第 21 步反复代入得 187）')
+
+
+#>> 25
+# ---------- 第 25 步 · 点回地图 ----------
+# 地图画到屏幕上要经过一个矩阵（放大、转一点、挪到中间）。玩家点了屏幕上的一个像素，是哪一格？
+# 用这个矩阵的逆矩阵算回去。行列式告诉我们面积放大了几倍、有没有翻面；它还能数生成树。
+def det(A):
+    """行列式：消元成上三角，对角线乘起来（交换两行变号）"""
+    M = [[Fraction(x) for x in r] for r in A]
+    n, s = len(M), Fraction(1)
+    for c in range(n):
+        p = next((i for i in range(c, n) if M[i][c] != 0), None)
+        if p is None:
+            return Fraction(0)
+        if p != c:
+            M[c], M[p] = M[p], M[c]
+            s = -s
+        s *= M[c][c]
+        for i in range(c + 1, n):
+            f = M[i][c] / M[c][c]
+            M[i] = [x - f * y for x, y in zip(M[i], M[c])]
+    return s
+
+
+def shoelace(poly):
+    """多边形面积（鞋带公式）：相邻两点的叉积加起来除以 2"""
+    return abs(sum(cross(poly[i], poly[(i + 1) % len(poly)]) for i in range(len(poly)))) / 2
+
+
+def inside_convex(poly, p):
+    """点在凸多边形里：对每一条边，点都在同一侧（叉积同号）"""
+    s = [cross(vsub(poly[(i + 1) % len(poly)], poly[i]), vsub(p, poly[i])) for i in range(len(poly))]
+    return all(v >= 0 for v in s) or all(v <= 0 for v in s)
+
+
+def laplacian_trees(V, E):
+    """矩阵树定理：拉普拉斯矩阵（度数减邻接）删掉一行一列，行列式就是生成树的个数"""
+    i = {v: k for k, v in enumerate(V)}
+    L = [[0] * len(V) for _ in V]
+    for a, b in E:
+        L[i[a]][i[a]] += 1; L[i[b]][i[b]] += 1
+        L[i[a]][i[b]] -= 1; L[i[b]][i[a]] -= 1
+    return det([row[1:] for row in L[1:]])
+
+
+def demo():
+    print('第 25 步 · 点回地图')
+    CAM = matmul(move(320, 200), matmul(rot(15), scale(24, 24)))       # 每格 24 像素、转 15°、挪到屏幕中间
+    print(f'\n摄像机矩阵：格子 (x, y) → 屏幕像素。它的行列式 = {inv_det_round(CAM)}（= 24² = 576：面积放大 576 倍，没有翻面）')
+    for cell in [(7, 3), (0, 0), (12, 5)]:
+        sx, sy, _ = matvec(CAM, [cell[0], cell[1], 1])
+        print(f'  格子 {cell} 画在像素 ({sx:.1f}, {sy:.1f})')
+    Ci = inv3(CAM)
+    for click in [(320, 200), (470, 300), (305, 270)]:
+        u, v, _ = matvec(Ci, [click[0], click[1], 1])
+        c = (int(round(u)), int(round(v)))
+        print(f'  点了像素 {click} → 逆矩阵算回 ({u:.2f}, {v:.2f}) → 第 {c} 格（{NAME.get(tile(*c), "?")}）')
+    I = matmul(CAM, Ci)
+    print(f'  摄像机矩阵 × 它的逆 = 单位矩阵吗？{all(abs(I[i][j] - (i == j)) < 1e-9 for i in range(3) for j in range(3))}')
+    fence = [(3, 2), (9, 2), (11, 5), (8, 8), (4, 6)]
+    print(f'\n用 5 根柱子 {fence} 围一块地：鞋带公式算出面积 {shoelace(fence)} 平方格')
+    for p in [(7, 4), (2, 2), (10, 7)]:
+        print(f'  {p} 在这块地里吗？{inside_convex(fence, p)}')
+    print(f'\n解二元一次方程组 2x + y = 5、x − 3y = −1（克拉默法则）：D = {det([[2, 1], [1, -3]])}，'
+          f'x = {det([[5, 1], [-1, -3]]) / det([[2, 1], [1, -3]])}，y = {det([[2, 5], [1, -1]]) / det([[2, 1], [1, -3]])}')
+    print(f'\n矩阵树定理：第 11 步的路网有 {laplacian_trees(PLACES, ROADS)} 棵生成树（挨个试也是 56）；K₅ 有 {laplacian_trees(list("12345"), list(itertools.combinations("12345", 2)))} 棵（凯莱公式 5³ = 125）')
+
+
+def inv_det_round(M):
+    return round(det([[Fraction(x).limit_denominator(10 ** 6) for x in r] for r in M]))
+
+
+#>> 26
+# ---------- 第 26 步 · 幂迭代 ----------
+# 有些方向，矩阵乘上去只伸缩不转向：特征向量；伸缩的倍数是特征值。
+# 反复乘同一个矩阵，向量会慢慢转到“最大特征值”的方向上：幂迭代。网页排名、平稳分布都是这样算的。
+def power_iter(A, iters=200):
+    v = [1.0] * len(A)
+    lam = 0
+    for _ in range(iters):
+        w = matvec(A, v)
+        lam = max(w, key=abs)
+        v = [x / lam for x in w]
+    return lam, v
+
+
+def eig2(A):
+    """2 × 2 矩阵的特征值：λ² − (迹)λ + 行列式 = 0"""
+    tr, d = A[0][0] + A[1][1], A[0][0] * A[1][1] - A[0][1] * A[1][0]
+    disc = tr * tr - 4 * d
+    if disc < 0:
+        return None
+    return (tr + math.sqrt(disc)) / 2, (tr - math.sqrt(disc)) / 2
+
+
+def matpow_mod(A, n, m):
+    """矩阵快速幂（取模）：第 3 步的不变式，换成矩阵"""
+    R = eye(len(A))
+    while n:
+        if n & 1:
+            R = [[x % m for x in r] for r in matmul(R, A)]
+        A = [[x % m for x in r] for r in matmul(A, A)]
+        n >>= 1
+    return R
+
+
+def demo():
+    print('第 26 步 · 幂迭代')
+    A = [[2, 1], [1, 2]]
+    print(f'\nA = {A}：特征值 {eig2(A)}；A × (1, 1) = {matvec(A, [1, 1])}（伸 3 倍），A × (1, −1) = {matvec(A, [1, -1])}（伸 1 倍）')
+    v = [1.0, 0.0]
+    for k in range(1, 6):
+        v = matvec(A, v)
+        print(f'  反复乘 {k} 次：({v[0]:.0f}, {v[1]:.0f})，方向越来越接近 (1, 1)：两个分量之比 {v[0] / v[1]:.4f}')
+    print(f'  转 90° 的矩阵有实数特征值吗？{eig2([[0, -1], [1, 0]])}（没有：每个方向都被转走了）')
+    P = [[0.8, 0.2], [0.4, 0.6]]
+    l1, l2 = eig2(P)
+    lam, vv = power_iter(transpose(P))
+    print(f'\n第 21 步的天气链：P 的特征值 {l1:.1f} 和 {l2:.1f}。对 Pᵀ 做幂迭代，特征值 {lam:.4f}，特征向量归一化成 ({vv[0] / sum(vv):.4f}, {vv[1] / sum(vv):.4f}) = 平稳分布')
+    print(f'  离平稳分布的差距每天乘第二个特征值 {l2:.1f}：10 天后剩 {l2 ** 10:.6f}')
+    F = [[1, 1], [1, 0]]
+    phi, psi = eig2(F)
+    print(f'\n斐波那契矩阵 [[1, 1], [1, 0]] 的特征值 {phi:.6f} 和 {psi:.6f}（就是比内公式里的 φ 和 ψ）')
+    big = matpow_mod(F, 10 ** 18, 10 ** 9 + 7)
+    print(f'  用矩阵快速幂算第 10¹⁸ 个斐波那契数除以 10⁹ + 7 的余数：{big[0][1]}（只乘了约 120 次）')
+    small = matpow_mod(F, 30, 10 ** 12)
+    print(f'  检查：第 30 个是 {small[0][1]}，第 10 步的 planks(29) 也是 {planks(29)}')
+    d = {c: 1.0 if c == TUAN0 else 0.0 for c in WALK}
+    for _ in range(4000):
+        d = step_dist(d, True)
+    best = max(d, key=d.get)
+    print(f'\n团团的懒惰随机走：把分布乘 4000 次转移矩阵（幂迭代；第二大的特征值很接近 1，所以要乘很多次），最大的一格 {best}，比例 {d[best]:.4f}，公式 {len(NB[best]) / sum(len(NB[c]) for c in WALK):.4f}')
+
+
+#>> 27
+# ---------- 第 27 步 · 拟合和压缩 ----------
+# 团团跑过的位置记了一串，有点抖。找一条最贴近这些点的直线，就能预测它下一刻在哪：最小二乘。
+# 把地形的高度表看成一个矩阵，只留“最重要的几个方向”（奇异值分解），就能用少得多的数大致还原它。
+def lstsq_line(ts, xs):
+    """最小二乘拟合 x = a + b·t：解法方程 (AᵀA)c = Aᵀx"""
+    A = [[1, t] for t in ts]
+    At = transpose(A)
+    sol, _, _ = gauss(matmul(At, A), matvec(At, xs))
+    return float(sol[0]), float(sol[1])
+
+
+def gram_schmidt(vs):
+    out = []
+    for v in vs:
+        w = list(v)
+        for q in out:
+            c = dot_n(w, q)
+            w = [a - c * b for a, b in zip(w, q)]
+        n = math.sqrt(dot_n(w, w))
+        out.append([a / n for a in w])
+    return out
+
+
+def top_singular(A, k, iters=100):
+    """用幂迭代逐个找最大的奇异值和奇异向量（每找到一个就从矩阵里减掉它）"""
+    A = [row[:] for row in A]
+    parts = []
+    for _ in range(k):
+        v = [1.0] * len(A[0])
+        for _ in range(iters):
+            u = matvec(A, v)
+            v = matvec(transpose(A), u)
+            n = math.sqrt(dot_n(v, v)) or 1
+            v = [x / n for x in v]
+        u = matvec(A, v)
+        s = math.sqrt(dot_n(u, u))
+        u = [x / s for x in u] if s else u
+        parts.append((s, u, v))
+        A = [[A[i][j] - s * u[i] * v[j] for j in range(len(A[0]))] for i in range(len(A))]
+    return parts
+
+
+def demo():
+    print('第 27 步 · 拟合和压缩')
+    rng = random.Random(27)
+    ts = list(range(10))
+    xs = [2 + 0.7 * t + rng.gauss(0, 0.6) for t in ts]
+    a, b = lstsq_line(ts, xs)
+    print('\n团团往东跑，每回合记一次 x 坐标（有误差）：', [round(x, 1) for x in xs])
+    print(f'  最小二乘直线 x = {a:.2f} + {b:.2f}·t（真实的是 2 + 0.70·t）；预测第 15 回合在 x = {a + b * 15:.1f}')
+    res = sum((x - (a + b * t)) ** 2 for t, x in zip(ts, xs))
+    print(f'  残差平方和 {res:.3f}：换任何别的直线都只会更大（例如 x = 2 + 0.7t：{sum((x - (2 + 0.7 * t)) ** 2 for t, x in zip(ts, xs)):.3f}）')
+    Q = gram_schmidt([[1, 1, 0], [1, 0, 1], [0, 1, 1]])
+    print('\n格拉姆-施密特把三个向量变成两两垂直的单位向量：')
+    for q in Q:
+        print('  ' + str([round(x, 4) for x in q]))
+    print('  两两点积：', [round(dot_n(Q[i], Q[j]), 10) for i in range(3) for j in range(i + 1, 3)])
+    h = heights(random.Random(18))
+    Hm = [[h[(x, y)] for x in range(W)] for y in range(H)]
+    total = sum(v * v for r in Hm for v in r)
+    parts = top_singular(Hm, 4)
+    print(f'\n第 18 步的地形高度表：{H} × {W} = {H * W} 个数。奇异值分解，只留前 k 个“方向”：')
+    for k in range(1, 5):
+        approx = [[sum(s * u[i] * v[j] for s, u, v in parts[:k]) for j in range(W)] for i in range(H)]
+        err = sum((Hm[i][j] - approx[i][j]) ** 2 for i in range(H) for j in range(W))
+        print(f'  k = {k}：要存 {k * (H + W + 1):>3} 个数，还原出 {1 - err / total:.1%} 的“起伏”（奇异值 {parts[k - 1][0]:.2f}）')
+    approx = [[sum(s * u[i] * v[j] for s, u, v in parts[:3]) for j in range(W)] for i in range(H)]
+    print('  原来的高度（左）和只用 3 个方向还原的（右），画成 0—9：')
+    for y in range(H):
+        f = lambda v: str(max(0, min(9, int((v + 2.5) * 2))))
+        print('    ' + ''.join(f(Hm[y][x]) for x in range(W)) + '    ' + ''.join(f(approx[y][x]) for x in range(W)))
+
+
+#>> 28
+# ---------- 第 28 步 · 数学引擎 ----------
+# 把全书的本事装进一只“聪明的团团”：它用状态机换心情（第 7 步），用视线判断能不能看见你（第 22 步），
+# 看不见时在迷雾里用贝叶斯猜你在哪（第 16 步），追的时候走最短路（第 19 步）；
+# 你挖树掉东西（第 17 步），结束时存档签名（第 14 步）。先让电脑自己玩一局给你看。
+def smart_game(rng, moves, verbose=True):
+    me, tuan, facing = start(), GAME_T, (-1, 0)
+    fsm = FSM('逛', TUAN)
+    belief = {c: (1.0 if c == me else 0.0) for c in WALK}
+    bag, log = Counter(), []
+    for t, mv in enumerate(moves, 1):
+        dx, dy = {'n': (0, -1), 's': (0, 1), 'e': (1, 0), 'w': (-1, 0)}[mv]
+        nxt = (me[0] + dx, me[1] + dy)
+        if tile(*nxt) == 'T' and rng.random() < 0.5:
+            bag[rng.choice(['苹果', '树苗', '木棍'])] += 1
+        elif walkable(*nxt):
+            me = nxt
+        ok, why = sees(tuan, facing, me)
+        state = fsm.feed('看见你' if ok else '看不见')
+        belief = predict(belief)
+        if ok:
+            belief = {c: (1.0 if c == me else 0.0) for c in WALK}
+        guess = max(belief, key=belief.get)
+        target = me if ok else guess
+        chase = rng.random() < (0.8 if state == '追' else 0.3)
+        step = bfs_next(tuan, target) if chase else rng.choice(NB[tuan])
+        if step != tuan:
+            facing = vsub(step, tuan)
+        tuan = step
+        log.append((t, mv, me, tuan, state, ok))
+        if verbose:
+            print(f'  第 {t:>2} 回合：你走 {mv} → {me}；团团{"看见你了" if ok else "没看见你"}，心情“{state}”，'
+                  f'{"直奔你" if state == "追" else "猜你在 " + str(guess)}，走到 {tuan}')
+        if dist(me, tuan) <= 1:
+            return 'lose', t, bag, log
+    return 'win', len(moves), bag, log
+
+
+def demo():
+    print('第 28 步 · 数学引擎')
+    plan = 'eeeess' + 'eee' + 'nn' + 'wwww'
+    seed = next(s for s in range(1000) if smart_game(random.Random(s), plan, False)[0] == 'win' and sum(smart_game(random.Random(s), plan, False)[2].values()) >= 2)
+    print(f'\n电脑替你走：{plan}（去东边那棵树 (12, 5) 挖三下，再回家）。下面是种子 {seed} 的一局：')
+    result, t, bag, log = smart_game(random.Random(seed), plan)
+    print(f'\n结果：{"平安回家" if result == "win" else "被团团抓住了"}（{t} 回合），背包：{dict(bag) or "空的"}')
+    wins = sum(smart_game(random.Random(s), plan, False)[0] == 'win' for s in range(1000))
+    lo, hi = wins / 1000 - 1.96 * math.sqrt(wins / 1000 * (1 - wins / 1000) / 1000), wins / 1000 + 1.96 * math.sqrt(wins / 1000 * (1 - wins / 1000) / 1000)
+    print(f'同样的走法跑一千局：平安回家 {wins} 局，赢的机会约 {wins / 10:.1f}%（95% 置信区间 {lo:.1%} 到 {hi:.1%}）')
+    pub, priv, _ = rsa_keys(64, 2026)
+    save = f'玩家=小格；回合={t}；背包={sum(bag.values())}'
+    sig = sign(save, priv)
+    print(f'存档“{save}”已签名，验证：{verify(save, sig, pub)}')
+    print('\n这只团团用到的数学：状态机（第 7 步）、向量和视线（第 22 步）、贝叶斯猜位置（第 16 步）、广度优先找路（第 19 步）、')
+    print('  随机数（第 13、15 步）、期望和置信区间（第 17、19 步）、RSA 签名（第 14 步）。')
+    try:
+        ans = input('\n要不要自己玩一局？（y/n）')
+    except EOFError:
+        ans = 'n'
+    if not ans.strip().lower().startswith('y'):
+        print('好的。想玩的时候再运行这个文件，回答 y。')
+        return
+    cmd = regex_to_nfa('(go )?(n|s|e|w)')
+    print('每回合输入一个方向：n 北、s 南、e 东、w 西（也可以写 go n）。走到树上有一半机会挖到东西。空行结束。')
+    moves = []
+    while True:
+        line = input('> ').strip()
+        if not line:
+            break
+        if not nfa_match(cmd, line):
+            print('  看不懂这个命令（第 7 步的自动机说不合格）。')
+            continue
+        moves.append(line[-1])
+        result, t, bag, log = smart_game(random.Random(len(moves)), moves, False)
+        _, mv, me, tuan, state, ok = log[-1]
+        show(lambda x, y: '你' if (x, y) == me else '团' if (x, y) == tuan else ('.' if ISLAND[y][x] == '@' else None))
+        print(f'  团团{"看见你了" if ok else "没看见你"}，心情“{state}”。背包：{dict(bag) or "空的"}')
+        if result == 'lose':
+            print('  被团团抓住了！')
+            break
+
+
 #>> 0
 if __name__ == '__main__':
     demo()

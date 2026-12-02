@@ -2466,7 +2466,7 @@ const grp = (s, k) => s.replace(new RegExp('(.{' + (k || 4) + '})(?=.)', 'g'), '
 const BOOK = 'math';   // 系列共用的本机记录里，id 前缀是 math-
 const PFILE = ['index', 'two', 'three', 'four'];
 const PAGE = (() => { const m = location.pathname.match(/\/(two|three|four)\.html/); return m ? PFILE.indexOf(m[1]) + 1 : 1; })();
-const READY = 3; // 已经写好的部数
+const READY = 4; // 已经写好的部数
 const PURL = {}; PFILE.forEach((f, i) => PURL[i + 1] = i ? f + '.html' : './');
 const PARTS = [
   {k: '理', s: '命题逻辑、谓词和证明、归纳、集合、关系、函数和无穷、自动机 · 七章'},
@@ -2851,6 +2851,40 @@ dev('#fakeFig', fig => {
   draw();
 });
 
+/* ---------- 第四部封面：转动一个方块 ---------- */
+function mat3mul(A, B){ return A.map(r => B[0].map((_, j) => r.reduce((s, x, k) => s + x * B[k][j], 0))); }
+function mat3vec(A, v){ return A.map(r => r.reduce((s, x, k) => s + x * v[k], 0)); }
+function fmtMat(M, d){ return '<span class="mx" style="grid-template-columns:repeat(' + M[0].length + ',auto)">' + M.map(r => r.map(x => '<span>' + (Math.abs(x) < 5e-4 ? 0 : +x.toFixed(d === undefined ? 2 : d)) + '</span>').join('')).join('') + '</span>'; }
+dev('#cubeFig', fig => {
+  const svg = $('svg', fig), mat = $('[data-k="mat"]', fig);
+  let ay = 35, ax = -25;
+  const V = []; for (let i = 0; i < 8; i++) V.push([(i & 1) ? 1 : -1, (i & 2) ? 1 : -1, (i & 4) ? 1 : -1]);
+  const E = []; for (let i = 0; i < 8; i++) for (let k = 0; k < 3; k++) { const j = i ^ (1 << k); if (j > i) E.push([i, j]); }
+  const F = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]];
+  const FC = ['var(--t-g)', 'var(--t-s)', 'var(--t-d)', 'var(--t-g)', 'var(--t-t)', 'var(--t-t)'];
+  function draw(){
+    const a = ay * Math.PI / 180, b = ax * Math.PI / 180;
+    const Ry = [[Math.cos(a), 0, Math.sin(a)], [0, 1, 0], [-Math.sin(a), 0, Math.cos(a)]], Rx = [[1, 0, 0], [0, Math.cos(b), -Math.sin(b)], [0, Math.sin(b), Math.cos(b)]];
+    const R = mat3mul(Rx, Ry), P = V.map(v => mat3vec(R, v));
+    const proj = p => { const s = 330 / (p[2] + 5.5); return [320 + p[0] * s, 150 - p[1] * s]; };
+    const S = P.map(proj);
+    let h = '';
+    F.map((f, i) => [f, i, f.reduce((s, k) => s + P[k][2], 0)]).sort((x, y) => x[2] - y[2]).forEach(([f, i]) => {
+      const n = mat3vec(R, [[0, 0, -1], [0, 0, 1], [0, -1, 0], [0, 1, 0], [-1, 0, 0], [1, 0, 0]][i]);
+      if (n[2] > 0) return;
+      h += '<polygon points="' + f.map(k => S[k].map(x => x.toFixed(1)).join(',')).join(' ') + '" fill="' + FC[i] + '" opacity=".85" stroke="var(--ink)" stroke-width="1.5"/>';
+    });
+    S.forEach((s, i) => { if (P[i][2] < 0.3) h += txt(s[0], s[1] - 6, '(' + V[i].join(',') + ')', {s: 10, c: 'var(--ink-2)'}); });
+    svg.innerHTML = h;
+    mat.innerHTML = '旋转矩阵 R = ' + fmtMat(R) + '　角 (1, 1, 1) → R × (1, 1, 1) = (' + mat3vec(R, [1, 1, 1]).map(x => x.toFixed(2)).join(', ') + ')';
+  }
+  const ry = slider('cbY', v => v + '°', v => { ay = v; draw(); }), rx = slider('cbX', v => v + '°', v => { ax = v; draw(); });
+  let drag = null;
+  svg.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY, ay, ax]; svg.setPointerCapture(e.pointerId); });
+  svg.addEventListener('pointermove', e => { if (!drag) return; ay = ((drag[2] + (e.clientX - drag[0]) * .6 + 540) % 360) - 180; ax = clamp(drag[3] - (e.clientY - drag[1]) * .6, -90, 90); $('#cbY').value = Math.round(ay); $('#cbX').value = Math.round(ax); $('#cbYO').textContent = Math.round(ay) + '°'; $('#cbXO').textContent = Math.round(ax) + '°'; draw(); });
+  svg.addEventListener('pointerup', () => { drag = null; });
+});
+
 /* ---------- 主线：方格岛的数学引擎，一章一步 ----------
    每章末尾的 <div class="main" data-step="N"> 由 _build/math/main/boxes.py 插入；
    分步代码由 _build/math/main/make.py 生成到 math/main/：sNN.py（第 0—N 步的完整文件）、dNN.py（第 N 步新写的）、oNN.txt（运行结果）。
@@ -2861,7 +2895,7 @@ const MAIN_PART = ['算筹数字', '真值表', '检查岛规', '不变式', '�
   '随机走和蒙特卡洛', '迷雾里的团团', '掉落和期望', '地形的高度', '跑一千局', '哪种策略更好', '团团的习惯',
   '视线', '转动地图', '集市的账', '点回地图', '幂迭代', '拟合和压缩', '数学引擎'];
 const MAIN_SKIP = [];                 // 小学生可以先跳过的章（写到时再填）
-const MAIN_ADULT = [3, 6, 7, 16, 20];         // 第一层要大人陪着多一点的章
+const MAIN_ADULT = [3, 6, 7, 16, 20, 25, 26];         // 第一层要大人陪着多一点的章
 const MAIN_RAMP = [];                 // 第二层开头有“入门版”的章（这本书没有）
 const mainDone = n => !!G.d.flag['math-m' + n];
 const mPad = n => (n < 10 ? '0' : '') + n;
@@ -4254,7 +4288,7 @@ dev('#fishFig', fig => {
     svg.innerHTML = h;
     let msg = '';
     if (last) msg = '第二次捞了 ' + n + ' 条，有记号的 ' + last.k + ' 条。估计：' + m + ' × ' + n + ' ÷ ' + last.k + ' ≈ <b>' + (last.k ? Math.round(m * n / last.k) : '没法算（一条有记号的都没捞到）') + '</b> 条。';
-    if (ests.length > 1) { const avg = ests.reduce((a, b) => a + b, 0) / ests.length; msg += ' 捞了 ' + tries.length + ' 次，估计在 ' + Math.round(Math.min(...ests)) + ' 到 ' + Math.round(Math.max(...ests)) + ' 之间（下面的青点），平均 ' + Math.round(avg) + '。'; }
+    if (ests.length > 1) { const K = tries.reduce((a, t) => a + t.k, 0); msg += ' 捞了 ' + tries.length + ' 次，每次的估计在 ' + Math.round(Math.min(...ests)) + ' 到 ' + Math.round(Math.max(...ests)) + ' 之间（下面的青点）。把所有次合起来算：一共捞了 ' + n * tries.length + ' 条、其中有记号的 ' + K + ' 条，估计 ' + (K ? Math.round(m * n * tries.length / K) : '—') + ' 条，比单看一次稳得多。'; }
     if (shown) msg += ' 真实是 <b>' + N + '</b> 条（红线）。做记号的鱼和第二次捞的鱼越多，估计越准。';
     say.innerHTML = msg || '池塘里的鱼数是电脑偷偷定的（300 到 1200 之间）。点“捞一次”。';
   }
@@ -4347,6 +4381,370 @@ dev('#hauntFig', fig => {
     say.innerHTML = '走了 ' + steps.toLocaleString() + ' 步。待得最久的是 (' + best + ')，它有 ' + NBW[best].length + ' 个邻居。公式说：在一格的时间比例 = 邻居数 ÷ ' + E2 + '；和数出来的比例最多差 ' + err.toFixed(4) + '，走得越多差得越少。';
   });
   reset();
+});
+
+/* ---------- 第二十二章：箭头接龙、团团的视线 ---------- */
+/* 和主线第 22 步同一套规则：前方 90° 以内、8 格以内、连线上没有树和石头 */
+function seesJ(t, f, g){
+  const d = [g[0] - t[0], g[1] - t[1]], n = Math.hypot(d[0], d[1]);
+  if (!n) return true;
+  if (n > 8) return false;
+  const c = (d[0] * f[0] + d[1] * f[1]) / (n * Math.hypot(f[0], f[1]));
+  if (Math.acos(Math.max(-1, Math.min(1, c))) * 180 / Math.PI > 45) return false;
+  const k = Math.floor(Math.max(Math.abs(d[0]), Math.abs(d[1])) * 4) + 1;
+  for (let i = 1; i < k; i++) { const x = Math.round(t[0] + d[0] * i / k), y = Math.round(t[1] + d[1] * i / k); if (!(x === t[0] && y === t[1]) && !(x === g[0] && y === g[1]) && 'T#'.includes(isleT(x, y))) return false; }
+  return true;
+}
+dev('#vecFig', fig => {
+  const svg = $('svg', fig), kvb = $('.kv', fig), say = $('.say', fig);
+  let A = [3, 2], B = [1, -4], drag = null;
+  const S = 32, O = [200, 160], P = v => [O[0] + v[0] * S, O[1] - v[1] * S];
+  function arrow(from, to, col, w, id){ const [x1, y1] = P(from), [x2, y2] = P(to); return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + col + '" stroke-width="' + w + '" marker-end="url(#vec' + id + ')"/>'; }
+  function draw(){
+    let h = arrowDefs('vecA', 'var(--red)') + arrowDefs('vecB', 'var(--ter)') + arrowDefs('vecC', 'var(--l3)');
+    for (let x = -6; x <= 13; x++) h += '<line x1="' + P([x, 0])[0] + '" x2="' + P([x, 0])[0] + '" y1="0" y2="320" stroke="var(--rule)" stroke-width="' + (x ? .5 : 1.2) + '"/>';
+    for (let y = -5; y <= 5; y++) h += '<line x1="0" x2="640" y1="' + P([0, y])[1] + '" y2="' + P([0, y])[1] + '" stroke="var(--rule)" stroke-width="' + (y ? .5 : 1.2) + '"/>';
+    const C = [A[0] + B[0], A[1] + B[1]];
+    h += arrow(A, C, 'var(--ter)', 2, 'B').replace('stroke-width="2"', 'stroke-width="2" stroke-dasharray="5 4"');
+    h += arrow([0, 0], C, 'var(--l3)', 3, 'C') + arrow([0, 0], A, 'var(--red)', 3, 'A') + arrow([0, 0], B, 'var(--ter)', 3, 'B');
+    [[A, 'var(--red)', 'a'], [B, 'var(--ter)', 'b']].forEach(([v, c, n]) => { const [x, y] = P(v); h += '<circle cx="' + x + '" cy="' + y + '" r="9" fill="' + c + '" opacity=".35" data-h="' + n + '" style="cursor:grab"/>' + txt(x + 12, y - 8, n + ' (' + v.join(', ') + ')', {a: 'start', s: 12, w: true, c: c}); });
+    const [cx, cy] = P(C); h += txt(cx + 10, cy + 14, 'a + b', {a: 'start', s: 12, c: 'var(--l3)'});
+    svg.innerHTML = h;
+    const dt = A[0] * B[0] + A[1] * B[1], la = Math.hypot(...A), lb = Math.hypot(...B), ang = la && lb ? Math.acos(Math.max(-1, Math.min(1, dt / (la * lb)))) * 180 / Math.PI : 0, cr = A[0] * B[1] - A[1] * B[0];
+    kv(kvb, [['a + b', '(' + C.join(', ') + ')'], ['|a|', la.toFixed(2)], ['|b|', lb.toFixed(2)], ['点积 a·b', dt], ['夹角', ang.toFixed(1) + '°'], ['叉积 a×b', cr]]);
+    say.innerHTML = dt > 0 ? '点积是正的：两个方向大致相同（夹角小于 90°）。' : dt < 0 ? '点积是负的：两个方向大致相反（夹角大于 90°）。' : '<b>点积是 0：两个箭头正好垂直！</b>';
+    say.innerHTML += ' 叉积 ' + (cr > 0 ? '是正的：b 在 a 的左边（逆时针一侧）。' : cr < 0 ? '是负的：b 在 a 的右边。' : '是 0：两个箭头在一条直线上。') + '它的大小 ' + Math.abs(cr) + ' 就是两个箭头拼成的平行四边形的面积。';
+  }
+  const pos = e => { const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const p = pt.matrixTransform(svg.getScreenCTM().inverse()); return [Math.round((p.x - O[0]) / S), Math.round((O[1] - p.y) / S)]; };
+  svg.addEventListener('pointerdown', e => { const h = e.target.closest('[data-h]'); if (!h) return; drag = h.dataset.h; svg.setPointerCapture(e.pointerId); });
+  svg.addEventListener('pointermove', e => { if (!drag) return; const v = pos(e); v[0] = clamp(v[0], -6, 12); v[1] = clamp(v[1], -5, 5); if (drag === 'a') A = v; else B = v; draw(); });
+  svg.addEventListener('pointerup', () => drag = null);
+  draw();
+});
+dev('#sightFig', fig => {
+  const map = $('[data-k="dir"]', fig).nextElementSibling, say = $('.say', fig), grid = isleGrid(ISLAND);
+  const DIRS = [['↑ 北', [0, -1]], ['↗', [1, -1]], ['→ 东', [1, 0]], ['↘', [1, 1]], ['↓ 南', [0, 1]], ['↙', [-1, 1]], ['← 西', [-1, 0]], ['↖', [-1, -1]]];
+  let t = [10, 3], f = [-1, 0];
+  btnRow($('[data-k="dir"]', fig), DIRS.map(d => d[0]), 6, i => { f = DIRS[i][1]; draw(); });
+  function draw(){
+    let n = 0;
+    isleDraw(map, grid, {px: ME[0], py: ME[1], mobs: [t], mark: (x, y) => { if (!'.:'.includes(isleT(x, y)) || (x === t[0] && y === t[1])) return ''; const s = seesJ(t, f, [x, y]); if (s) n++; return s ? 'hl' : ''; }, click: (x, y) => { if ('.:'.includes(isleT(x, y))) { t = [x, y]; draw(); } }});
+    const d = [ME[0] - t[0], ME[1] - t[1]], dt = d[0] * f[0] + d[1] * f[1];
+    say.innerHTML = '团团在 (' + t + ')，脸朝 (' + f + ')，能看见 ' + n + ' 格。指向你的箭头 (' + d + ')，和脸朝的方向点积 ' + dt + '：' + (seesJ(t, f, ME) ? '<b>它看见你了！</b>' : dt <= 0 ? '你在它背后或旁边，看不见。' : '你在它前面，可是' + (Math.hypot(...d) > 8 ? '太远了。' : '角度太偏或者被挡住了。'));
+  }
+  draw();
+});
+
+/* ---------- 第二十三章：变一变、先做哪个 ---------- */
+const HOUSE = [[0, 0], [2, 0], [2, 2], [1, 3], [0, 2], [0, 0]], DOOR = [[0.7, 0], [0.7, 1], [1.3, 1], [1.3, 0]];
+function polyPts(pts, M, O, S){ return pts.map(p => { const x = M[0][0] * p[0] + M[0][1] * p[1] + (M[0][2] || 0), y = M[1][0] * p[0] + M[1][1] * p[1] + (M[1][2] || 0); return (O[0] + x * S).toFixed(1) + ',' + (O[1] - y * S).toFixed(1); }).join(' '); }
+function gridSvg(O, S, W0, W1, H0, H1){ let h = ''; for (let x = W0; x <= W1; x++) h += '<line x1="' + (O[0] + x * S) + '" x2="' + (O[0] + x * S) + '" y1="' + (O[1] - H1 * S) + '" y2="' + (O[1] - H0 * S) + '" stroke="var(--rule)" stroke-width="' + (x ? .5 : 1.2) + '"/>'; for (let y = H0; y <= H1; y++) h += '<line x1="' + (O[0] + W0 * S) + '" x2="' + (O[0] + W1 * S) + '" y1="' + (O[1] - y * S) + '" y2="' + (O[1] - y * S) + '" stroke="var(--rule)" stroke-width="' + (y ? .5 : 1.2) + '"/>'; return h; }
+dev('#xformFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig), nums = $('[data-k="nums"]', fig);
+  const c45 = Math.SQRT1_2;
+  const PRE = [['不变', [1, 0, 0, 1]], ['转 90°', [0, -1, 1, 0]], ['转 45°', [c45, -c45, c45, c45]], ['放大 2 倍', [2, 0, 0, 2]], ['左右翻转', [-1, 0, 0, 1]], ['错切', [1, 1, 0, 1]], ['压扁', [1, 0.5, 2, 1]]];
+  let m = [0, -1, 1, 0];
+  nums.innerHTML = ['a', 'b', 'c', 'd'].map((k, i) => '<label style="display:inline-flex;gap:4px;align-items:center;margin-right:8px">' + k + '<input class="tx" type="number" step="0.5" data-i="' + i + '" style="width:5em"></label>').join('');
+  const inputs = $$('input', nums);
+  btnRow($('[data-k="pre"]', fig), PRE.map(p => p[0]), 1, i => { m = PRE[i][1].slice(); sync(); draw(); });
+  const sync = () => inputs.forEach((e, i) => e.value = +m[i].toFixed(3));
+  nums.addEventListener('input', e => { const i = +e.target.dataset.i; m[i] = +e.target.value || 0; draw(); });
+  function draw(){
+    const O = [320, 170], S = 34, M = [[m[0], m[1]], [m[2], m[3]]];
+    let h = arrowDefs('xfA', 'var(--red)') + arrowDefs('xfB', 'var(--ter)') + gridSvg(O, S, -9, 9, -4, 4);
+    h += '<polyline points="' + polyPts(HOUSE, [[1, 0], [0, 1]], O, S) + '" fill="var(--paper-2)" stroke="var(--ink-3)" stroke-width="1.5"/>';
+    h += '<polyline points="' + polyPts(HOUSE, M, O, S) + '" fill="color-mix(in srgb,var(--main) 25%,transparent)" stroke="var(--main)" stroke-width="2.5"/><polyline points="' + polyPts(DOOR, M, O, S) + '" fill="none" stroke="var(--main)" stroke-width="1.5"/>';
+    h += '<line x1="' + O[0] + '" y1="' + O[1] + '" x2="' + (O[0] + m[0] * S) + '" y2="' + (O[1] - m[2] * S) + '" stroke="var(--red)" stroke-width="2.5" marker-end="url(#xfA)"/><line x1="' + O[0] + '" y1="' + O[1] + '" x2="' + (O[0] + m[1] * S) + '" y2="' + (O[1] - m[3] * S) + '" stroke="var(--ter)" stroke-width="2.5" marker-end="url(#xfB)"/>';
+    svg.innerHTML = h;
+    const det = m[0] * m[3] - m[1] * m[2];
+    say.innerHTML = '矩阵 ' + fmtMat(M) + ' 把 (1, 0) 送到 (' + +m[0].toFixed(2) + ', ' + +m[2].toFixed(2) + ')（红），把 (0, 1) 送到 (' + +m[1].toFixed(2) + ', ' + +m[3].toFixed(2) + ')（青）。房子的面积变成原来的 ' + +Math.abs(det).toFixed(2) + ' 倍' + (det < 0 ? '，而且翻了个面' : '') + (Math.abs(det) < 1e-9 ? '：被压成了一条线，再也变不回去了（第二十五章）' : '') + '。';
+  }
+  sync(); draw();
+});
+dev('#orderFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  const T = [['转 90°', [[0, -1, 0], [1, 0, 0], [0, 0, 1]]], ['放大 2 倍', [[2, 0, 0], [0, 2, 0], [0, 0, 1]]], ['左右翻转', [[-1, 0, 0], [0, 1, 0], [0, 0, 1]]], ['往右挪 3', [[1, 0, 3], [0, 1, 0], [0, 0, 1]]], ['错切', [[1, 1, 0], [0, 1, 0], [0, 0, 1]]]];
+  let a = 0, b = 3;
+  btnRow($('[data-k="a"]', fig), T.map(t => t[0]), 0, i => { a = i; draw(); });
+  btnRow($('[data-k="b"]', fig), T.map(t => t[0]), 3, i => { b = i; draw(); });
+  function draw(){
+    const A = T[a][1], B = T[b][1], AB = mat3mul(B, A), BA = mat3mul(A, B), S = 15;
+    let h = '';
+    [[160, AB, '先' + T[a][0] + '，再' + T[b][0]], [480, BA, '先' + T[b][0] + '，再' + T[a][0]]].forEach(([cx, M, lab]) => {
+      const O = [cx, 140];
+      h += gridSvg(O, S, -9, 9, -7, 7) + '<polyline points="' + polyPts(HOUSE, [[1, 0, 0], [0, 1, 0]], O, S) + '" fill="var(--paper-2)" stroke="var(--ink-3)"/>';
+      h += '<polyline points="' + polyPts(HOUSE, M, O, S) + '" fill="color-mix(in srgb,var(--main) 25%,transparent)" stroke="var(--main)" stroke-width="2"/>' + txt(cx, 254, lab, {s: 12, w: true});
+    });
+    svg.innerHTML = h;
+    const same = AB.every((r, i) => r.every((x, j) => Math.abs(x - BA[i][j]) < 1e-9));
+    say.innerHTML = same ? '<b>两边一样！</b>这两种变换可以交换顺序（比如放大和旋转、或者同一种做两次）。' : '两边不一样：先后顺序不能换。左边的矩阵是 乙 × 甲 = ' + fmtMat(AB, 0) + '，右边是 甲 × 乙 = ' + fmtMat(BA, 0) + '（写在右边的先做）。';
+  }
+  draw();
+});
+
+/* ---------- 第二十四章：消元机、两条直线 ---------- */
+/* 小分数：[分子, 分母]，分母总是正的 */
+const fgcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a || 1; };
+const fr = (n, d) => { d = d || 1; if (d < 0) { n = -n; d = -d; } const g = fgcd(n, d); return [n / g, d / g]; };
+const fsub = (a, b) => fr(a[0] * b[1] - b[0] * a[1], a[1] * b[1]), fmul = (a, b) => fr(a[0] * b[0], a[1] * b[1]), fdiv = (a, b) => fr(a[0] * b[1], a[1] * b[0]);
+const fstr = a => a[1] === 1 ? String(a[0]) : a[0] + '/' + a[1];
+dev('#elimFig', fig => {
+  const tab = $('[data-k="tab"]', fig), say = $('.say', fig);
+  const PRE = [
+    {t: '集市的账', v: ['木', '石', '煤'], M: [[2, 1, 1, 12], [1, 3, 0, 9], [0, 2, 3, 16]]},
+    {t: '鸡兔同笼', v: ['鸡', '兔'], M: [[1, 1, 35], [2, 4, 94]]},
+    {t: '记错了的账（无解）', v: ['木', '石', '煤'], M: [[1, 1, 1, 6], [1, 2, 3, 14], [2, 3, 4, 21]]},
+    {t: '信息不够（无穷多解）', v: ['木', '石', '煤'], M: [[1, 1, 1, 6], [1, 2, 3, 14], [2, 3, 4, 20]]}
+  ];
+  let steps = [], k = 0, P = PRE[0];
+  function plan(){
+    let M = P.M.map(r => r.map(x => fr(x))); const n = M.length, m = M[0].length - 1;
+    steps = [{M: M.map(r => r.slice()), d: '把方程排成一张表（增广矩阵），最后一列是等号右边。', hi: -1}];
+    let r = 0;
+    for (let c = 0; c < m && r < n; c++) {
+      const p = M.findIndex((row, i) => i >= r && row[c][0] !== 0);
+      if (p < 0) continue;
+      if (p !== r) { [M[p], M[r]] = [M[r], M[p]]; steps.push({M: M.map(x => x.slice()), d: '交换第 ' + (p + 1) + ' 行和第 ' + (r + 1) + ' 行，让这一列的主元不是 0。', hi: r}); }
+      const pv = M[r][c];
+      if (!(pv[0] === 1 && pv[1] === 1)) { M[r] = M[r].map(x => fdiv(x, pv)); steps.push({M: M.map(x => x.slice()), d: '第 ' + (r + 1) + ' 行除以 ' + fstr(pv) + '，让主元变成 1。', hi: r}); }
+      for (let i = 0; i < n; i++) if (i !== r && M[i][c][0] !== 0) { const f = M[i][c]; M[i] = M[i].map((x, j) => fsub(x, fmul(f, M[r][j]))); steps.push({M: M.map(x => x.slice()), d: '第 ' + (i + 1) + ' 行减去第 ' + (r + 1) + ' 行的 ' + fstr(f) + ' 倍：' + P.v[c] + '从第 ' + (i + 1) + ' 行里消失了。', hi: i}); }
+      r++;
+    }
+    const bad = M.some(row => row.slice(0, m).every(x => x[0] === 0) && row[m][0] !== 0);
+    steps.push({M: M.map(x => x.slice()), d: bad ? '有一行左边全是 0、右边不是 0：“0 = 某个数”，矛盾。<b>无解</b>：账记错了。' : r < m ? '只剩 ' + r + ' 行有用（秩 ' + r + '），可未知数有 ' + m + ' 个：<b>无穷多解</b>，有 ' + (m - r) + ' 个可以随便取的未知数。' : '<b>唯一解</b>：' + P.v.map((v, i) => v + ' = ' + fstr(M[i][m])).join('，') + '。', hi: -1, end: true});
+  }
+  function draw(){
+    const S = steps[k], m = S.M[0].length - 1;
+    tab.innerHTML = '<table class="ttab"><tr>' + P.v.map(v => '<th>' + v + '</th>').join('') + '<th>＝</th></tr>' + S.M.map((row, i) => '<tr' + (i === S.hi ? ' class="hi"' : '') + '>' + row.map((x, j) => '<td' + (j === m ? ' style="border-left:2px solid var(--ink-2)"' : '') + '>' + fstr(x) + '</td>').join('') + '</tr>').join('') + '</table>';
+    say.innerHTML = '第 ' + k + ' / ' + (steps.length - 1) + ' 步：' + S.d;
+  }
+  btnRow($('[data-k="pre"]', fig), PRE.map(p => p.t), 0, i => { P = PRE[i]; plan(); k = 0; draw(); });
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; if (b.dataset.x === 'reset') k = 0; else k = Math.min(steps.length - 1, k + 1); draw(); });
+  plan(); draw();
+});
+dev('#linesFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  let a = 1, b = -1, c = 1;
+  const O = [320, 150], S = 22, P = (x, y) => [O[0] + x * S, O[1] - y * S];
+  function line(A, B, C, col){ let pts = []; if (Math.abs(B) > 1e-9) { [-14, 14].forEach(x => pts.push(P(x, (C - A * x) / B))); } else if (Math.abs(A) > 1e-9) { [-7, 7].forEach(y => pts.push(P(C / A, y))); } else return ''; return '<line x1="' + pts[0][0].toFixed(1) + '" y1="' + pts[0][1].toFixed(1) + '" x2="' + pts[1][0].toFixed(1) + '" y2="' + pts[1][1].toFixed(1) + '" stroke="' + col + '" stroke-width="2.5"/>'; }
+  function draw(){
+    let h = gridSvg(O, S, -14, 14, -6, 6) + line(1, 1, 4, 'var(--ter)') + line(a, b, c, 'var(--main)');
+    const D = 1 * b - 1 * a; let msg;
+    if (Math.abs(D) > 1e-9) { const x = (4 * b - c) / D, y = (c - 4 * a) / D; const [px, py] = P(x, y); h += '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="6" fill="var(--red)"/>'; msg = '两条线交于一点 (' + +x.toFixed(2) + ', ' + +y.toFixed(2) + ')：<b>恰好一个解</b>。'; }
+    else if (a === 0 && b === 0) msg = c === 0 ? '第二个“方程”是 0 = 0，什么也没说：无穷多解。' : '第二个“方程”是 0 = ' + c + '，矛盾：无解。';
+    else if (Math.abs(4 * a - c) < 1e-9) msg = '两条线<b>重合</b>：第二个方程只是第一个乘了 ' + a + '，信息不够，<b>无穷多个解</b>。';
+    else msg = '两条线<b>平行</b>，永远不相交：<b>没有解</b>。两个方程互相矛盾。';
+    svg.innerHTML = h;
+    say.innerHTML = '青线：x + y = 4；红线：' + a + 'x + ' + b + 'y = ' + c + '。' + msg;
+  }
+  slider('lnA', null, v => { a = v; draw(); });
+  slider('lnB', null, v => { b = v; draw(); });
+  slider('lnC', null, v => { c = v; draw(); });
+});
+
+/* ---------- 第二十五章：面积放大几倍、点回地图 ---------- */
+dev('#detFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  let m = [2, 1, 0.5, 1.5];
+  const F = [[0.2, 0.15], [0.2, 0.85], [0.7, 0.85], [0.2, 0.85], [0.2, 0.5], [0.55, 0.5]];
+  function draw(){
+    const O = [320, 165], S = 40, M = [[m[0], m[1]], [m[2], m[3]]], sq = [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]];
+    let h = gridSvg(O, S, -8, 8, -4, 4);
+    h += '<polygon points="' + polyPts(sq, [[1, 0], [0, 1]], O, S) + '" fill="var(--paper-2)" stroke="var(--ink-3)" stroke-width="1.5"/><polyline points="' + polyPts(F, [[1, 0], [0, 1]], O, S) + '" fill="none" stroke="var(--ink-3)" stroke-width="2"/>';
+    const det = m[0] * m[3] - m[1] * m[2];
+    h += '<polygon points="' + polyPts(sq, M, O, S) + '" fill="color-mix(in srgb,var(--' + (det < 0 ? 'l2' : 'main') + ') 25%,transparent)" stroke="var(--' + (det < 0 ? 'l2' : 'main') + ')" stroke-width="2.5"/><polyline points="' + polyPts(F, M, O, S) + '" fill="none" stroke="var(--red)" stroke-width="2.5"/>';
+    svg.innerHTML = h;
+    say.innerHTML = '行列式 = ' + m[0] + ' × ' + m[3] + ' − ' + m[1] + ' × ' + m[2] + ' = <b>' + +det.toFixed(3) + '</b>。' + (Math.abs(det) < 1e-9 ? '是 0：小方块被<b>压扁成了一条线</b>，这个变换撤销不了（没有逆矩阵）。' : det < 0 ? '负的：面积变成 ' + +Math.abs(det).toFixed(3) + ' 倍，而且<b>翻了个面</b>（看“F”反过来了）。' : '面积变成原来的 ' + +det.toFixed(3) + ' 倍。') + (Math.abs(det) > 1e-9 ? ' 逆矩阵是 ' + fmtMat([[m[3] / det, -m[1] / det], [-m[2] / det, m[0] / det]]) + '。' : '');
+  }
+  ['dtA', 'dtB', 'dtC', 'dtD'].forEach((id, i) => slider(id, null, v => { m[i] = v; draw(); }));
+});
+dev('#pickFig2', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  let ang = 15, sz = 20, hit = null;
+  const COL = {'~': 'var(--t-w)', '.': 'var(--t-g)', '#': 'var(--t-s)', 'T': 'var(--t-t)', ':': 'var(--t-d)'};
+  const cam = () => { const t = ang * Math.PI / 180; return [[sz * Math.cos(t), -sz * Math.sin(t), 320 - sz * (7.5 * Math.cos(t) - 4.5 * Math.sin(t))], [sz * Math.sin(t), sz * Math.cos(t), 165 - sz * (7.5 * Math.sin(t) + 4.5 * Math.cos(t))], [0, 0, 1]]; };
+  function inv(M){ const d = M[0][0] * M[1][1] - M[0][1] * M[1][0]; const a = M[1][1] / d, b = -M[0][1] / d, c = -M[1][0] / d, e = M[0][0] / d; return [[a, b, -(a * M[0][2] + b * M[1][2])], [c, e, -(c * M[0][2] + e * M[1][2])], [0, 0, 1]]; }
+  function draw(){
+    const C = cam();
+    let h = '';
+    for (let y = 0; y < 10; y++) for (let x = 0; x < 16; x++) {
+      const pts = [[x - .5, y - .5], [x + .5, y - .5], [x + .5, y + .5], [x - .5, y + .5]].map(p => mat3vec(C, [p[0], p[1], 1]));
+      const on = hit && hit[0] === x && hit[1] === y;
+      h += '<polygon points="' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ') + '" fill="' + COL[isleT(x, y)] + '" stroke="' + (on ? 'var(--red)' : 'var(--card)') + '" stroke-width="' + (on ? 3 : .6) + '"/>';
+    }
+    const me = mat3vec(C, [ME[0], ME[1], 1]); h += '<circle cx="' + me[0].toFixed(1) + '" cy="' + me[1].toFixed(1) + '" r="' + sz * .3 + '" fill="var(--t-p)"/>';
+    svg.innerHTML = h;
+  }
+  svg.addEventListener('click', e => {
+    const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+    const w = mat3vec(inv(cam()), [p.x, p.y, 1]), c = [Math.round(w[0]), Math.round(w[1])];
+    hit = c[0] >= 0 && c[0] < 16 && c[1] >= 0 && c[1] < 10 ? c : null; draw();
+    const C = cam(), det = C[0][0] * C[1][1] - C[0][1] * C[1][0];
+    say.innerHTML = '你点了像素 (' + p.x.toFixed(0) + ', ' + p.y.toFixed(0) + ')。逆矩阵算回地图坐标 (' + w[0].toFixed(2) + ', ' + w[1].toFixed(2) + ')，四舍五入是第 (' + c + ') 格' + (hit ? '（' + ({'~': '水', '.': '草', '#': '石', 'T': '树', ':': '沙'})[isleT(...c)] + '）' : '，在地图外面') + '。摄像机矩阵的行列式 ' + det.toFixed(0) + ' = ' + sz + '²：每格的面积放大了这么多倍。';
+  });
+  slider('pkA', v => v + '°', v => { ang = v; hit = null; draw(); });
+  slider('pkS', v => v + ' 像素', v => { sz = v; hit = null; draw(); });
+});
+
+/* ---------- 第二十六章：找不转的方向、反复乘 ---------- */
+function eig2J(M){ const tr = M[0][0] + M[1][1], d = M[0][0] * M[1][1] - M[0][1] * M[1][0], disc = tr * tr - 4 * d; if (disc < -1e-12) return null; const s = Math.sqrt(Math.max(0, disc)); return [(tr + s) / 2, (tr - s) / 2]; }
+function eigvec2(M, l){ const a = M[0][0] - l, b = M[0][1], c = M[1][0], d = M[1][1] - l; let v = Math.abs(b) > 1e-9 || Math.abs(a) > 1e-9 ? [-b, a] : [-d, c]; if (Math.hypot(...v) < 1e-9) v = [1, 0]; const n = Math.hypot(...v); return [v[0] / n, v[1] / n]; }
+dev('#eigFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  const PRE = [['[[2,1],[1,2]]', [[2, 1], [1, 2]]], ['[[4,1],[2,3]]', [[4, 1], [2, 3]]], ['翻转', [[1, 0], [0, -1]]], ['错切', [[1, 1], [0, 1]]], ['转 90°', [[0, -1], [1, 0]]], ['压扁', [[1, 2], [2, 4]]]];
+  let M = PRE[0][1], th = 20;
+  btnRow($('[data-k="pre"]', fig), PRE.map(p => p[0]), 0, i => { M = PRE[i][1]; draw(); });
+  function draw(){
+    const O = [320, 150], S = 26, t = th * Math.PI / 180, v = [Math.cos(t) * 2, Math.sin(t) * 2], w = [M[0][0] * v[0] + M[0][1] * v[1], M[1][0] * v[0] + M[1][1] * v[1]];
+    let h = arrowDefs('egA', 'var(--ter)') + arrowDefs('egB', 'var(--red)') + gridSvg(O, S, -12, 12, -5, 5);
+    const ev = eig2J(M);
+    if (ev) [...new Set(ev.map(x => +x.toFixed(9)))].forEach(l => { const e = eigvec2(M, l); h += '<line x1="' + (O[0] - e[0] * 300) + '" y1="' + (O[1] + e[1] * 300) + '" x2="' + (O[0] + e[0] * 300) + '" y2="' + (O[1] - e[1] * 300) + '" stroke="var(--gold)" stroke-width="1.5" stroke-dasharray="6 4"/>'; });
+    const cr = v[0] * w[1] - v[1] * w[0], par = Math.abs(cr) < 0.06 * Math.hypot(...w) * 2 + 1e-9;
+    h += '<line x1="' + O[0] + '" y1="' + O[1] + '" x2="' + (O[0] + w[0] * S) + '" y2="' + (O[1] - w[1] * S) + '" stroke="var(--red)" stroke-width="' + (par ? 4 : 2.5) + '" marker-end="url(#egB)"/>';
+    h += '<line x1="' + O[0] + '" y1="' + O[1] + '" x2="' + (O[0] + v[0] * S) + '" y2="' + (O[1] - v[1] * S) + '" stroke="var(--ter)" stroke-width="3" marker-end="url(#egA)"/>';
+    svg.innerHTML = h;
+    const ratio = Math.hypot(...v) ? (w[0] * v[0] + w[1] * v[1]) / (v[0] * v[0] + v[1] * v[1]) : 0;
+    say.innerHTML = (par ? '<b>找到了！</b>输出和输入在一条直线上：这是一个特征向量，被' + (ratio < -1e-9 ? '掉头并' : '') + '拉长了 ' + +ratio.toFixed(2) + ' 倍（特征值 ' + +ratio.toFixed(2) + '）。' : '输出（红）和输入（青）不在一条线上，方向被转了。') +
+      (ev ? ' 这个矩阵的特征值是 ' + ev.map(x => +x.toFixed(3)).join(' 和 ') + '，黄色虚线是特征向量的方向。' : ' 这个矩阵没有实数特征值：平面上没有不转弯的方向。') + (ev && Math.abs(ev[0] - ev[1]) < 1e-9 && M[0][1] ? ' 两个特征值一样，却只有一条虚线：它不能对角化。' : '');
+  }
+  slider('egT', v => v + '°', v => { th = v; draw(); });
+});
+dev('#powFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  const PRE = [['[[2,1],[1,2]]', [[2, 1], [1, 2]]], ['[[4,1],[2,3]]', [[4, 1], [2, 3]]], ['天气链（转置）', [[0.8, 0.4], [0.2, 0.6]]], ['[[1,0.9],[0.9,1]]', [[1, .9], [.9, 1]]]];
+  let M = PRE[0][1], hist = [];
+  btnRow($('[data-k="pre"]', fig), PRE.map(p => p[0]), 0, i => { M = PRE[i][1]; reset(); });
+  function reset(){ const t = Math.random() * Math.PI * 2; hist = [[Math.cos(t), Math.sin(t)]]; draw(); }
+  function draw(){
+    const O = [150, 130], S = 90, ev = eig2J(M), e = eigvec2(M, ev[0]);
+    let h = arrowDefs('pwA', 'var(--main)') + '<circle cx="' + O[0] + '" cy="' + O[1] + '" r="' + S + '" fill="none" stroke="var(--rule)"/>';
+    h += '<line x1="' + (O[0] - e[0] * 110) + '" y1="' + (O[1] + e[1] * 110) + '" x2="' + (O[0] + e[0] * 110) + '" y2="' + (O[1] - e[1] * 110) + '" stroke="var(--gold)" stroke-dasharray="6 4" stroke-width="1.5"/>';
+    hist.forEach((v, i) => { const last = i === hist.length - 1; h += '<line x1="' + O[0] + '" y1="' + O[1] + '" x2="' + (O[0] + v[0] * S).toFixed(1) + '" y2="' + (O[1] - v[1] * S).toFixed(1) + '" stroke="' + (last ? 'var(--main)' : 'var(--ink-3)') + '" stroke-width="' + (last ? 3 : 1) + '" opacity="' + (last ? 1 : .4) + '"' + (last ? ' marker-end="url(#pwA)"' : '') + '/>'; });
+    const angs = hist.map(v => { const c = Math.abs(v[0] * e[0] + v[1] * e[1]); return Math.acos(Math.min(1, c)) * 180 / Math.PI; });
+    const X0 = 300, W = 320, mx = Math.max(1, ...angs);
+    h += txt(X0, 18, '离黄线还差几度', {a: 'start', s: 11, c: 'var(--ink-3)'});
+    angs.forEach((a, i) => { const x = X0 + i * Math.min(30, W / Math.max(1, angs.length)), y = 230 - a / mx * 190; h += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + (Math.min(30, W / Math.max(1, angs.length)) - 3).toFixed(1) + '" height="' + (230 - y).toFixed(1) + '" fill="var(--ter)" opacity=".75"/>'; });
+    svg.innerHTML = h;
+    const r = Math.abs(ev[1] / ev[0]);
+    say.innerHTML = '乘了 ' + (hist.length - 1) + ' 次，离最大特征向量还差 <b>' + angs[angs.length - 1].toFixed(3) + '°</b>。特征值 ' + ev.map(x => +x.toFixed(3)).join(' 和 ') + '，每乘一次误差大约乘 |λ₂/λ₁| = ' + r.toFixed(3) + (r > .8 ? '：很接近 1，要乘很多次。' : '。') + (PRE[2][1] === M ? ' 天气链里，最后的方向归一化就是平稳分布 (2/3, 1/3)。' : '');
+  }
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; if (b.dataset.x === 'reset') { reset(); return; } const v = hist[hist.length - 1], w = [M[0][0] * v[0] + M[0][1] * v[1], M[1][0] * v[0] + M[1][1] * v[1]], n = Math.hypot(...w); hist.push([w[0] / n, w[1] / n]); if (hist.length > 12) hist.shift(); draw(); });
+  reset();
+});
+
+/* ---------- 第二十七章：画一条最贴近的线、压缩一张图 ---------- */
+dev('#fitFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  let pts = [], k = .4, b = 2;
+  const O = [50, 260], S = 22, P = (x, y) => [O[0] + x * S, O[1] - y * S];
+  const newPts = () => { pts = []; for (let t = 0; t <= 20; t += 2) pts.push([t, 1 + 0.45 * t + (Math.random() - .5) * 3]); };
+  const fit = () => { const n = pts.length, mx = pts.reduce((s, p) => s + p[0], 0) / n, my = pts.reduce((s, p) => s + p[1], 0) / n; const d = pts.reduce((s, p) => s + (p[0] - mx) * (p[1] - my), 0) / pts.reduce((s, p) => s + (p[0] - mx) ** 2, 0); return [d, my - d * mx]; };
+  const sse = (kk, bb) => pts.reduce((s, p) => s + (p[1] - (kk * p[0] + bb)) ** 2, 0);
+  function draw(){
+    let h = gridSvg(O, S, 0, 26, -1, 11);
+    pts.forEach(p => { const r = p[1] - (k * p[0] + b), [x, y] = P(p[0], p[1]), side = Math.abs(r) * S; h += '<rect x="' + x.toFixed(1) + '" y="' + (r > 0 ? y : y - side).toFixed(1) + '" width="' + side.toFixed(1) + '" height="' + side.toFixed(1) + '" fill="var(--gold)" opacity=".25" stroke="var(--gold)"/>'; });
+    const [a1, a2] = [P(-2, k * -2 + b), P(28, k * 28 + b)];
+    h += '<line x1="' + a1[0] + '" y1="' + a1[1] + '" x2="' + a2[0] + '" y2="' + a2[1] + '" stroke="var(--main)" stroke-width="2.5"/>';
+    pts.forEach(p => { const [x, y] = P(p[0], p[1]); h += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="5" fill="var(--ter)"/>'; });
+    svg.innerHTML = h;
+    const [bk, bb] = fit(), mine = sse(k, b), best = sse(bk, bb);
+    say.innerHTML = '你的直线 y = ' + k.toFixed(2) + 'x + ' + b.toFixed(1) + '，黄色正方形的面积加起来（残差平方和）= <b>' + mine.toFixed(2) + '</b>。最小二乘的直线 y = ' + bk.toFixed(2) + 'x + ' + bb.toFixed(2) + '，平方和 ' + best.toFixed(2) + '。' + (mine - best < .05 ? ' 你找到了最好的那一条！' : '');
+  }
+  const sk = slider('ftK', v => v.toFixed(2), v => { k = v; if (pts.length) draw(); });
+  const sb = slider('ftB', v => v.toFixed(1), v => { b = v; if (pts.length) draw(); });
+  svg.addEventListener('click', e => { const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const p = pt.matrixTransform(svg.getScreenCTM().inverse()); pts.push([(p.x - O[0]) / S, (O[1] - p.y) / S]); draw(); });
+  fig.addEventListener('click', e => { const t = e.target.closest('[data-x]'); if (!t) return; if (t.dataset.x === 'new') newPts(); else { [k, b] = fit(); $('#ftK').value = k; $('#ftB').value = b; $('#ftKO').textContent = k.toFixed(2); $('#ftBO').textContent = b.toFixed(1); } draw(); });
+  newPts(); draw();
+});
+dev('#svdFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  const N = 32;
+  const PICS = [
+    ['团团的脸', (x, y) => { const d = Math.hypot(x - 15.5, y - 15.5); let v = d < 13 ? .85 : .1; if (Math.hypot(x - 11, y - 12) < 2.2 || Math.hypot(x - 20, y - 12) < 2.2) v = 0; if (y > 18 && y < 21 && Math.abs(x - 15.5) < 6 - (y - 18) * 0) v = .2; return v; }],
+    ['方格岛', (x, y) => ({'~': .15, '.': .7, '#': .4, 'T': .3, ':': .95})[isleT(Math.floor(x / 2), Math.floor(y / 3.2))] || .15],
+    ['棋盘', (x, y) => ((Math.floor(x / 4) + Math.floor(y / 4)) % 2) ? .9 : .1],
+    ['雪花点（随机）', () => Math.random()]
+  ];
+  let A = [], parts = [], k = 3;
+  function decompose(){
+    let R = A.map(r => r.slice()); parts = [];
+    for (let c = 0; c < 16; c++) {
+      let v = Array.from({length: N}, (_, i) => 1 + Math.sin(i * 7.3 + c));
+      for (let it = 0; it < 60; it++) { const u = R.map(r => r.reduce((s, x, j) => s + x * v[j], 0)); v = Array.from({length: N}, (_, j) => R.reduce((s, r, i) => s + r[j] * u[i], 0)); const n = Math.hypot(...v) || 1; v = v.map(x => x / n); }
+      const u0 = R.map(r => r.reduce((s, x, j) => s + x * v[j], 0)), s = Math.hypot(...u0) || 0, u = u0.map(x => s ? x / s : 0);
+      parts.push([s, u, v]); R = R.map((r, i) => r.map((x, j) => x - s * u[i] * v[j]));
+    }
+  }
+  const cell = (x, y, v, X0) => '<rect x="' + (X0 + x * 8) + '" y="' + (10 + y * 8) + '" width="8" height="8" fill="hsl(38,30%,' + Math.round(Math.max(0, Math.min(1, v)) * 80 + 8) + '%)"/>';
+  function draw(){
+    let h = '';
+    const B = A.map((r, i) => r.map((_, j) => parts.slice(0, k).reduce((s, [sg, u, v]) => s + sg * u[i] * v[j], 0)));
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { h += cell(x, y, A[y][x], 30) + cell(x, y, B[y][x], 350); }
+    h += txt(158, 284, '原图：1024 个数', {s: 12}) + txt(478, 284, '前 ' + k + ' 层：' + k * (2 * N + 1) + ' 个数', {s: 12});
+    svg.innerHTML = h;
+    const tot = A.flat().reduce((s, x) => s + x * x, 0), err = A.reduce((s, r, i) => s + r.reduce((t, x, j) => t + (x - B[i][j]) ** 2, 0), 0);
+    say.innerHTML = '前 ' + k + ' 层还原了 <b>' + ((1 - err / tot) * 100).toFixed(1) + '%</b>（按平方和算）。奇异值从大到小：' + parts.slice(0, 8).map(p => p[0].toFixed(1)).join('、') + '……' + ((r => r > 0 && r < 8 ? ' 从第 ' + (r + 1) + ' 个起奇异值几乎是 0：这张图的秩只有 ' + r + '，' + r + ' 层就完全还原了（棋盘 = 一层灰底 + 一层黑白交错）。' : '')(parts.findIndex(p => p[0] < 1e-3 * parts[0][0]))) + (parts[15] && parts[15][0] > 0.15 * parts[0][0] ? ' 雪花点没有规律，每一层都差不多重要，压缩不了多少。' : '');
+  }
+  btnRow($('[data-k="pic"]', fig), PICS.map(p => p[0]), 0, i => { A = Array.from({length: N}, (_, y) => Array.from({length: N}, (_, x) => PICS[i][1](x, y))); decompose(); draw(); });
+  A = Array.from({length: N}, (_, y) => Array.from({length: N}, (_, x) => PICS[0][1](x, y))); decompose();
+  slider('svK', null, v => { k = v; draw(); });
+});
+
+/* ---------- 尾声：聪明的团团（和主线第 28 步同一套规则）、全书地图 ---------- */
+dev('#gameFig', fig => {
+  const map = $('[data-k="map"]', fig), kvb = $('.kv', fig), say = $('.say', fig), grid = isleGrid(ISLAND);
+  const ok = (x, y) => '.:'.includes(isleT(x, y));
+  const WALKS = []; for (let y = 0; y < 10; y++) for (let x = 0; x < 16; x++) if (ok(x, y)) WALKS.push(x + ',' + y);
+  const nb = k => { const [x, y] = k.split(',').map(Number); return NB4(x, y).filter(c => ok(c[0], c[1])).map(c => c + ''); };
+  const NBK = {}; WALKS.forEach(k => NBK[k] = nb(k));
+  const HOME = ME + '';
+  function bfsNext(src, dst){ if (src === dst) return src; const prev = {[src]: null}, q = [src]; while (q.length) { const c = q.shift(); if (c === dst) break; NBK[c].forEach(n => { if (!(n in prev)) { prev[n] = c; q.push(n); } }); } if (!(dst in prev)) return src; let c = dst; while (prev[c] !== src) c = prev[c]; return c; }
+  const P = k => k.split(',').map(Number), D = (a, b) => { const [x1, y1] = P(a), [x2, y2] = P(b); return Math.abs(x1 - x2) + Math.abs(y1 - y2); };
+  let me, tuan, facing, state, belief, bag, turn, over, mind = false, seen = false;
+  function reset(){ me = HOME; tuan = '13,7'; facing = [-1, 0]; state = '逛'; belief = {}; WALKS.forEach(k => belief[k] = k === me ? 1 : 0); bag = 0; turn = 0; over = null; seen = false; draw(); say.innerHTML = '出发！去树旁边挖 3 样东西，再回到家（蓝点出发的那一格）。'; }
+  function draw(){
+    const mx = Math.max(...Object.values(belief)), tp = P(tuan), mp = P(me);
+    isleDraw(map, grid, {px: mp[0], py: mp[1], mobs: [tp], mark: (x, y) => { const k = x + ',' + y; let c = ''; if (k === HOME && k !== me) c = 'q'; if (mind && k in belief && k !== me && k !== tuan) { c += ' f' + Math.min(5, Math.floor(belief[k] / (mx || 1) * 5.99)); if (seesJ(tp, facing, [x, y])) c += ' hl'; } return c; }});
+    kv(kvb, [['回合', turn], ['背包', bag + ' / 3'], ['团团的心情', state], ['团团看见你了吗', seen ? '看见了' : '没有']]);
+  }
+  function move(m){
+    if (over) return;
+    const [dx, dy] = {n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0]}[m], [x, y] = P(me), nx = x + dx, ny = y + dy;
+    let msg = '';
+    if (isleT(nx, ny) === 'T') { if (Math.random() < .5) { bag++; msg = '挖到一样东西！'; } else msg = '挖了一下，什么也没有。'; }
+    else if (ok(nx, ny)) me = nx + ',' + ny; else msg = '那边走不过去。';
+    turn++;
+    seen = seesJ(P(tuan), facing, P(me));
+    state = seen ? '追' : '逛';
+    const nb2 = {}; WALKS.forEach(k => nb2[k] = 0); WALKS.forEach(k => NBK[k].forEach(n => nb2[n] += belief[k] / NBK[k].length)); belief = nb2;
+    if (seen) WALKS.forEach(k => belief[k] = k === me ? 1 : 0);
+    const guess = WALKS.reduce((a, k) => belief[k] > belief[a] ? k : a, WALKS[0]);
+    const chase = Math.random() < (state === '追' ? .8 : .3), step = chase ? bfsNext(tuan, seen ? me : guess) : NBK[tuan][Math.floor(Math.random() * NBK[tuan].length)];
+    if (step !== tuan) { const a = P(tuan), b = P(step); facing = [b[0] - a[0], b[1] - a[1]]; }
+    tuan = step;
+    if (D(me, tuan) <= 1) over = 'lose';
+    else if (bag >= 3 && me === HOME) over = 'win';
+    draw();
+    say.innerHTML = msg + (seen ? ' 团团看见你了，正在追！' : ' 团团没看见你，它猜你在 (' + guess + ')。') + (over === 'lose' ? ' <b style="color:var(--red)">被团团抓住了！</b>点“重来”再试。' : over === 'win' ? ' <b>平安回家，赢了！</b>用了 ' + turn + ' 回合。' : bag >= 3 ? ' 东西够了，快回家！' : '');
+  }
+  fig.addEventListener('click', e => { const b = e.target.closest('[data-m],[data-x]'); if (!b) return; if (b.dataset.m) move(b.dataset.m); else if (b.dataset.x === 'reset') reset(); else { mind = !mind; b.classList.toggle('on', mind); draw(); } });
+  map.tabIndex = 0;
+  document.addEventListener('keydown', e => { const r = fig.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return; const m = {ArrowUp: 'n', ArrowDown: 's', ArrowLeft: 'w', ArrowRight: 'e'}[e.key]; if (m && document.activeElement && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); move(m); } });
+  reset();
+});
+dev('#mapFig', fig => {
+  const list = $('[data-k="list"]', fig);
+  const WHERE = ['进制、补码、各门课的预备', '程序的 if、电路、SAT 求解器', '规格说明、测试和证明', '算法正确性、递归', '位集合、位图索引', '并查集、拓扑排序、数据库', '散列、可计算性', '词法分析、正则表达式、协议状态机',
+    '复杂度估算、密码空间', '散列冲突、压缩极限', '复杂度递推、动态规划', '路由、着色、寄存器分配', '大整数、密码学', '散列、随机数、循环队列', 'HTTPS、签名',
+    '模拟、随机算法', '垃圾邮件过滤、定位', '随机快排、散列、布隆过滤器', '排队、噪声、随机数生成', '采样、测试、性能测量', 'A/B 测试、调参', '网页排名、MCMC、语言模型',
+    '图形、推荐、几何', '三维变换、AI 的矩阵运算', '电路、最小二乘、仿真', '图形拾取、计算几何', '网页排名、振动、主成分', '回归、压缩、推荐系统', '把全书串起来'];
+  const rows = chapList.map((c, i) => ({c, i}));
+  const draw = p => {
+    const sel = rows.filter(r => p === 0 ? true : chapPage[r.c.id] === p);
+    list.innerHTML = '<table class="t"><tr><th>章</th><th>讲什么</th><th>电脑里哪儿用</th><th>主线</th></tr>' + sel.map(({c, i}) => '<tr><td><a href="' + href(c.id) + '"><b>' + c.n + '</b> ' + c.t + '</a></td><td style="font-size:13px">' + c.s + '</td><td style="font-size:13px">' + WHERE[i] + '</td><td style="font-size:13px">第 ' + i + ' 步 · ' + MAIN_PART[i] + '</td></tr>').join('') + '</table>';
+  };
+  btnRow($('[data-k="part"]', fig), ['全部', '理', '数', '率', '阵'], 0, draw);
+  draw(0);
 });
 
 /* ===== 书房瘦身（_build/slim.js；build.py 自动插进每一本分部的书，别在各书里复制）=====

@@ -1,0 +1,190 @@
+<section class="chap" id="c22" data-vol="卷七 · 向量和矩阵">
+  <div class="vol-h">
+    <div class="k">卷七 · 向量和矩阵</div>
+    <h2>一排数，一张表</h2>
+    <p>一个位置、一个方向、一个人的喜好，都可以写成一排数；一次旋转、一组方程，可以写成一张数表。这一卷四章：向量，矩阵和变换，方程组和消元，行列式和逆矩阵。</p>
+  </div>
+  <div class="chead">
+    <div class="big">量</div>
+    <div>
+      <div class="no">卷七 · 第二十二章</div>
+      <h2>向量</h2>
+      <dl><dt>讲什么</dt><dd>箭头和一排数；加起来就是接着走；乘一个数是拉长缩短；长度和勾股定理；点积：两个方向像不像；团团的视野；叉积：左边还是右边、面积；余弦相似度和推荐</dd><dt>装置</dt><dd>箭头接龙；团团的视线</dd></dl>
+      <div class="crs" data-c="线代"></div>
+      <div class="lvs"><a data-l="1" href="#c22-1">第一层 · 35 分钟</a><a data-l="2" href="#c22-2">第二层 · 55 分钟</a><a data-l="3" href="#c22-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>团团离我只有三格，它怎么没看见我？</span></div>
+    <div class="l"><i class="j">舅</i><span>它脸朝另一边。“在不在它眼前”可以用两个箭头算出来：它脸朝的方向，和它指向你的方向。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>把一个位置或方向写成一排数，把两个箭头加起来、拉长缩短，算出长度。</li>
+      <li><span class="lg lg1">一</span>用点积判断两个方向“像不像”，说出团团怎样判断能不能看见你。</li>
+      <li><span class="lg lg2">二</span>熟练向量的运算、点积和夹角、投影、叉积和混合积，写出平面方程、点到平面的距离。</li>
+      <li><span class="lg lg2">二</span>用叉积判断左右和线段相交，用余弦相似度比较两个“喜好向量”。</li>
+      <li><span class="lg lg3">三</span>说出向量从哪里来、四元数的故事，以及今天的“词向量”。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c22-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：坐标，《一块一块》第八部的勾股定理</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>箭头和一排数</h3>
+      <p>“往东走 3 步，往北走 2 步”可以画成一个箭头，也可以写成一排数 (3, 2)。这种既有<b>方向</b>又有<b>长短</b>的东西叫<b>向量</b>。往西就写负数：(−1, 0) 是往西一步。我的世界里 F3 屏幕上的坐标、你面朝的方向，都是向量（三维的：(<i>x</i>, <i>y</i>, <i>z</i>)）。</p>
+      <h3>加起来就是接着走</h3>
+      <p>先走 (3, 2)，再走 (1, −4)，一共走到哪儿？东边加东边、北边加北边：(3 + 1, 2 − 4) = (4, −2)。把第二个箭头的尾巴接在第一个箭头的头上，从起点到终点的箭头就是它们的和。</p>
+      <p>乘一个数是把箭头拉长或缩短：2 × (3, 2) = (6, 4)，方向不变、长一倍；乘 −1 就掉头。</p>
+      <h3>多长</h3>
+      <p>(3, 4) 这个箭头有多长？东 3、北 4，正好是直角三角形的两条直角边，斜边就是长度：√(3² + 4²) = 5（勾股定理）。注意它和“走格子”的步数（3 + 4 = 7 步，第二章的距离）不一样：一个是直线距离，一个是只能横竖走的距离。</p>
+      <div class="fig" id="vecFig">
+        <div class="fig-label">装置 · 第二十二章 · 一</div>
+        <h4>箭头接龙</h4>
+        <p class="how">拖动两个箭头的头（红点和青点），看它们的和（紫色，接起来走）、长度、夹角和点积怎样变。试试让点积等于 0：两个箭头这时是什么样子？</p>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 320" role="img" aria-label="两个向量和它们的和" style="touch-action:none"></svg></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>两个方向像不像：点积</h3>
+      <p>两个向量对应的数相乘再加起来，叫<b>点积</b>：(3, 2) · (1, −4) = 3 × 1 + 2 × (−4) = −5。它的正负告诉你两个方向像不像：</p>
+      <ul class="plain">
+        <li><b>正的</b>：大致同一个方向（夹角小于 90°）。</li>
+        <li><b>零</b>：正好垂直（夹角 90°）。</li>
+        <li><b>负的</b>：大致相反（夹角大于 90°）。</li>
+      </ul>
+      <p>团团脸朝 <i>f</i> 方向，从团团指向你的箭头是 <i>d</i>。<i>f</i> · <i>d</i> 是负的，你就在它背后，它一定看不见你。再除以两个箭头的长度，得到的数（叫夹角的余弦）越接近 1，你越在它正前方。主线第 22 步规定团团能看见前方 90° 以内的东西，再沿着连线检查有没有被树和石头挡住。</p>
+      <div class="fig" id="sightFig">
+        <div class="fig-label">装置 · 第二十二章 · 二</div>
+        <h4>团团的视线</h4>
+        <p class="how">点地图上任意一格，把团团放在那儿；点下面的方向按钮，让它转身。亮框是它能看见的格子：前方 90° 以内、8 格以内、没被树和石头挡住。你（蓝点）在不在里面？</p>
+        <div class="row" data-k="dir"></div>
+        <div data-k="map"></div>
+        <div class="say"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《一块一块》第八部和第九部讲过游戏里的角度、方向和“北偏东”；第六部的 <code>^</code> 坐标（相对你面朝的方向）其实就是在用向量。小蟒的海龟 <code>forward(10)</code>，就是沿着海龟面朝的方向加上一个长 10 的向量。</p>
+      </div>
+      <div class="task" data-id="math-t22a">
+        <div class="th"><b>走一走，算一算</b></div>
+        <div class="tb"><p>在纸上画坐标格。从 (0, 0) 出发，依次走 (2, 1)、(−3, 2)、(4, −1)，最后到哪儿？先一步一步画，再把三个向量直接加起来对一对。再算一算：(1, 2) 和 (2, −1) 的点积是几？它们垂直吗？画出来看看。</p></div>
+      </div>
+      <div class="pass" data-id="math-q22a">
+        <div class="qq" data-in="(4,-2)|4,-2|(4, -2)"><p>(3, 2) + (1, −4) = ？（写成 (a, b)）</p><p class="ex">东加东、北加北。</p></div>
+        <div class="qq" data-in="5"><p>(3, 4) 有多长？</p><p class="ex">√(9 + 16) = 5。</p></div>
+        <div class="qq" data-in="0"><p>(1, 2) · (2, −1) = ？</p><p class="ex">2 − 2 = 0，垂直。</p></div>
+        <div class="qq" data-a="2"><p>团团脸朝的方向和指向你的方向点积是负的，说明？</p><ol><li>你在它正前方</li><li>你在它旁边</li><li>你在它背后，它看不见你</li></ol><p class="ex">夹角大于 90°。</p></div>
+        <div class="qq" data-a="1"><p>2 × (3, 2) 和 (3, 2) 比？</p><ol><li>方向变了</li><li>方向不变，长一倍</li><li>一样长</li></ol><p class="ex">数乘只改长短（负数还会掉头）。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c22-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照考研数学一 · 向量代数和空间解析几何；线性代数的向量</span><span class="tm">约 55 分钟</span><span class="sum">ℝⁿ 里的向量和运算律；点积、长度、夹角、柯西-施瓦茨；投影；三维叉积和右手法则；混合积和体积；平面和直线方程；点到平面的距离；叉积判断左右和线段相交。</span></div>
+    <div class="lyb">
+      <h3>运算和点积</h3>
+      <p><i>n</i> 维向量 <b>a</b> = (<i>a</i>₁, …, <i>a<sub>n</sub></i>)。加法和数乘逐分量进行，满足交换、结合、分配律。点积（内积）<b>a</b> · <b>b</b> = ∑<i>a<sub>i</sub>b<sub>i</sub></i>，长度 |<b>a</b>| = √(<b>a</b> · <b>a</b>)，夹角 cos θ = <b>a</b> · <b>b</b>/(|<b>a</b>||<b>b</b>|)。</p>
+      <ul class="plain">
+        <li><b>柯西-施瓦茨不等式</b>：|<b>a</b> · <b>b</b>| ≤ |<b>a</b>||<b>b</b>|，等号当且仅当共线。由它推出三角不等式 |<b>a</b> + <b>b</b>| ≤ |<b>a</b>| + |<b>b</b>|，也保证了夹角的定义有意义。第十八章的相关系数 |ρ| ≤ 1 就是它。</li>
+        <li><b>投影</b>：<b>b</b> 在 <b>a</b> 方向上的投影向量是 (<b>a</b> · <b>b</b>/<b>a</b> · <b>a</b>)<b>a</b>，投影长度（带符号）是 <b>a</b> · <b>b</b>/|<b>a</b>|。第二十七章的最小二乘就是向子空间投影。</li>
+      </ul>
+      <h3>叉积和混合积</h3>
+      <p>三维里，<b>a</b> × <b>b</b> = (<i>a</i>₂<i>b</i>₃ − <i>a</i>₃<i>b</i>₂, <i>a</i>₃<i>b</i>₁ − <i>a</i>₁<i>b</i>₃, <i>a</i>₁<i>b</i>₂ − <i>a</i>₂<i>b</i>₁)，可以记成三阶行列式（第二十五章）的展开。它垂直于 <b>a</b> 和 <b>b</b>，方向按右手法则，长度 |<b>a</b>||<b>b</b>| sin θ 等于两者张成的平行四边形面积。叉积不满足交换律（<b>a</b> × <b>b</b> = −<b>b</b> × <b>a</b>），也不满足结合律。混合积 (<b>a</b> × <b>b</b>) · <b>c</b> 等于三者张成的平行六面体的体积（带符号），为 0 当且仅当三个向量共面。</p>
+      <p>二维里只取 z 分量：<b>a</b> × <b>b</b> = <i>a</i>₁<i>b</i>₂ − <i>a</i>₂<i>b</i>₁。它为正说明从 <b>a</b> 逆时针转不到 180° 能到 <b>b</b>（<b>b</b> 在 <b>a</b> 左边）。计算几何的很多算法都建立在这一个式子上：判断点在线的哪一侧、两条线段是否相交、凸包（主线第 25 步的鞋带公式和“点在凸多边形里”也是它）。</p>
+      <h3>平面和直线</h3>
+      <ul class="plain">
+        <li>平面的点法式：过点 <i>P</i>₀、法向量 <b>n</b> = (<i>A</i>, <i>B</i>, <i>C</i>)：<i>A</i>(<i>x</i> − <i>x</i>₀) + <i>B</i>(<i>y</i> − <i>y</i>₀) + <i>C</i>(<i>z</i> − <i>z</i>₀) = 0。过三点的平面，法向量取两条边的叉积。</li>
+        <li>点 (<i>x</i>₁, <i>y</i>₁, <i>z</i>₁) 到平面 <i>Ax</i> + <i>By</i> + <i>Cz</i> + <i>D</i> = 0 的距离：|<i>Ax</i>₁ + <i>By</i>₁ + <i>Cz</i>₁ + <i>D</i>|/√(<i>A</i>² + <i>B</i>² + <i>C</i>²)（向法向量投影）。</li>
+        <li>直线的对称式：过 <i>P</i>₀、方向 <b>s</b>：(<i>x</i> − <i>x</i>₀)/<i>m</i> = (<i>y</i> − <i>y</i>₀)/<i>n</i> = (<i>z</i> − <i>z</i>₀)/<i>p</i>。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）<b>a</b> = (1, 2, 2)，<b>b</b> = (2, −1, 2)，求夹角的余弦和 <b>b</b> 在 <b>a</b> 上的投影长度。（2）求过 <i>A</i>(1, 0, 0)、<i>B</i>(0, 2, 0)、<i>C</i>(0, 0, 3) 的平面方程和原点到它的距离。（3）三维里 <b>a</b> = (1, 0, 0)、<b>b</b> = (0, 1, 0)、<b>c</b> = (1, 1, 1) 张成的平行六面体体积是多少？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）<b>a</b> · <b>b</b> = 2 − 2 + 4 = 4，|<b>a</b>| = |<b>b</b>| = 3，cos θ = 4/9；投影长度 4/3。</p>
+          <p>（2）<b>AB</b> = (−1, 2, 0)，<b>AC</b> = (−1, 0, 3)，法向量 <b>AB</b> × <b>AC</b> = (6, 3, 2)。平面 6(<i>x</i> − 1) + 3<i>y</i> + 2<i>z</i> = 0，即 6<i>x</i> + 3<i>y</i> + 2<i>z</i> = 6（也就是截距式 <i>x</i>/1 + <i>y</i>/2 + <i>z</i>/3 = 1）。距离 6/√49 = 6/7。</p>
+          <p>（3）<b>a</b> × <b>b</b> = (0, 0, 1)，点乘 <b>c</b> 得 1，体积 1。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：线段相交</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">def cross(o, a, b):                       # (a − o) × (b − o)
+    return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+def intersect(p1, p2, q1, q2):            # 两条线段严格相交：各自的两个端点在对方的两侧
+    return cross(p1, p2, q1) * cross(p1, p2, q2) &lt; 0 and cross(q1, q2, p1) * cross(q1, q2, p2) &lt; 0
+print(intersect((0, 0), (4, 4), (0, 4), (4, 0)), intersect((0, 0), (1, 1), (2, 2), (3, 0)))</pre>
+          <p>打印 True、False。端点恰好落在另一条线段上（叉积为 0）要单独处理。只用了乘法和减法，坐标是整数时完全没有误差。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>推荐系统里，用户 A 对五部电影的评分是 (5, 0, 3, 0, 4)，用户 B 是 (4, 0, 0, 1, 5)，用户 C 是 (1, 5, 0, 4, 0)。谁和 A 更像？用欧氏距离和余弦相似度会得出同样的结论吗？</p>
+        <details><summary>看要点</summary><div><p>余弦：A · B = 20 + 0 + 0 + 0 + 20 = 40，|A| = √50，|B| = √42，约 0.87；A · C = 5，|C| = √42，约 0.11。B 更像 A。余弦只看方向不看长度，一个“打分偏高”的人和一个“打分偏低”的人只要喜好一致就相似；欧氏距离会受打分习惯和评分数量影响。实际系统常先减去每个人的平均分（那就是第十八章的相关系数）。</p></div></details>
+      </div>
+      <div class="pass" data-id="math-q22b">
+        <div class="qq" data-in="4/9"><p>(1, 2, 2) 和 (2, −1, 2) 夹角的余弦是？（分数）</p><p class="ex">4/(3 × 3)。</p></div>
+        <div class="qq" data-a="1"><p>a × b 和 b × a 的关系是？</p><ol><li>相等</li><li>互为相反向量</li><li>垂直</li></ol><p class="ex">叉积反交换。</p></div>
+        <div class="qq" data-in="6/7"><p>原点到平面 6x + 3y + 2z = 6 的距离是？（分数）</p><p class="ex">6/√(36 + 9 + 4)。</p></div>
+        <div class="qq" data-a="0"><p>混合积为 0 说明三个向量？</p><ol><li>共面</li><li>两两垂直</li><li>长度相等</li></ol><p class="ex">平行六面体体积为 0。</p></div>
+        <div class="qq" data-a="2"><p>二维叉积 a × b &gt; 0 说明？</p><ol><li>b 比 a 长</li><li>b 在 a 右边</li><li>b 在 a 左边（逆时针一侧）</li></ol><p class="ex">计算几何的基础判断。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c22-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">格拉斯曼、四元数、词向量</span><span class="tm">约 20 分钟</span><span class="sum">格拉斯曼 1844 年的“扩张论”没人看懂；哈密顿在桥上刻下四元数的公式；吉布斯和亥维赛把向量变成工程师的工具；把词变成几百维的向量。</span></div>
+    <div class="lyb">
+      <h3>向量从哪里来</h3>
+      <p>1844 年，德国中学教师格拉斯曼出版了《线性扩张论》，提出了任意维的向量、线性无关、维数这些概念，可几乎没人读懂，他一生没能在大学谋到教职。几乎同时，爱尔兰的哈密顿在寻找“三维的复数”。</p>
+      <div class="story"><h5>刻在桥上的公式</h5><p>1843 年 10 月 16 日，哈密顿和妻子沿着都柏林的皇家运河散步，走到布鲁姆桥时突然想到：要四个分量才行。他用小刀在桥的石头上刻下了 <i>i</i>² = <i>j</i>² = <i>k</i>² = <i>ijk</i> = −1，这就是四元数。刻痕早已不在，桥上现在有一块纪念牌。四元数今天在三维游戏和机器人里用来表示旋转：它不会像用三个角度那样出现“万向节锁”，插值也更平滑。19 世纪 80 年代，吉布斯和亥维赛从四元数里拆出点积和叉积，写成今天物理和工程里用的向量分析。</p></div>
+      <h3>把词变成向量</h3>
+      <p>2013 年，米科洛夫等人发表了 word2vec：根据“一个词周围常出现哪些词”，把每个词变成几百维的向量。意思相近的词，向量的余弦相似度高；有时还能做“向量算术”：国王 − 男人 + 女人 的结果，离“女王”很近（这个例子常被引用，但并不总是这么整齐）。今天的搜索、推荐和大语言模型，都把文字、图片、商品表示成高维向量，用点积来比较“像不像”；有专门的“向量数据库”来快速找最相似的几个。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>H. Grassmann, <i>Die lineale Ausdehnungslehre</i>, 1844；M. J. Crowe,《向量分析史》。</li>
+          <li>W. R. Hamilton, 1843 年 10 月 17 日致友人的信（描述桥上的发现）。</li>
+          <li>T. Mikolov 等, “Efficient Estimation of Word Representations in Vector Space”, 2013。</li>
+          <li>G. Strang,《线性代数导论》第 1 章。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q22c">
+        <div class="qq" data-a="1"><p>哈密顿在布鲁姆桥上刻的是？</p><ol><li>勾股定理</li><li>四元数的乘法规则</li><li>点积的定义</li></ol><p class="ex">1843 年。</p></div>
+        <div class="qq" data-a="0"><p>今天三维游戏里四元数常用来表示什么？</p><ol><li>旋转</li><li>颜色</li><li>声音</li></ol><p class="ex">避免万向节锁。</p></div>
+        <div class="qq" data-a="2"><p>词向量里，意思相近的词？</p><ol><li>字数一样</li><li>拼音相近</li><li>向量的余弦相似度高</li></ol><p class="ex">word2vec，2013。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="22">
+    <div class="mh"><b>主线 · 第 22 步</b><span>视线</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>向量的加减和长度、点积和夹角、叉积、视线是否被挡、余弦相似度</i></p>
+      <p>位置和方向都是一对数。<code>dot</code> 是点积，除以两个长度就是夹角的余弦：团团只看得见前方 90° 以内的东西。<code>cross</code> 的正负说明在左边还是右边。<code>blocked</code> 沿着两点的连线一点一点走，碰到树或石头就是被挡住了。<code>sees</code> 把三样合起来，画出团团从 (10, 3) 往西能看见的格子。把配方写成“用了多少木头、石头、煤、沙子”的向量，余弦相似度说石剑和石镐最像。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 suan.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>证明 a·b = |a||b|cos θ（用余弦定理）；把 <code>blocked</code> 换成布雷森汉姆画线算法（只用整数），比较两种走法经过的格子是否一样；给 <code>sees</code> 加上“夜里视野只有 4 格”，用第 4 步的位集合统计团团在全岛各处平均能看见多少格。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>向量 <span class="en" data-say="vector">vector</span></b>有方向有长短；一排数。</div>
+    <div data-l="1"><b>点积 <span class="en" data-say="dot product">dot product</span></b>对应相乘再相加，看两个方向像不像。</div>
+    <div data-l="1"><b>长度 <span class="en" data-say="length">length</span></b>勾股定理算出来的直线距离。</div>
+    <div data-l="1"><b>垂直 <span class="en" data-say="perpendicular">perpendicular</span></b>夹角 90°，点积为 0。</div>
+    <div data-l="2"><b>投影 <span class="en" data-say="projection">projection</span></b>一个向量在另一个方向上的“影子”。</div>
+    <div data-l="2"><b>叉积 <span class="en" data-say="cross product">cross product</span></b>垂直于两者、长度等于平行四边形面积。</div>
+    <div data-l="2"><b>法向量 <span class="en" data-say="normal vector">normal vector</span></b>垂直于平面的向量。</div>
+    <div data-l="3"><b>四元数 <span class="en" data-say="quaternion">quaternion</span></b>四个分量的数，用来表示三维旋转。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>向量是箭头，也是一排数；加起来是接着走，乘数是拉长缩短；长度用勾股定理。点积正是同向、零是垂直、负是相反：团团就是这样判断你在不在眼前。</div>
+    <div><i>第二层带走</i>cos θ = a·b/(|a||b|)，柯西-施瓦茨；投影 (a·b/a·a)a；叉积垂直两者、长度是面积，混合积是体积；平面点法式，点到面距离；二维叉积判左右和相交。</div>
+    <div><i>第三层带走</i>向量出自没人读懂的格拉斯曼和刻在桥上的四元数；今天的文字和图片都被变成高维向量，用点积比较像不像。</div>
+  </div>
+</section>

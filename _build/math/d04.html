@@ -1,0 +1,213 @@
+<section class="chap" id="c25" data-vol="卷七 · 逆">
+  <div class="chead">
+    <div class="big">逆</div>
+    <div>
+      <div class="no">卷七 · 第二十五章</div>
+      <h2>行列式和逆矩阵</h2>
+      <dl><dt>讲什么</dt><dd>面积放大了几倍；负的是翻了面，零是压扁了；撤销一个变换（逆矩阵）；点屏幕找到地图上的格子；行列式的性质和计算；伴随矩阵和克拉默法则；鞋带公式；矩阵树定理</dd><dt>装置</dt><dd>面积放大几倍；点回地图</dd></dl>
+      <div class="crs" data-c="线代 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c25-1">第一层 · 35 分钟</a><a data-l="2" href="#c25-2">第二层 · 75 分钟</a><a data-l="3" href="#c25-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>地图转了 15 度、放大了画在屏幕上。我点了屏幕上一个地方，电脑怎么知道我点的是哪一格？</span></div>
+    <div class="l"><i class="j">舅</i><span>把“画上去”那个变换倒过来做一遍。倒过来的矩阵叫逆矩阵。不过不是每个变换都能倒回去。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出一个 2 × 2 矩阵把面积放大几倍，怎样看出它翻了面或者把图压扁了。</li>
+      <li><span class="lg lg1">一</span>说出逆矩阵是“撤销”，什么样的变换撤销不了。</li>
+      <li><span class="lg lg2">二</span>用性质和展开计算行列式，求逆矩阵，用克拉默法则，熟练考研里的行列式和逆矩阵题。</li>
+      <li><span class="lg lg2">二</span>用行列式算多边形面积、判断点的方向、数生成树。</li>
+      <li><span class="lg lg3">三</span>说出行列式的来历、计算几何里的“健壮判定”和基尔霍夫的矩阵树定理。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c25-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第二十三章的第一层</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>面积放大了几倍</h3>
+      <p>一个 1 × 1 的小方块，被矩阵 [[<i>a</i>, <i>b</i>], [<i>c</i>, <i>d</i>]] 一变，变成一个平行四边形（它的两条边就是矩阵的两列）。这个平行四边形的面积是多少？有一个简单的公式：</p>
+      <div class="eq">面积放大的倍数 = a × d − b × c</div>
+      <p>这个数叫矩阵的<b>行列式</b>。放大 2 倍的矩阵 [[2, 0], [0, 2]]：2 × 2 − 0 × 0 = 4，面积变成 4 倍（长宽各 2 倍）。转 90° 的矩阵：0 × 0 − (−1) × 1 = 1，面积不变（转一转不会变大变小）。错切 [[1, 1], [0, 1]]：1，面积也不变，只是歪了。</p>
+      <ul class="plain">
+        <li><b>负的</b>：图形被翻了个面，像照镜子。左右翻转的行列式是 −1。</li>
+        <li><b>零</b>：图形被<b>压扁</b>成了一条线（或一个点），面积是 0。</li>
+      </ul>
+      <div class="fig" id="detFig">
+        <div class="fig-label">装置 · 第二十五章 · 一</div>
+        <h4>面积放大几倍</h4>
+        <p class="how">拖四个滑块改矩阵。灰色是 1 × 1 的小方块，红色是它变成的平行四边形；面积就是行列式。试着让行列式变成负数（看红色的“F”反过来），再试着变成 0。</p>
+        <label class="lab"><i>a</i>：<b id="dtAO"></b></label><input type="range" id="dtA" min="-3" max="3" step="0.5" value="2">
+        <label class="lab"><i>b</i>：<b id="dtBO"></b></label><input type="range" id="dtB" min="-3" max="3" step="0.5" value="1">
+        <label class="lab"><i>c</i>：<b id="dtCO"></b></label><input type="range" id="dtC" min="-3" max="3" step="0.5" value="0.5">
+        <label class="lab"><i>d</i>：<b id="dtDO"></b></label><input type="range" id="dtD" min="-3" max="3" step="0.5" value="1.5">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 300" role="img" aria-label="单位正方形变成平行四边形"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>撤销</h3>
+      <p>把一张图转了 30°，怎样转回来？转 −30°。放大了 2 倍，怎样变回来？缩小一半。能把一个变换“撤销”的那个矩阵，叫它的<b>逆矩阵</b>。先做变换、再做它的逆，等于什么都没做。</p>
+      <p>可是被<b>压扁</b>的图（行列式是 0）就撤销不了了：好几个不同的点被压到了同一个地方，你看着压扁以后的那个点，根本不知道它原来是哪一个。所以：<b>行列式不是 0，才有逆矩阵。</b></p>
+
+      <h3>点回地图</h3>
+      <p>游戏把方格岛画到屏幕上：每格放大成 24 个像素宽、转一个角度、挪到屏幕中间。这是一个矩阵。你点了屏幕上的一个像素，电脑用它的逆矩阵算回去，就知道你点的是哪一格（主线第 25 步）。</p>
+      <div class="fig" id="pickFig2">
+        <div class="fig-label">装置 · 第二十五章 · 二</div>
+        <h4>点回地图</h4>
+        <p class="how">方格岛被转了一个角度画在这儿。点图上任意一处：电脑用逆矩阵把你点的像素算回地图坐标，那一格会亮起来。拖滑块改转的角度和放大的倍数。</p>
+        <label class="lab">转：<b id="pkAO"></b></label><input type="range" id="pkA" min="-45" max="45" step="1" value="15">
+        <label class="lab">每格多大：<b id="pkSO"></b></label><input type="range" id="pkS" min="12" max="30" step="1" value="20">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 330" role="img" aria-label="转过的方格岛"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《链与树》第四章的“撤销”用一个栈记下做过的事，倒着一件一件退回去。逆矩阵是另一种撤销：不用记过程，直接算一个“反着来”的变换。两步变换 <i>AB</i> 的撤销是“先撤销 <i>A</i>、再撤销 <i>B</i>”（就像先脱鞋再脱袜子），顺序反过来。</p>
+      </div>
+      <div class="task" data-id="math-t25a">
+        <div class="th"><b>算面积</b></div>
+        <div class="tb"><p>在方格纸上，从原点画两个箭头 (3, 1) 和 (1, 2)，以它们为两条边画一个平行四边形。数格子估一估它的面积，再用 <i>a</i> × <i>d</i> − <i>b</i> × <i>c</i>（3 × 2 − 1 × 1）算一算，对得上吗？</p></div>
+      </div>
+      <div class="pass" data-id="math-q25a">
+        <div class="qq" data-in="4"><p>放大 2 倍的矩阵 [[2, 0], [0, 2]] 的行列式是？</p><p class="ex">面积放大 4 倍。</p></div>
+        <div class="qq" data-in="5"><p>[[3, 1], [1, 2]] 的行列式是？</p><p class="ex">3 × 2 − 1 × 1。</p></div>
+        <div class="qq" data-a="2"><p>行列式是负数，说明？</p><ol><li>面积是负的</li><li>图被压扁了</li><li>图翻了个面</li></ol><p class="ex">像照镜子。</p></div>
+        <div class="qq" data-a="0"><p>行列式是 0 的变换能撤销吗？</p><ol><li>不能，好几个点被压到了一起</li><li>能</li></ol><p class="ex">没有逆矩阵。</p></div>
+        <div class="qq" data-a="1"><p>点屏幕找格子，用的是？</p><ol><li>把屏幕截图</li><li>“画上去”那个矩阵的逆矩阵</li><li>一格一格试</li></ol><p class="ex">把变换倒过来。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c25-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照考研数学 · 线性代数第一、二章 行列式、逆矩阵</span><span class="tm">约 75 分钟</span><span class="sum">行列式的定义和几何意义；七条性质；按行展开和余子式；用消元算行列式；范德蒙德行列式；逆矩阵的存在条件、伴随矩阵、初等变换求逆；克拉默法则；|kA|、|A⁻¹|、|A*| 一类的题；鞋带公式和矩阵树定理。</span></div>
+    <div class="lyb">
+      <h3>定义和性质</h3>
+      <p><i>n</i> 阶行列式 det <i>A</i> = ∑<sub>σ</sub> sgn(σ) <i>a</i><sub>1σ(1)</sub>…<i>a<sub>n</sub></i><sub>σ(<i>n</i>)</sub>，对 1..<i>n</i> 的所有 <i>n</i>! 个排列求和，sgn 是排列的奇偶（逆序数的奇偶）。二阶 <i>ad</i> − <i>bc</i>；三阶可以用对角线法则。几何意义：列向量张成的平行体的有向体积。</p>
+      <ol class="plain">
+        <li>det <i>A</i><sup>T</sup> = det <i>A</i>（所以对行成立的对列也成立）。</li>
+        <li>交换两行，变号；两行相同，行列式为 0。</li>
+        <li>某一行乘 <i>k</i>，行列式乘 <i>k</i>；所以 |<i>kA</i>| = <i>k<sup>n</sup></i>|<i>A</i>|。</li>
+        <li>某一行是两组数之和，可以拆成两个行列式之和（对每一行是线性的）。</li>
+        <li>某一行加上另一行的 <i>k</i> 倍，行列式不变（这是用消元算行列式的依据）。</li>
+        <li>三角矩阵的行列式 = 对角线之积。</li>
+        <li>det(<i>AB</i>) = det <i>A</i> · det <i>B</i>（两次变换，面积倍数相乘）。</li>
+      </ol>
+      <p><b>按行展开</b>：det <i>A</i> = ∑<sub><i>j</i></sub> <i>a<sub>ij</sub>A<sub>ij</sub></i>，代数余子式 <i>A<sub>ij</sub></i> = (−1)<sup><i>i</i>+<i>j</i></sup><i>M<sub>ij</sub></i>（<i>M<sub>ij</sub></i> 是划掉第 <i>i</i> 行第 <i>j</i> 列的余子式）。一行的元素乘<b>另一行</b>的代数余子式再相加，等于 0。展开适合有很多 0 的行；一般的行列式用消元化成三角形最快（O(<i>n</i>³)，主线第 25 步的 <code>det</code>），按定义要 <i>n</i>! 项。</p>
+      <p><b>范德蒙德行列式</b>：第 <i>i</i> 行是 1, <i>x<sub>i</sub></i>, <i>x<sub>i</sub></i>², …，值为 ∏<sub><i>i</i>&lt;<i>j</i></sub>(<i>x<sub>j</sub></i> − <i>x<sub>i</sub></i>)。它不为 0 ⇔ <i>x<sub>i</sub></i> 两两不同：所以过 <i>n</i> 个横坐标不同的点恰有一个 <i>n</i> − 1 次多项式（插值，也是里德-所罗门纠错码的基础）。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）计算 det [[1, 2, 3], [4, 5, 6], [7, 8, 10]]。（2）计算 <i>n</i> 阶行列式 <i>D<sub>n</sub></i>：主对角线全是 <i>a</i>，其余全是 <i>b</i>。（3）3 阶矩阵 |<i>A</i>| = 2，求 |2<i>A</i><sup>−1</sup>| 和 |<i>A</i>*|。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）第二行减 4 倍第一行、第三行减 7 倍第一行：[[1, 2, 3], [0, −3, −6], [0, −6, −11]]，再第三行减 2 倍第二行：[0, 0, 1]。行列式 1 × (−3) × 1 = −3。</p>
+          <p>（2）把各列都加到第一列，第一列全是 <i>a</i> + (<i>n</i> − 1)<i>b</i>，提出来；再各行减第一行，得上三角，对角线 1, <i>a</i> − <i>b</i>, …。<i>D<sub>n</sub></i> = [<i>a</i> + (<i>n</i> − 1)<i>b</i>](<i>a</i> − <i>b</i>)<sup><i>n</i>−1</sup>。</p>
+          <p>（3）|2<i>A</i><sup>−1</sup>| = 2³ × 1/2 = 4；<i>A</i>* = |<i>A</i>|<i>A</i><sup>−1</sup>，|<i>A</i>*| = |<i>A</i>|<sup><i>n</i>−1</sup> = 2² = 4。</p>
+        </div></details>
+      </div>
+      <h3>逆矩阵</h3>
+      <ul class="plain">
+        <li>方阵 <i>A</i> 可逆（存在 <i>B</i> 使 <i>AB</i> = <i>BA</i> = <i>E</i>）⇔ det <i>A</i> ≠ 0 ⇔ r(<i>A</i>) = <i>n</i> ⇔ 列向量线性无关 ⇔ <i>A</i><b>x</b> = <b>0</b> 只有零解。这些说法等价，是线性代数的一个中心定理。</li>
+        <li>伴随矩阵 <i>A</i>* 的 (<i>i</i>, <i>j</i>) 元是 <i>A<sub>ji</sub></i>（注意转置），<i>AA</i>* = |<i>A</i>|<i>E</i>，<i>A</i><sup>−1</sup> = <i>A</i>*/|<i>A</i>|。二阶：[[<i>a</i>, <i>b</i>], [<i>c</i>, <i>d</i>]]<sup>−1</sup> = [[<i>d</i>, −<i>b</i>], [−<i>c</i>, <i>a</i>]]/(<i>ad</i> − <i>bc</i>)。</li>
+        <li>实际求逆用初等行变换：(<i>A</i> | <i>E</i>) → (<i>E</i> | <i>A</i><sup>−1</sup>)。</li>
+        <li>(<i>AB</i>)<sup>−1</sup> = <i>B</i><sup>−1</sup><i>A</i><sup>−1</sup>，(<i>A</i><sup>T</sup>)<sup>−1</sup> = (<i>A</i><sup>−1</sup>)<sup>T</sup>，|<i>A</i><sup>−1</sup>| = 1/|<i>A</i>|。</li>
+        <li><b>克拉默法则</b>：det <i>A</i> ≠ 0 时，<i>A</i><b>x</b> = <b>b</b> 的唯一解 <i>x<sub>j</sub></i> = det <i>A<sub>j</sub></i>/det <i>A</i>，<i>A<sub>j</sub></i> 是把第 <i>j</i> 列换成 <b>b</b>。理论上漂亮，计算上很慢，只用于小方程组和证明。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）<i>A</i> = [[1, 2], [3, 4]]，求 <i>A</i><sup>−1</sup>，并解矩阵方程 <i>AX</i> = [[5], [6]]。（2）<i>A</i>² − <i>A</i> − 2<i>E</i> = 0，证明 <i>A</i> 可逆并求 <i>A</i><sup>−1</sup>。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）det = −2，<i>A</i><sup>−1</sup> = [[4, −2], [−3, 1]]/(−2) = [[−2, 1], [1.5, −0.5]]。<i>X</i> = <i>A</i><sup>−1</sup>(5, 6)<sup>T</sup> = (−4, 4.5)<sup>T</sup>。</p>
+          <p>（2）<i>A</i>(<i>A</i> − <i>E</i>) = 2<i>E</i>，所以 <i>A</i> · (<i>A</i> − <i>E</i>)/2 = <i>E</i>，<i>A</i><sup>−1</sup> = (<i>A</i> − <i>E</i>)/2。这类“由矩阵方程凑出逆”的题考研常见。</p>
+        </div></details>
+      </div>
+      <h3>行列式的几个用场</h3>
+      <ul class="plain">
+        <li><b>鞋带公式</b>：顶点按顺序是 (<i>x</i>₁, <i>y</i>₁), …, (<i>x<sub>n</sub></i>, <i>y<sub>n</sub></i>) 的多边形，面积 = |∑(<i>x<sub>i</sub>y</i><sub><i>i</i>+1</sub> − <i>x</i><sub><i>i</i>+1</sub><i>y<sub>i</sub></i>)|/2：把多边形从原点切成三角形，每个三角形是一个二阶行列式的一半（主线第 25 步算出五根柱子围的地 32.5 平方格）。</li>
+        <li><b>方向判定</b>：三点 <i>A</i>、<i>B</i>、<i>C</i> 的“左转还是右转”是 det [<i>B</i> − <i>A</i>, <i>C</i> − <i>A</i>] 的符号（上一章的二维叉积）。凸包、线段相交、点在多边形里都靠它。</li>
+        <li><b>矩阵树定理</b>：图的拉普拉斯矩阵 <i>L</i> = 度数矩阵 − 邻接矩阵，删去任意一行一列，行列式等于生成树的个数。主线第 25 步用它算出路网 56 棵、<i>K</i>₅ 125 棵，和第十一章挨个试的一样，而且快得多。</li>
+      </ul>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：行列式的三种算法</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">from itertools import permutations
+from fractions import Fraction
+def det_perm(A):                       # 按定义：n! 项
+    n, s = len(A), 0
+    for p in permutations(range(n)):
+        inv = sum(1 for i in range(n) for j in range(i + 1, n) if p[i] &gt; p[j])
+        t = 1
+        for i in range(n): t *= A[i][p[i]]
+        s += (-1) ** inv * t
+    return s
+def det_expand(A):                     # 按第一行展开：也是 n! 量级
+    if len(A) == 1: return A[0][0]
+    return sum((-1) ** j * A[0][j] * det_expand([r[:j] + r[j + 1:] for r in A[1:]]) for j in range(len(A)))
+A = [[1, 2, 3], [4, 5, 6], [7, 8, 10]]
+print(det_perm(A), det_expand(A))      # 主线第 25 步的 det(A) 用消元，n³</pre>
+          <p>都打印 −3。把 <i>A</i> 换成 9 × 9 的随机整数矩阵，比较三种算法的时间：按定义要 36 万项，消元只要几百次运算。</p>
+        </div>
+      </div>
+      <div class="pass" data-id="math-q25b">
+        <div class="qq" data-in="-3"><p>det [[1, 2, 3], [4, 5, 6], [7, 8, 10]] = ？</p><p class="ex">消成三角形。</p></div>
+        <div class="qq" data-in="4"><p>3 阶矩阵 |A| = 2，|2A⁻¹| = ？</p><p class="ex">2³ × 1/2。</p></div>
+        <div class="qq" data-a="1"><p>下面哪个不等价于“A 可逆”？</p><ol><li>det A ≠ 0</li><li>A 的每个元素都不为 0</li><li>Ax = 0 只有零解</li></ol><p class="ex">元素有 0 照样可以可逆（比如单位矩阵）。</p></div>
+        <div class="qq" data-a="0"><p>(AB)⁻¹ 等于？</p><ol><li>B⁻¹A⁻¹</li><li>A⁻¹B⁻¹</li><li>BA</li></ol><p class="ex">先脱鞋再脱袜子。</p></div>
+        <div class="qq" data-a="2"><p>某一行加上另一行的 k 倍，行列式？</p><ol><li>乘 k</li><li>变号</li><li>不变</li></ol><p class="ex">消元算行列式的依据。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c25-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">关孝和与莱布尼茨、健壮判定、基尔霍夫</span><span class="tm">约 20 分钟</span><span class="sum">行列式比矩阵早一百多年；1683 年前后东西方各自发现；计算几何里浮点误差会让“左还是右”算错，舍夫丘克的自适应精度判定；基尔霍夫 1847 年研究电路时得到矩阵树定理。</span></div>
+    <div class="lyb">
+      <h3>先有行列式，后有矩阵</h3>
+      <p>行列式的历史比矩阵早得多。日本数学家关孝和在 1683 年的著作里给出了用“行列式”消元解方程组的方法；几乎同时（1693 年），莱布尼茨在信里也写下了同样的想法。1750 年克拉默发表了以他命名的法则。“行列式”（determinant）这个词是柯西在 19 世纪初定下的。矩阵被当成独立的对象，要到 1850 年代（第二十三章）。</p>
+      <div class="story"><h5>左边还是右边</h5><p>判断点 <i>C</i> 在直线 <i>AB</i> 的哪一边，只要算一个二阶行列式的符号。可当三点几乎共线时，浮点数的舍入误差可能让符号算反：凸包算法会因此输出自相交的多边形，三维网格会出现窟窿。1997 年，舍夫丘克发表了“自适应精度”的几何判定：先用普通浮点数快速算，再判断误差是否可能改变符号，只有在可能出错的少数情况下才逐步加精度。这类“健壮判定”今天是计算几何和三维建模软件的基础设施。</p></div>
+      <h3>电路里的生成树</h3>
+      <p>1847 年，基尔霍夫研究电路网络时，为了计算各支路的电流，发现了一个和“图有多少棵生成树”相关的行列式公式，这就是矩阵树定理的来源。他的电压、电流定律本身就是两组线性方程：解电路，就是解线性方程组。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>关孝和,《解伏题之法》（1683）；G. Cramer, <i>Introduction à l'analyse des lignes courbes algébriques</i>, 1750。</li>
+          <li>J. R. Shewchuk, “Adaptive Precision Floating-Point Arithmetic and Fast Robust Geometric Predicates”, 1997。</li>
+          <li>G. Kirchhoff, 1847 年关于电流分布的论文。</li>
+          <li>同济大学数学系,《线性代数》（考研常用的术语和题型）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q25c">
+        <div class="qq" data-a="1"><p>行列式和矩阵哪个先被研究？</p><ol><li>矩阵</li><li>行列式（早一百多年）</li><li>同时</li></ol><p class="ex">关孝和、莱布尼茨 17 世纪末。</p></div>
+        <div class="qq" data-a="0"><p>几何判定为什么会被浮点误差算错？</p><ol><li>三点几乎共线时，行列式很接近 0，舍入误差可能改变符号</li><li>浮点数不能算乘法</li><li>坐标太大</li></ol><p class="ex">舍夫丘克的自适应精度。</p></div>
+        <div class="qq" data-a="2"><p>矩阵树定理最早来自研究什么？</p><ol><li>家谱</li><li>网页</li><li>电路</li></ol><p class="ex">基尔霍夫 1847。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="25">
+    <div class="mh"><b>主线 · 第 25 步</b><span>点回地图</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>行列式和面积、逆矩阵、摄像机变换的逆、鞋带公式、点在多边形里、克拉默法则、矩阵树定理</i></p>
+      <p>摄像机矩阵把格子画到屏幕：每格 24 像素、转 15°、挪到中间。行列式 576 说明面积放大 24² 倍、没有翻面。玩家点了一个像素，用逆矩阵算回来，就知道点的是哪一格。<code>shoelace</code> 用叉积算出五根柱子围起来的面积；<code>inside_convex</code> 看点在每条边的同一侧。<code>laplacian_trees</code> 用矩阵树定理，一个行列式算出路网有 56 棵生成树，和第 11 步挨个试的结果一样。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 suan.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>推导 2 × 2 矩阵的逆 (1/(ad − bc))[[d, −b], [−c, a]]，用它化简 <code>inv3</code> 的前两行；把 <code>inside_convex</code> 推广到凹多边形（射线法：数一数往右的射线和边交了几次）；用行列式的性质证明：交换两行变号、某行乘 k 行列式乘 k。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>行列式 <span class="en" data-say="determinant">determinant</span></b>面积（体积）放大的倍数，带正负号。</div>
+    <div data-l="1"><b>逆矩阵 <span class="en" data-say="inverse matrix">inverse</span></b>把变换撤销的矩阵。</div>
+    <div data-l="1"><b>单位矩阵 <span class="en" data-say="identity matrix">identity</span></b>什么都不变的矩阵。</div>
+    <div data-l="2"><b>余子式 <span class="en" data-say="minor">minor</span></b>划掉一行一列剩下的行列式。</div>
+    <div data-l="2"><b>伴随矩阵 <span class="en" data-say="adjugate">adjugate</span></b>代数余子式排成的矩阵（转置）。</div>
+    <div data-l="2"><b>可逆 <span class="en" data-say="invertible">invertible</span></b>行列式不为 0。</div>
+    <div data-l="2"><b>克拉默法则 <span class="en" data-say="Cramer's rule">Cramer's rule</span></b>用行列式之比写出方程组的解。</div>
+    <div data-l="3"><b>拉普拉斯矩阵 <span class="en" data-say="Laplacian matrix">Laplacian</span></b>度数矩阵减邻接矩阵。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>ad − bc 是面积放大的倍数；负的是翻面，零是压扁。逆矩阵是撤销；压扁了就撤销不了。点屏幕找格子，就是用逆矩阵算回去。</div>
+    <div><i>第二层带走</i>七条性质，消元成三角形算行列式；|kA| = kⁿ|A|，|A*| = |A|ⁿ⁻¹；可逆 ⇔ det ≠ 0 ⇔ 满秩；A⁻¹ = A*/|A|，(A|E) → (E|A⁻¹)；鞋带公式、方向判定、矩阵树定理。</div>
+    <div><i>第三层带走</i>行列式比矩阵早一百多年；浮点误差会把“左右”算反，要健壮判定；矩阵树定理来自电路。</div>
+  </div>
+</section>

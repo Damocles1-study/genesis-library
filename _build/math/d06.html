@@ -1,0 +1,186 @@
+<section class="chap" id="c27" data-vol="卷八 · 投">
+  <div class="chead">
+    <div class="big">投</div>
+    <div>
+      <div class="no">卷八 · 第二十七章</div>
+      <h2>正交和最小二乘</h2>
+      <dl><dt>讲什么</dt><dd>影子就是投影；画一条最贴近这些点的线；残差平方和最小；法方程；格拉姆-施密特和 QR；正交矩阵；二次型和正定；奇异值分解；只留最重要的几个方向压缩一张图</dd><dt>装置</dt><dd>画一条最贴近的线；压缩一张图</dd></dl>
+      <div class="crs" data-c="线代 概率"></div>
+      <div class="lvs"><a data-l="1" href="#c27-1">第一层 · 35 分钟</a><a data-l="2" href="#c27-2">第二层 · 75 分钟</a><a data-l="3" href="#c27-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我记下团团每一回合的位置，想猜它下一回合在哪儿。可是这些点歪歪扭扭的，连不成一条直线。</span></div>
+    <div class="l"><i class="j">舅</i><span>那就找一条“离所有点都最近”的直线。两百多年前，高斯就是这样从几个不太准的观测里找回了一颗小行星。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出“最贴近这些点的直线”是什么意思，用它预测下一个数。</li>
+      <li><span class="lg lg1">一</span>说出照片为什么能“只留最重要的部分”来压缩。</li>
+      <li><span class="lg lg2">二</span>求投影和投影矩阵，用法方程做最小二乘拟合，用格拉姆-施密特正交化。</li>
+      <li><span class="lg lg2">二</span>用正交变换化二次型为标准形，判断正定；说出奇异值分解和低秩近似。</li>
+      <li><span class="lg lg3">三</span>说出最小二乘的优先权之争、奇异值分解的历史和网飞大奖。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c27-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第二十二章的第一层（点积）</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>影子</h3>
+      <p>中午太阳在头顶，一根斜插的竹竿在地上留下一道影子。影子就是竹竿在地面上的<b>投影</b>：竹竿“往地面上最近的地方”压下去的样子。第二十二章的点积，就是用来算一个箭头在另一个方向上的影子有多长。</p>
+      <h3>最贴近的线</h3>
+      <p>团团往东跑，你每回合记一次它的位置：1.4、2.0、3.8、4.0、5.8……数字有点抖（你记得不太准，团团也会晃）。大致上它在匀速往前走，你想画一条直线来代表它。哪一条最好？</p>
+      <p>办法是：对每一个点，量一量它离直线有多远（竖着量，叫<b>残差</b>），把每个残差平方再加起来，让这个和<b>最小</b>。这叫<b>最小二乘法</b>（“二乘”就是平方）。为什么要平方？平方让离得远的点“代价”更大，而且正负不会抵消，算起来也方便。</p>
+      <div class="fig" id="fitFig">
+        <div class="fig-label">装置 · 第二十七章 · 一</div>
+        <h4>画一条最贴近的线</h4>
+        <p class="how">拖两个滑块调你自己的直线（斜率和高低），每个点和直线之间的小正方形就是“残差的平方”，它们的面积加起来越小越好。点“让电脑算”看最小二乘的答案；点“换一批点”或者直接点图上空白处添一个点（点一个离得很远的点试试）。</p>
+        <label class="lab">斜率：<b id="ftKO"></b></label><input type="range" id="ftK" min="-1" max="2" step="0.05" value="0.4">
+        <label class="lab">高低：<b id="ftBO"></b></label><input type="range" id="ftB" min="-3" max="6" step="0.1" value="2">
+        <div class="row"><button class="btn pri" data-x="best">让电脑算</button><button class="btn" data-x="new">换一批点</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 300" role="img" aria-label="一批点和一条直线"></svg></div>
+        <div class="say"></div>
+      </div>
+      <p>主线第 27 步算出团团的直线 <i>x</i> = 1.84 + 0.75<i>t</i>，再预测第 15 回合它大约在 <i>x</i> = 13。真实的规律是 2 + 0.7<i>t</i>：虽然每个点都不准，合在一起却猜得相当好，这又是第十九章的“大数定律”在帮忙。</p>
+
+      <h3>压缩一张图</h3>
+      <p>一张图就是一张大数表（每个像素一个数）。很多图里有大量“重复的规律”：天空是一片渐变的蓝，墙是一块块差不多的颜色。线性代数能把一张数表拆成几层：第一层抓住最主要的明暗，第二层补上次要的变化……一层比一层不重要。只留前面几层，就能用少得多的数大致还原整张图。这叫<b>奇异值分解</b>。主线第 27 步把方格岛的高度表（160 个数）只留 3 层（81 个数），还原了 94.5% 的起伏。</p>
+      <div class="fig" id="svdFig">
+        <div class="fig-label">装置 · 第二十七章 · 二</div>
+        <h4>压缩一张图</h4>
+        <p class="how">左边是一张 32 × 32 的小图（1024 个数），右边是只用前 <i>k</i> 层还原的样子。拖滑块改 <i>k</i>，看要存几个数、还原得像不像。</p>
+        <div class="row" data-k="pic"></div>
+        <label class="lab">留几层 <i>k</i>：<b id="svKO"></b></label><input type="range" id="svK" min="1" max="16" step="1" value="3">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 300" role="img" aria-label="原图和压缩后的图"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《一块一块》第八部画过统计图、算过平均数：平均数其实就是“最贴近所有点的一条水平线”（残差平方和最小的常数）。手机拍的照片存成 JPEG，用的不是奇异值分解，而是另一种“拆成一层层波纹、丢掉不重要的那些”的办法，道理相通。</p>
+      </div>
+      <div class="task" data-id="math-t27a">
+        <div class="th"><b>量一量，画一条线</b></div>
+        <div class="tb"><p>连续五天，每天记下同一时刻你的身高（或者一盆植物的高度、一支蜡烛燃烧后的长度）。在方格纸上画出这五个点，用尺子比着画一条你觉得最贴近的线，用它猜第十天会是多少。</p></div>
+      </div>
+      <div class="pass" data-id="math-q27a">
+        <div class="qq" data-a="1"><p>最小二乘法让什么最小？</p><ol><li>点的个数</li><li>每个点到直线的竖直距离的平方之和</li><li>直线的长度</li></ol><p class="ex">残差平方和。</p></div>
+        <div class="qq" data-a="2"><p>为什么残差要平方再加？</p><ol><li>为了让数变大</li><li>为了好看</li><li>正负不抵消，离得远的点代价更大，也好算</li></ol><p class="ex">“二乘”就是平方。</p></div>
+        <div class="qq" data-a="0"><p>加一个离得很远的点，最小二乘直线会？</p><ol><li>被它拉过去不少</li><li>完全不变</li><li>消失</li></ol><p class="ex">平方让远处的点影响很大：最小二乘怕“离群点”。</p></div>
+        <div class="qq" data-a="1"><p>奇异值分解压缩图片的想法是？</p><ol><li>把图缩小</li><li>拆成一层层，只留最重要的几层</li><li>把颜色变成黑白</li></ol><p class="ex">低秩近似。</p></div>
+        <div class="qq" data-a="0"><p>平均数可以看成？</p><ol><li>最贴近所有点的一条水平线</li><li>最大的那个数</li><li>中间那个数</li></ol><p class="ex">常数里残差平方和最小的就是平均数。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c27-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照考研数学 · 线性代数第六章 二次型；线性回归和主成分</span><span class="tm">约 75 分钟</span><span class="sum">正交和投影矩阵；最小二乘和法方程；格拉姆-施密特和 QR；正交矩阵的性质；二次型的矩阵、正交变换化标准形、惯性定理、正定的判定；奇异值分解和埃卡特-杨定理；主成分分析。</span></div>
+    <div class="lyb">
+      <h3>投影</h3>
+      <p>向量 <b>b</b> 在 <i>A</i> 的列空间上的投影 <b>p</b> = <i>A</i><b>x̂</b>，要求误差 <b>b</b> − <i>A</i><b>x̂</b> 垂直于每一列：<i>A</i><sup>T</sup>(<b>b</b> − <i>A</i><b>x̂</b>) = <b>0</b>，即<b>法方程</b> <i>A</i><sup>T</sup><i>A</i><b>x̂</b> = <i>A</i><sup>T</sup><b>b</b>。<i>A</i> 列满秩时 <b>x̂</b> = (<i>A</i><sup>T</sup><i>A</i>)<sup>−1</sup><i>A</i><sup>T</sup><b>b</b>，投影矩阵 <i>P</i> = <i>A</i>(<i>A</i><sup>T</sup><i>A</i>)<sup>−1</sup><i>A</i><sup>T</sup>，满足 <i>P</i>² = <i>P</i>、<i>P</i><sup>T</sup> = <i>P</i>（投两次还是那个影子）。</p>
+      <p><b>最小二乘</b>：<i>A</i><b>x</b> = <b>b</b> 无解（方程比未知数多）时，求使 ‖<i>A</i><b>x</b> − <b>b</b>‖² 最小的 <b>x̂</b>，正是上面的投影。拟合直线 <i>y</i> = <i>c</i> + <i>dt</i>：<i>A</i> 的两列是全 1 和各个 <i>t</i>（主线第 27 步的 <code>lstsq_line</code>）。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>用最小二乘拟合直线 <i>y</i> = <i>c</i> + <i>dt</i> 过三点 (0, 1)、(1, 3)、(2, 4)，并求残差。</p>
+        <details><summary>看解答</summary><div>
+          <p><i>A</i> = [[1, 0], [1, 1], [1, 2]]，<b>b</b> = (1, 3, 4)。<i>A</i><sup>T</sup><i>A</i> = [[3, 3], [3, 5]]，<i>A</i><sup>T</sup><b>b</b> = (8, 11)。解得 <i>d</i> = 1.5，<i>c</i> = 7/6。拟合值 7/6、8/3、25/6，残差 −1/6、1/3、−1/6，加起来是 0（有常数项时残差之和总是 0），平方和 1/6。</p>
+        </div></details>
+      </div>
+      <h3>正交化和正交矩阵</h3>
+      <ul class="plain">
+        <li><b>格拉姆-施密特</b>：从一组线性无关的向量出发，依次减去在前面已得向量上的投影，再单位化，得到一组标准正交基（主线第 27 步的 <code>gram_schmidt</code>）。把这个过程记下来就是 <i>A</i> = <i>QR</i>（<i>Q</i> 列正交，<i>R</i> 上三角）。用 QR 解最小二乘：<i>R</i><b>x̂</b> = <i>Q</i><sup>T</sup><b>b</b>，比法方程数值上稳（法方程会把条件数平方）。</li>
+        <li><b>正交矩阵</b>：<i>Q</i><sup>T</sup><i>Q</i> = <i>E</i>，即 <i>Q</i><sup>−1</sup> = <i>Q</i><sup>T</sup>；列（行）是标准正交基；保持长度和夹角；行列式 ±1（旋转或旋转加翻转）。</li>
+      </ul>
+      <h3>二次型</h3>
+      <p><i>f</i>(<b>x</b>) = <b>x</b><sup>T</sup><i>A</i><b>x</b>，<i>A</i> 实对称（二次型的矩阵：<i>x<sub>i</sub>x<sub>j</sub></i> 的系数平分到 <i>a<sub>ij</sub></i> 和 <i>a<sub>ji</sub></i>）。由谱定理，正交变换 <b>x</b> = <i>Q</i><b>y</b> 把它化成<b>标准形</b> λ₁<i>y</i>₁² + … + λ<sub><i>n</i></sub><i>y<sub>n</sub></i>²（系数是特征值）。也可以用配方法化标准形，系数不一定是特征值，但正、负系数的个数（惯性指数）不变（西尔维斯特惯性定理）。</p>
+      <p><b>正定</b>（对一切 <b>x</b> ≠ <b>0</b> 有 <i>f</i> &gt; 0）⇔ 特征值全正 ⇔ 顺序主子式全正 ⇔ <i>A</i> = <i>C</i><sup>T</sup><i>C</i>（<i>C</i> 可逆）。几何意义：<i>f</i> = 1 是一个椭圆（椭球），特征向量是它的主轴。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）<i>f</i> = 2<i>x</i>₁² + 2<i>x</i>₂² + 2<i>x</i>₁<i>x</i>₂，写出矩阵，用正交变换化成标准形。（2）<i>t</i> 为何值时 <i>x</i>₁² + 2<i>x</i>₂² + 3<i>x</i>₃² + 2<i>tx</i>₁<i>x</i>₂ 正定？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）<i>A</i> = [[2, 1], [1, 2]]，特征值 3、1（第二十六章），特征向量 (1, 1)/√2、(1, −1)/√2 组成 <i>Q</i>。标准形 3<i>y</i>₁² + <i>y</i>₂²，正定。</p>
+          <p>（2）<i>A</i> = [[1, <i>t</i>, 0], [<i>t</i>, 2, 0], [0, 0, 3]]。顺序主子式 1 &gt; 0，2 − <i>t</i>² &gt; 0，3(2 − <i>t</i>²) &gt; 0，所以 −√2 &lt; <i>t</i> &lt; √2。</p>
+        </div></details>
+      </div>
+      <h3>奇异值分解</h3>
+      <p>任何 <i>m</i> × <i>n</i> 实矩阵都能写成 <i>A</i> = <i>U</i>Σ<i>V</i><sup>T</sup>：<i>U</i>、<i>V</i> 正交，Σ 对角线上是非负的<b>奇异值</b> σ₁ ≥ σ₂ ≥ … ≥ 0（<i>A</i><sup>T</sup><i>A</i> 的特征值的平方根）。几何意义：任何线性变换都是“转一下、各坐标轴方向伸缩、再转一下”。展开成 <i>A</i> = ∑σ<sub><i>i</i></sub><b>u</b><sub><i>i</i></sub><b>v</b><sub><i>i</i></sub><sup>T</sup>，每一项是一个秩 1 的“层”。<b>埃卡特-杨定理</b>：只留前 <i>k</i> 层，就是所有秩不超过 <i>k</i> 的矩阵里最接近 <i>A</i> 的（误差平方和等于丢掉的 σ² 之和）。主线第 27 步用幂迭代一层一层地找（找到一层就减掉它）。</p>
+      <p><b>主成分分析</b>：数据矩阵去掉每列的平均后做奇异值分解，<b>v</b><sub><i>i</i></sub> 是主方向，σ<sub><i>i</i></sub>² 正比于该方向的方差（上一章面试题）。推荐系统的矩阵分解、潜在语义分析、图像压缩都是低秩近似。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：离群点和最小绝对值</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">ts = list(range(10)); ys = [2 + 0.7 * t for t in ts]; ys[9] = 30   # 最后一个点记错了
+n = len(ts); mt = sum(ts) / n; my = sum(ys) / n
+d = sum((t - mt) * (y - my) for t, y in zip(ts, ys)) / sum((t - mt) ** 2 for t in ts)
+print('最小二乘的斜率', round(d, 2))                                  # 被一个坏点拉偏
+slopes = sorted((ys[j] - ys[i]) / (ts[j] - ts[i]) for i in range(n) for j in range(i + 1, n))
+print('两两斜率的中位数', slopes[len(slopes) // 2])                    # 泰尔-森估计，几乎不受影响</pre>
+          <p>真实斜率 0.7。一个记错的点把最小二乘的斜率拉到了约 1.88；“所有两点连线斜率的中位数”（泰尔-森估计）仍是 0.7。最小二乘对应“误差是正态分布”的假设（下面第三层），误差有离群点时就要换更稳健的方法。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>线性回归可以直接用法方程求解，为什么大规模机器学习常用梯度下降？</p>
+        <details><summary>看要点</summary><div><p>法方程要构造 <i>A</i><sup>T</sup><i>A</i>（<i>d</i> × <i>d</i>，<i>d</i> 是特征数）并求解，代价约 O(<i>nd</i>² + <i>d</i>³)；<i>d</i> 很大时太慢、太占内存，<i>A</i><sup>T</sup><i>A</i> 还可能病态。梯度下降每步只要算一次 <i>A</i><sup>T</sup>(<i>A</i><b>x</b> − <b>b</b>)，可以分批（随机梯度下降），能处理放不进内存的数据，也能推广到非线性模型。特征数不大时，用 QR 或奇异值分解直接解最好。加正则项（岭回归）对应法方程变成 (<i>A</i><sup>T</sup><i>A</i> + λ<i>E</i>)<b>x</b> = <i>A</i><sup>T</sup><b>b</b>，总是可逆。</p></div></details>
+      </div>
+      <div class="pass" data-id="math-q27b">
+        <div class="qq" data-in="3/2|1.5"><p>拟合 (0, 1)、(1, 3)、(2, 4) 的直线，斜率是？</p><p class="ex">法方程解得 d = 1.5。</p></div>
+        <div class="qq" data-a="0"><p>投影矩阵 P 满足？</p><ol><li>P² = P</li><li>P² = E</li><li>P = 0</li></ol><p class="ex">投两次还是同一个影子。</p></div>
+        <div class="qq" data-a="2"><p>正交矩阵的逆是？</p><ol><li>它自己</li><li>它的伴随</li><li>它的转置</li></ol><p class="ex">QᵀQ = E。</p></div>
+        <div class="qq" data-a="1"><p>二次型正定的充要条件之一是？</p><ol><li>对角线全正</li><li>顺序主子式全正</li><li>行列式为正</li></ol><p class="ex">也等价于特征值全正。</p></div>
+        <div class="qq" data-a="0"><p>奇异值是什么的特征值的平方根？</p><ol><li>AᵀA</li><li>A + Aᵀ</li><li>A⁻¹</li></ol><p class="ex">AᵀA 半正定，特征值非负。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c27-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">勒让德和高斯、奇异值分解、网飞大奖</span><span class="tm">约 20 分钟</span><span class="sum">最小二乘的优先权之争；高斯为什么用平方：误差是正态分布时它就是最大似然；奇异值分解从 19 世纪的几何到 1965 年的算法；一百万美元的推荐比赛。</span></div>
+    <div class="lyb">
+      <h3>谁先发明了最小二乘</h3>
+      <p>1805 年，勒让德在一本讲彗星轨道的书的附录里，第一次清楚地发表了最小二乘法。1809 年高斯在《天体运动论》里也讲了它，并说自己早在 1795 年就在用（找回谷神星时用的就是它，第二十四章）。两人为此有过不愉快的争论，今天一般认为是各自独立的发现。高斯的贡献更深一层：他证明了，如果测量误差服从正态分布，最小二乘给出的正是“最可能”的答案（第二十章的最大似然）：这也是正态分布被叫作“高斯分布”的原因之一。</p>
+      <div class="story"><h5>一百万美元的推荐比赛</h5><p>2006 年，一家影片租赁公司公布了约一亿条用户评分（隐去了身份），悬赏一百万美元：谁能把它的推荐算法的预测误差降低 10%。几万支队伍参加，2009 年一支多国联合队伍拿走了奖金。比赛里最有效的方法之一是“矩阵分解”：把“用户 × 电影”的评分表近似成两个细长矩阵的乘积（低秩近似，和奇异值分解一家），每个用户和每部电影都变成几十维的向量，喜好就是两个向量的点积（第二十二章）。这次比赛也暴露了隐私问题：研究者证明，结合公开的影评网站，部分“匿名”用户可以被重新识别，后来的第二届比赛因此取消。</p></div>
+      <p>奇异值分解的思想 19 世纪 70 年代由贝尔特拉米和若尔当各自提出，1936 年埃卡特和杨证明了低秩近似的最优性；可靠的计算方法要等到 1965 年戈卢布和卡亨的算法。今天它被称为线性代数里最有用的一种分解。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>A.-M. Legendre, <i>Nouvelles méthodes pour la détermination des orbites des comètes</i>, 1805；S. M. Stigler, “Gauss and the Invention of Least Squares”, <i>Annals of Statistics</i>, 1981。</li>
+          <li>C. Eckart, G. Young, 1936；G. Golub, W. Kahan, “Calculating the Singular Values and Pseudo-Inverse of a Matrix”, 1965。</li>
+          <li>Y. Koren, R. Bell, C. Volinsky, “Matrix Factorization Techniques for Recommender Systems”, <i>Computer</i>, 2009；A. Narayanan, V. Shmatikov, 2008（重新识别的研究）。</li>
+          <li>G. Strang,《线性代数导论》第 4、7 章。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q27c">
+        <div class="qq" data-a="1"><p>最早公开发表最小二乘法的是？</p><ol><li>高斯</li><li>勒让德（1805）</li><li>牛顿</li></ol><p class="ex">高斯说自己更早在用。</p></div>
+        <div class="qq" data-a="0"><p>误差服从正态分布时，最小二乘相当于？</p><ol><li>最大似然估计</li><li>矩估计</li><li>随便猜</li></ol><p class="ex">高斯的论证。</p></div>
+        <div class="qq" data-a="2"><p>网飞大奖里最有效的方法之一是？</p><ol><li>决策树</li><li>正则表达式</li><li>矩阵分解（低秩近似）</li></ol><p class="ex">用户和电影都变成向量。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="27">
+    <div class="mh"><b>主线 · 第 27 步</b><span>拟合和压缩</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>最小二乘和法方程、格拉姆-施密特、用幂迭代做奇异值分解、低秩近似</i></p>
+      <p>团团往东跑，记下的 x 坐标有点抖。<code>lstsq_line</code> 解法方程 (AᵀA)c = Aᵀx，找出残差平方和最小的直线，预测它第 15 回合在哪。<code>gram_schmidt</code> 把三个向量变成两两垂直的单位向量。<code>top_singular</code> 用幂迭代一个一个找出高度表最大的奇异值和方向：只留 3 个方向（81 个数）就还原了 94.5% 的起伏。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>把直线拟合换成抛物线 x = a + bt + ct²，比较残差；用格拉姆-施密特做 QR 分解，用 QR 解最小二乘（不用法方程），说出为什么数值上更稳；把一张小的灰度图（比如 32 × 32 的数字矩阵）用 <code>top_singular</code> 压缩，画出 k = 1、5、10 时的样子。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>投影 <span class="en" data-say="projection">projection</span></b>往一个方向（平面）上压下去的影子。</div>
+    <div data-l="1"><b>最小二乘法 <span class="en" data-say="least squares">least squares</span></b>让残差平方和最小的拟合。</div>
+    <div data-l="1"><b>残差 <span class="en" data-say="residual">residual</span></b>点和拟合线之间的差。</div>
+    <div data-l="1"><b>奇异值分解 <span class="en" data-say="singular value decomposition">SVD</span></b>把矩阵拆成一层层，越往后越不重要。</div>
+    <div data-l="2"><b>法方程 <span class="en" data-say="normal equations">normal equations</span></b>AᵀAx = Aᵀb。</div>
+    <div data-l="2"><b>正交矩阵 <span class="en" data-say="orthogonal matrix">orthogonal matrix</span></b>QᵀQ = E，保持长度和夹角。</div>
+    <div data-l="2"><b>二次型 <span class="en" data-say="quadratic form">quadratic form</span></b>xᵀAx。</div>
+    <div data-l="2"><b>正定 <span class="en" data-say="positive definite">positive definite</span></b>对一切非零 x，xᵀAx &gt; 0。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>投影是影子；最贴近的线让残差的平方和最小，可以用来预测；把一张图拆成一层层，只留重要的几层就能压缩。</div>
+    <div><i>第二层带走</i>AᵀAx̂ = Aᵀb，P = A(AᵀA)⁻¹Aᵀ；格拉姆-施密特即 QR；Q⁻¹ = Qᵀ；二次型正交化成 ∑λᵢyᵢ²，正定 ⇔ 特征值全正 ⇔ 顺序主子式全正；A = UΣVᵀ，前 k 层最优。</div>
+    <div><i>第三层带走</i>最小二乘有一段优先权之争，高斯证明它是正态误差下的最大似然；奇异值分解是最有用的分解；一百万美元的推荐比赛靠的是低秩近似，也提醒了隐私。</div>
+  </div>
+</section>

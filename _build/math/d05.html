@@ -1,0 +1,195 @@
+<section class="chap" id="c26" data-vol="卷八 · 分解">
+  <div class="vol-h">
+    <div class="k">卷八 · 分解</div>
+    <h2>把矩阵拆开看</h2>
+    <p>一个矩阵看起来是一堆数，拆开来看，往往只是“在几个特别的方向上伸缩”。这一卷两章：特征值和特征向量；正交、最小二乘和奇异值分解。</p>
+  </div>
+  <div class="chead">
+    <div class="big">特</div>
+    <div>
+      <div class="no">卷八 · 第二十六章</div>
+      <h2>特征值和特征向量</h2>
+      <dl><dt>讲什么</dt><dd>只伸缩、不转向的方向；伸缩了几倍；反复乘同一个矩阵会转到哪儿（幂迭代）；特征多项式；相似和对角化；Aⁿ 怎样快速算；斐波那契的 φ；平稳分布和网页排名；实对称矩阵</dd><dt>装置</dt><dd>找不转的方向；反复乘</dd></dl>
+      <div class="crs" data-c="线代 概率"></div>
+      <div class="lvs"><a data-l="1" href="#c26-1">第一层 · 30 分钟</a><a data-l="2" href="#c26-2">第二层 · 75 分钟</a><a data-l="3" href="#c26-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>第二十一章说天气每天离“平稳分布”的差距乘 0.4。这个 0.4 是从哪儿来的？</span></div>
+    <div class="l"><i class="j">舅</i><span>它是转移矩阵的一个“特征值”。一个矩阵乘上去，有些方向只被拉长或缩短、不会转弯；拉长的倍数就是特征值。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>找出一个矩阵“只伸缩不转向”的方向，说出伸缩了几倍。</li>
+      <li><span class="lg lg1">一</span>说出反复乘同一个矩阵，箭头会慢慢转到哪个方向。</li>
+      <li><span class="lg lg2">二</span>求特征值和特征向量，判断能否对角化，用对角化算 Aⁿ，熟练考研里的特征值题。</li>
+      <li><span class="lg lg2">二</span>用特征值解释马尔可夫链的收敛速度、斐波那契数的增长和幂迭代。</li>
+      <li><span class="lg lg3">三</span>说出“二百五十亿美元的特征向量”、QR 算法和特征值在物理与工程里的用处。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c26-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第二十三章的第一层</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>不转弯的方向</h3>
+      <p>一个矩阵乘上一个箭头，箭头一般会既变长短、又转方向。可是有些特别的方向，乘上去以后<b>方向不变</b>，只是变长或变短。比如矩阵 [[2, 1], [1, 2]]：</p>
+      <ul class="plain">
+        <li>(1, 1) 乘上去变成 (3, 3)：方向不变，长了 3 倍。</li>
+        <li>(1, −1) 乘上去变成 (1, −1)：方向不变，长度也不变（1 倍）。</li>
+        <li>(1, 0) 乘上去变成 (2, 1)：方向变了。</li>
+      </ul>
+      <p>这些不转弯的方向叫<b>特征向量</b>（“特征”是“这个矩阵特有的”），伸缩的倍数叫<b>特征值</b>。[[2, 1], [1, 2]] 的特征值是 3 和 1。</p>
+      <div class="fig" id="eigFig">
+        <div class="fig-label">装置 · 第二十六章 · 一</div>
+        <h4>找不转的方向</h4>
+        <p class="how">青色箭头是你转的“输入”，红色箭头是矩阵乘上去以后的“输出”。拖滑块转一圈：当红色和青色落在<b>同一条直线</b>上时，你就找到了一个特征向量（会亮起来）。换一个矩阵试试：转 90° 的矩阵有没有不转弯的方向？</p>
+        <div class="row" data-k="pre"></div>
+        <label class="lab">输入箭头的角度：<b id="egTO"></b></label><input type="range" id="egT" min="0" max="359" step="1" value="20">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 300" role="img" aria-label="输入箭头和输出箭头"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>反复乘，会转到哪儿</h3>
+      <p>随便拿一个箭头，用 [[2, 1], [1, 2]] 反复乘：(1, 0) → (2, 1) → (5, 4) → (14, 13) → (41, 40)……两个数越来越接近，箭头越来越接近 (1, 1) 的方向：特征值最大（3 倍）的那个方向。因为每乘一次，那个方向上的分量就长 3 倍，别的方向只长 1 倍，很快就被比下去了。</p>
+      <p>这个办法叫<b>幂迭代</b>。第二十一章的天气、团团的随机走、网页排名，都是这样算出平稳分布的：把一个分布反复乘转移矩阵，它就转到了特征值为 1 的那个方向上，那就是平稳分布。而第二大的特征值（天气的例子里是 0.4）决定了每走一步离平稳分布还差多远。</p>
+      <div class="fig" id="powFig">
+        <div class="fig-label">装置 · 第二十六章 · 二</div>
+        <h4>反复乘</h4>
+        <p class="how">点“乘一次”，看箭头一步一步转向最大的特征向量（虚线）。下面是“离那个方向还差多少度”，每次大约乘上“第二大的特征值 ÷ 最大的特征值”。</p>
+        <div class="row" data-k="pre"></div>
+        <div class="row"><button class="btn pri" data-x="step">乘一次</button><button class="btn" data-x="reset">换一个起点</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 260" role="img" aria-label="幂迭代"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>第十章的斐波那契数：后一个和前一个的比越来越接近 1.618…。主线第 26 步发现，这个数正是矩阵 [[1, 1], [1, 0]] 最大的特征值：斐波那契数每一步就是这个矩阵乘一次。</p>
+      </div>
+      <div class="task" data-id="math-t26a">
+        <div class="th"><b>乘一乘</b></div>
+        <div class="tb"><p>用 [[1, 1], [1, 0]] 从 (1, 0) 开始反复乘，写出前八次的结果。你认出这些数了吗？每次算一下“第一个数 ÷ 第二个数”，看它越来越接近哪个数。</p></div>
+      </div>
+      <div class="pass" data-id="math-q26a">
+        <div class="qq" data-a="1"><p>特征向量是什么样的方向？</p><ol><li>被矩阵转了 90° 的方向</li><li>乘上矩阵以后方向不变、只伸缩的方向</li><li>最长的方向</li></ol><p class="ex">伸缩的倍数是特征值。</p></div>
+        <div class="qq" data-in="3"><p>[[2, 1], [1, 2]] 把 (1, 1) 拉长了几倍？</p><p class="ex">(3, 3) = 3 × (1, 1)。</p></div>
+        <div class="qq" data-a="0"><p>转 90° 的矩阵有不转弯的方向吗（在平面上）？</p><ol><li>没有，每个方向都被转走了</li><li>有，(1, 0)</li><li>有，(1, 1)</li></ol><p class="ex">它没有实数特征值。</p></div>
+        <div class="qq" data-a="2"><p>反复乘同一个矩阵，箭头会转向？</p><ol><li>最小特征值的方向</li><li>原来的方向</li><li>最大特征值的方向</li></ol><p class="ex">幂迭代。</p></div>
+        <div class="qq" data-a="1"><p>平稳分布是转移矩阵的？</p><ol><li>行列式</li><li>特征值为 1 的特征向量</li><li>第一行</li></ol><p class="ex">走一步不变。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c26-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照考研数学 · 线性代数第五章 特征值和特征向量、相似对角化</span><span class="tm">约 75 分钟</span><span class="sum">定义和特征多项式；迹和行列式；不同特征值的特征向量线性无关；相似和对角化的条件；代数重数和几何重数；Aⁿ = PΛⁿP⁻¹；实对称矩阵正交对角化；马尔可夫链和斐波那契的特征值；幂迭代。</span></div>
+    <div class="lyb">
+      <h3>定义和求法</h3>
+      <p><i>A</i><b>x</b> = λ<b>x</b>（<b>x</b> ≠ <b>0</b>）。移项得 (<i>A</i> − λ<i>E</i>)<b>x</b> = <b>0</b> 有非零解 ⇔ |<i>A</i> − λ<i>E</i>| = 0（上一章）。这是 λ 的 <i>n</i> 次方程，叫<b>特征方程</b>；解出每个 λ，再解齐次方程组得特征向量（基础解系的非零组合）。</p>
+      <ul class="plain">
+        <li>∑λ<sub><i>i</i></sub> = tr <i>A</i>（对角线之和），∏λ<sub><i>i</i></sub> = |<i>A</i>|。所以 <i>A</i> 可逆 ⇔ 0 不是特征值。</li>
+        <li>λ 是 <i>A</i> 的特征值 ⇒ <i>f</i>(λ) 是 <i>f</i>(<i>A</i>) 的特征值（<i>f</i> 是多项式），1/λ 是 <i>A</i><sup>−1</sup> 的，|<i>A</i>|/λ 是 <i>A</i>* 的；<i>A</i> 和 <i>A</i><sup>T</sup> 特征值相同。</li>
+        <li>属于不同特征值的特征向量线性无关。</li>
+      </ul>
+      <h3>相似和对角化</h3>
+      <p>若 <i>P</i><sup>−1</sup><i>AP</i> = <i>B</i>，称 <i>A</i>、<i>B</i> 相似。相似的矩阵特征多项式、特征值、迹、行列式、秩都相同（它们是同一个变换在不同坐标下的样子）。<i>A</i> 能对角化（相似于对角矩阵 Λ）⇔ 有 <i>n</i> 个线性无关的特征向量 ⇔ 每个特征值的几何重数（特征向量空间的维数 <i>n</i> − r(<i>A</i> − λ<i>E</i>)）等于代数重数（特征方程里的重根数）。<i>n</i> 个特征值互不相同时一定能对角化。此时 <i>P</i> 的列是特征向量，<i>A</i> = <i>P</i>Λ<i>P</i><sup>−1</sup>，<i>A<sup>n</sup></i> = <i>P</i>Λ<sup><i>n</i></sup><i>P</i><sup>−1</sup>。</p>
+      <p>反例：[[1, 1], [0, 1]]（错切）特征值 1 是二重根，但特征向量只有 (1, 0) 一个方向，不能对角化。</p>
+      <p><b>实对称矩阵</b>：特征值都是实数；不同特征值的特征向量互相垂直；一定能用正交矩阵对角化：<i>Q</i><sup>T</sup><i>AQ</i> = Λ（谱定理）。下一章的二次型和奇异值分解都靠它。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）求 <i>A</i> = [[4, 1], [2, 3]] 的特征值和特征向量，并求 <i>A<sup>n</sup></i>。（2）3 阶矩阵 <i>A</i> 的特征值是 1、2、−1，求 |<i>A</i>² + 2<i>A</i> + <i>E</i>| 和 |<i>A</i>*|。（3）判断 [[2, 1, 0], [0, 2, 0], [0, 0, 3]] 能否对角化。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）|<i>A</i> − λ<i>E</i>| = λ² − 7λ + 10 = 0，λ = 5, 2。λ = 5：(<i>A</i> − 5<i>E</i>)<b>x</b> = 0 得 <b>x</b> = (1, 1)；λ = 2：<b>x</b> = (1, −2)。<i>P</i> = [[1, 1], [1, −2]]，<i>P</i><sup>−1</sup> = [[2, 1], [1, −1]]/3，<i>A<sup>n</sup></i> = <i>P</i> diag(5<sup><i>n</i></sup>, 2<sup><i>n</i></sup>) <i>P</i><sup>−1</sup> = (1/3)[[2·5<sup><i>n</i></sup> + 2<sup><i>n</i></sup>, 5<sup><i>n</i></sup> − 2<sup><i>n</i></sup>], [2·5<sup><i>n</i></sup> − 2<sup><i>n</i>+1</sup>, 5<sup><i>n</i></sup> + 2<sup><i>n</i>+1</sup>]]。<i>n</i> = 1 时验算得 <i>A</i>。</p>
+          <p>（2）<i>A</i>² + 2<i>A</i> + <i>E</i> = (<i>A</i> + <i>E</i>)²，特征值 (λ + 1)² = 4, 9, 0，行列式 0。|<i>A</i>| = −2，|<i>A</i>*| = |<i>A</i>|² = 4。</p>
+          <p>（3）特征值 2（二重）、3。<i>A</i> − 2<i>E</i> = [[0, 1, 0], [0, 0, 0], [0, 0, 1]]，秩 2，几何重数 3 − 2 = 1 &lt; 2，不能对角化。</p>
+        </div></details>
+      </div>
+      <h3>特征值在说什么</h3>
+      <ul class="plain">
+        <li><b>马尔可夫链</b>：转移矩阵最大的特征值是 1，平稳分布是对应的（左）特征向量；第二大的特征值的绝对值决定收敛速度。主线第 26 步：天气链的特征值 1 和 0.4；团团的懒惰随机走第二大特征值很接近 1，要乘几千次才收敛。二分图上的普通随机走有特征值 −1，所以来回跳、不收敛（第二十一章）。</li>
+        <li><b>线性递推</b>：斐波那契 (<i>F</i><sub><i>n</i>+1</sub>, <i>F<sub>n</sub></i>) = <i>A</i>(<i>F<sub>n</sub></i>, <i>F</i><sub><i>n</i>−1</sub>)，<i>A</i> = [[1, 1], [1, 0]] 的特征方程 λ² = λ + 1 正是第十章的特征方程；对角化就推出比内公式。</li>
+        <li><b>幂迭代</b>：<b>x</b><sub><i>k</i>+1</sub> = <i>A</i><b>x</b><sub><i>k</i></sub>/‖<i>A</i><b>x</b><sub><i>k</i></sub>‖，误差按 |λ₂/λ₁|<sup><i>k</i></sup> 缩小。只要能做“矩阵乘向量”就能用，所以适合几十亿维的稀疏矩阵（网页排名）。</li>
+      </ul>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：幂迭代求网页排名</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">links = {'A': ['B', 'C'], 'B': ['C'], 'C': ['A'], 'D': ['C']}
+pages, d = sorted(links), 0.85
+r = {p: 1 / len(pages) for p in pages}
+for it in range(50):
+    new = {p: (1 - d) / len(pages) for p in pages}
+    for p, outs in links.items():
+        for q in outs:
+            new[q] += d * r[p] / len(outs)
+    r = new
+print({p: round(v, 3) for p, v in r.items()})</pre>
+          <p>每一轮就是“分布乘一次谷歌矩阵”。C 被三个网页链接，排名最高；D 没有人链接，只剩随机跳来的那一点。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>主成分分析（PCA）为什么要求协方差矩阵的特征向量？</p>
+        <details><summary>看要点</summary><div><p>把数据去中心化后，沿单位方向 <b>w</b> 投影的方差是 <b>w</b><sup>T</sup><i>C</i><b>w</b>（<i>C</i> 是协方差矩阵，实对称）。在 ‖<b>w</b>‖ = 1 下使它最大，就是 <i>C</i> 最大特征值对应的特征向量（瑞利商），方差就等于这个特征值。第二主成分是与第一个垂直的方向里方差最大的，即第二大的特征向量，依此类推（谱定理保证它们互相垂直）。实践中常直接对数据矩阵做奇异值分解（下一章），数值上更稳。</p></div></details>
+      </div>
+      <div class="pass" data-id="math-q26b">
+        <div class="qq" data-in="5"><p>[[4, 1], [2, 3]] 最大的特征值是？</p><p class="ex">λ² − 7λ + 10 = 0。</p></div>
+        <div class="qq" data-a="0"><p>特征值之积等于？</p><ol><li>行列式</li><li>迹</li><li>秩</li></ol><p class="ex">之和是迹。</p></div>
+        <div class="qq" data-a="2"><p>[[1, 1], [0, 1]] 能对角化吗？</p><ol><li>能</li><li>只有在复数里能</li><li>不能：二重特征值只有一个方向的特征向量</li></ol><p class="ex">几何重数 1 &lt; 代数重数 2。</p></div>
+        <div class="qq" data-in="0"><p>特征值 1、2、−1 的 3 阶矩阵，|A² + 2A + E| = ？</p><p class="ex">(λ + 1)² 有一个是 0。</p></div>
+        <div class="qq" data-a="1"><p>实对称矩阵不同特征值的特征向量？</p><ol><li>相等</li><li>互相垂直</li><li>线性相关</li></ol><p class="ex">谱定理。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c26-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">“eigen”、二百五十亿美元的特征向量、QR 算法</span><span class="tm">约 20 分钟</span><span class="sum">这个词来自希尔伯特的德语；一篇讲网页排名的论文起了个惹眼的标题；弗朗西斯 1961 年的 QR 算法被评为 20 世纪十大算法之一；振动、量子力学和稳定性。</span></div>
+    <div class="lyb">
+      <h3>“自己的”值</h3>
+      <p>英文的 eigenvalue 是半个德语词：eigen 意思是“自己的、特有的”。这个用法来自希尔伯特 1904 年前后研究积分方程的工作。更早，欧拉和拉格朗日研究刚体转动时就碰到了“主轴”（转动时不偏的轴），柯西证明了对称矩阵的特征值是实数。中文的“特征值”是意译。</p>
+      <div class="story"><h5>二百五十亿美元的特征向量</h5><p>2006 年，两位数学家发表了一篇讲网页排名的教学论文，标题叫《二百五十亿美元的特征向量》，指的是当时那家搜索引擎公司的市值。论文用线性代数解释：网页排名就是一个巨大的随机矩阵的平稳分布，也就是特征值 1 的特征向量；阻尼因子保证了这个特征向量唯一，并让幂迭代收敛得够快（第二大特征值不超过阻尼因子 0.85）。</p></div>
+      <h3>怎样算出所有特征值</h3>
+      <p>解特征多项式不是好办法：五次以上的方程没有求根公式（阿贝尔和伽罗瓦），数值上也不稳。1961 年前后，弗朗西斯和库布拉诺夫斯卡娅各自提出 QR 算法：把矩阵分解成正交矩阵乘上三角矩阵 <i>A</i> = <i>QR</i>，再反过来乘 <i>A</i>′ = <i>RQ</i>（它和 <i>A</i> 相似），反复做，矩阵会收敛成上三角形，对角线就是特征值。加上“位移”等技巧后又快又稳，2000 年被一本期刊评为 20 世纪十大算法之一。今天 Python 的 NumPy、MATLAB 求特征值，底层用的都是它的后代（LAPACK 库）。</p>
+      <p>特征值在物理里无处不在：桥和楼的固有振动频率、量子力学里能量的取值、控制系统稳不稳（所有特征值的实部是否为负）。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>K. Bryan, T. Leise, “The $25,000,000,000 Eigenvector: The Linear Algebra behind Google”, <i>SIAM Review</i>, 2006。</li>
+          <li>J. G. F. Francis, “The QR Transformation”, 1961—1962；B. Cipra, “The Best of the 20th Century: Editors Name Top 10 Algorithms”, <i>SIAM News</i>, 2000。</li>
+          <li>G. Strang,《线性代数导论》第 6 章；L. N. Trefethen, D. Bau,《数值线性代数》。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q26c">
+        <div class="qq" data-a="1"><p>eigen 在德语里的意思是？</p><ol><li>大的</li><li>自己的、特有的</li><li>方向</li></ol><p class="ex">希尔伯特。</p></div>
+        <div class="qq" data-a="0"><p>为什么不用“解特征多项式”来算大矩阵的特征值？</p><ol><li>五次以上没有求根公式，数值上也不稳</li><li>特征多项式不存在</li><li>太容易了</li></ol><p class="ex">用 QR 算法。</p></div>
+        <div class="qq" data-a="2"><p>网页排名的幂迭代为什么收敛得够快？</p><ol><li>网页少</li><li>电脑快</li><li>第二大特征值不超过阻尼因子 0.85</li></ol><p class="ex">误差每轮至少乘 0.85。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="26">
+    <div class="mh"><b>主线 · 第 26 步</b><span>幂迭代</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>特征值和特征向量、幂迭代、平稳分布就是特征向量、第二特征值和收敛速度、斐波那契矩阵</i></p>
+      <p>[[2, 1], [1, 2]] 把 (1, 1) 伸 3 倍、把 (1, −1) 伸 1 倍：这两个方向是特征向量。随便一个向量反复乘它，会越来越转向特征值最大的方向：幂迭代。天气链的转移矩阵特征值是 1 和 0.4：对应 1 的特征向量就是平稳分布，0.4 决定每天离平稳分布的差距缩小多少。斐波那契矩阵的特征值正是 φ 和 ψ，<code>matpow_mod</code> 用矩阵快速幂算出第 10¹⁸ 个斐波那契数的余数。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 suan.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>用幂迭代求 [[4, 1], [2, 3]] 的最大特征值，再用“反幂迭代”（反复解方程组 (A − σI)x = v）求最接近 σ 的特征值；数一数团团的懒惰随机走要乘多少次才收敛到误差 10⁻⁴，和第二大的特征值联系起来；验证对称矩阵不同特征值的特征向量互相垂直。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>特征向量 <span class="en" data-say="eigenvector">eigenvector</span></b>乘上矩阵只伸缩、不转向的方向。</div>
+    <div data-l="1"><b>特征值 <span class="en" data-say="eigenvalue">eigenvalue</span></b>那个方向被伸缩的倍数。</div>
+    <div data-l="1"><b>幂迭代 <span class="en" data-say="power iteration">power iteration</span></b>反复乘同一个矩阵，转向最大特征值的方向。</div>
+    <div data-l="2"><b>特征多项式 <span class="en" data-say="characteristic polynomial">characteristic polynomial</span></b>|A − λE|。</div>
+    <div data-l="2"><b>相似 <span class="en" data-say="similar matrices">similar</span></b>P⁻¹AP = B，同一个变换换了坐标。</div>
+    <div data-l="2"><b>对角化 <span class="en" data-say="diagonalization">diagonalization</span></b>A = PΛP⁻¹。</div>
+    <div data-l="2"><b>迹 <span class="en" data-say="trace">trace</span></b>对角线之和，等于特征值之和。</div>
+    <div data-l="3"><b>QR 算法 <span class="en" data-say="QR algorithm">QR algorithm</span></b>反复做 QR 分解求全部特征值。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>有些方向乘上矩阵不转弯，只伸缩：特征向量和特征值。反复乘，箭头转向最大的那个方向；平稳分布、网页排名都这样算。</div>
+    <div><i>第二层带走</i>|A − λE| = 0；∑λ = tr，∏λ = |A|；不同特征值特征向量无关；能对角化 ⇔ 几何重数 = 代数重数；Aⁿ = PΛⁿP⁻¹；实对称正交对角化；收敛速度看 |λ₂/λ₁|。</div>
+    <div><i>第三层带走</i>“二百五十亿美元的特征向量”说的是网页排名；QR 算法是 20 世纪十大算法之一；振动、量子、稳定性都是特征值。</div>
+  </div>
+</section>

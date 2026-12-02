@@ -1,0 +1,184 @@
+<section class="chap" id="c23" data-vol="卷七 · 阵">
+  <div class="chead">
+    <div class="big">阵</div>
+    <div>
+      <div class="no">卷七 · 第二十三章</div>
+      <h2>矩阵和变换</h2>
+      <dl><dt>讲什么</dt><dd>一张数表；矩阵乘向量就是把点搬家；旋转、放大、翻转、错切；两步变换接起来是矩阵相乘；先后顺序不能换；齐次坐标让平移也变成矩阵；矩阵的运算律和特殊矩阵</dd><dt>装置</dt><dd>变一变；先做哪个</dd></dl>
+      <div class="crs" data-c="线代 组成"></div>
+      <div class="lvs"><a data-l="1" href="#c23-1">第一层 · 40 分钟</a><a data-l="2" href="#c23-2">第二层 · 60 分钟</a><a data-l="3" href="#c23-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我想把方格岛的地图转 90 度给豆子看。要一格一格重新画吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>写一张 2 × 2 的小表，每个格子的坐标乘一下这张表，就知道它转到哪儿了。这张表叫矩阵。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用一张 2 × 2 的数表把一个点“搬家”，认出旋转、放大、翻转、错切的数表。</li>
+      <li><span class="lg lg1">一</span>说出两步变换接起来是怎么回事，为什么先后顺序不能换。</li>
+      <li><span class="lg lg2">二</span>熟练矩阵的加法、数乘、乘法、转置，知道哪些运算律成立、哪些不成立，会算 Aⁿ。</li>
+      <li><span class="lg lg2">二</span>写出线性变换的矩阵（各列是基向量的像），用齐次坐标写平移，原地把图转 90°。</li>
+      <li><span class="lg lg3">三</span>说出矩阵的来历、施特拉森算法和显卡为什么那么擅长乘矩阵。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c23-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第二十二章的第一层</span><span class="tm">约 40 分钟</span></div>
+    <div class="lyb">
+      <h3>一张数表</h3>
+      <p>把数排成几行几列，叫<b>矩阵</b>。一个两行两列的矩阵长这样：</p>
+      <div class="eq"><span class="mx" style="grid-template-columns:auto auto"><span>0</span><span>−1</span><span>1</span><span>0</span></span></div>
+      <p>它能把一个点 (<i>x</i>, <i>y</i>) 搬到新位置：新的 <i>x</i> = 第一行和 (<i>x</i>, <i>y</i>) 的点积，新的 <i>y</i> = 第二行和 (<i>x</i>, <i>y</i>) 的点积。点 (2, 1)：新 <i>x</i> = 0 × 2 + (−1) × 1 = −1，新 <i>y</i> = 1 × 2 + 0 × 1 = 2。(2, 1) 变成了 (−1, 2)：正好绕原点逆时针转了 90°！对每一个点都这样做，整张图就转了 90°。这叫<b>矩阵乘向量</b>。</p>
+      <h3>几张常用的表</h3>
+      <ul class="plain">
+        <li>放大 2 倍：<span class="mx" style="grid-template-columns:auto auto"><span>2</span><span>0</span><span>0</span><span>2</span></span>　左右翻转：<span class="mx" style="grid-template-columns:auto auto"><span>−1</span><span>0</span><span>0</span><span>1</span></span></li>
+        <li>错切（像推一摞书，越往上推得越远）：<span class="mx" style="grid-template-columns:auto auto"><span>1</span><span>1</span><span>0</span><span>1</span></span>　什么都不变：<span class="mx" style="grid-template-columns:auto auto"><span>1</span><span>0</span><span>0</span><span>1</span></span></li>
+      </ul>
+      <p>一个小窍门：矩阵的第一<b>列</b>，就是点 (1, 0) 被搬去的地方；第二列，是点 (0, 1) 被搬去的地方。知道这两个点去哪儿，整张图去哪儿就都定了。</p>
+      <div class="fig" id="xformFig">
+        <div class="fig-label">装置 · 第二十三章 · 一</div>
+        <h4>变一变</h4>
+        <p class="how">灰色是原来的小房子，红色是乘了矩阵以后的样子。点上面的按钮换一种变换，也可以直接改下面四个数。红、青两个箭头是 (1, 0) 和 (0, 1) 被搬去的地方，正好是矩阵的两列。</p>
+        <div class="row" data-k="pre"></div>
+        <div class="row" data-k="nums"></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 300" role="img" aria-label="一个图形被矩阵变换"></svg></div>
+        <div class="say"></div>
+      </div>
+      <h3>两步接起来</h3>
+      <p>先转 90°，再放大 2 倍：每个点先乘转的矩阵、再乘放大的矩阵。两步可以合成<b>一张</b>矩阵，叫两个矩阵的乘积。电脑画三维游戏时，把“摆放、转视角、透视”几十步变换先乘成一张矩阵，再让几万个点只乘这一张，快得多。</p>
+      <p>可是<b>顺序不能换</b>。想想穿衣服：先穿袜子再穿鞋，和先穿鞋再穿袜子，结果很不一样。“先转 90° 再往右挪 5 步”和“先往右挪 5 步再转 90°”，点最后的位置也不一样（主线第 23 步：一个到了 (4, 2)，一个到了 (−1, 7)）。</p>
+      <div class="fig" id="orderFig">
+        <div class="fig-label">装置 · 第二十三章 · 二</div>
+        <h4>先做哪个</h4>
+        <p class="how">选两种变换。左边是“先甲后乙”，右边是“先乙后甲”。大多数时候两边不一样；找一找哪两种变换不管先后都一样。</p>
+        <div class="row"><span>甲：</span><span data-k="a"></span></div>
+        <div class="row"><span>乙：</span><span data-k="b"></span></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 260" role="img" aria-label="两种顺序的结果"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《链与树》第二章把二维的地图存成一长排：第 <i>y</i> 行第 <i>x</i> 列在 <i>y</i> × 宽 + <i>x</i>。矩阵在电脑里就是这样存的。《地基》第十六章讲过按行和按列读一个二维数组，速度差很多：乘大矩阵时，循环的顺序会影响缓存命中。</p>
+      </div>
+      <div class="task" data-id="math-t23a">
+        <div class="th"><b>转一张小画</b></div>
+        <div class="tb"><p>在方格纸上用几个点画一个“F”字（比如 (0, 0)、(0, 1)、(0, 2)、(1, 2)、(0, 1)、(1, 1)）。用转 90° 的矩阵算出每个点的新位置，画出转过的“F”。再用“左右翻转”的矩阵试一次。</p></div>
+      </div>
+      <div class="pass" data-id="math-q23a">
+        <div class="qq" data-in="(-1,2)|-1,2|(-1, 2)"><p>转 90° 的矩阵把 (2, 1) 搬到哪儿？</p><p class="ex">(0·2 − 1·1, 1·2 + 0·1)。</p></div>
+        <div class="qq" data-a="1"><p>矩阵的第一列表示什么？</p><ol><li>第一个点的新 x</li><li>点 (1, 0) 被搬去的地方</li><li>放大的倍数</li></ol><p class="ex">两列定了，整张图就定了。</p></div>
+        <div class="qq" data-in="(4,2)|4,2|(4, 2)"><p>放大 2 倍的矩阵把 (2, 1) 搬到哪儿？</p><p class="ex">每个坐标乘 2。</p></div>
+        <div class="qq" data-a="2"><p>两步变换的先后顺序能随便换吗？</p><ol><li>能</li><li>只有在晚上能</li><li>一般不能，像先穿袜子再穿鞋</li></ol><p class="ex">矩阵乘法不交换。</p></div>
+        <div class="qq" data-a="0"><p>为什么游戏要把几十步变换先乘成一张矩阵？</p><ol><li>几万个点只乘一张，快得多</li><li>为了好看</li><li>矩阵越大越准</li></ol><p class="ex">结合律让我们可以先把变换乘起来。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c23-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照考研数学 · 线性代数第二章 矩阵</span><span class="tm">约 60 分钟</span><span class="sum">矩阵的运算和什么时候能乘；结合律分配律成立、交换律消去律不成立；转置和 (AB)ᵀ = BᵀAᵀ；对角、三角、对称；分块；线性变换和它的矩阵；齐次坐标；Aⁿ 的几种求法；原地转图和缓存。</span></div>
+    <div class="lyb">
+      <h3>运算</h3>
+      <ul class="plain">
+        <li><i>A</i> 是 <i>m</i> × <i>n</i>、<i>B</i> 是 <i>n</i> × <i>p</i> 时才能乘，(<i>AB</i>)<sub><i>ij</i></sub> = ∑<sub><i>k</i></sub> <i>a<sub>ik</sub>b<sub>kj</sub></i>（第 <i>i</i> 行点乘第 <i>j</i> 列），结果是 <i>m</i> × <i>p</i>。按定义乘要 <i>mnp</i> 次乘法。</li>
+        <li>成立：结合律 (<i>AB</i>)<i>C</i> = <i>A</i>(<i>BC</i>)、分配律、<i>k</i>(<i>AB</i>) = (<i>kA</i>)<i>B</i>。<b>不成立</b>：交换律（<i>AB</i> ≠ <i>BA</i>，甚至一个能乘另一个不能）；消去律（<i>AB</i> = <i>AC</i>、<i>A</i> ≠ 0 推不出 <i>B</i> = <i>C</i>）；<i>AB</i> = 0 推不出 <i>A</i> = 0 或 <i>B</i> = 0。所以 (<i>A</i> + <i>B</i>)² = <i>A</i>² + <i>AB</i> + <i>BA</i> + <i>B</i>²，只有 <i>AB</i> = <i>BA</i> 时才是 <i>A</i>² + 2<i>AB</i> + <i>B</i>²。</li>
+        <li>转置：(<i>A</i><sup>T</sup>)<sub><i>ij</i></sub> = <i>a<sub>ji</sub></i>；(<i>AB</i>)<sup>T</sup> = <i>B</i><sup>T</sup><i>A</i><sup>T</sup>（顺序反过来，和第六章复合函数求逆同理）。<i>A</i><sup>T</sup> = <i>A</i> 叫对称，<i>A</i><sup>T</sup> = −<i>A</i> 叫反对称。</li>
+        <li>对角矩阵相乘就是对角线相乘，<i>Λ<sup>n</sup></i> 就是对角线各自 <i>n</i> 次方；上三角乘上三角还是上三角。</li>
+        <li>分块：把矩阵切成几块，块和块按矩阵规则相乘（只要尺寸对得上）。</li>
+      </ul>
+      <h3>线性变换</h3>
+      <p>满足 <i>T</i>(<b>u</b> + <b>v</b>) = <i>T</i>(<b>u</b>) + <i>T</i>(<b>v</b>)、<i>T</i>(<i>k</i><b>u</b>) = <i>kT</i>(<b>u</b>) 的变换叫<b>线性变换</b>。ℝ<sup><i>n</i></sup> → ℝ<sup><i>m</i></sup> 的线性变换都能写成 <i>T</i>(<b>x</b>) = <i>A</i><b>x</b>，<i>A</i> 的第 <i>j</i> 列就是 <i>T</i>(<b>e</b><sub><i>j</i></sub>)（第一层的小窍门）。变换的复合对应矩阵相乘：先 <i>S</i> 后 <i>T</i> 是 <i>T</i>(<i>S</i>(<b>x</b>)) = (<i>AB</i>)<b>x</b>，写在右边的先做。旋转 θ：[[cos θ, −sin θ], [sin θ, cos θ]]，两个旋转相乘就是角度相加（展开就是和角公式）。</p>
+      <p>平移不是线性变换（原点被挪走了）。<b>齐次坐标</b>把 (<i>x</i>, <i>y</i>) 写成 (<i>x</i>, <i>y</i>, 1)，平移就变成 3 × 3 矩阵 [[1, 0, <i>t<sub>x</sub></i>], [0, 1, <i>t<sub>y</sub></i>], [0, 0, 1]]，可以和旋转、缩放一起连乘（主线第 23 步）。三维图形学用 4 × 4 矩阵，透视投影也能放进去。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）<i>A</i> = [[1, 1], [0, 1]]，求 <i>A<sup>n</sup></i>。（2）<i>B</i> = [[1, 2], [3, 6]]，求 <i>B</i><sup>100</sup>。（3）举出两个 2 × 2 的非零矩阵 <i>P</i>、<i>Q</i>，使 <i>PQ</i> = 0。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）<i>A</i>² = [[1, 2], [0, 1]]，归纳得 <i>A<sup>n</sup></i> = [[1, <i>n</i>], [0, 1]]（几何意义：错切 <i>n</i> 次，推了 <i>n</i> 倍）。</p>
+          <p>（2）<i>B</i> 的秩为 1，可写成列乘行：<i>B</i> = (1, 3)<sup>T</sup>(1, 2)。<i>B</i>² = (1, 3)<sup>T</sup>[(1, 2)(1, 3)<sup>T</sup>](1, 2) = 7<i>B</i>，所以 <i>B</i><sup>100</sup> = 7<sup>99</sup><i>B</i>。（(1, 2)(1, 3)<sup>T</sup> = 7 正好是 <i>B</i> 的迹。）</p>
+          <p>（3）<i>P</i> = [[1, 0], [0, 0]]，<i>Q</i> = [[0, 0], [0, 1]]。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：原地转一张图</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="code">def rotate90(M):                     # 顺时针转 90°：先转置，再把每一行反过来
+    n = len(M)
+    for i in range(n):
+        for j in range(i + 1, n):
+            M[i][j], M[j][i] = M[j][i], M[i][j]
+    for row in M:
+        row.reverse()
+M = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
+rotate90(M); print(M)                # [[7, 4, 1], [8, 5, 2], [9, 6, 3]]</pre>
+          <p>“转置”就是沿对角线翻转，“每行反过来”是左右翻转：两次翻转合起来是一次旋转（翻转矩阵的乘积是旋转矩阵）。只用 O(1) 额外空间。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>两个 1000 × 1000 的矩阵相乘，三重循环写成 i-j-k 和 i-k-j 两种顺序，哪个快？为什么？</p>
+        <details><summary>看要点</summary><div><p>i-k-j 快，常常快好几倍。C 和 Python 的二维数组按行存（行优先）。i-j-k 的最内层在 <i>B</i> 上按列走（<code>B[k][j]</code>，<i>k</i> 在变），每次访问隔一整行，缓存几乎每次不命中；i-k-j 的最内层在 <i>B</i> 和 <i>C</i> 上都按行连续走。再进一步是分块（每次处理能放进缓存的小块）和用 SIMD 指令。实际工程直接调用 BLAS 这类优化好的库（《地基》<a href="../base/two.html#c16">第十六章</a>讲过缓存和按行按列）。</p></div></details>
+      </div>
+      <div class="pass" data-id="math-q23b">
+        <div class="qq" data-a="1"><p>A 是 2 × 3，B 是 3 × 4，AB 是？</p><ol><li>3 × 3</li><li>2 × 4</li><li>不能乘</li></ol><p class="ex">(m × n)(n × p) = m × p。</p></div>
+        <div class="qq" data-a="2"><p>(AB)ᵀ 等于？</p><ol><li>AᵀBᵀ</li><li>BA</li><li>BᵀAᵀ</li></ol><p class="ex">顺序反过来。</p></div>
+        <div class="qq" data-in="7^99"><p>B = [[1, 2], [3, 6]]，B¹⁰⁰ = ? × B（写成 a^b）</p><p class="ex">B² = 7B。</p></div>
+        <div class="qq" data-a="0"><p>(A + B)² = A² + 2AB + B² 什么时候成立？</p><ol><li>AB = BA 时</li><li>总是</li><li>A、B 对称时</li></ol><p class="ex">一般是 A² + AB + BA + B²。</p></div>
+        <div class="qq" data-a="1"><p>线性变换矩阵的第 j 列是？</p><ol><li>第 j 个点</li><li>第 j 个基向量 eⱼ 的像</li><li>行列式</li></ol><p class="ex">T(eⱼ)。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c23-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">凯莱、施特拉森、显卡</span><span class="tm">约 20 分钟</span><span class="sum">“矩阵”这个词和矩阵代数从哪来；施特拉森 1969 年发现 2 × 2 只要乘 7 次；矩阵乘法的指数 ω 还在一点点往下压；为什么显卡和 AI 芯片都是“乘矩阵的机器”。</span></div>
+    <div class="lyb">
+      <h3>从方程组到代数</h3>
+      <p>中国的《九章算术》早在两千年前就把方程组的系数摆成一个方阵来消元（下一章）。“矩阵”（matrix）这个名字是西尔维斯特 1850 年起的，1858 年凯莱发表《矩阵论的研究报告》，第一次把矩阵当成可以相加、相乘的对象，指出乘法不交换。今天的线性代数课，基本就是从这里长出来的。</p>
+      <div class="story"><h5>7 次乘法</h5><p>两个 2 × 2 矩阵相乘，按定义要 8 次乘法。几百年来人们都以为这是最少的。1969 年，施特拉森发现只要 7 次（多做一些加减法）。把大矩阵切成 2 × 2 块递归下去，<i>n</i> × <i>n</i> 矩阵乘法从 O(<i>n</i>³) 降到 O(<i>n</i><sup>log₂7</sup>) ≈ O(<i>n</i><sup>2.807</sup>)（第十章的主定理：<i>T</i>(<i>n</i>) = 7<i>T</i>(<i>n</i>/2) + O(<i>n</i>²)）。之后研究者不断把指数 ω 往下压，现在的上界约是 2.37，但这些算法的常数大得惊人，实际几乎不用；它是否能降到 2，是理论计算机科学的一个大问题。</p></div>
+      <h3>乘矩阵的机器</h3>
+      <p>三维游戏每一帧要把几百万个顶点乘上变换矩阵，每个顶点的计算互不相干：这种活最适合同时开几千个小计算单元一起干，这就是显卡（GPU）。后来人们发现，神经网络的计算也几乎全是大矩阵相乘，于是显卡成了训练 AI 的主力，又出现了专门为矩阵乘法设计的芯片（比如张量处理单元，它的核心是一块“脉动阵列”，数据一拍一拍流过一格格乘加器，和《芯》第五章的阵列乘法器是一个想法）。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>A. Cayley, “A Memoir on the Theory of Matrices”, 1858。</li>
+          <li>V. Strassen, “Gaussian Elimination is not Optimal”, <i>Numerische Mathematik</i>, 1969。</li>
+          <li>3Blue1Brown,《线性代数的本质》（视频，免费公开）：把矩阵讲成变换的经典。</li>
+          <li>N. P. Jouppi 等, “In-Datacenter Performance Analysis of a Tensor Processing Unit”, 2017。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q23c">
+        <div class="qq" data-a="1"><p>施特拉森算法 2 × 2 矩阵相乘要几次乘法？</p><ol><li>8</li><li>7</li><li>4</li></ol><p class="ex">递归后 O(n^2.807)。</p></div>
+        <div class="qq" data-a="0"><p>为什么显卡适合乘矩阵？</p><ol><li>大量互不相干的乘加可以几千个单元同时算</li><li>显卡的时钟更快</li><li>显卡有更多内存</li></ol><p class="ex">并行。</p></div>
+        <div class="qq" data-a="2"><p>第一次把矩阵当成可以相乘的对象来研究的是？</p><ol><li>欧几里得</li><li>高斯</li><li>凯莱（1858）</li></ol><p class="ex">他指出乘法不交换。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="23">
+    <div class="mh"><b>主线 · 第 23 步</b><span>转动地图</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>矩阵乘法、旋转缩放错切翻转、齐次坐标和平移、变换的顺序、按逆矩阵取样画图</i></p>
+      <p><code>matmul</code> 和 <code>matvec</code> 是矩阵乘矩阵、矩阵乘向量。<code>rot</code>、<code>scale</code>、<code>shear</code>、<code>move</code> 都是 3 × 3 矩阵：多加的一维让平移也能写成矩阵（齐次坐标）。先转后移和先移后转结果不一样：矩阵乘法不能交换。<code>render</code> 画转了 30° 的岛：屏幕上每一格用逆矩阵找回原来是哪一格，这样不会留下窟窿。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>把 <code>render</code> 改成“正着算”（原图每一格算出画到哪儿），看看转 30° 时会出现多少空洞，说出为什么画图都用逆映射；证明两个旋转矩阵相乘就是角度相加（用和角公式）；用 <code>timeit</code> 量 3 × 3 矩阵乘法一百万次要多久。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>矩阵 <span class="en" data-say="matrix">matrix</span></b>排成几行几列的一张数表。</div>
+    <div data-l="1"><b>变换 <span class="en" data-say="transformation">transformation</span></b>把每个点搬到新位置的规则。</div>
+    <div data-l="1"><b>旋转 <span class="en" data-say="rotation">rotation</span></b>绕一个点转一个角度。</div>
+    <div data-l="1"><b>错切 <span class="en" data-say="shear">shear</span></b>像推一摞书那样斜过去。</div>
+    <div data-l="2"><b>转置 <span class="en" data-say="transpose">transpose</span></b>行和列对调。</div>
+    <div data-l="2"><b>线性变换 <span class="en" data-say="linear transformation">linear transformation</span></b>保持加法和数乘的变换。</div>
+    <div data-l="2"><b>齐次坐标 <span class="en" data-say="homogeneous coordinates">homogeneous coordinates</span></b>多加一维，让平移也成为矩阵。</div>
+    <div data-l="3"><b>显卡 <span class="en" data-say="graphics processing unit">GPU</span></b>大量并行乘矩阵的芯片。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>矩阵是一张数表，乘一个点就是给点搬家；两列就是 (1, 0)、(0, 1) 去的地方。两步变换可以先乘成一张矩阵，但先后顺序不能换。</div>
+    <div><i>第二层带走</i>(m × n)(n × p)；结合分配成立，交换消去不成立；(AB)ᵀ = BᵀAᵀ；变换矩阵的列是基向量的像；齐次坐标写平移；秩 1 矩阵 Aⁿ = (迹)ⁿ⁻¹A。</div>
+    <div><i>第三层带走</i>凯莱发现乘法不交换；施特拉森用 7 次乘法打开了更快的大门；显卡和 AI 芯片都是乘矩阵的机器。</div>
+  </div>
+</section>

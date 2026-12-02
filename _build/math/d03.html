@@ -1,0 +1,206 @@
+<section class="chap" id="c24" data-vol="卷七 · 解">
+  <div class="chead">
+    <div class="big">解</div>
+    <div>
+      <div class="no">卷七 · 第二十四章</div>
+      <h2>方程组和消元</h2>
+      <dl><dt>讲什么</dt><dd>鸡兔同笼；让一个未知数消失（消元）；两条直线：交于一点、平行、重合；高斯消元和阶梯形；秩；解的结构；线性相关、基和维数</dd><dt>装置</dt><dd>两条直线；消元机</dd></dl>
+      <div class="crs" data-c="线代"></div>
+      <div class="lvs"><a data-l="1" href="#c24-1">第一层 · 40 分钟</a><a data-l="2" href="#c24-2">第二层 · 75 分钟</a><a data-l="3" href="#c24-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>集市不标价钱，只说“两块木头加一块石头加一块煤换 12 个金币”。那木头到底值多少？</span></div>
+    <div class="l"><i class="j">舅</i><span>一笔交易说不清，三笔交易就够了。把它们排成一张表，一个一个地“消”掉未知数。两千年前的中国人就这样算。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用“消掉一个未知数”的办法解鸡兔同笼和两三个未知数的方程组。</li>
+      <li><span class="lg lg1">一</span>说出方程组什么时候有一个解、没有解、有无穷多个解。</li>
+      <li><span class="lg lg2">二</span>用高斯消元把增广矩阵化成阶梯形，求秩，判定解的情况，写出通解和基础解系。</li>
+      <li><span class="lg lg2">二</span>判断向量组线性相关，求极大无关组、基和维数，用秩-零化度定理。</li>
+      <li><span class="lg lg3">三</span>说出《九章算术》的“方程术”、高斯和谷神星，以及数值计算里的选主元。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c24-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：加减乘除，第二十二章的第一层</span><span class="tm">约 40 分钟</span></div>
+    <div class="lyb">
+      <h3>鸡兔同笼</h3>
+      <p>《孙子算经》里有一道有名的题：笼子里有鸡有兔，从上面数有 35 个头，从下面数有 94 只脚。鸡和兔各几只？</p>
+      <p>一种聪明的想法：假设全是鸡，35 只鸡有 70 只脚，少了 94 − 70 = 24 只脚。每把一只鸡换成兔子多 2 只脚，所以兔子有 24 ÷ 2 = 12 只，鸡有 23 只。</p>
+      <p>写成方程组更通用：鸡 <i>x</i> 只、兔 <i>y</i> 只，</p>
+      <div class="eq">x + y = 35　　2x + 4y = 94</div>
+      <p>把第一个式子乘 2，变成 2<i>x</i> + 2<i>y</i> = 70，再从第二个式子里减掉它：2<i>y</i> = 24，<i>x</i> 不见了！<i>y</i> = 12，代回去 <i>x</i> = 23。这种“用一个式子去减另一个，让某个未知数消失”的办法叫<b>消元</b>。刚才那个“假设全是鸡”，其实做的是同一件事。</p>
+      <h3>三个未知数</h3>
+      <p>集市的三笔交易：</p>
+      <div class="eq" style="white-space:normal">2 木 + 1 石 + 1 煤 = 12　　1 木 + 3 石 = 9　　2 石 + 3 煤 = 16</div>
+      <p>办法一样：先用一个式子把“木”从别的式子里消掉，再用剩下的式子把“石”消掉，最后只剩一个未知数“煤”，算出来再一步步往回代。主线第 24 步的电脑用分数一步不差地算出：木头 3 金、石头 2 金、煤 4 金。下面的消元机一步一步给你看。</p>
+      <div class="fig" id="elimFig">
+        <div class="fig-label">装置 · 第二十四章 · 一</div>
+        <h4>消元机</h4>
+        <p class="how">选一组方程，点“下一步”：每一步要么交换两行，要么把一行除以一个数，要么从一行里减去另一行的几倍。目标是把左边变成“对角线是 1、其余是 0”的样子，右边就是答案。最后一列是等号右边的数。</p>
+        <div class="row" data-k="pre"></div>
+        <div class="row"><button class="btn pri" data-x="step">下一步</button><button class="btn" data-x="reset">从头</button></div>
+        <div data-k="tab" class="scroll-x"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>一个解、没有解、无穷多个解</h3>
+      <p>两个未知数的一个方程，画出来是平面上的一条直线。两个方程就是两条直线，解就是它们的交点：</p>
+      <ul class="plain">
+        <li>两条线交于一点：<b>恰好一个解</b>。</li>
+        <li>两条线平行：永远不相交，<b>没有解</b>（两句话互相矛盾，比如“木 + 石 = 5”和“木 + 石 = 7”）。</li>
+        <li>两条线重合：线上每一点都是解，<b>无穷多个解</b>（两句话其实说的是一回事，信息不够）。</li>
+      </ul>
+      <div class="fig" id="linesFig">
+        <div class="fig-label">装置 · 第二十四章 · 二</div>
+        <h4>两条直线</h4>
+        <p class="how">拖滑块改第二条直线 <i>a</i><i>x</i> + <i>b</i><i>y</i> = <i>c</i>（第一条固定是 <i>x</i> + <i>y</i> = 4）。让它们相交、平行、重合各一次。</p>
+        <label class="lab"><i>a</i>：<b id="lnAO"></b></label><input type="range" id="lnA" min="-4" max="4" step="0.5" value="1">
+        <label class="lab"><i>b</i>：<b id="lnBO"></b></label><input type="range" id="lnB" min="-4" max="4" step="0.5" value="-1">
+        <label class="lab"><i>c</i>：<b id="lnCO"></b></label><input type="range" id="lnC" min="-8" max="8" step="0.5" value="1">
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 300" role="img" aria-label="两条直线"></svg></div>
+        <div class="say"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>第二十一章，团团“平均几步走到你那儿”要解一组方程：每一格一个未知数，一共 68 个。第二十一章用的是反复代入、慢慢逼近；主线第 24 步直接消元，得到精确的答案 187.36 步。</p>
+      </div>
+      <div class="task" data-id="math-t24a">
+        <div class="th"><b>编一道题</b></div>
+        <div class="tb"><p>自己编一道“鸡兔同笼”：先定好答案（比如鸡 8 只、兔 5 只），算出头和脚的数，让家人来解。再编一道“没有解”的：头 10 个、脚 50 只，能解吗？为什么？</p></div>
+      </div>
+      <div class="pass" data-id="math-q24a">
+        <div class="qq" data-in="12"><p>35 个头、94 只脚，兔子有几只？</p><p class="ex">(94 − 70) ÷ 2。</p></div>
+        <div class="qq" data-a="1"><p>消元是什么意思？</p><ol><li>把方程删掉</li><li>用一个式子减去另一个的几倍，让某个未知数消失</li><li>随便猜答案</li></ol><p class="ex">一个一个消，最后只剩一个未知数。</p></div>
+        <div class="qq" data-a="2"><p>两条直线平行，方程组有几个解？</p><ol><li>一个</li><li>无穷多个</li><li>没有</li></ol><p class="ex">永远不相交。</p></div>
+        <div class="qq" data-a="0"><p>“木 + 石 = 5”和“2 木 + 2 石 = 10”放在一起？</p><ol><li>无穷多个解：其实是一句话</li><li>没有解</li><li>恰好一个解</li></ol><p class="ex">两条线重合。</p></div>
+        <div class="qq" data-a="1"><p>10 个头、50 只脚的鸡兔同笼能解吗？</p><ol><li>能</li><li>不能：全是兔子也只有 40 只脚</li></ol><p class="ex">算出来兔子 15 只，比 10 个头还多，不合理。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c24-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照考研数学 · 线性代数第三、四章 向量组、线性方程组</span><span class="tm">约 75 分钟</span><span class="sum">增广矩阵和三种初等行变换；阶梯形和最简形；秩；r(A) = r(A|b) 判定有解；齐次方程组的基础解系；通解 = 特解 + 齐次通解；线性相关和极大无关组；基、维数、秩-零化度；带参数的方程组。</span></div>
+    <div class="lyb">
+      <h3>高斯消元</h3>
+      <p>方程组 <i>A</i><b>x</b> = <b>b</b> 的系数和右边排成<b>增广矩阵</b> (<i>A</i> | <b>b</b>)。三种<b>初等行变换</b>：交换两行、某行乘非零常数、某行加上另一行的 <i>k</i> 倍。它们不改变解。消成<b>行阶梯形</b>（每行第一个非零数“主元”比上一行靠右，全零行在最下面），再化成<b>行最简形</b>（主元是 1、主元所在列其余全是 0）。非零行的个数就是矩阵的<b>秩</b> r(<i>A</i>)。消元的乘法次数约 <i>n</i>³/3（主线第 24 步的第二层任务）。</p>
+      <h3>解的判定和结构</h3>
+      <ul class="plain">
+        <li><i>n</i> 个未知数：r(<i>A</i>) &lt; r(<i>A</i> | <b>b</b>) 无解；r(<i>A</i>) = r(<i>A</i> | <b>b</b>) = <i>n</i> 唯一解；r(<i>A</i>) = r(<i>A</i> | <b>b</b>) &lt; <i>n</i> 无穷多解，有 <i>n</i> − r 个自由变量。</li>
+        <li>齐次方程组 <i>A</i><b>x</b> = <b>0</b> 总有零解；有非零解 ⇔ r(<i>A</i>) &lt; <i>n</i>。它的解组成一个子空间（零空间），维数 <i>n</i> − r，它的一组基叫<b>基础解系</b>。</li>
+        <li><b>通解</b>：<i>A</i><b>x</b> = <b>b</b> 的通解 = 一个特解 + 齐次方程组的通解。（两个解的差满足 <i>A</i><b>x</b> = <b>0</b>。）</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>讨论 λ 取何值时，方程组 <i>x</i>₁ + <i>x</i>₂ + λ<i>x</i>₃ = 1，<i>x</i>₁ + λ<i>x</i>₂ + <i>x</i>₃ = 1，λ<i>x</i>₁ + <i>x</i>₂ + <i>x</i>₃ = 1 有唯一解、无解、无穷多解；有无穷多解时写出通解。</p>
+        <details><summary>看解答</summary><div>
+          <p>系数矩阵的行列式（下一章）= −(λ + 2)(λ − 1)²。</p>
+          <p>λ ≠ 1 且 λ ≠ −2：唯一解，由对称性 <i>x</i>₁ = <i>x</i>₂ = <i>x</i>₃ = 1/(λ + 2)。</p>
+          <p>λ = 1：三个方程都是 <i>x</i>₁ + <i>x</i>₂ + <i>x</i>₃ = 1，r(<i>A</i>) = r(<i>A</i> | <b>b</b>) = 1，两个自由变量。通解 (1, 0, 0) + <i>k</i>₁(−1, 1, 0) + <i>k</i>₂(−1, 0, 1)。</p>
+          <p>λ = −2：三式相加得 0 = 3，矛盾，无解（r(<i>A</i>) = 2，r(<i>A</i> | <b>b</b>) = 3）。</p>
+        </div></details>
+      </div>
+      <h3>线性相关、基和维数</h3>
+      <ul class="plain">
+        <li>向量组 <b>α</b>₁, …, <b>α</b><sub><i>s</i></sub> <b>线性相关</b>：存在不全为 0 的 <i>k<sub>i</sub></i> 使 ∑<i>k<sub>i</sub></i><b>α</b><sub><i>i</i></sub> = <b>0</b>（某个向量能由其余的表示）。判断：以它们为列排成矩阵，秩 &lt; <i>s</i> ⇔ 相关。<i>n</i> 维向量超过 <i>n</i> 个必相关。</li>
+        <li><b>极大无关组</b>：组里最多能挑出几个线性无关的，个数就是向量组的秩。列向量组的秩 = 行向量组的秩 = 矩阵的秩。消成行阶梯形，主元所在的列就是一个极大无关组（行变换不改变列之间的线性关系）。</li>
+        <li><b>向量空间</b>：对加法和数乘封闭的向量集合；子空间同理。它的一组线性无关、又能表示其中所有向量的向量叫<b>基</b>，基里的个数叫<b>维数</b>。<i>A</i> 的列张成的空间（列空间）维数 = r(<i>A</i>)。</li>
+        <li><b>秩-零化度定理</b>：<i>m</i> × <i>n</i> 矩阵，r(<i>A</i>) + dim(零空间) = <i>n</i>。一个变换“压掉”了几维，就有几维的东西被送到 0。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p><b>α</b>₁ = (1, 2, 1)，<b>α</b>₂ = (2, 1, 0)，<b>α</b>₃ = (1, −4, −3)，<b>α</b>₄ = (0, 3, 2)。求秩和一个极大无关组，把其余向量用它表示。</p>
+        <details><summary>看解答</summary><div><p>以它们为列，行变换化成最简形：[[1, 0, −3, 2], [0, 1, 2, −1], [0, 0, 0, 0]]。秩 2，主元在第 1、2 列，<b>α</b>₁、<b>α</b>₂ 是极大无关组；由最简形的第 3、4 列读出 <b>α</b>₃ = −3<b>α</b>₁ + 2<b>α</b>₂，<b>α</b>₄ = 2<b>α</b>₁ − <b>α</b>₂（代回去验算）。</p></div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：分数和浮点数，选主元</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+          <p>主线第 24 步的 <code>gauss</code> 用 <code>Fraction</code>，结果精确，但大矩阵很慢。工程里用浮点数，就必须<b>选主元</b>：</p>
+<pre class="code">def solve(A, b, pivot=True):
+    n = len(A); M = [r[:] + [bi] for r, bi in zip(A, b)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda i: abs(M[i][c])) if pivot else c
+        M[c], M[p] = M[p], M[c]
+        for i in range(c + 1, n):
+            f = M[i][c] / M[c][c]
+            M[i] = [x - f * y for x, y in zip(M[i], M[c])]
+    x = [0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+A, b = [[1e-17, 1], [1, 1]], [1, 2]
+print(solve(A, b, False), solve(A, b, True))</pre>
+          <p>真正的解约是 (1, 1)。不选主元时，用 10<sup>−17</sup> 当除数，误差被放大到把答案完全算错（第一个分量变成 0）；选绝对值最大的主元就对了。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>为什么数值计算库解 <i>A</i><b>x</b> = <b>b</b> 时，一般不先求 <i>A</i><sup>−1</sup> 再乘 <b>b</b>？</p>
+        <details><summary>看要点</summary><div><p>求逆的计算量约是消元的三倍（<i>n</i>³ 对 <i>n</i>³/3），误差也更大。实际做法是 LU 分解（消元的过程记成下三角 <i>L</i> 和上三角 <i>U</i>，<i>PA</i> = <i>LU</i>），再做两次三角回代；同一个 <i>A</i> 要解很多个 <b>b</b> 时，分解一次反复用。对称正定的矩阵用楚列斯基分解，大型稀疏矩阵用迭代法（共轭梯度等，第二十一章的“反复代入”是最简单的迭代法）。</p></div></details>
+      </div>
+      <div class="pass" data-id="math-q24b">
+        <div class="qq" data-a="2"><p>r(A) = r(A|b) = 2，未知数有 4 个，方程组？</p><ol><li>无解</li><li>唯一解</li><li>无穷多解，2 个自由变量</li></ol><p class="ex">n − r = 2。</p></div>
+        <div class="qq" data-a="0"><p>齐次方程组 Ax = 0 有非零解的条件是？</p><ol><li>r(A) &lt; n</li><li>r(A) = n</li><li>A 是方阵</li></ol><p class="ex">有自由变量。</p></div>
+        <div class="qq" data-in="2"><p>上面那道题 α₁…α₄ 的秩是？</p><p class="ex">最简形两个非零行。</p></div>
+        <div class="qq" data-a="1"><p>4 个 3 维向量一定？</p><ol><li>线性无关</li><li>线性相关</li><li>两两垂直</li></ol><p class="ex">n 维向量超过 n 个必相关。</p></div>
+        <div class="qq" data-in="3"><p>5 × 7 的矩阵秩为 4，零空间的维数是？</p><p class="ex">7 − 4 = 3。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c24-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">方程术、谷神星、数值稳定</span><span class="tm">约 20 分钟</span><span class="sum">《九章算术》“方程”章：摆在筹算板上的增广矩阵和最早的负数；高斯用最小二乘找回谷神星；为什么叫“高斯消元”；威尔金森的误差分析和超级计算机排行榜。</span></div>
+    <div class="lyb">
+      <h3>筹算板上的矩阵</h3>
+      <p>《九章算术》第八章名叫“方程”。它的第一题是三种禾的产量问题，解法是把每个“方程”的系数和右边的数用算筹竖着摆成一列，几列并排，再用“遍乘直除”：一列乘上另一列的首项，再反复相减，直到消去。这正是增广矩阵的消元（只是按列摆而不是按行），比欧洲早一千多年。为了让减法总能做下去，书里还给出了“正负术”：最早的负数运算规则。算筹摆起来，正数用红筹、负数用黑筹（另一说是斜摆）。</p>
+      <div class="story"><h5>找回谷神星</h5><p>1801 年元旦，意大利天文学家皮亚齐发现了一颗新的“行星”谷神星，跟踪了 41 天后它运行到太阳背后，再也找不到了。24 岁的高斯只用那几十个不太准的观测数据，算出了它的轨道。年底，天文学家在高斯预言的位置附近重新找到了它。高斯用的方法包括最小二乘（第二十七章）和解正规方程组的系统消元。后来“高斯消元”就以他命名，虽然这个方法远比他早。</p></div>
+      <h3>误差和排行榜</h3>
+      <p>20 世纪中叶，电子计算机让人们第一次去解几百上千个未知数的方程组。冯·诺伊曼等人曾担心舍入误差会让大规模消元完全失效；威尔金森在 1960 年代用“向后误差分析”证明：加上部分选主元的高斯消元，在实践中通常是稳定的（算出的解是一个“稍微扰动过的问题”的精确解）。今天全球超级计算机排行榜 TOP500 用的基准测试 LINPACK，测的正是“解一个巨大的稠密线性方程组有多快”。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>《九章算术》卷八“方程”（公版古籍）；郭书春校注本。</li>
+          <li>C. F. Gauss, <i>Theoria motus</i>, 1809；J. F. Grcar, “Mathematicians of Gaussian Elimination”, <i>Notices of the AMS</i>, 2011。</li>
+          <li>J. H. Wilkinson, <i>Rounding Errors in Algebraic Processes</i>, 1963；L. N. Trefethen, D. Bau,《数值线性代数》。</li>
+          <li>G. Strang,《线性代数导论》第 2—3 章。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="math-q24c">
+        <div class="qq" data-a="1"><p>《九章算术》里解方程组的那一章叫？</p><ol><li>方田</li><li>方程</li><li>勾股</li></ol><p class="ex">遍乘直除，还有正负术。</p></div>
+        <div class="qq" data-a="0"><p>高斯 1801 年用最小二乘和消元算出了什么？</p><ol><li>谷神星的轨道</li><li>地球的质量</li><li>π</li></ol><p class="ex">天文学家照着找回了它。</p></div>
+        <div class="qq" data-a="2"><p>TOP500 排行榜的 LINPACK 测的是？</p><ol><li>排序的速度</li><li>网速</li><li>解大型稠密线性方程组的速度</li></ol><p class="ex">本质上就是高斯消元。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="24">
+    <div class="mh"><b>主线 · 第 24 步</b><span>集市的账</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给数学引擎加上：<i>高斯消元（分数）、秩、唯一解无穷多解无解、首达时间的线性方程组</i></p>
+      <p>集市不标价，只记着三笔交易。<code>gauss</code> 把方程排成表，用分数一列一列消：木头 3 金、石头 2 金、煤 4 金。只有两笔交易时秩是 2，有无穷多种价钱；再加一笔记错了的交易，方程组就无解。第 21 步“从窝走到你平均几步”是 68 个未知数的方程组，直接消元得到精确的分数，约 187.36 步。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>数一数 <code>gauss</code> 做了多少次乘法，验证大约是 n³/3；把 <code>Fraction</code> 换成浮点数，构造一个“主元很小”的例子，看不选主元时误差有多大，再加上“选绝对值最大的主元”；用消元求一个 3 × 3 矩阵的秩，和行列式是否为 0 对照。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>方程组 <span class="en" data-say="system of equations">system of equations</span></b>几个方程一起成立。</div>
+    <div data-l="1"><b>消元 <span class="en" data-say="elimination">elimination</span></b>减去另一个式子的几倍，让未知数消失。</div>
+    <div data-l="1"><b>解 <span class="en" data-say="solution">solution</span></b>让所有方程都成立的那组数。</div>
+    <div data-l="2"><b>秩 <span class="en" data-say="rank">rank</span></b>阶梯形里非零行的个数。</div>
+    <div data-l="2"><b>线性相关 <span class="en" data-say="linearly dependent">linearly dependent</span></b>某个向量能由其余的表示。</div>
+    <div data-l="2"><b>基 <span class="en" data-say="basis">basis</span></b>线性无关、又能表示空间里一切向量的一组向量。</div>
+    <div data-l="2"><b>维数 <span class="en" data-say="dimension">dimension</span></b>基里有几个向量。</div>
+    <div data-l="3"><b>选主元 <span class="en" data-say="pivoting">pivoting</span></b>挑绝对值大的数当除数，减小误差。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>消元：用一个式子减另一个的几倍，让未知数一个一个消失。两条线交于一点有一个解，平行没有解，重合有无穷多个解。</div>
+    <div><i>第二层带走</i>初等行变换化阶梯形，非零行数是秩；r(A) 和 r(A|b) 比、和 n 比判定解；通解 = 特解 + 基础解系；主元列是极大无关组；r + 零空间维数 = n。</div>
+    <div><i>第三层带走</i>《九章算术》在筹算板上做消元、写下最早的负数规则；高斯用它找回谷神星；选主元让大规模消元在电脑上可靠。</div>
+  </div>
+</section>

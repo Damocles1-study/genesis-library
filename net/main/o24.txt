@@ -1,0 +1,54 @@
+小格的邮件程序 → mail.sky.test（小格自己的邮件服务器）：
+  mail.sky.test：220 mail.sky.test 准备好了
+  小格：HELO xiaoge-laptop
+  mail.sky.test：250 mail.sky.test 你好
+  小格：MAIL FROM:<xiaoge@sky.test>
+  mail.sky.test：250 OK
+  小格：RCPT TO:<doudou@island.test>
+  mail.sky.test：250 OK
+  小格：DATA
+  mail.sky.test：354 请写信，单独一行“.”表示写完
+  小格：（信的内容，19 行，最后一行是一个“.”）
+  mail.sky.test：250 收下了，一共 668 字节
+  小格：QUIT
+  mail.sky.test：221 mail.sky.test 再见
+mail.sky.test 问 DNS：island.test 的 MX 是 mail.island.test，它的 A 是 10.0.0.11。mail.sky.test → mail.island.test：
+  mail.island.test：220 mail.island.test 准备好了
+  mail.sky.test：HELO mail.sky.test
+  mail.island.test：250 mail.island.test 你好
+  mail.sky.test：MAIL FROM:<xiaoge@sky.test>
+  mail.island.test：250 OK
+  mail.sky.test：RCPT TO:<doudou@island.test>
+  mail.island.test：250 OK
+  mail.sky.test：DATA
+  mail.island.test：354 请写信，单独一行“.”表示写完
+  mail.sky.test：（信的内容，19 行，最后一行是一个“.”）
+  mail.island.test：250 收下了，一共 668 字节
+  mail.sky.test：QUIT
+  mail.island.test：221 mail.island.test 再见
+（两秒以后）豆子的邮件程序 → mail.island.test，用 POP3 取信：
+  mail.island.test：+OK POP3 准备好了
+  豆子：USER doudou
+  mail.island.test：+OK
+  豆子：PASS dou-123
+  mail.island.test：+OK 你有 1 封信
+  豆子：STAT
+  mail.island.test：+OK 1 668
+  豆子：RETR 1
+  mail.island.test：+OK 668 字节
+  mail.island.test：（信的内容……最后一行“.”）
+  豆子：DELE 1
+  mail.island.test：+OK 删了
+  豆子：QUIT
+  mail.island.test：+OK 再见
+
+豆子收到的信一共 668 字节，开头几行：
+  From: xiaoge@sky.test
+  To: doudou@island.test
+  Subject: =?UTF-8?B?5piO5aSp5LiA6LW35oyW55+/?=
+  MIME-Version: 1.0
+  Content-Type: multipart/mixed; boundary="island-boundary-42"
+用 Python 自带的 email 库拆开：主题“明天一起挖矿”；正文“明天下午三点，方格岛见。我带镐子，你带火把。”；附件 duck.png 72 字节，和原图一样吗？True
+  附件变成 base64 以后有 96 个字母：每 3 个字节变 4 个字母，多了三分之一
+  POP3 取完信用 DELE 删了它，现在豆子的信箱里还有 0 封
+  点号加倍： ['..隐藏的一行', '..', '普通的一行']

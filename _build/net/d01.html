@@ -1,0 +1,238 @@
+<section class="chap" id="c22" data-vol="卷八 · 应用">
+  <div class="vol-h">
+    <div class="k">卷八 · 应用</div>
+    <h2>两个程序约好怎么说话</h2>
+    <p>运输层给了一根管道，应用层决定往管道里说什么。这一卷看五种最常用的“说法”：问名字、取网页、寄信、分文件、加密。它们各自约好了消息的格式、谁先说、说错了怎么办，有的跑在 UDP 上，有的跑在 TCP 上，有的两种都用。</p>
+  </div>
+  <div class="chead">
+    <div class="big">名</div>
+    <div>
+      <div class="no">卷八 · 第二十二章</div>
+      <h2>DNS</h2>
+      <dl><dt>讲什么</dt><dd>名字好记、地址好用；名字是一棵倒着的树；根、顶级、权威、本地四种服务器；递归和迭代；缓存和 TTL；记录的种类；报文长什么样；DNS 被骗了会怎样</dd><dt>装置</dt><dd>一级一级去问；拆一个 DNS 报文</dd></dl>
+      <div class="crs" data-c="网络"></div>
+      <div class="lvs"><a data-l="1" href="#c22-1">第一层 · 30 分钟</a><a data-l="2" href="#c22-2">第二层 · 55 分钟</a><a data-l="3" href="#c22-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我记得住“方格岛”这个名字，可记不住 10.0.0.10 这种数。</span></div>
+    <div class="l"><i class="j">舅</i><span>电脑正好相反。所以中间得有一本“电话簿”，而且全世界几十亿个名字，一本可装不下。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出 DNS 做什么；从右往左读一个域名，说出它在名字树里的位置。</li>
+      <li><span class="lg lg1">一</span>说出本地服务器怎样一级一级问到答案，缓存为什么让第二次快得多。</li>
+      <li><span class="lg lg2">二</span>区分递归查询和迭代查询，数出一次查询要发多少个报文；说出 A、AAAA、NS、CNAME、MX、PTR 记录的用处。</li>
+      <li><span class="lg lg2">二</span>读懂 DNS 报文首部的标志位；在 Mac 上用 dig 和 dig +trace 查询。</li>
+      <li><span class="lg lg3">三</span>说出 DNS 缓存投毒、DNSSEC 和加密 DNS 各解决什么问题。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c22-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十五章（UDP）</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>名字和地址</h3>
+      <p>第二部讲过，电脑之间找对方靠 IP 地址。可人记不住一串数，就给电脑起名字，比如 <code>www.island.test</code>。上网的第一步，就是把名字换成地址。做这件事的系统叫 <b>DNS</b>（域名系统），像一本全世界一起写的电话簿。</p>
+      <h3>名字是一棵倒着的树</h3>
+      <p>域名要<b>从右往左</b>读，像写信封时从国家写到门牌：</p>
+      <ul class="plain">
+        <li>最右边看不见的一个点，是树根，叫<b>根</b>。</li>
+        <li><code>test</code> 是根下面的一枝，叫<b>顶级域</b>。真实世界里有 <code>com</code>、<code>org</code>、<code>cn</code>、<code>uk</code> 这些。（<code>test</code> 是专门留给做实验用的，真实的网上永远不会有，所以本书的名字都用它。）</li>
+        <li><code>island</code> 是 <code>test</code> 下面的一枝，<code>island.test</code> 归方格岛自己管。</li>
+        <li><code>www</code> 是 <code>island.test</code> 里的一台电脑。</li>
+      </ul>
+      <p>没有哪台电脑记着全世界的名字。每一层只管自己那一枝：根只知道“<code>test</code> 归谁管”，<code>test</code> 只知道“<code>island.test</code> 归谁管”，只有 <code>island.test</code> 自己的服务器知道 <code>www</code> 的地址。管着答案的那台叫<b>权威服务器</b>。</p>
+      <h3>本地服务器替你去问</h3>
+      <p>你的电脑只认识一台“本地 DNS 服务器”（多半是家里的路由器或者运营商的）。你问它，它替你去问：</p>
+      <ol class="plain">
+        <li>先问根：“<code>www.island.test</code> 在哪儿？”根说：“我不知道，你去问管 <code>test</code> 的那台，它的地址是……”</li>
+        <li>再问 <code>test</code>：它说：“去问管 <code>island.test</code> 的那台，地址是……”</li>
+        <li>再问 <code>island.test</code>：它说：“<code>www</code> 是 10.0.0.10。”</li>
+      </ol>
+      <p>本地服务器把答案告诉你，<b>顺便记在本子上</b>（缓存）。过一会儿豆子也问同一个名字，它直接翻本子就答了，不用再跑三趟。每条答案都带一个“保质期”，叫 <b>TTL</b>：过了期就划掉，下次重新去问，免得地址换了还用旧的。</p>
+
+      <div class="fig" id="dnsFig">
+        <div class="fig-label">装置 · 第二十二章 · 一</div>
+        <h4>一级一级去问</h4>
+        <p class="how">选一个名字，点“查”。看本地服务器问了谁、每个回答说了什么、一共花了多久（离根最远，往返 60 毫秒）。再查一次，看缓存怎样起作用；点“过 10 分钟”，让 300 秒的 TTL 过期。</p>
+        <div class="row" id="dnsNames"></div>
+        <div class="row"><button class="btn" data-x="go">查</button><button class="btn" data-x="later">过 10 分钟</button><button class="btn" data-x="flush">清空缓存</button><button class="btn" data-x="rec">换成“递归”的问法</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 300" role="img" aria-label="DNS 服务器的树和一次查询的消息"></svg></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>主线：第 22 步</h3>
+      <p>这一步在小镇里摆了根、<code>test</code> 顶级、方格岛的权威和一台本地服务器，报文是真的 DNS 格式，跑在 UDP 的 53 号端口上：</p>
+<pre class="out">小格 问 www.island.test 的 A
+      3.03 毫秒  本地服务器 → 根（10.0.0.1）：www.island.test. 的 A 记录是什么？
+     65.09 毫秒  根：test. 归 ns.test.（10.0.0.2）管，你去问它
+     65.09 毫秒  本地服务器 → test 顶级（10.0.0.2）：www.island.test. 的 A 记录是什么？
+    107.14 毫秒  test 顶级：island.test. 归 ns.island.test.（10.0.0.3）管，你去问它
+    107.14 毫秒  本地服务器 → 岛的权威（10.0.0.3）：www.island.test. 的 A 记录是什么？
+    129.19 毫秒  岛的权威：www.island.test. A 10.0.0.10
+  → www.island.test. 的 A：www.island.test. A 10.0.0.10（TTL 300），用了 130.21 毫秒；本地服务器往外问了 3 次
+
+豆子 问 www.island.test 的 A
+   1003.03 毫秒  本地服务器：缓存里就有 www.island.test. 的 A（还能用 299 秒）
+  → ……用了 4.05 毫秒；本地服务器往外问了 0 次</pre>
+      <div class="task" data-id="net-t22a">
+        <div class="th"><b>问一问真的 DNS</b></div>
+        <div class="tb"><p>请大人在终端里输入 <code>dig www.apple.com</code>，找到 <code>ANSWER SECTION</code> 那几行：最后一列是地址（或者别名），倒数第二列前面的数是 TTL（秒）。马上再运行一次，看 TTL 是不是变小了，<code>Query time</code> 是不是变短了：这就是缓存。</p></div>
+      </div>
+      <div class="pass" data-id="net-q22a">
+        <div class="qq" data-a="1"><p>DNS 做的是什么？</p><ol><li>把网页变快</li><li>把名字换成 IP 地址</li><li>把数据加密</li></ol><p class="ex">像电话簿。</p></div>
+        <div class="qq" data-a="2"><p><code>www.island.test</code> 里，哪一部分是顶级域？</p><ol><li>www</li><li>island</li><li>test</li></ol><p class="ex">从右往左读。</p></div>
+        <div class="qq" data-a="0"><p>根服务器知道 <code>www.island.test</code> 的地址吗？</p><ol><li>不知道，它只知道 test 归谁管</li><li>知道</li><li>只在白天知道</li></ol><p class="ex">每层只管自己那一枝。</p></div>
+        <div class="qq" data-a="1"><p>为什么第二次问同一个名字快得多？</p><ol><li>网变快了</li><li>本地服务器记在了缓存里</li><li>名字变短了</li></ol><p class="ex">TTL 到期前都用缓存。</p></div>
+        <div class="qq" data-in="53"><p>DNS 服务器在几号端口等着？</p><p class="ex">UDP（也有 TCP）53 号。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c22-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第六章 · 应用层：DNS 系统</span><span class="tm">约 55 分钟</span><span class="sum">层次域名空间；四种域名服务器；递归查询和迭代查询，报文个数怎样数；高速缓存；资源记录的种类；DNS 报文格式；用 UDP 还是 TCP。</span></div>
+    <div class="lyb">
+      <h3>域名空间</h3>
+      <p>域名由若干<b>标号</b>组成，用点隔开，从右到左级别降低；每个标号不超过 63 个字符，完整域名不超过 255 个字符，不区分大小写。顶级域分为国家顶级域（<code>cn</code>、<code>uk</code>）、通用顶级域（<code>com</code>、<code>org</code>、<code>net</code>……）和基础设施域（<code>arpa</code>，用于反向解析）。注意<b>域</b>（名字树上的一棵子树）和<b>区</b>（一台服务器实际负责的那一块）不一样：一个域可以划成几个区，各由不同的服务器管理。</p>
+      <h3>四种域名服务器</h3>
+      <div class="tbl"><table class="t">
+        <tr><th>服务器</th><th>做什么</th></tr>
+        <tr><td>根域名服务器</td><td>知道所有顶级域服务器的名字和地址。有 13 个名字（a 到 m.root-servers.net），靠任播在全世界部署了一千多个实例</td></tr>
+        <tr><td>顶级域名服务器</td><td>管理在它下面注册的所有二级域名，回答“去问哪台权威服务器”</td></tr>
+        <tr><td>权威域名服务器</td><td>负责一个区，保存这个区里的资源记录，给出最终答案（报文里 AA = 1）</td></tr>
+        <tr><td>本地域名服务器</td><td>不属于上面的层次；主机发出的查询先到它。它替主机去查，并缓存结果</td></tr>
+      </table></div>
+      <h3>递归和迭代</h3>
+      <ul class="plain">
+        <li><b>递归查询</b>：被问的服务器如果不知道，就<b>替提问者</b>去问别人，最后把答案交回来。主机向本地域名服务器的查询一般是递归的（RD = 1）。</li>
+        <li><b>迭代查询</b>：被问的服务器如果不知道，就告诉提问者“你下一步去问谁”，让提问者自己去问。本地域名服务器向根、顶级、权威的查询一般是迭代的。</li>
+      </ul>
+      <p>数报文时，一问一答算两个报文。没有缓存时，主机查 <code>www.island.test</code>：主机 → 本地 1 问，本地 → 根、顶级、权威 3 问，共 <b>4 个查询报文</b>、4 个响应报文，共 8 个。若本地服务器向根的查询也用递归（根问顶级、顶级问权威），查询报文仍是 4 个，只是“谁问谁”变了，而且根服务器的负担重得多，所以实际上根和顶级服务器只接受迭代查询。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>主机 H 的本地域名服务器 L 采用迭代方式向外查询，H 到 L 是递归查询。（1）L 的缓存为空时，H 查询 <code>mail.sky.test</code> 的 IP 地址，L 一共要发出几个查询报文？H 发出几个？（2）若 L 的缓存里已有 <code>test</code> 顶级服务器的名字和地址（但没有 <code>sky.test</code> 的），L 要发出几个查询报文？（3）若 L 的缓存里已有 <code>mail.sky.test</code> 的 A 记录且未过期呢？（4）若某次查询得到的回答 AA = 0，说明了什么？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）L 依次问根、<code>test</code> 顶级、<code>sky.test</code> 的权威：<b>3 个</b>；H 只向 L 发 <b>1 个</b>。</p>
+          <p>（2）从 <code>test</code> 顶级问起：顶级、权威，<b>2 个</b>。</p>
+          <p>（3）直接从缓存回答，L 发出 <b>0 个</b>。</p>
+          <p>（4）回答不是权威服务器给的，而是来自某台服务器的缓存（“非权威回答”）。</p>
+        </div></details>
+      </div>
+      <h3>资源记录</h3>
+      <div class="tbl"><table class="t">
+        <tr><th>类型</th><th>内容</th><th>例子</th></tr>
+        <tr><td>A</td><td>名字 → IPv4 地址</td><td><code>www.island.test A 10.0.0.10</code></td></tr>
+        <tr><td>AAAA</td><td>名字 → IPv6 地址</td><td><code>www.island.test AAAA 2001:db8::10</code></td></tr>
+        <tr><td>NS</td><td>这个域归哪台服务器管</td><td><code>island.test NS ns.island.test</code></td></tr>
+        <tr><td>CNAME</td><td>别名 → 正式名字</td><td><code>game.island.test CNAME www.island.test</code></td></tr>
+        <tr><td>MX</td><td>这个域的邮件交给谁，带优先级（小的优先）</td><td><code>island.test MX 10 mail.island.test</code></td></tr>
+        <tr><td>PTR</td><td>反向解析：地址 → 名字</td><td><code>10.0.0.10.in-addr.arpa PTR www.island.test</code>（地址倒过来写）</td></tr>
+        <tr><td>TXT、SOA</td><td>任意文字（如邮件防伪设置）；区的起始授权信息</td><td></td></tr>
+      </table></div>
+      <h3>报文格式</h3>
+      <p>查询和响应格式相同：12 字节首部（标识、标志、问题数、回答数、权威数、附加数，各 16 位），后面是问题节、回答节、权威节、附加节。名字写成“长度 + 字符”的序列，以 0 结束（如 <code>3 www 6 island 4 test 0</code>）；为了省字节，重复出现的名字可以用指针压缩。标志字段：QR（0 查询、1 响应）、操作码 4 位、AA 权威回答、TC 被截断、RD 期望递归、RA 可以递归、3 位保留、RCODE 4 位（0 没错、3 名字不存在）。</p>
+      <div class="fig" id="dnsMsgFig">
+        <div class="fig-label">装置 · 第二十二章 · 二</div>
+        <h4>拆一个 DNS 报文</h4>
+        <p class="how">输入一个名字，选记录类型，看 DNS 查询报文的每个字节。点“变成回答”看标志位怎样变。标号前面的长度字节是蓝色的。</p>
+        <div class="inrow"><label class="lab">名字：</label><input type="text" id="dmN" value="www.island.test" maxlength="40" style="width:14em"></div>
+        <div class="row" id="dmT"></div>
+        <div class="row"><button class="btn" data-x="resp">变成回答</button></div>
+        <div class="bytes" id="dmBytes"></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>抓到一个 DNS 报文，首部是 <code>12 34 81 80 00 01 00 01 00 00 00 00</code>。（1）这是查询还是响应？（2）它是权威回答吗？是否期望递归、对方是否支持递归？有没有出错？（3）各节分别有几条记录？</p>
+        <details><summary>看解答</summary><div>
+          <p>标志 0x8180 = 1000 0001 1000 0000：QR = 1，操作码 0000，AA = 0，TC = 0，RD = 1；RA = 1，保留 000，RCODE = 0000。</p>
+          <p>（1）响应（QR = 1），标识 0x1234 和它的查询一样。（2）不是权威回答（AA = 0，多半来自缓存）；RD = 1 期望递归，RA = 1 支持递归；RCODE = 0 没有出错。（3）问题 1、回答 1、权威 0、附加 0。</p>
+        </div></details>
+      </div>
+      <h3>UDP 还是 TCP</h3>
+      <p>DNS 查询一般用 <b>UDP 53</b>：一问一答，不用握手；丢了由客户端超时重发。回答太大被截断（TC = 1）时改用 TCP 重问；主从服务器之间的区域传送用 <b>TCP 53</b>。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：dig 和 DNS 缓存</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% dig +trace www.apple.com
+% dig -x 1.1.1.1 +short
+% dig apple.com MX +short
+% scutil --dns | head -20
+% cat /etc/hosts</pre>
+          <p><code>dig +trace</code> 不用本地服务器，自己从根开始迭代地问，一段一段打印出每一级的回答（就是这一章装置里的过程）。<code>-x</code> 做反向解析（PTR）。<code>scutil --dns</code> 列出这台 Mac 用的 DNS 服务器；<code>/etc/hosts</code> 是一个“私人电话簿”，在它里面写的名字会先于 DNS 生效。清空 Mac 的 DNS 缓存：</p>
+<pre class="sh">% sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder</pre>
+        </div>
+      </div>
+      <div class="os"><b>Windows / Linux</b>Windows：<code>nslookup www.apple.com</code>，<code>ipconfig /displaydns</code> 看缓存，<code>ipconfig /flushdns</code> 清空，私人电话簿在 <code>C:\Windows\System32\drivers\etc\hosts</code>。Linux：<code>dig</code>（在 dnsutils 或 bind-utils 包里），<code>resolvectl status</code>，<code>/etc/resolv.conf</code>。</div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>修改了网站的 IP 地址，为什么有的用户几个小时以后还在访问旧地址？</p>
+        <details><summary>看要点</summary><div><p>旧的 A 记录被各地的本地域名服务器、操作系统和浏览器缓存着，在 TTL 到期前不会重新查询。办法：计划迁移前先把 TTL 调小（比如从一天调到五分钟），等旧的长 TTL 过期后再改地址，改完再调回去。有些缓存不严格遵守 TTL，所以旧服务器最好再保留一段时间。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q22b">
+        <div class="qq" data-a="1"><p>本地域名服务器向根服务器的查询通常是？</p><ol><li>递归查询</li><li>迭代查询</li><li>反向查询</li></ol><p class="ex">根服务器只告诉你下一步问谁。</p></div>
+        <div class="qq" data-in="MX|mx"><p>找一个域的邮件服务器，查什么类型的记录？</p><p class="ex">MX。</p></div>
+        <div class="qq" data-a="2"><p>给出最终答案、回答中 AA = 1 的是？</p><ol><li>根服务器</li><li>本地服务器的缓存</li><li>权威服务器</li></ol><p class="ex">AA：权威回答。</p></div>
+        <div class="qq" data-in="4|四"><p>缓存全空、本地服务器迭代查询 www.island.test，加上主机发给本地的，一共几个查询报文？</p><p class="ex">主机 1 + 根 1 + 顶级 1 + 权威 1。</p></div>
+        <div class="qq" data-a="0"><p>DNS 回答太大被截断时，客户端怎么办？</p><ol><li>改用 TCP 重问</li><li>放弃</li><li>换一个端口</li></ol><p class="ex">TC = 1。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c22-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">电话簿也会被人改</span><span class="tm">约 15 分钟</span><span class="sum">缓存投毒和 2008 年的卡明斯基漏洞；DNSSEC；加密 DNS；2016 年的大断网；局域网里的 .local。</span></div>
+    <div class="lyb">
+      <h3>缓存投毒</h3>
+      <p>DNS 跑在 UDP 上，本地服务器只靠“16 位标识对得上、端口对得上”认出回答。要是坏人抢在真回答之前，伪造一个回答塞进来，本地服务器就会把假地址记进缓存，之后问这个名字的所有人都会被送到坏人那里。2008 年，卡明斯基（D. Kaminsky）公开了一种让这种攻击变得非常容易的方法（不断问不存在的子域名，每次都有一次猜标识的机会，还能顺便伪造上级的 NS 记录），各大厂商在同一天联合发布补丁：查询的源端口也随机化，让坏人要猜的从 2<sup>16</sup> 种变成约 2<sup>32</sup> 种。</p>
+      <h3>DNSSEC</h3>
+      <p>根本的办法是给记录签名：每个区用自己的私钥给记录签名（RRSIG 记录），上一级为下一级的公钥担保（DS 记录），一直担保到根。根区在 2010 年签了名。DNSSEC 只保证“答案没被改过”，不加密，也不防偷看。</p>
+      <h3>加密 DNS</h3>
+      <p>普通 DNS 查询是明文的，路上的人能看到你访问了哪些网站。<b>DNS over TLS</b>（TCP 853）和 <b>DNS over HTTPS</b>（藏在普通的 HTTPS 里）把查询加了密。macOS 和 iOS 支持系统级的加密 DNS 配置。</p>
+      <div class="story"><h5>2016 年的大断网</h5><p>2016 年 10 月 21 日，一家大型 DNS 服务商遭到由大量被感染的摄像头、录像机等联网设备组成的僵尸网络攻击，许多大网站的权威 DNS 无法回答，美国东部大量用户一时打不开这些网站。网站本身没坏，只是“电话簿”打不开了。从那以后，大网站多半会同时用几家 DNS 服务商。</p></div>
+      <p>你家局域网里的打印机、另一台 Mac，常常有一个 <code>.local</code> 结尾的名字。它们不靠 DNS 服务器，而是在局域网里用组播喊一嗓子“谁叫这个名字？”（多播 DNS，苹果叫它 Bonjour），和第十章的 ARP 有点像。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>RFC 1034、1035（DNS，1987）；RFC 2606 和 6761（.test 等保留名字）；RFC 4033～4035（DNSSEC）；RFC 7858（DNS over TLS）；RFC 8484（DNS over HTTPS）；RFC 6762（多播 DNS）。</li>
+          <li>root-servers.org（根服务器实例的分布）；Kurose & Ross 第 2 章。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q22c">
+        <div class="qq" data-a="1"><p>2008 年之后防缓存投毒的应急办法是？</p><ol><li>把 TTL 调成 0</li><li>查询的源端口也随机化，增加要猜的组合</li><li>只用 TCP</li></ol><p class="ex">16 位标识太容易猜。</p></div>
+        <div class="qq" data-a="0"><p>DNSSEC 保证什么？</p><ol><li>答案没被改过</li><li>查询内容别人看不到</li><li>查询更快</li></ol><p class="ex">签名，不加密。</p></div>
+        <div class="qq" data-a="2"><p><code>.local</code> 结尾的名字靠什么解析？</p><ol><li>根服务器</li><li>/etc/hosts</li><li>局域网里的多播 DNS</li></ol><p class="ex">苹果叫它 Bonjour。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="22">
+    <div class="mh"><b>主线 · 第 22 步</b><span>DNS</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>真的 DNS 报文、根和顶级和权威服务器、会记缓存的本地服务器</i></p>
+      <p>小镇里多了四台服务器：根、管 .test 的顶级、管 island.test 的权威，和一台替大家去问的本地服务器。小格问 www.island.test：本地服务器先问根（“去问 ns.test”），再问顶级（“去问 ns.island.test”），最后问权威，拿到 10.0.0.10，一共 130 毫秒、往外问了 3 次。一秒后豆子再问，缓存里就有，4 毫秒。还试了别名（CNAME）、邮件交换（MX）、不存在的名字（NXDOMAIN）和 TTL 过期。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 net.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>用 <code>dig +trace www.example.com</code> 看真实世界里的同一个过程，和主线的输出对一对；给 <code>resolver</code> 加上“否定缓存”（记住“这个名字不存在”），再加上名字压缩（RFC 1035 第 4.1.4 节），算一算报文少了几个字节。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>域名系统 <span class="en" data-say="Domain Name System">DNS</span></b>把名字换成地址的电话簿。</div>
+    <div data-l="1"><b>顶级域 <span class="en" data-say="top-level domain">TLD</span></b>名字最右边那一段，如 com、cn。</div>
+    <div data-l="1"><b>缓存 <span class="en" data-say="cache">cache</span></b>问过的答案先记着，下次直接用。</div>
+    <div data-l="1"><b>生存时间 <span class="en" data-say="time to live">TTL</span></b>答案的保质期。</div>
+    <div data-l="2"><b>递归和迭代 <span class="en" data-say="recursive, iterative">recursive / iterative</span></b>替你问到底；告诉你下一步问谁。</div>
+    <div data-l="2"><b>资源记录 <span class="en" data-say="resource record">resource record</span></b>A、AAAA、NS、CNAME、MX、PTR……</div>
+    <div data-l="2"><b>权威服务器 <span class="en" data-say="authoritative server">authoritative server</span></b>管着这个区、给出最终答案的服务器。</div>
+    <div data-l="3"><b>缓存投毒 <span class="en" data-say="cache poisoning">cache poisoning</span></b>伪造回答，让假地址进了缓存。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>名字从右往左读，是一棵倒着的树，每层只管自己那一枝；本地服务器替你从根问到权威，再记进缓存，TTL 到期才重问。</div>
+    <div><i>第二层带走</i>根、顶级、权威、本地；主机到本地递归，本地向外迭代；一问一答两个报文；A、AAAA、NS、CNAME、MX、PTR；首部 12 字节，QR AA TC RD RA RCODE；一般 UDP 53，截断或区域传送用 TCP。</div>
+    <div><i>第三层带走</i>UDP 上的答案能被伪造：源端口随机化、DNSSEC 签名；加密 DNS 防偷看；电话簿一倒，网站就“消失”。</div>
+  </div>
+</section>

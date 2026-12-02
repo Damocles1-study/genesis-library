@@ -2866,7 +2866,7 @@ const grp = (s, k) => s.replace(new RegExp('(.{' + (k || 4) + '})(?=.)', 'g'), '
 const BOOK = 'net';   // 系列共用的本机记录里，id 前缀是 net-
 const PFILE = ['index', 'two', 'three', 'four'];
 const PAGE = (() => { const m = location.pathname.match(/\/(two|three|four)\.html/); return m ? PFILE.indexOf(m[1]) + 1 : 1; })();
-const READY = 3; // 已经写好的部数
+const READY = 4; // 已经写好的部数
 const PURL = {}; PFILE.forEach((f, i) => PURL[i + 1] = i ? f + '.html' : './');
 const PARTS = [
   {k: '线', s: '网络是什么、编码、带宽、帧、差错检测、可靠传输、抢着说话、以太网和交换机 · 八章'},
@@ -3251,6 +3251,46 @@ dev('#portFig', fig => {
   $('[data-x="none"]', fig).addEventListener('click', () => pick(-1));
   $('[data-x="reset"]', fig).addEventListener('click', () => { k = 0; score = 0; wrong = null; say.innerHTML = ''; draw(); });
   say.innerHTML = '先看第一个分组从哪儿来、到哪个端口。';
+  draw();
+});
+
+/* ---------- 第四部封面：打开一个网页，背后有几段对话 ---------- */
+dev('#pageFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  const C = {dns: 'var(--gold)', tcp: 'var(--l2)', tls: 'var(--l3)', http: 'var(--main)'};
+  const L = {dns: 'DNS', tcp: 'TCP', tls: 'TLS', http: 'HTTP'};
+  // [协议, 从 0=小格 1=本地 DNS 2=服务器, 到, 文字, 端口, 说明]
+  const M = [
+    ['dns', 0, 1, 'www.island.test 的地址是？', 'UDP 53', '先要把名字换成 IP 地址：问本地 DNS 服务器（第二十二章）。它要是没记着，还会去问根、顶级、权威。'],
+    ['dns', 1, 0, '10.0.0.10', 'UDP 53', '拿到地址了。这一来一回用的是 UDP：一问一答，不用握手。'],
+    ['tcp', 0, 2, 'SYN', 'TCP 443', '向 10.0.0.10 的 443 号端口打电话：三次握手（第十六章）。'],
+    ['tcp', 2, 0, 'SYN+ACK', 'TCP 443', ''],
+    ['tcp', 0, 2, 'ACK', 'TCP 443', '接通了。到这里已经花了两个往返（一个给 DNS，一个给握手）。'],
+    ['tls', 0, 2, 'ClientHello + 我的公开数', 'TCP 443', 'https 要先商量好密钥（第二十六章）：小格送出自己的那一半。'],
+    ['tls', 2, 0, 'ServerHello + 证书 + 签名 + 完成', 'TCP 443', '服务器送回它的那一半、它的证书，并签名证明证书是自己的。'],
+    ['tls', 0, 2, '完成 + 加密的 GET /', 'TCP 443', '小格查过证书，算出密钥，马上就把加了密的请求发出去（TLS 1.3 只要一个往返）。'],
+    ['http', 2, 0, '加密的 200 OK + 网页', 'TCP 443', '网页到了（第二十三章）。浏览器发现网页里还有三张图……'],
+    ['http', 0, 2, 'GET 三张图（同一条连接）', 'TCP 443', '持久连接：不用重新握手，直接在同一条连接里接着要。'],
+    ['http', 2, 0, '三张图', 'TCP 443', '页面画出来了。从按下回车到这里：DNS 1 个往返 + TCP 1 个 + TLS 1 个 + 网页 1 个 + 图片 1 个，一共约 5 个往返。']
+  ];
+  const X = [80, 320, 560], N = ['小格的浏览器', '本地 DNS', 'www.island.test'];
+  let k = 0;
+  function draw(){
+    let h = '<defs><marker id="pgA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink-2)"/></marker></defs>';
+    X.forEach((x, i) => { h += txt(x, 18, N[i], {s: 12, w: true}) + '<path d="M' + x + ' 28V392" stroke="var(--rule)" stroke-width="2"/>'; });
+    M.slice(0, k).forEach((m, i) => {
+      const y = 44 + i * 32, x1 = X[m[1]], x2 = X[m[2]], c = C[m[0]];
+      h += '<path d="M' + x1 + ' ' + y + 'L' + x2 + ' ' + (y + 16) + '" stroke="' + c + '" stroke-width="2.4" marker-end="url(#pgA)"/>';
+      h += txt((x1 + x2) / 2, y + 4, m[3], {s: 11, c: c, w: true});
+      h += txt(626, y + 12, L[m[0]], {a: 'end', s: 10, c: c, w: true});
+    });
+    svg.innerHTML = h;
+    const n = M.slice(0, k);
+    say.innerHTML = k ? (M[k - 1][5] || '') + ' <span style="color:var(--ink-3)">（第 ' + k + ' 条：' + M[k - 1][4] + '）</span>' + (k === M.length ? '<br>一共 ' + M.length + ' 条消息里，DNS ' + n.filter(m => m[0] === 'dns').length + ' 条走 UDP，其余都走 TCP。网页再大一些、图片再多一些，后面的往返会被拥塞窗口（第十九章）拉长。' : '') : '点“下一条”。';
+  }
+  $('[data-x="step"]', fig).addEventListener('click', () => { k = Math.min(M.length, k + 1); draw(); });
+  $('[data-x="all"]', fig).addEventListener('click', () => { k = M.length; draw(); });
+  $('[data-x="reset"]', fig).addEventListener('click', () => { k = 0; draw(); });
   draw();
 });
 
@@ -4759,6 +4799,434 @@ dev('#frameFig', fig => {
   $('[data-x="step"]', fig).addEventListener('click', () => { k = Math.min(4, k + 1); draw(); });
   $('[data-x="reset"]', fig).addEventListener('click', reset);
   reset();
+});
+
+/* ---------- 第二十二章 ---------- */
+dev('#dnsFig', fig => {
+  const svg = $('svg', fig), kvb = $('.kv', fig), say = $('.say', fig), names = $('#dnsNames'), rb = $('[data-x="rec"]', fig);
+  const P = {host: [50, 150, '小格'], local: [175, 150, '本地服务器'], root: [470, 40, '根'], tld: [470, 145, 'test 顶级'], auth: [470, 250, '岛的权威']};
+  const RTT = {root: 60, tld: 40, auth: 20};
+  const Q = [
+    {n: 'www.island.test', t: 'A', zone: 'island.test', ans: 'A 10.0.0.10', ttl: 300},
+    {n: 'game.island.test', t: 'A', zone: 'island.test', ans: 'CNAME www.island.test；A 10.0.0.10', ttl: 300},
+    {n: 'island.test', t: 'MX', zone: 'island.test', ans: 'MX 10 mail.island.test', ttl: 3600},
+    {n: 'mail.sky.test', t: 'A', zone: 'sky.test', ans: 'A 10.0.0.12', ttl: 3600},
+    {n: 'nosuch.island.test', t: 'A', zone: 'island.test', ans: null, ttl: 0}
+  ];
+  let cur = 0, rec = false, now = 0, cache = {}, last = null;
+  const live = k => cache[k] && cache[k] > now;
+  names.innerHTML = Q.map((q, i) => '<button class="btn' + (i ? '' : ' on') + '" data-q="' + i + '">' + q.n + ' ' + q.t + '</button>').join('');
+  function look(){
+    const q = Q[cur], key = q.n + ' ' + q.t, msgs = [], R = (a, b, t) => msgs.push([a, b, t]);
+    let ms = 2, outq = 0;
+    R('host', 'local', q.n + ' 的 ' + q.t + '？');
+    if (live(key)) { R('local', 'host', '（缓存）' + q.ans); return {msgs, ms, outq, cached: true}; }
+    if (rec) {
+      R('local', 'root', '替我问 ' + q.n); R('root', 'tld', '替我问'); R('tld', 'auth', '替我问');
+      R('auth', 'tld', q.ans || '没有这个名字'); R('tld', 'root', '转回'); R('root', 'local', '转回');
+      ms += RTT.root + 40 + 20; outq = 1;
+    } else {
+      let from = live('NS ' + q.zone) ? 'auth' : live('NS test') ? 'tld' : 'root';
+      if (from === 'root') { R('local', 'root', q.n + '？'); R('root', 'local', '去问 ns.test'); ms += RTT.root; outq++; from = 'tld'; }
+      if (from === 'tld') { R('local', 'tld', q.n + '？'); R('tld', 'local', '去问 ns.' + q.zone); ms += RTT.tld; outq++; }
+      R('local', 'auth', q.n + '？'); R('auth', 'local', q.ans || '没有这个名字'); ms += RTT.auth; outq++;
+    }
+    cache['NS test'] = now + 172800; cache['NS ' + q.zone] = now + 86400;
+    if (q.ans) cache[key] = now + q.ttl;
+    R('local', 'host', q.ans || '没有这个名字（NXDOMAIN）');
+    return {msgs, ms, outq, cached: false};
+  }
+  function draw(){
+    let h = '<defs><marker id="dnA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ter)"/></marker></defs>';
+    if (last) last.msgs.forEach((m, i) => {
+      const a = P[m[0]], b = P[m[1]], off = (i % 2 ? 1 : -1) * (8 + 6 * Math.floor(i / 2) % 18);
+      const mx = (a[0] + b[0]) / 2 + off * 0.6, my = (a[1] + b[1]) / 2 + off;
+      h += '<path d="M' + a[0] + ' ' + a[1] + 'Q' + mx + ' ' + my + ' ' + b[0] + ' ' + b[1] + '" fill="none" stroke="var(--ter)" stroke-width="1.8" marker-end="url(#dnA)" opacity=".85"/>' + '<circle cx="' + mx + '" cy="' + my + '" r="8" fill="var(--ter)"/>' + txt(mx, my + 4, i + 1, {s: 10, c: 'var(--paper)', halo: false, w: true});
+    });
+    Object.entries(P).forEach(([k, p]) => { h += '<rect x="' + (p[0] - 48) + '" y="' + (p[1] - 15) + '" width="96" height="30" rx="6" fill="' + (k === 'local' ? 'var(--main)' : k === 'host' ? 'var(--l2)' : 'var(--card)') + '" stroke="var(--ink-3)"/>' + txt(p[0], p[1] + 5, p[2], {s: 12, w: true, halo: false, c: k === 'local' || k === 'host' ? 'var(--paper)' : 'var(--ink)'}); });
+    const keys = Object.keys(cache).filter(live);
+    h += txt(175, 200, '本地服务器的缓存：', {s: 11, c: 'var(--ink-3)'});
+    keys.slice(0, 6).forEach((k, i) => { h += txt(175, 218 + i * 15, k + '（还剩 ' + Math.round(cache[k] - now) + ' 秒）', {s: 10, mono: true, c: 'var(--ink-2)'}); });
+    if (!keys.length) h += txt(175, 218, '（空）', {s: 10, c: 'var(--ink-3)'});
+    svg.innerHTML = h;
+  }
+  function go(){
+    last = look(); now += 1;
+    kv(kvb, [['消息', last.msgs.length + ' 条'], ['本地服务器往外问', last.outq + ' 次'], ['用时约', last.ms + ' 毫秒']]);
+    say.innerHTML = last.msgs.map((m, i) => (i + 1) + '. ' + P[m[0]][2] + ' → ' + P[m[1]][2] + '：' + m[2]).join('<br>') + '<br>' + (last.cached ? '缓存里就有，一来一回就完了。' : rec ? '递归的问法：每一级都替上一级去问，再把答案一路转回来。根服务器要替全世界跑腿，所以真实的根和顶级服务器只接受迭代查询。' : '');
+    draw();
+  }
+  names.addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (!b) return; cur = +b.dataset.q; $$('[data-q]', names).forEach(x => x.classList.toggle('on', x === b)); });
+  $('[data-x="go"]', fig).addEventListener('click', go);
+  $('[data-x="later"]', fig).addEventListener('click', () => { now += 600; last = null; say.innerHTML = '过了 10 分钟：TTL 300 秒的记录过期了，NS 记录（一两天）还在。'; draw(); });
+  $('[data-x="flush"]', fig).addEventListener('click', () => { cache = {}; last = null; say.innerHTML = '缓存清空了。'; draw(); });
+  rb.addEventListener('click', () => { rec = !rec; rb.classList.toggle('on', rec); rb.textContent = rec ? '换回“迭代”的问法' : '换成“递归”的问法'; });
+  say.innerHTML = '选一个名字，点“查”。'; draw();
+});
+dev('#dnsMsgFig', fig => {
+  const box = $('#dmBytes'), kvb = $('.kv', fig), say = $('.say', fig), inp = $('#dmN'), tr = $('#dmT'), rb = $('[data-x="resp"]', fig);
+  const T = [['A', 1], ['AAAA', 28], ['MX', 15], ['NS', 2]];
+  let t = 0, resp = false;
+  tr.innerHTML = T.map((x, i) => '<button class="btn' + (i ? '' : ' on') + '" data-t="' + i + '">' + x[0] + '</button>').join('');
+  function draw(){
+    const labels = inp.value.trim().replace(/\.$/, '').split('.').filter(Boolean);
+    const B = [], cls = [];
+    const push = (arr, c) => arr.forEach(b => { B.push(b); cls.push(c); });
+    const flags = resp ? 0x8180 : 0x0100, an = resp && t < 2 ? 1 : 0;
+    push([0x00, 0x07], 'id'); push([flags >> 8, flags & 255], 'fl'); push([0, 1, 0, an, 0, 0, 0, 0], 'ct');
+    let bad = '';
+    labels.forEach(l => { const e = Array.from(new TextEncoder().encode(l)); if (e.length > 63) bad = '每个标号最多 63 个字节。'; push([e.length], 'len'); push(e, 'ch'); });
+    push([0], 'len'); push([0, T[t][1], 0, 1], 'qt');
+    if (an) { push([0xc0, 0x0c, 0, T[t][1], 0, 1, 0, 0, 1, 0x2c], 'an'); push(t === 0 ? [0, 4, 10, 0, 0, 10] : [0, 16, 0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10], 'an'); }
+    const st = {id: 'background:var(--paper-2)', fl: 'background:var(--main);color:var(--paper)', ct: 'background:var(--paper-2)', len: 'background:var(--l2);color:var(--paper)', ch: '', qt: 'background:var(--l3);color:var(--paper)', an: 'background:var(--ter);color:var(--paper)'};
+    box.innerHTML = B.map((b, i) => '<span style="' + st[cls[i]] + '">' + (cls[i] === 'ch' && b >= 32 && b < 127 ? String.fromCharCode(b) : b.toString(16).padStart(2, '0')) + '</span>').join('');
+    kv(kvb, [['长度', B.length + ' 字节'], ['标志', '0x' + flags.toString(16).padStart(4, '0') + (resp ? '：QR=1 RD=1 RA=1' : '：RD=1')], ['类型', T[t][0] + ' = ' + T[t][1]]]);
+    say.innerHTML = bad || (resp ? (an ? '回答节里的名字只写了 <code>c0 0c</code> 两个字节：这是“压缩指针”，意思是“和第 12 字节开始的那个名字一样”。后面是类型、类别、TTL（0x12c = 300 秒）、长度和地址。' : '回答节这里省略了。') : '紫红两格是标志；蓝色是每个标号前面的长度，最后一个 00 表示名字结束；字母照原样显示；紫色四格是类型和类别（1 = IN，互联网）。');
+    rb.classList.toggle('on', resp);
+  }
+  tr.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; t = +b.dataset.t; $$('[data-t]', tr).forEach(x => x.classList.toggle('on', x === b)); draw(); });
+  inp.addEventListener('input', draw);
+  rb.addEventListener('click', () => { resp = !resp; draw(); });
+  draw();
+});
+
+/* ---------- 第二十三章 ---------- */
+dev('#urlFig', fig => {
+  const inp = $('#urlIn'), kvb = $('.kv', fig), req = $('#urlReq'), say = $('.say', fig);
+  function draw(){
+    let u;
+    try { u = new URL(inp.value.trim()); } catch (e) { kv(kvb, [['', '这不是一个完整的网址（要有 http:// 或 https:// 开头）']]); req.textContent = ''; say.innerHTML = ''; return; }
+    const proto = u.protocol.replace(':', ''), def = {http: 80, https: 443, ftp: 21}[proto];
+    const port = u.port || def, path = (u.pathname || '/') + u.search;
+    kv(kvb, [['协议', proto], ['主机', u.hostname], ['端口', port + (u.port ? '' : '（没写，用默认的）')], ['路径', u.pathname || '/'], ['查询', u.search || '（没有）'], ['片段', u.hash || '（没有）']]);
+    req.textContent = 'GET ' + path + ' HTTP/1.1\nHost: ' + u.host + '\n';
+    say.innerHTML = '浏览器先用 DNS 把 <code>' + u.hostname + '</code> 换成地址，再连它的 ' + port + ' 号端口' + (proto === 'https' ? '，先做 TLS 握手（第二十六章）' : proto === 'http' ? '（不加密，路上的人能看到这几行字）' : '') + '，然后发上面这几行。' + (u.hash ? ' 注意 <code>' + u.hash + '</code> 没有发出去，它只告诉浏览器滚到页面的哪个位置。' : '');
+  }
+  inp.addEventListener('input', draw);
+  draw();
+});
+dev('#httpFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig);
+  let N = 10, R = 20, P = 5;
+  function draw(){
+    const batches = Math.ceil(N / P);
+    const rows = [
+      ['非持久，串行', Array.from({length: N + 1}, (_, i) => [['H', ''], ['Q', i ? '图 ' + i : 'HTML']]).flat()],
+      ['非持久，' + P + ' 条并行', [['H', ''], ['Q', 'HTML']].concat(Array.from({length: batches}, (_, b) => { const k = Math.min(P, N - b * P); return [['H', '×' + k], ['Q', k + ' 张']]; }).flat())],
+      ['持久，非流水线', [['H', ''], ['Q', 'HTML']].concat(Array.from({length: N}, (_, i) => ['Q', '图 ' + (i + 1)]))],
+      ['持久，流水线', [['H', ''], ['Q', 'HTML'], ['Q', N + ' 张']]]
+    ];
+    const max = rows[0][1].length, X0 = 120, W = 640 - X0 - 10, u = W / max;
+    let h = '';
+    rows.forEach((r, i) => {
+      const y = 18 + i * 50;
+      h += txt(X0 - 8, y + 22, r[0], {a: 'end', s: 11, w: true});
+      r[1].forEach((b, j) => { h += '<rect x="' + (X0 + j * u + 1) + '" y="' + (y + 6) + '" width="' + Math.max(1, u - 2) + '" height="26" rx="3" fill="' + (b[0] === 'H' ? 'var(--l2)' : 'var(--main)') + '"/>' + (u > 26 && b[1] ? txt(X0 + j * u + u / 2, y + 23, b[1], {s: 9, c: 'var(--paper)', halo: false}) : ''); });
+      h += txt(X0 + r[1].length * u + 4, y + 23, r[1].length + ' RTT = ' + r[1].length * R + ' ms', {a: 'start', s: 10, c: 'var(--ink-2)'});
+    });
+    svg.innerHTML = h;
+    say.innerHTML = '非持久串行 2(N+1) = ' + 2 * (N + 1) + ' 个往返；持久非流水线 N+2 = ' + (N + 2) + ' 个；流水线 3 个。往返时间越长，差别越大：' + R + ' ms 时，最快的比最慢的省了 ' + (2 * (N + 1) - 3) * R + ' ms。（这里没算 DNS、传输时间和慢开始。）';
+  }
+  slider('htN', v => v + ' 个', v => { N = v; draw(); });
+  slider('htR', v => v + ' ms', v => { R = v; draw(); });
+  slider('htP', v => v + ' 条', v => { P = v; draw(); });
+});
+
+/* ---------- 第二十四章 ---------- */
+dev('#mailFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig), wb = $('[data-x="web"]', fig), ib = $('[data-x="imap"]', fig);
+  let web = false, imap = false, k = 0;
+  const X = [55, 210, 380, 560];
+  function seg(){
+    return [
+      [0, 1, web ? 'HTTPS' : 'SMTP', web ? 'TCP 443' : 'TCP 587', web ? '小格在浏览器里写信、点“发送”：浏览器把信用 HTTPS 交给网页邮箱的服务器。' : '小格的邮件程序把信用 SMTP 交给自己的邮局 mail.sky.test（提交邮件常用 587 端口）。'],
+      [1, 2, 'SMTP', 'TCP 25', 'mail.sky.test 查 DNS：island.test 的 MX 是 mail.island.test，地址 10.0.0.11。然后用 SMTP 把信送过去，放进 doudou 的信箱。服务器之间永远是 SMTP。'],
+      [2, 3, imap ? 'IMAP' : 'POP3', imap ? 'TCP 143' : 'TCP 110', imap ? '豆子的邮件程序用 IMAP 看信：信留在服务器上，手机和电脑看到的一样。' : '豆子的邮件程序用 POP3 把信取回自己的电脑（主线里取完还 DELE 删掉了服务器上的那份）。']
+    ];
+  }
+  function draw(){
+    const N = ['小格', 'mail.sky.test', 'mail.island.test', '豆子'];
+    let h = '<defs><marker id="mlA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink-2)"/></marker></defs>';
+    X.forEach((x, i) => { h += '<rect x="' + (x - 52) + '" y="70" width="104" height="40" rx="7" fill="' + (i === 0 || i === 3 ? 'var(--l2)' : 'var(--main)') + '"/>' + txt(x, 95, N[i], {s: 12, c: 'var(--paper)', halo: false, w: true}); });
+    h += txt(X[1], 130, '小格的邮局', {s: 10, c: 'var(--ink-3)'}) + txt(X[2], 130, '豆子的邮局', {s: 10, c: 'var(--ink-3)'});
+    seg().slice(0, k).forEach(s => {
+      const x1 = X[s[0]] + 52, x2 = X[s[1]] - 52, dir = s[2] === 'POP3' || s[2] === 'IMAP';
+      h += '<path d="M' + x1 + ' 90L' + (x2 - 4) + ' 90" stroke="var(--ter)" stroke-width="3" marker-end="url(#mlA)"/>' + txt((x1 + x2) / 2, 60, s[2], {s: 13, c: 'var(--ter)', w: true}) + txt((x1 + x2) / 2, 150, s[3], {s: 10, mono: true, c: 'var(--ink-3)'}) + txt((x1 + x2) / 2, 166, dir ? '拉（豆子去取）' : '推（送过去）', {s: 10, c: 'var(--ink-3)'});
+    });
+    if (k >= 2) h += txt(X[2] - 20, 190, '……2 段里：先查 DNS 的 MX 记录', {s: 10, c: 'var(--gold)'});
+    svg.innerHTML = h;
+    say.innerHTML = k ? seg()[k - 1][4] : '点“下一段”。';
+    wb.classList.toggle('on', web); ib.classList.toggle('on', imap);
+  }
+  $('[data-x="step"]', fig).addEventListener('click', () => { k = Math.min(3, k + 1); draw(); });
+  $('[data-x="reset"]', fig).addEventListener('click', () => { k = 0; draw(); });
+  wb.addEventListener('click', () => { web = !web; draw(); });
+  ib.addEventListener('click', () => { imap = !imap; draw(); });
+  draw();
+});
+dev('#b64Fig', fig => {
+  const inp = $('#b64In'), box = $('#b64Box'), kvb = $('.kv', fig), say = $('.say', fig);
+  const AL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  function draw(){
+    const b = Array.from(new TextEncoder().encode(inp.value));
+    let html = '', out = '';
+    for (let i = 0; i < b.length; i += 3) {
+      const g = b.slice(i, i + 3), bits = g.map(x => x.toString(2).padStart(8, '0')).join('').padEnd(Math.ceil(g.length * 8 / 6) * 6, '0');
+      const six = bits.match(/.{6}/g), chars = six.map(s => AL[parseInt(s, 2)]).concat(Array(3 - g.length).fill('='));
+      out += chars.join('');
+      html += '<div style="display:inline-block;margin:4px 10px 4px 0;vertical-align:top;font-family:IBM Plex Mono,monospace;font-size:12px"><div>' + g.map(x => '<span style="background:var(--l2);color:var(--paper);padding:0 3px;margin-right:2px;border-radius:2px">' + x.toString(16).padStart(2, '0') + '</span>').join('') + '</div><div style="color:var(--ink-3)">' + six.join(' ') + '</div><div style="font-size:15px"><b>' + chars.map(c => c === '=' ? '<span style="color:var(--red)">=</span>' : c).join(' ') + '</b></div></div>';
+    }
+    box.innerHTML = html || '<span style="color:var(--ink-3)">（输入点什么）</span>';
+    kv(kvb, [['字节', b.length], ['base64', out || '—'], ['长度', out.length + ' = 4 × ⌈' + b.length + ' / 3⌉']]);
+    say.innerHTML = b.length % 3 ? '最后一组只有 ' + (b.length % 3) + ' 个字节，补 0 凑满 6 位，末尾加 ' + (3 - b.length % 3) + ' 个“=”。' : '字节数正好是 3 的倍数，没有“=”。' + (b.length > inp.value.length ? ' 汉字在 UTF-8 里一个占 3 个字节。' : '');
+  }
+  inp.addEventListener('input', draw);
+  draw();
+});
+
+/* ---------- 第二十五章 ---------- */
+dev('#swarmFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig), lb = $('[data-x="leave"]', fig), runb = $('[data-x="run"]', fig);
+  const NP = 6, K = 16, NAMES = ['小格', '豆子', '阿浪', '小满', '大程', '果果'];
+  let mode = 'rare', leave = false, have, fresh, round, stuck, timer = null, R = rng(25);
+  function reset(){ have = Array.from({length: NP}, () => new Set()); fresh = []; round = 0; stuck = false; R = rng(25); }
+  const cnt = p => have.filter(h => h.has(p)).length;
+  function step(){
+    if (stuck || have.every(h => h.size === K)) return;
+    round++;
+    const got = Array(NP).fill(0), add = Array.from({length: NP}, () => new Set());
+    const ups = [];
+    if (!(leave && round > 4)) ups.push('S', 'S', 'S', 'S');
+    for (let i = 0; i < NP; i++) ups.push(i);
+    ups.sort(() => R() - 0.5);
+    fresh = [];
+    ups.forEach(u => {
+      const src = u === 'S' ? [...Array(K).keys()] : [...have[u]];
+      const cand = [...Array(NP).keys()].filter(j => j !== u && got[j] < 2 && src.some(p => !have[j].has(p) && !add[j].has(p)));
+      if (!cand.length) return;
+      const j = cand[Math.floor(R() * cand.length)];
+      const need = src.filter(p => !have[j].has(p) && !add[j].has(p));
+      const p = mode === 'rare' ? need.reduce((a, b) => (cnt(b) + [...add].filter(s => s.has(b)).length < cnt(a) + [...add].filter(s => s.has(a)).length ? b : a)) : need[Math.floor(R() * need.length)];
+      add[j].add(p); got[j]++; fresh.push([j, p]);
+    });
+    add.forEach((s, j) => s.forEach(p => have[j].add(p)));
+    if (!fresh.length) stuck = true;
+  }
+  function draw(){
+    const X0 = 70, Y0 = 28, c = 30;
+    let h = '';
+    for (let p = 0; p < K; p++) h += txt(X0 + p * c + c / 2, 20, p + 1, {s: 10, c: 'var(--ink-3)'});
+    for (let i = 0; i < NP; i++) {
+      h += txt(X0 - 8, Y0 + i * 28 + 18, NAMES[i], {a: 'end', s: 11, w: true});
+      for (let p = 0; p < K; p++) { const on = have[i].has(p), nw = fresh.some(f => f[0] === i && f[1] === p); h += '<rect x="' + (X0 + p * c + 2) + '" y="' + (Y0 + i * 28) + '" width="' + (c - 4) + '" height="24" rx="3" fill="' + (nw ? 'var(--gold)' : on ? 'var(--ter)' : 'var(--paper-2)') + '" stroke="var(--rule)"/>'; }
+    }
+    const y = Y0 + NP * 28 + 6;
+    h += txt(X0 - 8, y + 14, '几人有', {a: 'end', s: 10, c: 'var(--ink-3)'});
+    for (let p = 0; p < K; p++) { const n = cnt(p); h += txt(X0 + p * c + c / 2, y + 14, n, {s: 11, w: true, c: n ? 'var(--ink)' : 'var(--red)'}); }
+    svg.innerHTML = h;
+    const done = have.filter(x => x.size === K).length;
+    say.innerHTML = '第 ' + round + ' 轮' + (leave && round > 4 ? '（服务器已下线）' : '') + '：' + done + ' 人收齐。黄色是这一轮刚收到的块。' + (stuck ? ' <b style="color:var(--red)">卡住了：' + [...Array(K).keys()].filter(p => !cnt(p)).length + ' 块谁手里都没有，服务器又走了，永远凑不齐。</b>' : done === NP ? ' 全部收齐！' : '');
+    lb.classList.toggle('on', leave);
+  }
+  function stop(){ if (timer) { clearInterval(timer); timer = null; runb.textContent = '一直走'; } }
+  $$('[data-m]', fig).forEach(b => b.addEventListener('click', () => { mode = b.dataset.m; $$('[data-m]', fig).forEach(x => x.classList.toggle('on', x === b)); stop(); reset(); draw(); }));
+  lb.addEventListener('click', () => { leave = !leave; stop(); reset(); draw(); });
+  $('[data-x="step"]', fig).addEventListener('click', () => { step(); draw(); });
+  runb.addEventListener('click', () => { if (timer) return stop(); runb.textContent = '停'; timer = setInterval(() => { step(); draw(); if (stuck || have.every(x => x.size === K)) stop(); }, 450); });
+  $('[data-x="reset"]', fig).addEventListener('click', () => { stop(); reset(); draw(); });
+  reset(); draw();
+});
+dev('#p2pFig', fig => {
+  const svg = $('svg', fig), kvb = $('.kv', fig), say = $('.say', fig);
+  let us = 30, u = 2, d = 20, N = 30;
+  const F = 1000;   // Mb
+  const cs = n => Math.max(n * F / us, F / d), pp = n => Math.max(F / us, F / d, n * F / (us + n * u));
+  function draw(){
+    const xs = Array.from({length: 101}, (_, i) => i), ymax = Math.max(cs(100), 100) * 1.08;
+    plotLines(svg, {n: 101, ymax, xl: '人数 N（0—100）', yl: '秒', series: [{v: xs.map(n => n ? cs(n) : null), c: 'var(--main)', w: 2.6}, {v: xs.map(n => n ? pp(n) : null), c: 'var(--ter)', w: 2.6}], marks: [{x: N, t: 'N = ' + N, c: 'var(--ink-3)'}]});
+    kv(kvb, [['都找服务器要', cs(N).toFixed(0) + ' 秒'], ['大家互相传（下界）', pp(N).toFixed(0) + ' 秒'], ['P2P 的上限 F/u', u ? (F / u).toFixed(0) + ' 秒' : '没有（大家都不上传）']]);
+    say.innerHTML = '紫红线是客户—服务器，一直斜着往上；青色线是 P2P，人一多就趴平了。' + (u === 0 ? ' 现在每个对等方都不上传：P2P 就退化成了客户—服务器。' : '');
+  }
+  slider('ppS', v => v + ' Mbps', v => { us = v; draw(); });
+  slider('ppU', v => v + ' Mbps', v => { u = v; draw(); });
+  slider('ppD', v => v + ' Mbps', v => { d = v; draw(); });
+  slider('ppN', v => v, v => { N = v; draw(); });
+});
+
+/* ---------- 第二十六章 ---------- */
+dev('#paintFig', fig => {
+  const svg = $('svg', fig), say = $('.say', fig), ra = $('#pfA'), rb = $('#pfB');
+  const COL = {红: [220, 40, 40], 蓝: [40, 70, 220], 紫: [140, 40, 170], 绿: [30, 150, 70], 白: [245, 245, 245], 黑: [20, 20, 20]};
+  const PUB = [235, 200, 30];
+  let a = '红', b = '蓝';
+  const mix = (...cs) => cs[0].map((_, k) => Math.round(cs.reduce((s, c) => s + c[k], 0) / cs.length));
+  const css = c => 'rgb(' + c.join(',') + ')';
+  const row = (box, cur, f) => { box.innerHTML = Object.keys(COL).map(n => '<button class="btn' + (n === cur ? ' on' : '') + '" data-c="' + n + '">' + n + '</button>').join(''); box.onclick = e => { const t = e.target.closest('[data-c]'); if (t) f(t.dataset.c); }; };
+  function draw(){
+    row(ra, a, c => { a = c; draw(); }); row(rb, b, c => { b = c; draw(); });
+    ra.insertAdjacentHTML('afterbegin', '<span class="lab" style="margin-right:6px">小格的秘密：</span>'); rb.insertAdjacentHTML('afterbegin', '<span class="lab" style="margin-right:6px">服务器的秘密：</span>');
+    const A = COL[a], B = COL[b], mA = mix(PUB, A), mB = mix(PUB, B), fin = mix(PUB, A, B), eve = mix(PUB, PUB, A, B);
+    const dot = (x, y, c, t, r) => '<circle cx="' + x + '" cy="' + y + '" r="' + (r || 22) + '" fill="' + css(c) + '" stroke="var(--ink-3)"/>' + txt(x, y + (r || 22) + 16, t, {s: 11});
+    let h = txt(90, 18, '小格', {s: 13, w: true}) + txt(550, 18, '服务器', {s: 13, w: true}) + txt(320, 18, '路上（谁都看得见）', {s: 12, c: 'var(--ink-3)'});
+    h += dot(320, 56, PUB, '公开的黄');
+    h += dot(60, 70, A, '秘密 ' + a, 18) + dot(120, 70, mA, '黄 + ' + a, 18) + dot(580, 70, B, '秘密 ' + b, 18) + dot(520, 70, mB, '黄 + ' + b, 18);
+    h += dot(250, 130, mA, '小格寄出的') + dot(390, 130, mB, '服务器寄出的');
+    h += dot(90, 170, fin, '小格调出的', 26) + dot(550, 170, fin, '服务器调出的', 26) + dot(320, 185, eve, '偷看的人能调出的', 18);
+    svg.innerHTML = h;
+    say.innerHTML = '两人都得到“黄 + ' + a + ' + ' + b + '”。偷看的人只有两份混合色，把它们再混一次，得到的是“黄 + 黄 + ' + a + ' + ' + b + '”：黄色多了一份，和两人的颜色不一样，他又没法把黄色“挑出来”。' + (a === b ? ' （两人碰巧选了同一种秘密颜色也没关系，只要别人不知道。）' : '');
+  }
+  draw();
+});
+dev('#certFig', fig => {
+  const sel = $('#cfS'), list = $('.cfList', fig), say = $('.say', fig);
+  const CASES = [
+    ['真的 www.island.test', [1, 1, 1, 1], '四项都过：地址栏出现小锁，后面的数据用商量好的会话密钥加密。'],
+    ['自己签的证书', [0, 1, 1, 1], '签名一路往上验，验不到电脑里装着的任何一个根：浏览器显示“此连接不是私密连接”。'],
+    ['别的网站的证书', [1, 0, 1, 1], '证书是真的，可上面写的是 evil.test：名字对不上。'],
+    ['过期的证书', [1, 1, 0, 1], '证书本来是真的，可是过了有效期。很多网站“突然打不开”就是忘了续期。'],
+    ['偷来的证书', [1, 1, 1, 0], '前三项都过了（证书确实是真的），可对方没有证书里公钥对应的私钥，签不出这次握手：冒充失败。']
+  ];
+  const STEP = ['签名能一路验到电脑里受信任的根证书', '证书上的名字是 www.island.test', '今天在证书的有效期内', '对方用证书里公钥对应的私钥，签了这次握手'];
+  let k = 0;
+  sel.innerHTML = CASES.map((c, i) => '<button class="btn' + (i ? '' : ' on') + '" data-i="' + i + '">' + c[0] + '</button>').join('');
+  function draw(){
+    const r = CASES[k][1], fail = r.indexOf(0);
+    list.innerHTML = STEP.map((s, i) => { const st = fail >= 0 && i > fail ? 'skip' : r[i] ? 'ok' : 'no'; return '<div style="padding:6px 8px;margin:4px 0;border-radius:6px;background:var(--paper-2);' + (st === 'skip' ? 'opacity:.45' : '') + '"><b style="color:' + (st === 'ok' ? 'var(--ter)' : st === 'no' ? 'var(--red)' : 'var(--ink-3)') + '">' + (st === 'ok' ? '✓' : st === 'no' ? '✗' : '—') + '</b> ' + (i + 1) + '. ' + s + '</div>'; }).join('');
+    say.innerHTML = CASES[k][2];
+  }
+  sel.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b) return; k = +b.dataset.i; $$('[data-i]', sel).forEach(x => x.classList.toggle('on', x === b)); draw(); });
+  draw();
+});
+
+/* ---------- 第二十七章 ---------- */
+dev('#gameFig', fig => {
+  const boxA = $('.gmA', fig), boxB = $('.gmB', fig), kvb = $('.kv', fig), say = $('.say', fig), pad = $('.gmPad', fig);
+  const sb = $('[data-x="start"]', fig), pb = $('[data-x="pred"]', fig);
+  const MAP = ['~~~~~~~~~~~~~~~~', '~~....T...::~~~~', '~..T.....#..:~~~', '~....##.....T.~~', '~.T........#..:~', '~...:..T.......~', '~~..##.....T..~~', '~~~.....T....~~~', '~~~~~..::...~~~~', '~~~~~~~~~~~~~~~~'];
+  const DIR = {w: [0, -1], a: [-1, 0], s: [0, 1], d: [1, 0]};
+  let G, lat = [1, 150], pred = false, timer = null, t0 = 0, inq, views, pend, seqN, lastSee;
+  function reset(){
+    G = {grid: MAP.map(r => r.split('')), p: {1: {x: 2, y: 1, f: [1, 0], w: 0, home: [2, 1], last: 0}, 2: {x: 12, y: 6, f: [-1, 0], w: 0, home: [12, 6], last: 0}}, mob: [7, 4], n: 0, log: []};
+    inq = []; views = {1: [], 2: []}; pend = {1: [], 2: []}; seqN = {1: 0, 2: 0}; lastSee = {1: null, 2: null};
+    snap(0);
+  }
+  const free = (g, x, y) => y >= 0 && y < 10 && x >= 0 && x < 16 && '.:'.includes(g[y][x]);
+  function act(pid, k){
+    const p = G.p[pid];
+    if (DIR[k]) { p.f = DIR[k]; const nx = p.x + p.f[0], ny = p.y + p.f[1], o = G.p[3 - pid]; if (free(G.grid, nx, ny) && !(nx === G.mob[0] && ny === G.mob[1]) && !(nx === o.x && ny === o.y)) { p.x = nx; p.y = ny; } }
+    else if (k === 'f') { const tx = p.x + p.f[0], ty = p.y + p.f[1]; if (G.grid[ty] && G.grid[ty][tx] === 'T') { G.grid[ty][tx] = '.'; p.w++; G.log.push((pid === 1 ? '小格' : '豆子') + '砍了一棵树'); } }
+  }
+  function chase(){
+    const goal = new Set([1, 2].map(i => G.p[i].x + ',' + G.p[i].y)), st = G.mob.join(','), prev = {[st]: null}, q = [st];
+    while (q.length) {
+      const c = q.shift();
+      if (goal.has(c)) { let k = c; while (prev[k] && prev[k] !== st) k = prev[k]; return k.split(',').map(Number); }
+      const [x, y] = c.split(',').map(Number);
+      [[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([dx, dy]) => { const k = (x + dx) + ',' + (y + dy); if (!(k in prev) && (free(G.grid, x + dx, y + dy) || goal.has(k))) { prev[k] = c; q.push(k); } });
+    }
+    return G.mob;
+  }
+  function snap(now){
+    const s = {grid: G.grid.map(r => r.join('')), p: JSON.parse(JSON.stringify(G.p)), mob: G.mob.slice(), n: G.n};
+    [1, 2].forEach(pid => views[pid].push({at: now + lat[pid - 1], s}));
+  }
+  function tick(){
+    const now = performance.now() - t0;
+    inq.sort((a, b) => a.at - b.at);
+    while (inq.length && inq[0].at <= now) { const e = inq.shift(); act(e.pid, e.k); G.p[e.pid].last = e.seq; }
+    G.n++;
+    if (G.n % 3 === 0) {
+      G.mob = chase();
+      [1, 2].forEach(pid => { const p = G.p[pid]; if (p.x === G.mob[0] && p.y === G.mob[1]) { const l = Math.ceil(p.w / 2); p.w -= l; p.x = p.home[0]; p.y = p.home[1]; G.mob = [7, 4]; G.log.push('团团抓住了' + (pid === 1 ? '小格' : '豆子') + '，抢走 ' + l + ' 块木头'); } });
+    }
+    snap(now);
+    if (!G.grid.some(r => r.includes('T'))) stop('树全砍完了！');
+  }
+  function press(pid, k){
+    if (!timer) return;
+    const now = performance.now() - t0, seq = ++seqN[pid];
+    inq.push({at: now + lat[pid - 1], pid, k, seq});
+    pend[pid].push({seq, k, t: now});
+  }
+  function viewOf(pid, now){
+    const v = views[pid]; let s = v[0].s;
+    while (v.length > 1 && v[1].at <= now) v.shift();
+    s = v[0].s;
+    const me = Object.assign({}, s.p[pid]);
+    pend[pid] = pend[pid].filter(e => e.seq > me.last);
+    if (pred) pend[pid].forEach(e => { if (DIR[e.k]) { const nx = me.x + DIR[e.k][0], ny = me.y + DIR[e.k][1]; if (free(s.grid, nx, ny)) { me.x = nx; me.y = ny; } } });
+    return {s, me};
+  }
+  function render(box, pid, now){
+    const {s, me} = viewOf(pid, now), o = s.p[3 - pid];
+    isleDraw(box, s.grid.map(r => r.split('')), {mobs: [s.mob]});
+    const cell = (x, y) => box.querySelector('[data-x="' + x + '"][data-y="' + y + '"]');
+    const a = cell(me.x, me.y), b = cell(o.x, o.y);
+    if (b) { b.textContent = pid === 1 ? '豆' : '格'; b.className = 'duck'; }
+    if (a) { a.textContent = pid === 1 ? '格' : '豆'; a.className = 'me'; }
+    const key = me.x + ',' + me.y;
+    if (lastSee[pid] !== key) { lastSee[pid] = key; return true; }
+    return false;
+  }
+  let raf = null, delays = {1: [], 2: []};
+  function loop(){
+    const now = performance.now() - t0;
+    [1, 2].forEach(pid => {
+      const first = pend[pid][0];
+      if (render(pid === 1 ? boxA : boxB, pid, now) && first) delays[pid].push(now - first.t);
+    });
+    const avg = pid => delays[pid].length ? Math.round(delays[pid].slice(-5).reduce((a, b) => a + b, 0) / Math.min(5, delays[pid].length)) + ' 毫秒' : '—';
+    kv(kvb, [['拍', G.n], ['小格的木头', G.p[1].w], ['豆子的木头', G.p[2].w], ['小格按键到看见', avg(1)], ['豆子按键到看见', avg(2)]]);
+    if (timer) raf = requestAnimationFrame(loop);
+  }
+  function start(){
+    if (timer) return;
+    reset(); t0 = performance.now(); delays = {1: [], 2: []};
+    timer = setInterval(tick, 100); sb.textContent = '玩着呢（Esc 停）';
+    say.innerHTML = '服务器每 100 毫秒走一拍。豆子的按键要先走 ' + lat[1] + ' 毫秒到服务器，画面再走 ' + lat[1] + ' 毫秒回来。';
+    raf = requestAnimationFrame(loop);
+  }
+  function stop(msg){ if (timer) { clearInterval(timer); timer = null; } sb.textContent = '开始'; if (msg) say.innerHTML = msg + ' 小格 ' + G.p[1].w + ' 块，豆子 ' + G.p[2].w + ' 块。' + (G.log.length ? '（' + G.log.slice(-3).join('；') + '）' : ''); }
+  const KEYS = {KeyW: [1, 'w'], KeyA: [1, 'a'], KeyS: [1, 's'], KeyD: [1, 'd'], KeyF: [1, 'f'], ArrowUp: [2, 'w'], ArrowLeft: [2, 'a'], ArrowDown: [2, 's'], ArrowRight: [2, 'd'], Enter: [2, 'f']};
+  document.addEventListener('keydown', e => { if (!timer) return; if (e.key === 'Escape') return stop('停了。'); const m = KEYS[e.code]; if (!m || e.target.closest('input,textarea')) return; e.preventDefault(); press(m[0], m[1]); });
+  pad.innerHTML = [[1, '小格'], [2, '豆子']].map(([pid, n]) => '<span style="margin-right:12px"><b>' + n + '</b> ' + [['w', '↑'], ['a', '←'], ['s', '↓'], ['d', '→'], ['f', '砍']].map(([k, t]) => '<button class="btn" data-p="' + pid + '" data-k="' + k + '">' + t + '</button>').join('') + '</span>').join('');
+  pad.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) press(+b.dataset.p, b.dataset.k); });
+  sb.addEventListener('click', start);
+  pb.addEventListener('click', () => { pred = !pred; pb.textContent = '预测：' + (pred ? '开' : '关'); pb.classList.toggle('on', pred); });
+  $('[data-x="reset"]', fig).addEventListener('click', () => { stop(); reset(); render(boxA, 1, 0); render(boxB, 2, 0); say.innerHTML = '点“开始”。'; });
+  slider('gmL', v => v + ' 毫秒（往返 ' + 2 * v + ' 毫秒）', v => { lat[1] = Math.max(1, v); });
+  reset(); render(boxA, 1, 0); render(boxB, 2, 0); say.innerHTML = '点“开始”。两块屏幕都只画“收到的画面”：小格的几乎立刻更新，豆子的要晚一个往返。';
+});
+dev('#journeyFig', fig => {
+  const list = $('.jList', fig), say = $('.say', fig);
+  const LC = {应用: 'var(--main)', 运输: 'var(--l2)', 网络: 'var(--ter)', 链路: 'var(--gold)', 物理: 'var(--l3)'};
+  const S = [
+    ['应用', '浏览器拆开网址：协议 https、主机 www.island.test、端口 443、路径 /。', ['c23']],
+    ['应用', '问 DNS：先查自己的缓存，没有就向本地服务器发查询（UDP 53）；本地服务器从根问到权威，拿到 10.0.0.10。', ['c22', 'c15']],
+    ['网络', '要发一个 TCP 的 SYN。查本机转发表：10.0.0.10 不在自己的网里，交给网关（默认路由）。', ['c9']],
+    ['网络', '网关的 MAC 地址是多少？查 ARP 缓存，没有就广播问一句。', ['c10']],
+    ['链路', 'SYN 装进 IP 分组，IP 分组装进以太网帧（或 Wi-Fi 帧），帧尾带上 CRC。', ['c16', 'c8', 'c3', 'c4']],
+    ['物理', '帧变成线上的电平或空中的电波：编码、调制，受带宽和噪声的上限管着。', ['c1', 'c2']],
+    ['链路', '交换机按目的 MAC 地址把帧送出对的口；Wi-Fi 上大家先听后说、避免撞车。', ['c7', 'c6']],
+    ['网络', '家里的路由器做 NAT：把私有地址和端口换成自己的公网地址和一个新端口。', ['c11']],
+    ['网络', '一路上的路由器拆开旧信封、按最长前缀匹配查表、TTL 减一、套上新信封；这些表是 OSPF 和 BGP 商量出来的。', ['c9', 'c13', 'c14']],
+    ['运输', '服务器回 SYN + ACK，小格回 ACK：连接建立。', ['c16']],
+    ['应用', 'TLS 握手：交换公开数、查证书、算出会话密钥。', ['c26']],
+    ['应用', '加密的 HTTP GET 发过去，服务器回 200 和网页。', ['c23']],
+    ['运输', '网页比较大：TCP 一段一段送，丢了就重传；接收窗口和拥塞窗口管着快慢。', ['c17', 'c18', 'c19']],
+    ['应用', '浏览器在同一条连接上接着取图片，页面画出来了。过一会儿没人用，四次挥手。', ['c23', 'c16']]
+  ];
+  let k = 0;
+  const NAMES = {c1: '第一章', c2: '第二章', c3: '第三章', c4: '第四章', c6: '第六章', c7: '第七章', c8: '第八章', c9: '第九章', c10: '第十章', c11: '第十一章', c13: '第十三章', c14: '第十四章', c15: '第十五章', c16: '第十六章', c17: '第十七章', c18: '第十八章', c19: '第十九章', c22: '第二十二章', c23: '第二十三章', c26: '第二十六章'};
+  function draw(){
+    list.innerHTML = S.map((s, i) => '<div data-i="' + i + '" style="cursor:pointer;display:flex;gap:8px;align-items:flex-start;padding:6px 8px;margin:4px 0;border-radius:6px;background:var(--paper-2);border-left:6px solid ' + LC[s[0]] + ';' + (i < k ? '' : 'opacity:.35') + '"><b style="min-width:2.2em">' + (i + 1) + '</b><span style="flex:1"><b style="color:' + LC[s[0]] + '">' + s[0] + '层</b> ' + (i < k ? s[1] + ' <span style="font-size:13px">' + s[2].map(c => '<a href="' + href(c) + '">' + NAMES[c] + '</a>').join(' ') + '</span>' : '……') + '</span></div>').join('');
+    say.innerHTML = k === S.length ? '十四步，五层都出场了。这一切通常不到一秒。' : '';
+  }
+  list.addEventListener('click', e => { if (e.target.closest('a')) return; const d = e.target.closest('[data-i]'); if (d) { k = Math.max(k, +d.dataset.i + 1); draw(); } });
+  $('[data-x="next"]', fig).addEventListener('click', () => { k = Math.min(S.length, k + 1); draw(); });
+  $('[data-x="all"]', fig).addEventListener('click', () => { k = S.length; draw(); });
+  $('[data-x="reset"]', fig).addEventListener('click', () => { k = 0; draw(); });
+  draw();
 });
 
 /* ===== 书房瘦身（_build/slim.js；build.py 自动插进每一本分部的书，别在各书里复制）=====

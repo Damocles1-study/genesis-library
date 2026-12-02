@@ -1,0 +1,231 @@
+<section class="chap" id="c24">
+  <div class="chead">
+    <div class="big">信</div>
+    <div>
+      <div class="no">卷八 · 第二十四章</div>
+      <h2>电子邮件</h2>
+      <dl><dt>讲什么</dt><dd>为什么要邮件服务器；送信用 SMTP、取信用 POP3 或 IMAP；按 MX 找对方的服务器；信封和信纸；汉字和图片怎样变成 ASCII：MIME 和 base64；网页邮箱；垃圾邮件和防伪</dd><dt>装置</dt><dd>一封信走过的路；base64 一步一步</dd></dl>
+      <div class="crs" data-c="网络"></div>
+      <div class="lvs"><a data-l="1" href="#c24-1">第一层 · 30 分钟</a><a data-l="2" href="#c24-2">第二层 · 50 分钟</a><a data-l="3" href="#c24-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我给豆子发邮件的时候，他的电脑是关着的呀，信去哪儿了？</span></div>
+    <div class="l"><i class="j">舅</i><span>先放在他的“邮局”里。邮局一直开着门，他开机了再去取。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出一封信从小格到豆子经过了谁；说出送信和取信用的是不同的协议。</li>
+      <li><span class="lg lg1">一</span>说出附件为什么要先变成一串字母。</li>
+      <li><span class="lg lg2">二</span>写出 SMTP 的一次对话和应答码；比较 POP3 和 IMAP；判断每一段用的是什么协议（含网页邮箱）。</li>
+      <li><span class="lg lg2">二</span>读懂 MIME 首部；手算 base64 编码和长度。</li>
+      <li><span class="lg lg3">三</span>说出 SPF、DKIM、DMARC 怎样对付冒充的发信人。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c24-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第二十一章（协议）、第二十二章（DNS）</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>每个人都有一个邮局</h3>
+      <p>电子邮件不是小格的电脑直接发给豆子的电脑：豆子的电脑不一定开着。每个人都有一个一直开着的<b>邮件服务器</b>，像他的邮局和信箱。一封信要走三段路：</p>
+      <ol class="plain">
+        <li>小格的邮件程序把信交给<b>小格的邮局</b>（mail.sky.test）。</li>
+        <li>小格的邮局问 DNS：“island.test 的信归谁收？”（查 MX 记录，第二十二章），然后把信<b>送到豆子的邮局</b>（mail.island.test），放进豆子的信箱。</li>
+        <li>豆子开机，他的邮件程序去自己的邮局<b>把信取回来</b>。</li>
+      </ol>
+      <p>前两段是“送”，用 <b>SMTP</b>（简单邮件传送协议）；最后一段是“取”，用 <b>POP3</b> 或 <b>IMAP</b>。SMTP 是一问一答的文字对话，和第二十一章的聊天室很像：</p>
+<pre class="code">服务器：220 mail.island.test 准备好了
+小格的邮局：HELO mail.sky.test
+服务器：250 你好
+小格的邮局：MAIL FROM:&lt;xiaoge@sky.test&gt;      ← 谁寄的
+服务器：250 OK
+小格的邮局：RCPT TO:&lt;doudou@island.test&gt;     ← 寄给谁
+服务器：250 OK
+小格的邮局：DATA
+服务器：354 请写信，单独一行“.”表示写完
+小格的邮局：（信的内容……）.
+服务器：250 收下了
+小格的邮局：QUIT</pre>
+      <p>每说一句，服务器都回一个三位数：2 开头是“好的”，3 开头是“请接着说”，4、5 开头是“出错了”。</p>
+      <h3>信封和信纸</h3>
+      <p><code>MAIL FROM</code> 和 <code>RCPT TO</code> 像<b>信封</b>，是给邮局看的。信的内容里还有自己的 <code>From:</code>、<code>To:</code>、<code>Subject:</code>（主题），像写在<b>信纸</b>抬头上的，是给人看的。两者可以不一样：比如“密送”的人只写在信封上。</p>
+      <h3>附件变成字母</h3>
+      <p>最早的电子邮件只能装英文字母、数字和标点（7 位的 ASCII）。汉字、图片怎么办？把它们的字节每 3 个一组、拆成 4 个小块，每块换成一个字母（A～Z、a～z、0～9、+、/），这叫 <b>base64</b>。代价是变长了三分之一。信的开头再写上“这一段是图片、用 base64 编过”，这套规矩叫 <b>MIME</b>。</p>
+
+      <div class="fig" id="mailFig">
+        <div class="fig-label">装置 · 第二十四章 · 一</div>
+        <h4>一封信走过的路</h4>
+        <p class="how">点“下一段”，跟着信走。换一换：小格用网页邮箱写信、豆子用 IMAP 收信，看哪几段的协议变了。</p>
+        <div class="row"><button class="btn" data-x="web">小格用网页邮箱</button><button class="btn" data-x="imap">豆子用 IMAP</button></div>
+        <div class="row"><button class="btn" data-x="step">下一段</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 200" role="img" aria-label="一封邮件经过的几段路和协议"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>主线：第 24 步</h3>
+      <p>这一步给小镇加了两个邮件服务器。小格写信、mail.sky.test 查 MX 转送、豆子用 POP3 取信，信里有汉字和一张小图：</p>
+<pre class="out">mail.sky.test 问 DNS：island.test 的 MX 是 mail.island.test，它的 A 是 10.0.0.11。mail.sky.test → mail.island.test：
+  mail.island.test：220 mail.island.test 准备好了
+  mail.sky.test：HELO mail.sky.test
+  ……
+（两秒以后）豆子的邮件程序 → mail.island.test，用 POP3 取信：
+  mail.island.test：+OK POP3 准备好了
+  豆子：USER doudou
+  mail.island.test：+OK
+  豆子：PASS dou-123
+  mail.island.test：+OK 你有 1 封信
+  ……
+用 Python 自带的 email 库拆开：主题“明天一起挖矿”；正文“明天下午三点，方格岛见。我带镐子，你带火把。”；附件 duck.png 72 字节，和原图一样吗？True
+  附件变成 base64 以后有 96 个字母：每 3 个字节变 4 个字母，多了三分之一</pre>
+      <p>注意 <code>PASS dou-123</code>：POP3 的密码是明着在网上走的。第二十六章讲怎样把它藏起来。</p>
+      <div class="task" data-id="net-t24a">
+        <div class="th"><b>看一封真信的“信纸”</b></div>
+        <div class="tb"><p>在 Mac 的“邮件”程序里打开任意一封信（广告信就行），点菜单“显示 → 邮件 → 原始来源”。找一找：<code>From:</code>、<code>To:</code>、<code>Subject:</code>、<code>Content-Type:</code>、<code>Content-Transfer-Encoding: base64</code>，还有一串串 <code>Received:</code>：每经过一台邮件服务器，就在最上面加一行。数一数这封信经过了几台服务器。</p></div>
+      </div>
+      <div class="pass" data-id="net-q24a">
+        <div class="qq" data-a="1"><p>为什么要有邮件服务器？</p><ol><li>让信更快</li><li>收信人的电脑不一定开着，信要先放在一直开着的地方</li><li>为了加密</li></ol><p class="ex">像邮局和信箱。</p></div>
+        <div class="qq" data-a="0"><p>把信从小格的邮局送到豆子的邮局，用什么协议？</p><ol><li>SMTP</li><li>POP3</li><li>HTTP</li></ol><p class="ex">“送”都用 SMTP。</p></div>
+        <div class="qq" data-a="2"><p>小格的邮局怎么知道豆子的邮局在哪儿？</p><ol><li>小格告诉它</li><li>广播问一下</li><li>查 DNS 的 MX 记录</li></ol><p class="ex">第二十二章。</p></div>
+        <div class="qq" data-in="4"><p>base64 把每 3 个字节变成几个字母？</p><p class="ex">所以多了三分之一。</p></div>
+        <div class="qq" data-a="1"><p>SMTP 里 <code>RCPT TO</code> 写的是？</p><ol><li>主题</li><li>收信人（写在“信封”上）</li><li>密码</li></ol><p class="ex">MAIL FROM 是寄信人。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c24-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第六章 · 应用层：电子邮件</span><span class="tm">约 50 分钟</span><span class="sum">电子邮件系统的组成；SMTP 的特点、命令和应答码；POP3 和 IMAP；MIME 首部和三种传送编码；base64 的算法和长度；基于万维网的电子邮件。</span></div>
+    <div class="lyb">
+      <h3>组成</h3>
+      <p>三个部分：<b>用户代理</b>（写信读信的程序，如邮件、Outlook）、<b>邮件服务器</b>（发送和接收邮件，同时扮演客户和服务器）、<b>协议</b>（发送用 SMTP，读取用 POP3 或 IMAP）。邮件服务器之间、用户代理到自己的服务器，都用 SMTP <b>推</b>；用户代理从服务器取信用 POP3 或 IMAP <b>拉</b>。</p>
+      <h3>SMTP</h3>
+      <ul class="plain">
+        <li>使用 TCP，服务器端口 <b>25</b>（客户提交邮件现在常用 587，加密提交用 465）。</li>
+        <li>三个阶段：建立连接（220、HELO/EHLO、250）、邮件传送（MAIL FROM、RCPT TO 可以有多个、DATA、354、以单独一行“.”结束、250）、释放连接（QUIT、221）。</li>
+        <li>应答码第一位：2 成功、3 需要更多信息、4 暂时失败（稍后重试）、5 永久失败。</li>
+        <li>只能传 7 位 ASCII，所以才需要 MIME。邮件从发送方服务器<b>直接</b>送到接收方服务器，中间一般不经过别的邮件服务器（但会经过很多路由器）；对方暂时连不上，发送方服务器会把信放在队列里隔一段时间重试。</li>
+        <li>信里的某一行恰好以“.”开头，发送方要再加一个“.”（主线第 24 步的 <code>dot_stuff</code>），接收方去掉。</li>
+      </ul>
+      <h3>POP3 和 IMAP</h3>
+      <div class="tbl"><table class="t">
+        <tr><th></th><th>POP3</th><th>IMAP</th></tr>
+        <tr><td>端口（加密）</td><td>TCP 110（995）</td><td>TCP 143（993）</td></tr>
+        <tr><td>信存在哪儿</td><td>下载到本机，可选“下载后删除”或“下载并保留”</td><td>一直在服务器上，本机只是看</td></tr>
+        <tr><td>文件夹</td><td>不支持服务器上的文件夹</td><td>支持，能在服务器上建文件夹、移信、搜索</td></tr>
+        <tr><td>多台设备</td><td>不方便（下载删除以后别的设备看不到）</td><td>方便，各设备看到的一样</td></tr>
+        <tr><td>状态</td><td>会话之间不保存状态</td><td>保存状态（已读、标记……）</td></tr>
+        <tr><td>命令</td><td>USER、PASS、STAT、LIST、RETR、DELE、QUIT</td><td>LOGIN、SELECT、FETCH、STORE、SEARCH……</td></tr>
+      </table></div>
+      <p><b>网页邮箱</b>：用户用浏览器收发信，浏览器和邮件服务器之间用 <b>HTTP</b>；邮件服务器之间仍然用 SMTP。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>用户甲用浏览器登录网页邮箱，给乙发了一封带附件的信；乙用邮件程序通过 POP3 收信。（1）甲的浏览器到甲的邮件服务器、甲的服务器到乙的服务器、乙的服务器到乙的邮件程序，各用什么协议？运输层都是什么？（2）甲的服务器怎样找到乙的服务器？（3）若乙改用 IMAP，并在手机和电脑上都装了邮件程序，和 POP3 下载后删除相比有什么不同？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）HTTP（或 HTTPS）、SMTP、POP3；运输层都是 TCP。</p>
+          <p>（2）用 DNS 查乙的邮箱域名的 MX 记录得到邮件服务器的名字，再查它的 A（或 AAAA）记录得到地址，然后连它的 25 号端口。</p>
+          <p>（3）IMAP 的信留在服务器上，手机和电脑看到同样的信和同样的已读状态；POP3 下载后删除，先取信的那台设备拿走了信，另一台就看不到了。</p>
+        </div></details>
+      </div>
+      <h3>MIME</h3>
+      <p>MIME 不改 SMTP，只在信的首部加几行：<code>MIME-Version: 1.0</code>、<code>Content-Type</code>（类型/子类型，如 <code>text/plain</code>、<code>image/png</code>、<code>multipart/mixed</code>）、<code>Content-Transfer-Encoding</code>（传送编码）。三种传送编码：<b>7 位 ASCII</b>（不变）、<b>quoted-printable</b>（大部分是 ASCII、少数非 ASCII 字节时用，非 ASCII 字节写成“=”加两位十六进制，“=”本身写成 =3D）、<b>base64</b>（任意二进制）。<code>multipart/mixed</code> 用一个 <code>boundary</code> 字符串把信分成几部分，每部分有自己的首部；主题里的汉字用 <code>=?UTF-8?B?…?=</code> 这种写法。</p>
+      <h3>base64</h3>
+      <ol class="plain">
+        <li>把数据每 3 个字节（24 位）分一组，拆成 4 个 6 位的数（0～63）。</li>
+        <li>按表换成字符：0～25 → A～Z，26～51 → a～z，52～61 → 0～9，62 → +，63 → /。</li>
+        <li>最后一组不足 3 个字节时，用 0 位补足，缺 1 个字节末尾写一个“=”，缺 2 个写“==”。</li>
+        <li>长度：n 个字节编码后是 4 × ⌈n / 3⌉ 个字符；邮件里每 76 个字符还要加一个回车换行。</li>
+      </ol>
+      <div class="fig" id="b64Fig">
+        <div class="fig-label">装置 · 第二十四章 · 二</div>
+        <h4>base64 一步一步</h4>
+        <p class="how">输入几个字（英文或汉字都行），看它的字节、每 6 位一组切开、换成的字母，和末尾补的“=”。</p>
+        <div class="inrow"><input type="text" id="b64In" value="Hi豆" maxlength="12" style="width:10em"></div>
+        <div class="scroll-x" id="b64Box"></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）用 base64 编码 ASCII 字符串 “Cat”。（2）一个 1500 字节的附件，base64 编码后（不计换行）有多少个字符？1501 字节呢？末尾有几个“=”？（3）为什么说 base64 让数据变长了约 33%？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）C a t = 0x43 0x61 0x74 = 01000011 01100001 01110100，每 6 位一组：010000 110110 000101 110100 = 16、54、5、52 → <b>Q、2、F、0</b>，即 “Q2F0”。</p>
+          <p>（2）1500 = 500 × 3，编码后 <b>2000</b> 个字符，没有“=”；1501 字节有 501 组，<b>2004</b> 个字符，最后一组只有 1 个字节，末尾 <b>2 个</b>“=”。</p>
+          <p>（3）每 3 个字节（24 位）变成 4 个字符，每个字符在传输时占 8 位，共 32 位，32 / 24 ≈ 1.33。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：base64 和一次手敲的 SMTP</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% printf 'Cat' | base64
+% printf 'Q2F0' | base64 -D
+% base64 -i ~/Desktop/某张图.png | head -3</pre>
+          <p>macOS 的 <code>base64</code> 解码用大写的 <code>-D</code>（Linux 用 <code>-d</code>）。想手敲 SMTP，可以把主线第 24 步的 <code>smtp_server</code> 照着第 23 步 <code>real_http</code> 的样子改成真的套接字，开在本机的 2525 端口，然后 <code>nc 127.0.0.1 2525</code> 一句一句地说。（不要去连互联网上真的邮件服务器：大多数运营商封了 25 号端口，乱发信也会被当成垃圾邮件。）</p>
+        </div>
+      </div>
+      <div class="os"><b>Windows / Linux</b>Windows 的 PowerShell：<code>[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('Cat'))</code>；Linux：<code>printf Cat | base64</code>，解码 <code>base64 -d</code>。</div>
+      <div class="pass" data-id="net-q24b">
+        <div class="qq" data-in="25"><p>SMTP 服务器的熟知端口是？</p><p class="ex">TCP 25。</p></div>
+        <div class="qq" data-a="1"><p>想在服务器上建文件夹、多台设备同步，用？</p><ol><li>POP3</li><li>IMAP</li><li>SMTP</li></ol><p class="ex">IMAP 的信留在服务器上。</p></div>
+        <div class="qq" data-in="8|8 个"><p>6 个字节用 base64 编码后有几个字符？</p><p class="ex">4 × 2。</p></div>
+        <div class="qq" data-a="0"><p>用网页邮箱发信，浏览器到邮件服务器用？</p><ol><li>HTTP</li><li>SMTP</li><li>POP3</li></ol><p class="ex">服务器之间才用 SMTP。</p></div>
+        <div class="qq" data-a="2"><p>SMTP 应答码 354 表示？</p><ol><li>出错了</li><li>再见</li><li>请开始输入信的内容</li></ol><p class="ex">3 开头：需要更多信息。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c24-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">谁都能在信封上写别人的名字</span><span class="tm">约 15 分钟</span><span class="sum">@ 的来历；SMTP 不检查发信人；垃圾邮件；SPF、DKIM、DMARC；STARTTLS 和端到端加密。</span></div>
+    <div class="lyb">
+      <h3>@</h3>
+      <p>1971 年，汤姆林森（R. Tomlinson）在阿帕网上给不同电脑之间发了第一批邮件，选了键盘上很少用的 @ 来隔开用户名和电脑名。SMTP 的标准 RFC 821 是 1982 年写的，现在是 RFC 5321。</p>
+      <h3>SMTP 不检查你是谁</h3>
+      <p>主线里，<code>MAIL FROM</code> 写什么服务器都收。早年的邮件服务器还替任何人转信（开放中继），于是有了垃圾邮件和冒充银行的钓鱼邮件。后来加了三道检查，都借 DNS 来发布：</p>
+      <ul class="plain">
+        <li><b>SPF</b>：域名在 TXT 记录里列出“只有这些地址的服务器可以替我发信”，收信方看连过来的地址在不在名单里。</li>
+        <li><b>DKIM</b>：发信服务器用私钥给信的首部和内容签名，把公钥放在 DNS 里，收信方验签，证明信在路上没被改、确实出自这个域（第二十六章的签名）。</li>
+        <li><b>DMARC</b>：域名告诉收信方“SPF 和 DKIM 都不过的信该怎么办”（放行、进垃圾箱、拒收），并要求收信方把统计报告发回来。</li>
+      </ul>
+      <h3>加密</h3>
+      <p>服务器之间可以用 <code>STARTTLS</code> 命令把同一条连接升级成加密的，但这只保护“一段一段”的路，信在每台服务器上仍是明文。只有收发两人能读的<b>端到端加密</b>（如 PGP、S/MIME）要用户自己管理密钥，用的人一直不多。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>RFC 5321（SMTP）、5322（信的格式）、1939（POP3）、9051（IMAP4rev2）、2045～2049（MIME）、4648（base64）、7208（SPF）、6376（DKIM）、7489（DMARC）、3207（STARTTLS）。</li>
+          <li>谢希仁《计算机网络》第 6 章；Kurose & Ross 第 2 章。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q24c">
+        <div class="qq" data-a="1"><p>SPF 记录放在哪里？</p><ol><li>信的首部</li><li>发信域名的 DNS TXT 记录</li><li>收信人的电脑</li></ol><p class="ex">列出可以替这个域发信的服务器。</p></div>
+        <div class="qq" data-a="0"><p>DKIM 用什么证明信没被改？</p><ol><li>数字签名，公钥放在 DNS 里</li><li>base64</li><li>MX 记录</li></ol><p class="ex">第二十六章的签名。</p></div>
+        <div class="qq" data-a="2"><p>STARTTLS 保护了什么？</p><ol><li>信在服务器上存着的时候</li><li>从写信人到收信人全程</li><li>两台服务器之间那一段路</li></ol><p class="ex">端到端加密才保护全程。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="24">
+    <div class="mh"><b>主线 · 第 24 步</b><span>邮件</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>SMTP 送信和转发、按 MX 找邮件服务器、POP3 取信、MIME 和 base64</i></p>
+      <p>小格的邮件程序用 SMTP 把信交给自己的服务器 mail.sky.test；它发现收信人不是本地的，就问 DNS“island.test 的 MX 是谁”，再用 SMTP 转送给 mail.island.test。两秒后豆子用 POP3 取信：USER、PASS、STAT、RETR、DELE、QUIT。信里有汉字和一张小图，都先变成 base64；用 Python 自带的 email 库拆开，和原来一模一样。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 net.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>用 <code>python3 -m smtpd</code> 之类的工具不一定还在（新版 Python 已移除），可以用主线的 <code>smtp_server</code> 在本机真的开一个（参照第 23 步的 real_http）；用 <code>nc 127.0.0.1 端口</code> 手敲一封信；写 IMAP 的 <code>SELECT</code> 和 <code>FETCH</code> 两条命令，比较它和 POP3 的区别。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>电子邮件 <span class="en" data-say="email">email</span></b>先寄到对方的邮局，对方再去取。</div>
+    <div data-l="1"><b>简单邮件传送协议 <span class="en" data-say="SMTP">SMTP</span></b>送信的协议。</div>
+    <div data-l="1"><b>附件 <span class="en" data-say="attachment">attachment</span></b>随信带着的文件，先变成 base64。</div>
+    <div data-l="2"><b>邮局协议 <span class="en" data-say="POP3">POP3</span></b>把信取到本机。</div>
+    <div data-l="2"><b>互联网消息访问协议 <span class="en" data-say="IMAP">IMAP</span></b>信留在服务器上，各设备同步。</div>
+    <div data-l="2"><b>多用途互联网邮件扩展 <span class="en" data-say="MIME">MIME</span></b>让邮件能装汉字、图片和多个部分。</div>
+    <div data-l="3"><b>钓鱼邮件 <span class="en" data-say="phishing">phishing</span></b>冒充别人骗你点链接、填密码。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>信先到自己的邮局，邮局查 MX 送到对方的邮局，对方开机再取。送用 SMTP，取用 POP3 或 IMAP。汉字和图片先变成 base64 字母，长了三分之一。</div>
+    <div><i>第二层带走</i>用户代理、邮件服务器、协议；SMTP TCP 25，三阶段，应答码 2/3/4/5；POP3 110 下载，IMAP 143 在服务器；网页邮箱用 HTTP；MIME 三个首部、三种编码；base64 长度 4⌈n/3⌉。</div>
+    <div><i>第三层带走</i>SMTP 不验发信人，于是 SPF、DKIM、DMARC 借 DNS 补上；STARTTLS 只保一段路，端到端加密才保全程。</div>
+  </div>
+</section>

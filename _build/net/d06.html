@@ -1,0 +1,229 @@
+<section class="chap" id="c27" data-vol="尾声">
+  <div class="vol-h">
+    <div class="k">尾声</div>
+    <h2>两个人，一座岛</h2>
+    <p>二十七章，从一根线上的高低电平，到帧、交换机、IP、路由、TCP、套接字，再到名字、网页、邮件、文件和密码。最后用这整张网做一件小事：让小格和豆子在两台电脑上，一起玩方格岛。</p>
+  </div>
+  <div class="chead">
+    <div class="big">回</div>
+    <div>
+      <div class="no">尾声 · 第二十七章</div>
+      <h2>方格岛联机</h2>
+      <dl><dt>讲什么</dt><dd>服务器说了算；按键传过去、画面传回来；延迟是什么感觉；先在自己屏幕上动一下：预测；按下回车以后的全过程；全书地图；408 计算机网络清单；往下读什么</dd><dt>装置</dt><dd>两个人的方格岛；按下回车以后</dd></dl>
+      <div class="crs" data-c="网络"></div>
+      <div class="lvs"><a data-l="1" href="#c27-1">第一层 · 35 分钟</a><a data-l="2" href="#c27-2">第二层 · 40 分钟</a><a data-l="3" href="#c27-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我在我的电脑上走一步，豆子在他的电脑上马上就能看到吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>“马上”要打个折扣：你的按键要先跑到服务器，服务器的画面再跑到豆子那儿。光也要时间。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出联机游戏里服务器和客户各做什么，延迟从哪儿来。</li>
+      <li><span class="lg lg1">一</span>从按下回车到看到网页，一步一步说出经过了哪些层、哪些协议。</li>
+      <li><span class="lg lg2">二</span>对照 408 计算机网络的六块内容，说出每块在本书哪几章；用一套骨架回答“从输入网址到看到页面”。</li>
+      <li><span class="lg lg3">三</span>说出客户端预测、服务器校正和延迟补偿的思路；知道往下读什么。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c27-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第二十一章；《链与树》第十七章（团团的广度优先）</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>服务器说了算</h3>
+      <p>两个人一起玩，地图只能有一份“真的”：要是小格的电脑说树已经砍了，豆子的电脑说还在，就乱套了。所以真的地图放在<b>服务器</b>上：</p>
+      <ul class="plain">
+        <li>小格和豆子的电脑只把<b>按键</b>发给服务器：“往右走”“砍树”。</li>
+        <li>服务器每 100 毫秒走一<b>拍</b>：按收到的按键挪人、砍树，让团团追人，然后把新的画面（谁在哪儿、谁有几块木头、哪棵树没了）发给每个人。</li>
+        <li>每个人的电脑只负责把收到的画面画出来。</li>
+      </ul>
+      <p>按键和画面都很小，用第二十一章那样“一行一条”的协议就够了，跑在 TCP 上。</p>
+      <h3>延迟</h3>
+      <p>小格离服务器很近，单程 1 毫秒；豆子在很远的地方，单程 40 毫秒。豆子按下一个键，要 40 毫秒才到服务器，服务器还要等到下一拍才处理，处理完的画面又要 40 毫秒才回到豆子那儿。所以豆子会觉得自己的角色“慢半拍”。打游戏的人说的“延迟高”“卡”，就是这个。</p>
+      <p>一个办法是<b>先在自己屏幕上动一下</b>（预测）：按了“往右”，自己的电脑先让角色往右走一格，等服务器的画面回来再对一对，不一样就改过来。</p>
+
+      <div class="fig" id="gameFig">
+        <div class="fig-label">装置 · 第二十七章 · 一</div>
+        <h4>两个人的方格岛</h4>
+        <p class="how">点“开始”。小格用 <b>W A S D</b> 走、<b>F</b> 砍树；豆子用<b>方向键</b>走、<b>回车</b>砍树（手机上点下面的按钮）。团团每三拍追一步，抓到谁就抢走一半木头。拖动豆子的延迟，看他自己屏幕上的反应慢了多少；打开“预测”再试试。</p>
+        <label class="lab">豆子到服务器的单程延迟：<b id="gmLO"></b></label><input type="range" id="gmL" min="0" max="400" step="10" value="150">
+        <div class="row"><button class="btn" data-x="start">开始</button><button class="btn" data-x="pred">预测：关</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="twocol" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px">
+          <div><div class="lab" style="text-align:center"><b>小格的屏幕</b>（延迟 1 毫秒）</div><div class="gmA"></div></div>
+          <div><div class="lab" style="text-align:center"><b>豆子的屏幕</b></div><div class="gmB"></div></div>
+        </div>
+        <div class="row gmPad"></div>
+        <div class="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>主线：第 27 步</h3>
+      <p>全书的最后一步：服务器跑一个方格岛，小格和豆子是两个客户。用的是前面写的一切：交换机转发帧，IP 分组，ARP，TCP 的握手、确认、窗口，按行切的协议，团团用广度优先追人：</p>
+<pre class="out">小格到服务器单程约 1 毫秒，豆子约 40 毫秒；服务器每 100 毫秒走一拍。
+  小格第一次按键在 202 毫秒，服务器 203 毫秒收到，小格自己屏幕上看到动了是 301 毫秒（晚了 99 毫秒）
+  豆子第一次按键在 280 毫秒，服务器 320 毫秒收到，豆子自己屏幕上看到动了是 440 毫秒（晚了 160 毫秒）
+服务器上发生的事：
+  第 5 拍：小格 砍了一棵树（3, 2），现在有 1 块木头
+  第 7 拍：豆子 砍了一棵树（12, 3），现在有 1 块木头
+  第 8 拍：小格 砍了一棵树（2, 4），现在有 2 块木头
+  第 13 拍：豆子 砍了一棵树（11, 6），现在有 2 块木头
+  第 27 拍：团团抓住了 豆子！抢走 1 块木头跑回窝里，豆子回到出生点
+……
+最后：小格 2 块木头，豆子 1 块木头。两块屏幕上的画面一样吗？True
+
+要不要在本机开一个真的联机方格岛，用几个终端一起玩？（y/n）</pre>
+      <p>运行第 27 步的完整文件时回答 <code>y</code>，它会在你的 Mac 上开一个真的服务器（127.0.0.1:7777），每个想玩的人开一个终端窗口，输入 <code>nc 127.0.0.1 7777</code>，先打名字，再用 w、a、s、d、f 加回车玩。</p>
+
+      <h3>按下回车以后</h3>
+      <p>全书讲的每一层，在你打开一个网页的那一秒里都出场了一次。下面这个装置把它们串起来，每一步都能点回到讲它的那一章。</p>
+      <div class="fig" id="journeyFig">
+        <div class="fig-label">装置 · 第二十七章 · 二</div>
+        <h4>按下回车以后</h4>
+        <p class="how">小格在浏览器里输入 <code>https://www.island.test/</code>，按下回车。点“下一步”，或者直接点某一步。左边的色条是它属于哪一层。</p>
+        <div class="row"><button class="btn" data-x="next">下一步</button><button class="btn" data-x="all">全部展开</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="jList"></div>
+        <div class="say"></div>
+      </div>
+      <h3>全书地图</h3>
+      <div class="tbl"><table class="t">
+        <tr><th>层</th><th>管什么</th><th>本书</th><th>主线做了什么</th></tr>
+        <tr><td>物理层</td><td>把位变成信号送过去</td><td>第一部第一、二章</td><td>编码、对表、带宽和噪声</td></tr>
+        <tr><td>数据链路层</td><td>一段线上可靠地送一帧</td><td>第一部第三～七章</td><td>组帧、CRC、重发、抢着说话、交换机</td></tr>
+        <tr><td>网络层</td><td>从一张网走到任何一张网</td><td>第二部</td><td>IP、转发、ARP、DHCP、NAT、三种路由协议</td></tr>
+        <tr><td>运输层</td><td>交给对的程序，可靠、不撑爆对方和网</td><td>第三部</td><td>UDP、TCP 的握手、重传、窗口、拥塞控制，聊天室</td></tr>
+        <tr><td>应用层</td><td>两个程序约好怎么说话</td><td>第四部</td><td>DNS、Web、邮件、P2P、玩具 TLS、联机游戏</td></tr>
+      </table></div>
+      <h3>如果只记六句</h3>
+      <ol class="plain">
+        <li>分层：每一层只管一件事，给上一层套一个信封。</li>
+        <li>信号会出错、会撞车：编号、校验、重发是一切可靠的底子。</li>
+        <li>MAC 管一段，IP 管全程；路由器只看前缀，听最具体的那条。</li>
+        <li>TCP 在会丢会乱会堵的路上，用确认、窗口和“丢了就减半”给出一根可靠的管道。</li>
+        <li>应用层就是约好的说法：一行一条、先说长度、带上状态码。</li>
+        <li>网上谁都能偷看偷改：加密、校验、证书三样都要有。</li>
+      </ol>
+      <div class="task" data-id="net-t27a">
+        <div class="th"><b>和家人联机一次</b></div>
+        <div class="tb"><p>请大人帮忙运行主线第 27 步的完整文件，回答 <code>y</code>。你和家人在同一台 Mac 上各开一个终端窗口（或者家人用另一台电脑：把 127.0.0.1 换成这台 Mac 的地址，可能要在防火墙弹窗里点“允许”），都输入 <code>nc 127.0.0.1 7777</code>，比一比谁砍的树多。玩完在运行服务器的窗口按 control + C。</p></div>
+      </div>
+      <div class="pass" data-id="net-q27a">
+        <div class="qq" data-a="1"><p>联机游戏里，“真的”地图放在哪儿？</p><ol><li>每个人的电脑上各一份，谁的对听谁的</li><li>服务器上，客户只发按键、只画收到的画面</li><li>DNS 服务器上</li></ol><p class="ex">服务器说了算。</p></div>
+        <div class="qq" data-a="0"><p>离服务器越远，按键以后看到自己动的时间？</p><ol><li>越长</li><li>越短</li><li>一样</li></ol><p class="ex">按键过去、画面回来，至少一个往返。</p></div>
+        <div class="qq" data-a="2"><p>“预测”是什么意思？</p><ol><li>猜对手下一步</li><li>提前下载地图</li><li>按键后先在自己屏幕上动，等服务器的画面回来再改正</li></ol><p class="ex">让自己的操作感觉没有延迟。</p></div>
+        <div class="qq" data-a="1"><p>打开网页时，最先发出去的网络消息通常是？</p><ol><li>TCP 的 SYN</li><li>DNS 查询</li><li>HTTP 的 GET</li></ol><p class="ex">先要把名字换成地址。</p></div>
+        <div class="qq" data-a="0"><p>MAC 地址和 IP 地址，哪个在一路上每一段都会换？</p><ol><li>MAC 地址</li><li>IP 地址</li><li>都不换</li></ol><p class="ex">第二部封面的装置。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c27-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">408 计算机网络六块内容的总复习</span><span class="tm">约 40 分钟</span><span class="sum">408 计算机网络清单和本书章节对照；大题常见的组合；“从输入网址到看到页面”的答题骨架；把主线变成自己的项目。</span></div>
+    <div class="lyb">
+      <h3>408 计算机网络清单</h3>
+      <div class="tbl"><table class="t">
+        <tr><th>块</th><th>要点</th><th>本书</th></tr>
+        <tr><td>体系结构</td><td>分层、协议、服务、接口；OSI 与 TCP/IP；四种时延、时延带宽积、利用率；电路、报文、分组交换</td><td>第零章；《地基》第三十章</td></tr>
+        <tr><td>物理层</td><td>码元、波特、比特率；奈奎斯特和香农；编码与调制；介质、中继器、集线器</td><td>第一、二章</td></tr>
+        <tr><td>数据链路层</td><td>组帧、透明传输；CRC、海明码思路；停等、回退 N、选择重传与窗口；信道划分、ALOHA、CSMA/CD、CSMA/CA、令牌；以太网帧、MAC、交换机自学习、VLAN、生成树、PPP、802.11</td><td>第三～七章</td></tr>
+        <tr><td>网络层</td><td>IPv4 首部、分片；CIDR、子网划分、聚合、最长前缀匹配；ARP、DHCP、ICMP；NAT；IPv6；RIP、OSPF、BGP；组播、IGMP；路由器结构</td><td>第八～十四章</td></tr>
+        <tr><td>传输层</td><td>端口、复用分用；UDP 首部和校验和；TCP 首部、三次握手四次挥手、状态；可靠传输、RTO；流量控制；拥塞控制</td><td>第十五～十九章</td></tr>
+        <tr><td>应用层</td><td>客户—服务器和 P2P；DNS；FTP；电子邮件（SMTP、POP3、IMAP、MIME）；WWW 和 HTTP</td><td>第二十二～二十五章；安全见第二十六章</td></tr>
+      </table></div>
+      <h3>大题常见的组合</h3>
+      <ul class="plain">
+        <li><b>子网 + 转发表 + 分组</b>：给出拓扑和地址块，划子网、写路由器的转发表（含聚合和默认路由），再判断某个分组从哪个接口出去，TTL、源目的地址和 MAC 地址各是什么（第九、十章）。</li>
+        <li><b>以太网帧 + IP 分组 + TCP 报文段的十六进制</b>：从一串字节里依次读出 MAC、类型、IP 首部各字段、TCP 端口和序号，判断是握手的哪一步（第七、八、十六章）。</li>
+        <li><b>TCP 时间线</b>：给出 RTT、MSS、窗口、ssthresh，一轮一轮写 cwnd，算传完一个文件要多久，或计算吞吐量和利用率（第十七～十九章）。</li>
+        <li><b>访问网页的全过程</b>：DNS 查询报文个数、HTTP 持久与非持久的 RTT 数、加上 TCP 握手和传输时间算总时间（第二十二、二十三章）。</li>
+        <li><b>信道利用率和最短帧长</b>：停等和滑动窗口的利用率，CSMA/CD 的争用期（第五、六章）。</li>
+      </ul>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>从在浏览器输入网址到看到页面，讲得越完整越好。</p>
+        <details><summary>看答题骨架</summary><div>
+          <p><b>应用层准备</b>：解析 URL；查浏览器、系统缓存和 hosts；向本地 DNS 服务器发递归查询（UDP 53），本地服务器迭代地问根、顶级、权威，缓存结果。</p>
+          <p><b>建立连接</b>：向服务器的 443 端口三次握手；TLS 1.3 握手，验证证书链、名字、有效期和 CertificateVerify，协商会话密钥。</p>
+          <p><b>一路向下</b>：TCP 报文段装进 IP 分组（源地址是本机私有地址），查本机转发表发现目的不在本网，用 ARP 得到网关的 MAC，装进以太网帧（或 802.11 帧）发出；交换机按 MAC 转发；家用路由器做 NAT 换源地址和端口；沿途路由器按最长前缀匹配转发、TTL 减一、换链路层首部；路由表由 OSPF（自治系统内）和 BGP（之间）维护。</p>
+          <p><b>请求与响应</b>：发送加密的 HTTP GET（含 Host、Cookie），服务器回 200 和 HTML；TCP 用确认和重传保证可靠，用接收窗口和拥塞窗口控制速度。</p>
+          <p><b>渲染与收尾</b>：解析 HTML，在持久连接（或 HTTP/2 多路复用）上取 CSS、脚本、图片，可能命中缓存得到 304；空闲后四次挥手。每一步都可以按面试官的追问展开到对应那一章。</p>
+        </div></details>
+      </div>
+      <h3>把主线变成自己的项目</h3>
+      <ul class="plain">
+        <li>把 <code>net.py</code> 拆成模块（物理、链路、网络、运输、应用），每一层写单元测试；用 git 一步一步提交。</li>
+        <li>给模拟器加一个“抓包器”：把每一帧写成 pcap 格式的文件，用 Wireshark 打开（真实格式的以太网、IP、TCP 首部本书都已经按字节拼好了）。</li>
+        <li>把第 20、21、23、27 步的真套接字版本连起来：同一台服务器同时开聊天、网页和方格岛，用第二十章的多路复用。</li>
+        <li>用 C 重写第三部的 TCP 发送端（窗口、计时器、拥塞控制），在 Linux 虚拟机里用 <code>tc netem</code> 制造丢包和延迟来测试。</li>
+      </ul>
+      <div class="pass" data-id="net-q27b">
+        <div class="qq" data-a="2"><p>“码元、波特、奈奎斯特”属于 408 计算机网络的哪一块？</p><ol><li>数据链路层</li><li>网络层</li><li>物理层</li></ol><p class="ex">第一、二章。</p></div>
+        <div class="qq" data-a="0"><p>沿途路由器转发分组时，会改动的是？</p><ol><li>TTL、首部校验和和链路层首部</li><li>源 IP 地址和目的 IP 地址</li><li>TCP 序号</li></ol><p class="ex">NAT 例外，它还改地址和端口。</p></div>
+        <div class="qq" data-a="1"><p>自治系统之间交换路由信息用？</p><ol><li>OSPF</li><li>BGP</li><li>RIP</li></ol><p class="ex">第十四章。</p></div>
+        <div class="qq" data-a="1"><p>CSMA/CD 的最短帧长取决于？</p><ol><li>MSS</li><li>争用期（往返传播时延）和数据率</li><li>TTL</li></ol><p class="ex">第六章。</p></div>
+        <div class="qq" data-a="2"><p>访问网页前的 DNS 查询，主机到本地服务器一般用？</p><ol><li>迭代查询、TCP</li><li>递归查询、TCP</li><li>递归查询、UDP</li></ol><p class="ex">第二十二章。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c27-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">游戏的网络代码，和往下读什么</span><span class="tm">约 15 分钟</span><span class="sum">客户端预测与服务器校正；插值；延迟补偿；回滚；往下读的书和课程；系列的下一本。</span></div>
+    <div class="lyb">
+      <h3>游戏怎样藏起延迟</h3>
+      <ul class="plain">
+        <li><b>客户端预测和服务器校正</b>：每个按键编一个号。客户按下就先在本地执行；服务器的画面里带上“我已经处理到你的第几个按键”，客户拿到后从服务器的位置出发，把还没被处理的按键重放一遍。这一章装置里的“预测”就是这样做的。</li>
+        <li><b>插值</b>：别人的角色只能等服务器告诉你，画面一跳一跳；客户故意把别人画在“稍早一点”的位置，在两次画面之间平滑地过渡。</li>
+        <li><b>延迟补偿</b>：射击游戏里，你瞄准的是你屏幕上看到的（已经是过去的）对手。服务器收到“开枪”时，把世界倒回你看到的那一刻来判定打没打中。一些游戏公司公开写过他们的做法。</li>
+        <li><b>回滚</b>：格斗游戏常用：两边都只发按键，先猜对方没按，对方的按键迟到了，就把这几帧倒回去用正确的输入重算。</li>
+      </ul>
+      <p>它们都用 UDP 发位置这种“新的比旧的有用”的数据（丢了就丢了，下一拍会有新的），只对重要的事件自己加确认和重发：和第十五、十七章讲的取舍一模一样。</p>
+      <h3>往下读</h3>
+      <ul class="plain">
+        <li>J. F. Kurose, K. W. Ross,《计算机网络：自顶向下方法》：和本书顺序相反，从应用层往下讲，适合再读一遍。</li>
+        <li>L. Peterson, B. Davie,《计算机网络：系统方法》：作者把新版免费放在网上，偏重“为什么这样设计”。</li>
+        <li>W. R. Stevens,《TCP/IP 详解 卷 1》和《UNIX 网络编程 卷 1》：抓包和套接字编程的经典。</li>
+        <li>斯坦福大学的 CS144 课程：一步一步用 C++ 实现一个能和真实网络通信的 TCP，和本书第三部的主线是同一个思路。</li>
+        <li>Wireshark：把你自己 Mac 上的一次网页访问抓下来，从以太网首部一直读到 TLS 记录。</li>
+      </ul>
+      <p>“一层一层”系列的下一本是《算筹》，讲计算机里的数学：本书里的 CRC 是多项式除法，路由是图上的最短路，拥塞控制的公平性是一个动力系统，香农的公式和密码学都要用到概率和数论。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>G. Gambetta,“Fast-Paced Multiplayer”系列文章（客户端预测、服务器校正、插值、延迟补偿的图解）；Valve 开发者文档中关于源引擎多人游戏网络和延迟补偿的公开说明。</li>
+          <li>考研 408 部分对照全国硕士研究生招生考试计算机学科专业基础考试大纲（公开发布）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q27c">
+        <div class="qq" data-a="1"><p>服务器校正时，客户拿到服务器的画面后要做什么？</p><ol><li>直接扔掉本地的预测</li><li>从服务器的位置出发，重放还没被处理的按键</li><li>请服务器再发一遍</li></ol><p class="ex">按键编号，服务器告诉你处理到第几个。</p></div>
+        <div class="qq" data-a="0"><p>为什么游戏发位置常用 UDP？</p><ol><li>新的比旧的有用，丢了不必重发</li><li>UDP 更安全</li><li>TCP 不能发数字</li></ol><p class="ex">TCP 会为了一个旧包让后面的都等着。</p></div>
+        <div class="qq" data-a="2"><p>延迟补偿让服务器判定命中时？</p><ol><li>多等一会儿</li><li>只看服务器现在的画面</li><li>把世界倒回到射击者当时看到的那一刻</li></ol><p class="ex">你瞄准的本来就是过去的对手。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="27">
+    <div class="mh"><b>主线 · 第 27 步</b><span>方格岛联机</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>服务器说了算的游戏、按拍广播、延迟</i></p>
+      <p>服务器手里是唯一的真相：地图、两个人的位置和木头、团团。客户只发按键，服务器每 100 毫秒走一拍，把新局面发给每个人；团团用广度优先追人。小格离服务器 1 毫秒，按键后 99 毫秒看到自己动；豆子离 40 毫秒，要 160 毫秒。最后问你要不要在本机开一个真的：几个人各开一个终端，用 nc 连上来，w a s d 走、f 砍树。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>给客户加上“预测”：按下键先在自己屏幕上动，等服务器的回答再改正；把服务器换成真的 TCP 加 TLS（第 26 步）；改成用 UDP 发位置（丢了就丢了，下一拍会有新的），按键仍用 TCP，比较两种的手感。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>服务器说了算 <span class="en" data-say="authoritative server">authoritative server</span></b>真的局面只在服务器上。</div>
+    <div data-l="1"><b>拍 <span class="en" data-say="tick">tick</span></b>服务器每隔一段时间走一步。</div>
+    <div data-l="1"><b>延迟 <span class="en" data-say="latency">latency</span></b>按下去到看到结果要等多久。</div>
+    <div data-l="1"><b>预测 <span class="en" data-say="client-side prediction">prediction</span></b>先在自己屏幕上动，再听服务器的。</div>
+    <div data-l="2"><b>校正 <span class="en" data-say="reconciliation">reconciliation</span></b>从服务器的状态出发，重放没处理的输入。</div>
+    <div data-l="3"><b>回滚 <span class="en" data-say="rollback">rollback</span></b>对方的输入迟到了，就倒回去重算几帧。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>联机游戏里服务器说了算，客户只发按键、只画画面；离得远，按键和画面都要多走一会儿，所以有延迟；先在自己屏幕上动一下能藏起它。打开一个网页，全书的每一层都出场了一次。</div>
+    <div><i>第二层带走</i>408 计算机网络六块：体系结构、物理、链路、网络、传输、应用；大题爱考子网加转发、十六进制首部、TCP 时间线和访问网页的总时间；“输入网址”按五段答。</div>
+    <div><i>第三层带走</i>预测、校正、插值、延迟补偿、回滚；位置用 UDP、事件自己确认；往下读 Kurose、Peterson、Stevens，做 CS144，抓一次自己的包。</div>
+  </div>
+</section>

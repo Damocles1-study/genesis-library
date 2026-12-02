@@ -1,0 +1,231 @@
+<section class="chap" id="c26">
+  <div class="chead">
+    <div class="big">密</div>
+    <div>
+      <div class="no">卷八 · 第二十六章</div>
+      <h2>安全</h2>
+      <dl><dt>讲什么</dt><dd>路上有人偷看、偷改、冒充；三个愿望：看不懂、改不了、冒充不了；对称密钥；怎样交换钥匙：迪菲—赫尔曼；公钥和签名；散列；证书和认证机构；TLS 握手；防火墙和 VPN</dd><dt>装置</dt><dd>混颜料换秘密；查一张证书</dd></dl>
+      <div class="crs" data-c="网络"></div>
+      <div class="lvs"><a data-l="1" href="#c26-1">第一层 · 35 分钟</a><a data-l="2" href="#c26-2">第二层 · 60 分钟</a><a data-l="3" href="#c26-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>第二十四章豆子的密码在网上明着走！谁都能看见吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>路上每一台路由器都能看见。所以要给消息上锁。难的是：钥匙怎么交给对方，而且不能让路上的人也拿到。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出网上的三种危险和对应的三个愿望；用“混颜料”讲清两个人怎样在大家眼皮底下商量出一个秘密。</li>
+      <li><span class="lg lg1">一</span>说出浏览器地址栏的锁和证书是什么意思。</li>
+      <li><span class="lg lg2">二</span>区分对称和公钥密码；说清“加密用谁的公钥、签名用谁的私钥”；算密钥个数。</li>
+      <li><span class="lg lg2">二</span>说出散列、报文鉴别码、数字签名、证书的作用；画出 TLS 1.3 握手；说出防火墙的几种类型和 IPsec 的两种模式。</li>
+      <li><span class="lg lg3">三</span>说出前向安全、证书透明和抗量子密码要解决的问题。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c26-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第二十三、二十四章</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>三种危险，三个愿望</h3>
+      <p>小格的消息要经过很多台不认识的路由器。路上的人可能：</p>
+      <ul class="plain">
+        <li><b>偷看</b>：看到豆子的密码。→ 愿望一：<b>看不懂</b>（保密）。</li>
+        <li><b>偷改</b>：把“下午三点”改成“下午四点”。→ 愿望二：<b>改了会被发现</b>（完整）。</li>
+        <li><b>冒充</b>：假装自己是 www.island.test。→ 愿望三：<b>能确认对方是谁</b>（鉴别）。</li>
+      </ul>
+      <h3>上锁：一把钥匙</h3>
+      <p>最简单的锁是：两个人有同一把钥匙，用它把消息变成乱码（<b>加密</b>），对方用同一把钥匙变回来（<b>解密</b>）。这叫<b>对称密钥</b>。古罗马的“凯撒密码”就是一种：每个字母往后挪三位。今天的对称密码（比如 AES）快、结实，大多数数据都是用它加密的。</p>
+      <p>麻烦在于钥匙本身：小格和服务器从没见过面，钥匙怎么交过去？在网上直接发，路上的人也拿到了。</p>
+      <h3>混颜料：在大家眼皮底下商量出一个秘密</h3>
+      <p>1976 年，迪菲（W. Diffie）和赫尔曼（M. Hellman）想出一个办法。用颜料打比方：</p>
+      <ol class="plain">
+        <li>两人先约好一种大家都知道的颜色，比如黄色。</li>
+        <li>小格偷偷选一种自己的颜色（红），和黄色混在一起，把混好的橙色寄出去；服务器也偷偷选一种（蓝），和黄色混成绿色寄出去。</li>
+        <li>小格在收到的绿色里加上自己的红；服务器在收到的橙色里加上自己的蓝。两人得到的都是“黄 + 红 + 蓝”，一模一样！</li>
+      </ol>
+      <p>路上的人看到了黄、橙、绿，可混好的颜料分不开，他拿不到红和蓝，也就调不出最后那种颜色。真正的做法用的不是颜料，而是一种“正着算很容易、倒着算极难”的大数运算（第二层）。</p>
+
+      <div class="fig" id="paintFig">
+        <div class="fig-label">装置 · 第二十六章 · 一</div>
+        <h4>混颜料换秘密</h4>
+        <p class="how">给小格和服务器各选一种秘密颜色。看路上走过的颜色（偷看的人也能看到），和两人最后调出来的颜色。再看偷看的人能调出什么。</p>
+        <div class="row" id="pnA"></div>
+        <div class="row" id="pnB"></div>
+        <div class="scroll-x"><svg class="cv" viewBox="0 0 640 220" role="img" aria-label="两人混颜料得到同一种颜色"></svg></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>证书：网站的身份证</h3>
+      <p>混颜料有个漏洞：要是坏人站在中间，和小格混一次、和服务器混一次（<b>中间人</b>），两边都以为在和对方说话。所以还要确认“和我混颜料的真是 www.island.test”。办法是<b>证书</b>：像一张身份证，上面写着网站的名字和它的公钥（一把“谁都能用来验证、只有它自己能签名”的锁，第二层），由大家都信任的<b>认证机构</b>盖章（签名）。你的电脑里预先装着这些认证机构的“印章样本”。网站在握手时出示证书，并当场签一次名，证明证书是它自己的。浏览器地址栏的小锁，意思就是“证书查过了，后面的话都加了密”。</p>
+
+      <h3>主线：第 26 步</h3>
+      <p>这一步写了一个“玩具”TLS（数字很小，只为看懂道理）：先混颜料商量密钥，服务器出示证书并签名，之后的请求和回答都加密、附上校验码：</p>
+<pre class="out">小格连 www.island.test 的 443 号端口（玩具 TLS）：
+  小格查证书：证书没问题
+  小格：对方用证书里的公钥签了这次握手，确实是 www.island.test
+  小格解开回答，第一行：HTTP/1.1 200 OK
+  路上偷看的人看到的：
+    小格 发出 密文 89 字节：68 2f c1 ba d4 fd 26 e0 75 d0 4b ea a4 fb b4 ce 8a d1 5f 06 9a 62 5e 23 …
+  线上有没有出现明文的 “GET”？ False
+路上有人把小格的密文改了一位：
+  服务器：校验码对不上，这条记录在路上被改过！断开连接
+DNS 被人骗了，小格以为 10.0.0.66 就是 www.island.test（中间人）：
+  坏人自己当认证机构，给自己签了一张 www.island.test 的证书：小格查证书：证书上的签名对不上：不是装在我电脑里的那个认证机构签的
+  坏人有一张真的证书，可那是发给 evil.test 的：小格查证书：证书是发给 evil.test 的，不是 www.island.test
+  坏人抄来了 www.island.test 的真证书，可是没有它的私钥：小格：证书是真的，可是对方签不出这次握手——它没有这张证书的私钥，是冒充的！</pre>
+      <div class="task" data-id="net-t26a">
+        <div class="th"><b>看一张真的证书</b></div>
+        <div class="tb"><p>用 Safari 打开 <code>https://www.apple.com</code>，点地址栏左边的小锁（或“显示证书”）。找一找：证书发给谁（名字）、谁签发的（认证机构）、有效期到哪天。点开上面一层一层的证书，一直到最上面的“根”。再打开“钥匙串访问”程序，在“系统根证书”里找到同一个根。</p></div>
+      </div>
+      <div class="pass" data-id="net-q26a">
+        <div class="qq" data-a="1"><p>把消息变成乱码，满足的是哪个愿望？</p><ol><li>改了会被发现</li><li>看不懂（保密）</li><li>能确认对方是谁</li></ol><p class="ex">另外两个靠校验码和证书。</p></div>
+        <div class="qq" data-a="0"><p>对称密钥最大的麻烦是？</p><ol><li>钥匙怎样交给从没见过的对方</li><li>太慢</li><li>不能加密汉字</li></ol><p class="ex">迪菲—赫尔曼就是为它想出来的。</p></div>
+        <div class="qq" data-a="2"><p>混颜料时，路上的人看到了黄、橙、绿，为什么调不出最后的颜色？</p><ol><li>他没有颜料</li><li>颜色太多</li><li>混好的颜料分不开，他拿不到两人的秘密颜色</li></ol><p class="ex">真实的版本靠“倒着算极难”。</p></div>
+        <div class="qq" data-a="1"><p>证书是谁盖的章？</p><ol><li>网站自己</li><li>大家都信任的认证机构</li><li>DNS 服务器</li></ol><p class="ex">自己给自己盖章的浏览器不认。</p></div>
+        <div class="qq" data-a="0"><p>浏览器地址栏的小锁说明了什么？</p><ol><li>证书查过了，后面的话都加了密</li><li>这个网站没有坏内容</li><li>网速很快</li></ol><p class="ex">锁只说明连接安全，不说明网站本身可信。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c26-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 408 第六章应用层与各层安全的常见考点；面试常问的 HTTPS</span><span class="tm">约 60 分钟</span><span class="sum">被动攻击和主动攻击；对称密码和公钥密码；迪菲—赫尔曼；散列和报文鉴别码；数字签名；证书和认证链；TLS 1.3 握手；HTTPS；IPsec；防火墙。</span></div>
+    <div class="lyb">
+      <h3>攻击的种类</h3>
+      <p><b>被动攻击</b>：截获（窃听），只看不改，难以发现，靠加密防。<b>主动攻击</b>：篡改、伪造（冒充）、重放（把截下的旧报文再发一遍）、拒绝服务、恶意程序，靠鉴别、序号或时间戳、访问控制防。安全通信要的性质：机密性、完整性、端点鉴别（确认对方身份）、不可否认（发送方不能抵赖），以及可用性。</p>
+      <h3>两类密码</h3>
+      <div class="tbl"><table class="t">
+        <tr><th></th><th>对称密码</th><th>公钥密码</th></tr>
+        <tr><td>钥匙</td><td>加密和解密用同一把密钥 K</td><td>每人一对：公钥 PK（公开）、私钥 SK（自己保管）</td></tr>
+        <tr><td>例子</td><td>DES（56 位密钥，已不安全）、3DES、AES</td><td>RSA、椭圆曲线</td></tr>
+        <tr><td>速度</td><td>快</td><td>慢得多（几百到上千倍）</td></tr>
+        <tr><td>n 个人两两通信要</td><td>n(n − 1) / 2 把密钥</td><td>n 对密钥</td></tr>
+        <tr><td>用途</td><td>加密大量数据</td><td>交换对称密钥、数字签名</td></tr>
+      </table></div>
+      <p>实际系统都是混合的：用公钥的办法（或迪菲—赫尔曼）商量出一把临时的对称<b>会话密钥</b>，再用它加密数据。</p>
+      <h3>迪菲—赫尔曼</h3>
+      <p>公开一个大质数 p 和底数 g。小格选秘密 a，发 A = g<sup>a</sup> mod p；服务器选秘密 b，发 B = g<sup>b</sup> mod p。小格算 B<sup>a</sup>，服务器算 A<sup>b</sup>，都等于 g<sup>ab</sup> mod p。窃听者知道 p、g、A、B，要求出 a 就得解“离散对数”，p 足够大时（2048 位以上，或用椭圆曲线）算不出来。它本身不防中间人，要配合签名或证书。</p>
+      <h3>散列、鉴别码、签名</h3>
+      <ul class="plain">
+        <li><b>散列函数</b>（报文摘要）H：任意长的输入 → 固定长的输出（SHA-256 是 256 位）；改一位输出就全变；很难找到两个输入有同样的输出。MD5 和 SHA-1 已被找到碰撞，不再用于安全场合。</li>
+        <li><b>报文鉴别码</b>（MAC）：双方共享密钥 s，发送 m 和 H(m + s)（实际用 HMAC 的构造）。没有 s 的人改了 m 算不出对的码。它证明完整性和“出自知道 s 的人”，但不能向第三方证明是谁发的。</li>
+        <li><b>数字签名</b>：发送方用<b>自己的私钥</b>对 H(m) 签名，任何人用<b>他的公钥</b>验证。它证明完整性、发送方身份，而且发送方不能抵赖。</li>
+      </ul>
+      <div class="pit"><h5>加密用对方的公钥，签名用自己的私钥</h5><p>要让只有 B 能看：用 <b>B 的公钥</b>加密，B 用自己的私钥解密。要证明是 A 发的：A 用 <b>A 的私钥</b>签名，任何人用 A 的公钥验证。题目里常把这两件事组合起来，别把四把钥匙用混了。</p></div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>A 要给 B 发一份很长的文件 M，要求：只有 B 能读；B 能确认文件是 A 发的、没被改过。A 有自己的密钥对 (PK<sub>A</sub>, SK<sub>A</sub>)，并且有 B 的公钥 PK<sub>B</sub>。（1）写出 A 要做的步骤和用到的密钥。（2）B 怎样处理？（3）若 50 个人两两之间都要保密通信，只用对称密钥需要多少把？用公钥密码需要多少对？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）算摘要 H(M)，用 <b>SK<sub>A</sub></b> 签名得 S；随机生成会话密钥 K，用 K 对称加密 M 和 S；用 <b>PK<sub>B</sub></b> 加密 K；把两部分一起发出。</p>
+          <p>（2）B 用 <b>SK<sub>B</sub></b> 解出 K，用 K 解出 M 和 S，自己算 H(M)，再用 <b>PK<sub>A</sub></b> 验证 S。验证通过说明是 A 签的、M 没被改。</p>
+          <p>（3）对称：50 × 49 / 2 = <b>1225</b> 把；公钥：<b>50</b> 对（每人一对）。</p>
+        </div></details>
+      </div>
+      <h3>证书和认证链</h3>
+      <p>公钥本身也可能被掉包：坏人把自己的公钥说成是网站的。<b>认证机构</b>（CA）核实身份后，用自己的私钥给“名字 + 公钥 + 有效期……”签名，这就是<b>证书</b>（格式是 X.509）。一般是一条链：根 CA 给中间 CA 签，中间 CA 给网站签；操作系统和浏览器里预装了一百多个根 CA 的证书。客户端检查：签名能一路验到受信任的根；证书上的名字和要访问的一致；在有效期内、没被吊销；对方能用证书里公钥对应的私钥完成握手。</p>
+      <div class="fig" id="certFig">
+        <div class="fig-label">装置 · 第二十六章 · 二</div>
+        <h4>查一张证书</h4>
+        <p class="how">小格要连 www.island.test。选一个对面的情况，看浏览器的四项检查在哪一步拦住了它。</p>
+        <div class="row" id="cfS"></div>
+        <div class="cfList"></div>
+        <div class="say"></div>
+      </div>
+      <h3>TLS 1.3 握手</h3>
+      <ol class="plain">
+        <li>客户 → 服务器：<b>ClientHello</b>：支持的版本和密码套件、一个随机数、自己的迪菲—赫尔曼公开值（key share）。</li>
+        <li>服务器 → 客户：<b>ServerHello</b>（选定的套件、自己的公开值）；从这里起双方已能算出握手密钥，后面的都加密：<b>证书</b>、<b>CertificateVerify</b>（用私钥对握手记录签名）、<b>Finished</b>（对整个握手的鉴别码）。</li>
+        <li>客户验证证书和签名，发 <b>Finished</b>，紧接着就可以发加密的应用数据。</li>
+      </ol>
+      <p>新连接只要 <b>1 个 RTT</b>（TLS 1.2 要 2 个）；恢复以前的会话还能用 0-RTT 在第一个报文里就带数据（但要防重放）。之后每条记录用会话密钥加密并附带鉴别码（AEAD，如 AES-GCM）。HTTPS 就是 HTTP 跑在 TLS 上，默认端口 443。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>客户到服务器的 RTT 为 30 ms，忽略 DNS 和传输时间。从客户发起连接到收到 HTTP 响应的第一个字节，各需要多久：（1）HTTP over TCP（不加密）；（2）HTTPS，TLS 1.2；（3）HTTPS，TLS 1.3；（4）HTTP/3（QUIC 把传输握手和 TLS 1.3 合在一起）？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）TCP 握手 1 + 请求响应 1 = 2 RTT = <b>60 ms</b>。（2）1 + TLS 2 + 1 = 4 RTT = <b>120 ms</b>。（3）1 + 1 + 1 = 3 RTT = <b>90 ms</b>。（4）QUIC 握手 1 + 1 = 2 RTT = <b>60 ms</b>（恢复会话时用 0-RTT 可以只要 1 RTT）。</p>
+        </div></details>
+      </div>
+      <h3>网络层的安全和防火墙</h3>
+      <ul class="plain">
+        <li><b>IPsec</b>：在网络层加密和鉴别。<b>AH</b> 只鉴别不加密；<b>ESP</b> 加密并鉴别。<b>运输方式</b>保护 IP 分组的数据部分，<b>隧道方式</b>把整个原 IP 分组加密后装进一个新的 IP 分组，常用来连两个机构的网络（VPN）。</li>
+        <li><b>防火墙</b>：<b>分组过滤</b>（按地址、协议、端口逐个分组决定放行或丢弃，无状态）；<b>状态检测</b>（记住连接，只放行属于已建立连接的回包，家用路由器的 NAT 自带这种效果）；<b>应用网关</b>（代理，看得懂应用层内容，如只许访问某些网址）。<b>入侵检测系统</b>进一步检查分组内容找攻击的特征。</li>
+      </ul>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：看一次真的 TLS 握手</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% curl -v -o /dev/null https://www.apple.com 2>&amp;1 | grep -E 'SSL|TLS|subject|issuer|expire'
+% openssl s_client -connect www.apple.com:443 -servername www.apple.com &lt;/dev/null 2>/dev/null | head -20
+% printf '明天下午三点' | shasum -a 256</pre>
+          <p>第一条打印 TLS 版本、协商的密码套件、证书的主体、签发者和到期时间。第二条显示证书链（<code>Certificate chain</code> 下面的 <code>s:</code> 是主体、<code>i:</code> 是签发者，一层层往上）。macOS 自带的 <code>openssl</code> 其实是 LibreSSL，输出格式和别的系统略有不同。第三条算散列：改一个字再算一次。</p>
+        </div>
+      </div>
+      <div class="os"><b>Windows / Linux</b>Windows：<code>curl.exe -v https://www.apple.com</code>，证书在“管理计算机证书”（certlm.msc）里；算散列 <code>certutil -hashfile</code>。Linux：<code>openssl s_client</code> 用法相同，<code>sha256sum</code>；根证书一般在 <code>/etc/ssl/certs</code>。</div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>HTTPS 是怎样防止中间人攻击的？如果用户在浏览器警告页上点了“继续访问”会怎样？</p>
+        <details><summary>看要点</summary><div><p>中间人可以转发握手，但他拿不出“由受信任的 CA 签发、名字正确、而且他有对应私钥”的证书：自签的证书验不到根，别的网站的证书名字不对，偷来的证书没有私钥完成 CertificateVerify。客户端发现任何一项不对就中止握手，浏览器显示警告。用户点“继续”就等于跳过了身份验证，此后的加密只是和中间人之间的加密，中间人能看到并修改一切。所以警告页不能随便点过去；网站还可以用 HSTS 要求浏览器以后只用 HTTPS 访问、不许点过。</p></div></details>
+      </div>
+      <div class="pass" data-id="net-q26b">
+        <div class="qq" data-a="2"><p>A 要让只有 B 能读，用哪把钥匙加密？</p><ol><li>A 的私钥</li><li>A 的公钥</li><li>B 的公钥</li></ol><p class="ex">B 用自己的私钥解密。</p></div>
+        <div class="qq" data-a="0"><p>数字签名用的是？</p><ol><li>发送方的私钥</li><li>接收方的公钥</li><li>共享的对称密钥</li></ol><p class="ex">任何人用发送方的公钥验证。</p></div>
+        <div class="qq" data-in="45"><p>10 个人两两之间用对称密钥保密通信，共需几把密钥？</p><p class="ex">10 × 9 / 2。</p></div>
+        <div class="qq" data-a="1"><p>TLS 1.3 新建连接的握手需要几个 RTT？</p><ol><li>0</li><li>1</li><li>2</li></ol><p class="ex">TLS 1.2 要 2 个。</p></div>
+        <div class="qq" data-a="1"><p>把整个原 IP 分组加密后装进新 IP 分组的，是 IPsec 的？</p><ol><li>运输方式</li><li>隧道方式</li><li>AH</li></ol><p class="ex">VPN 常用。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c26-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">信任从哪里来</span><span class="tm">约 15 分钟</span><span class="sum">前向安全；认证机构被攻破怎么办：证书透明；免费证书让 HTTPS 普及；量子计算机和抗量子密码。</span></div>
+    <div class="lyb">
+      <h3>前向安全</h3>
+      <p>旧的 TLS 允许用服务器 RSA 公钥直接加密会话密钥。要是有人把多年来的密文都录了下来，哪天偷到服务器的私钥，就能把过去的全部解开。用临时的迪菲—赫尔曼（每个连接一对新的秘密，用完就扔），私钥只用来签名，偷到它也解不开以前的会话，这叫<b>前向安全</b>。TLS 1.3 去掉了 RSA 密钥交换，所有连接都是前向安全的。</p>
+      <h3>认证机构也会出事</h3>
+      <p>整个体系信任一百多个根 CA，任何一个出事，都能给任何网站签出“真的”假证书。2011 年，一家荷兰的认证机构被入侵，签出了包括大型搜索网站在内的几百张假证书，事后浏览器撤销了对它的信任，这家公司不久就破产了。此后出现了<b>证书透明</b>：每张证书都要登记在公开的、只能追加的日志里，浏览器只接受登记过的证书，网站主人可以随时查“有没有人用我的名字领了证书”。</p>
+      <h3>HTTPS 是怎样普及的</h3>
+      <p>2015 年以前，证书要花钱、要手工申请，很多网站嫌麻烦。2015 年底起，一个非营利的认证机构开始免费、自动地签发证书（用 ACME 协议，服务器自己证明“这个域名归我”），几年之内，浏览器里加密的网页从一半左右涨到了绝大多数。</p>
+      <div class="story"><h5>量子计算机来了以后</h5><p>足够大的量子计算机能用肖尔算法很快地分解大数、求离散对数，RSA 和迪菲—赫尔曼（包括椭圆曲线）都会失效；对称密码和散列受的影响小得多（密钥长一倍就行）。现在还没有这样大的量子计算机，可“先录下来，以后再解”的威胁已经存在。2024 年，美国国家标准与技术研究院发布了基于格的抗量子密钥封装标准（ML-KEM），一些浏览器和网站已开始在 TLS 握手里把它和传统的椭圆曲线迪菲—赫尔曼混着用。</p></div>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>W. Diffie, M. Hellman,“New Directions in Cryptography”（1976）；R. Rivest, A. Shamir, L. Adleman（1978）。</li>
+          <li>RFC 8446（TLS 1.3）、5280（X.509 证书）、9162（证书透明 2.0）、8555（ACME）、4301 与 4303（IPsec、ESP）、2104（HMAC）、6797（HSTS）；FIPS 197（AES）、FIPS 203（ML-KEM）。</li>
+          <li>Kurose & Ross 第 8 章；谢希仁《计算机网络》第 7 章。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="net-q26c">
+        <div class="qq" data-a="1"><p>前向安全保证的是？</p><ol><li>以后的消息不会丢</li><li>私钥将来泄露了，以前录下的会话也解不开</li><li>证书永不过期</li></ol><p class="ex">每个连接用临时的迪菲—赫尔曼。</p></div>
+        <div class="qq" data-a="0"><p>证书透明要求每张证书？</p><ol><li>登记在公开的、只能追加的日志里</li><li>用量子密码签名</li><li>每天换一张</li></ol><p class="ex">谁冒领了你的名字，一查便知。</p></div>
+        <div class="qq" data-a="2"><p>大型量子计算机主要威胁哪类密码？</p><ol><li>AES 这样的对称密码</li><li>SHA-256</li><li>RSA 和迪菲—赫尔曼这样的公钥密码</li></ol><p class="ex">肖尔算法；对称密码把密钥加长就行。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="26">
+    <div class="mh"><b>主线 · 第 26 步</b><span>加密</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给网络加上：<i>散列、迪菲—赫尔曼、RSA 签名和证书、加密加校验码，一个玩具 TLS</i></p>
+      <p>先看散列：改一个字，指纹全变。迪菲—赫尔曼：两人只交换 A 和 B，却算出同一个秘密。然后在 TCP 上搭一个小小的 TLS：交换公开数、服务器出示认证机构签过的证书并签下这次握手、双方算出密钥，之后的请求和回答都加密并附校验码。路上偷看的人看不到 GET；改一位，服务器就发现；三种中间人（自签证书、别人的证书、偷来的证书但没私钥）都被小格识破。数字都是玩具大小，只为看懂道理。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 net.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>用 Python 的 <code>ssl</code> 模块和 <code>openssl req -x509</code> 生成的自签证书，在本机开一个真的 TLS 回声服务器，用 <code>openssl s_client -connect 127.0.0.1:端口</code> 连上去，看握手的输出；说出主线的玩具 TLS 比真的少了哪些东西（版本协商、密码套件、前向安全的细节、防重放）。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>加密 <span class="en" data-say="encryption">encryption</span></b>把消息变成只有钥匙能解开的乱码。</div>
+    <div data-l="1"><b>密钥 <span class="en" data-say="key">key</span></b>加密和解密用的那个“钥匙”。</div>
+    <div data-l="1"><b>证书 <span class="en" data-say="certificate">certificate</span></b>网站的身份证，由认证机构签名。</div>
+    <div data-l="1"><b>中间人 <span class="en" data-say="man-in-the-middle">man-in-the-middle</span></b>站在两人中间、两头冒充的坏人。</div>
+    <div data-l="2"><b>公钥和私钥 <span class="en" data-say="public key, private key">public / private key</span></b>公开的那把用来加密和验证，自己的那把用来解密和签名。</div>
+    <div data-l="2"><b>数字签名 <span class="en" data-say="digital signature">digital signature</span></b>用私钥对摘要签名，谁都能验证。</div>
+    <div data-l="2"><b>传输层安全 <span class="en" data-say="TLS">TLS</span></b>HTTPS 底下的那一层。</div>
+    <div data-l="3"><b>前向安全 <span class="en" data-say="forward secrecy">forward secrecy</span></b>今天的私钥泄露，解不开昨天的会话。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>偷看、偷改、冒充，对应看不懂、改了能发现、能确认是谁。两人混颜料就能在大家眼皮底下商量出秘密；证书是网站的身份证，防坏人站在中间。</div>
+    <div><i>第二层带走</i>对称快、公钥慢，实际混用；加密用对方公钥，签名用自己私钥；对称 n(n−1)/2，公钥 n 对；散列、MAC、签名、证书链；TLS 1.3 一个往返；IPsec 的 AH、ESP 与两种方式；三种防火墙。</div>
+    <div><i>第三层带走</i>临时迪菲—赫尔曼带来前向安全；CA 也会出事，证书透明让冒领无处藏；免费证书让 HTTPS 普及；量子计算机逼着公钥密码换代。</div>
+  </div>
+</section>

@@ -1,0 +1,39 @@
+一个 DNS 问题（33 字节）：00 07 01 00 00 01 00 00 00 00 00 00 03 77 77 77 06 69 73 6c 61 6e 64 04 74 65 73 74 00 00 01 00 01
+  前 12 字节是首部：标识 0007、标志 0100（RD=1，请替我问到底）、问题 1 个、回答 0 个……；后面是 3 www 6 island 4 test 0、类型 A、类别 IN
+
+小格 问 www.island.test 的 A
+      3.03 毫秒  本地服务器 → 根（10.0.0.1）：www.island.test. 的 A 记录是什么？
+     65.09 毫秒  根：test. 归 ns.test.（10.0.0.2）管，你去问它
+     65.09 毫秒  本地服务器 → test 顶级（10.0.0.2）：www.island.test. 的 A 记录是什么？
+    107.14 毫秒  test 顶级：island.test. 归 ns.island.test.（10.0.0.3）管，你去问它
+    107.14 毫秒  本地服务器 → 岛的权威（10.0.0.3）：www.island.test. 的 A 记录是什么？
+    129.19 毫秒  岛的权威：www.island.test. A 10.0.0.10
+  → www.island.test. 的 A：www.island.test. A 10.0.0.10（TTL 300），用了 130.21 毫秒；本地服务器往外问了 3 次
+
+豆子 问 www.island.test 的 A
+   1003.03 毫秒  本地服务器：缓存里就有 www.island.test. 的 A（还能用 299 秒）
+  → www.island.test. 的 A：www.island.test. A 10.0.0.10（TTL 299），用了 4.05 毫秒；本地服务器往外问了 0 次
+
+小格 问 game.island.test 的 A
+   2001.01 毫秒  本地服务器：缓存里记着 island.test. 归 ns.island.test. 管，直接问它
+   2001.01 毫秒  本地服务器 → 岛的权威（10.0.0.3）：game.island.test. 的 A 记录是什么？
+   2012.05 毫秒  岛的权威：game.island.test. CNAME www.island.test.；www.island.test. A 10.0.0.10
+  → game.island.test. 的 A：game.island.test. CNAME www.island.test.（TTL 300）；www.island.test. A 10.0.0.10（TTL 300），用了 13.08 毫秒；本地服务器往外问了 1 次
+
+豆子 问 island.test 的 MX
+   3001.01 毫秒  本地服务器：缓存里记着 island.test. 归 ns.island.test. 管，直接问它
+   3001.01 毫秒  本地服务器 → 岛的权威（10.0.0.3）：island.test. 的 MX 记录是什么？
+   3012.05 毫秒  岛的权威：island.test. MX mail.island.test.
+  → island.test. 的 MX：island.test. MX 10 mail.island.test.（TTL 3600），用了 13.07 毫秒；本地服务器往外问了 1 次
+
+小格 问 nosuch.island.test 的 A
+   4001.01 毫秒  本地服务器：缓存里记着 island.test. 归 ns.island.test. 管，直接问它
+   4001.01 毫秒  本地服务器 → 岛的权威（10.0.0.3）：nosuch.island.test. 的 A 记录是什么？
+   4012.04 毫秒  岛的权威：没有 nosuch.island.test. 这个名字
+  → nosuch.island.test. 的 A：没有这个名字（NXDOMAIN），用了 13.05 毫秒；本地服务器往外问了 1 次
+
+豆子 问 www.island.test 的 A（10 分钟以后，300 秒的 TTL 过期了）
+  600001.01 毫秒  本地服务器：缓存里记着 island.test. 归 ns.island.test. 管，直接问它
+  600001.01 毫秒  本地服务器 → 岛的权威（10.0.0.3）：www.island.test. 的 A 记录是什么？
+  600012.04 毫秒  岛的权威：www.island.test. A 10.0.0.10
+  → www.island.test. 的 A：www.island.test. A 10.0.0.10（TTL 300），用了 13.06 毫秒；本地服务器往外问了 1 次

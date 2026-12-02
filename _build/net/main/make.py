@@ -30,7 +30,7 @@ for n in range(LAST + 1):
             only += lines
     open(os.path.join(OUT, 'd%02d.py' % n), 'w', encoding='utf-8').write('# 第 %d 步新写的代码\n' % n + re.sub(r'\n{4,}', '\n\n\n', '\n'.join(only).strip('\n')) + '\n')
 print('ok', LAST + 1, '个文件 →', os.path.normpath(OUT))
-INPUTS = {}   # 第几步要从键盘读命令：步号 → 测试时喂进去的输入
+INPUTS = {27: 'n\n'}   # 第几步要从键盘读命令：步号 → 测试时喂进去的输入
 if '--test' in sys.argv:
     only = [int(a) for a in sys.argv[1:] if a.isdigit()]
     tmp = tempfile.mkdtemp()

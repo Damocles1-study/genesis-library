@@ -2873,6 +2873,1332 @@ def demo():
         print('这台机器上不让开套接字：', e)
 
 
+#>> 22
+# ---------- 第 22 步 · DNS：名字怎样变成地址 ----------
+# 报文是真的 DNS 格式（二进制，跑在 UDP 53 号端口上），只是没有做名字压缩。
+# 小镇里有：根服务器、管 .test 的顶级服务器、管 island.test 和 sky.test 的权威服务器、
+# 一台本地服务器（替大家去问，还会记在缓存里），和几台想上网的小芯。
+# 名字都用 .test 结尾：这是专门留给测试用、永远不会出现在真实互联网上的顶级域。
+A, NS, CNAME, MX = 1, 2, 5, 15
+TNAME = {A: 'A', NS: 'NS', CNAME: 'CNAME', MX: 'MX'}
+
+
+def town(spec, delays=None):
+    """按 (名字, IP) 造一个用交换机连起来的小镇；delays：名字 → 这台到交换机的单程时延（微秒）"""
+    SIM.__init__()
+    TRACE.clear()
+    ms = {n: Machine(n, 40 + i, ip, 24) for i, (n, ip) in enumerate(spec)}
+    sw = lan(*[m.if0 for m in ms.values()])
+    for m, p in zip(ms.values(), sw.ports):
+        p.delay = p.peer.delay = (delays or {}).get(m.name, 500)
+        kern(m).trace = False
+    return ms
+
+
+def name_enc(name):
+    """www.island.test. → 3 www 6 island 4 test 0（每一段前面写它有几个字节）"""
+    out = b''
+    for part in name.rstrip('.').split('.'):
+        if part:
+            out += bytes([len(part)]) + part.encode()
+    return out + b'\0'
+
+
+def name_dec(b, i):
+    parts = []
+    while b[i]:
+        n = b[i]
+        parts.append(b[i + 1:i + 1 + n].decode())
+        i += 1 + n
+    return '.'.join(parts) + '.', i + 1
+
+
+def rr_enc(r):
+    name, t, ttl, data = r
+    if t == A:
+        rd = ip_aton(data)
+    elif t == MX:
+        rd = data[0].to_bytes(2, 'big') + name_enc(data[1])
+    else:
+        rd = name_enc(data)
+    return name_enc(name) + t.to_bytes(2, 'big') + b'\0\1' + ttl.to_bytes(4, 'big') + len(rd).to_bytes(2, 'big') + rd
+
+
+def rr_dec(b, i):
+    name, i = name_dec(b, i)
+    t, ttl, n = int.from_bytes(b[i:i + 2], 'big'), int.from_bytes(b[i + 4:i + 8], 'big'), int.from_bytes(b[i + 8:i + 10], 'big')
+    i += 10
+    rd = b[i:i + n]
+    if t == A:
+        data = ip_ntoa(rd)
+    elif t == MX:
+        data = (int.from_bytes(rd[:2], 'big'), name_dec(rd, 2)[0])
+    else:
+        data = name_dec(rd, 0)[0]
+    return (name, t, ttl, data), i + n
+
+
+def dns_msg(ident, q, qtype, rd=1, qr=0, aa=0, rcode=0, an=(), ns=(), ar=()):
+    """12 字节首部（标识、标志、四个计数）+ 问题 + 回答、权威、附加三节"""
+    flags = qr << 15 | aa << 10 | rd << 8 | (qr and rd) << 7 | rcode
+    h = b''.join(x.to_bytes(2, 'big') for x in (ident, flags, 1, len(an), len(ns), len(ar)))
+    return h + name_enc(q) + qtype.to_bytes(2, 'big') + b'\0\1' + b''.join(rr_enc(r) for r in (*an, *ns, *ar))
+
+
+def dns_parse(b):
+    ident, flags, qd, nan, nns, nar = (int.from_bytes(b[i:i + 2], 'big') for i in range(0, 12, 2))
+    q, i = name_dec(b, 12)
+    qtype = int.from_bytes(b[i:i + 2], 'big')
+    i += 4
+    secs = []
+    for n in (nan, nns, nar):
+        rs = []
+        for _ in range(n):
+            r, i = rr_dec(b, i)
+            rs.append(r)
+        secs.append(rs)
+    return {'id': ident, 'qr': flags >> 15, 'aa': flags >> 10 & 1, 'rd': flags >> 8 & 1, 'rcode': flags & 15,
+            'q': q, 'qtype': qtype, 'an': secs[0], 'ns': secs[1], 'ar': secs[2]}
+
+
+ZONES = {
+    '.': [('test.', NS, 172800, 'ns.test.'), ('ns.test.', A, 172800, '10.0.0.2')],
+    'test.': [('island.test.', NS, 86400, 'ns.island.test.'), ('ns.island.test.', A, 86400, '10.0.0.3'),
+              ('sky.test.', NS, 86400, 'ns.sky.test.'), ('ns.sky.test.', A, 86400, '10.0.0.3')],
+    'island.test.': [('www.island.test.', A, 300, '10.0.0.10'), ('game.island.test.', CNAME, 300, 'www.island.test.'),
+                     ('island.test.', MX, 3600, (10, 'mail.island.test.')), ('mail.island.test.', A, 3600, '10.0.0.11')],
+    'sky.test.': [('sky.test.', MX, 3600, (10, 'mail.sky.test.')), ('mail.sky.test.', A, 3600, '10.0.0.12')],
+}
+SERVES = {'10.0.0.1': ['.'], '10.0.0.2': ['test.'], '10.0.0.3': ['island.test.', 'sky.test.']}
+DNSLOG = []
+WHO = {'10.0.0.1': '根', '10.0.0.2': 'test 顶级', '10.0.0.3': '岛的权威'}
+
+
+def dlog(s):
+    DNSLOG.append(f'{SIM.now / 1000:8.2f} 毫秒  {s}')
+
+
+def suffix(q, z):
+    return z == '.' or q == z or q.endswith('.' + z)
+
+
+def answer(zones, q, qtype):
+    """权威服务器怎样回答：有就答；是别人管的就“转介”；是别名就给 CNAME；没有就说不存在"""
+    zone = max((z for z in zones if suffix(q, z)), key=len, default=None)
+    if zone is None:
+        return {'rcode': 5}                                 # 不归我管：拒绝
+    recs = ZONES[zone]
+    deleg = [r for r in recs if r[1] == NS and r[0] != zone and suffix(q, r[0])]
+    if deleg:                                               # 转介：去问它的下级，附上下级的地址（“胶水”）
+        return {'ns': deleg, 'ar': [r for r in recs if r[1] == A and any(r[0] == d[3] for d in deleg)]}
+    exact = [r for r in recs if r[0] == q and r[1] == qtype]
+    if exact:
+        extra = [r for r in recs if qtype == MX and r[1] == A and any(r[0] == m[3][1] for m in exact)]
+        return {'aa': 1, 'an': exact, 'ar': extra}
+    cn = [r for r in recs if r[0] == q and r[1] == CNAME]
+    if cn:
+        return {'aa': 1, 'an': cn + [r for r in recs if r[0] == cn[0][3] and r[1] == qtype]}
+    if any(r[0] == q for r in recs):
+        return {'aa': 1}                                    # 有这个名字，没有这种记录
+    return {'aa': 1, 'rcode': 3}                            # 没有这个名字（NXDOMAIN）
+
+
+def dns_server(ip):
+    s = yield ('socket', 'udp')
+    yield ('bind', s, 53)
+    while True:
+        data, addr = yield ('recvfrom', s)
+        m = dns_parse(data)
+        r = answer(SERVES[ip], m['q'], m['qtype'])
+        yield ('sendto', s, dns_msg(m['id'], m['q'], m['qtype'], rd=m['rd'], qr=1, **r), addr)
+
+
+def resolver(cache, stats):
+    """本地服务器：对小芯们是“递归”的（替你问到底），对外面是“迭代”的（一级一级自己去问）"""
+    s = yield ('socket', 'udp')
+    yield ('bind', s, 53)
+    up = yield ('socket', 'udp')
+    ident = [100]
+
+    def put(r):
+        cache.setdefault((r[0], r[1]), {})[r[3]] = SIM.now + r[2] * 1e6
+
+    def get(name, t):
+        e = cache.get((name, t), {})
+        live = [(name, t, int((exp - SIM.now) / 1e6), d) for d, exp in e.items() if exp > SIM.now]
+        return live or None
+
+    def ask(server, q, qtype):
+        ident[0] += 1
+        dlog(f'本地服务器 → {WHO[server]}（{server}）：{q} 的 {TNAME[qtype]} 记录是什么？')
+        yield ('sendto', up, dns_msg(ident[0], q, qtype, rd=0), (server, 53))
+        data, _ = yield ('recvfrom', up)
+        stats['out'] += 1
+        return dns_parse(data)
+
+    def resolve(q, qtype):
+        hit = get(q, qtype)
+        if hit:
+            dlog(f'本地服务器：缓存里就有 {q} 的 {TNAME[qtype]}（还能用 {hit[0][2]} 秒）')
+            return hit, 0
+        cn = get(q, CNAME)
+        if cn:
+            more, rc = yield from resolve(cn[0][3], qtype)
+            return cn + (more if rc == 0 else []), rc
+        server, z = '10.0.0.1', '.'                         # 从离这个名字最近的、知道地址的服务器问起
+        labels = q.split('.')
+        for k in range(len(labels) - 1):
+            dom = '.'.join(labels[k:])
+            ns = get(dom, NS)
+            ip = ns and get(ns[0][3], A)
+            if ip:
+                server, z = ip[0][3], dom
+                dlog(f'本地服务器：缓存里记着 {dom} 归 {ns[0][3]} 管，直接问它')
+                break
+        while True:
+            r = yield from ask(server, q, qtype)
+            for x in r['an'] + r['ns'] + r['ar']:
+                put(x)
+            if r['rcode'] == 3:
+                dlog(f'{WHO[server]}：没有 {q} 这个名字')
+                return [], 3
+            if r['an']:
+                got = [x for x in r['an'] if x[1] == qtype]
+                if got or qtype == CNAME:
+                    dlog(f'{WHO[server]}：' + '；'.join(f'{x[0]} {TNAME[x[1]]} {x[3] if x[1] != MX else x[3][1]}' for x in r['an']))
+                    return r['an'], 0
+                target = r['an'][-1][3]
+                dlog(f'{WHO[server]}：{q} 是 {target} 的别名')
+                more, rc = yield from resolve(target, qtype)
+                return r['an'] + more, rc
+            if r['ns']:
+                nsname = r['ns'][0][3]
+                glue = [x for x in r['ar'] if x[0] == nsname]
+                prev, server = server, glue[0][3]
+                dlog(f'{WHO[prev]}：{r["ns"][0][0]} 归 {nsname}（{server}）管，你去问它')
+                continue
+            return [], 0
+
+    while True:
+        data, addr = yield ('recvfrom', s)
+        m = dns_parse(data)
+        ans, rc = yield from resolve(m['q'], m['qtype'])
+        yield ('sendto', s, dns_msg(m['id'], m['q'], m['qtype'], rd=1, qr=1, rcode=rc, an=ans), addr)
+
+
+def lookup(name, qtype, out, server='10.0.0.4'):
+    """小芯上的“存根解析器”：把问题交给本地服务器，等它问到底"""
+    s = yield ('socket', 'udp')
+    t0 = yield ('time',)
+    yield ('sendto', s, dns_msg(7, name, qtype), (server, 53))
+    data, _ = yield ('recvfrom', s)
+    t1 = yield ('time',)
+    out.append((name, qtype, dns_parse(data), t1 - t0))
+
+
+def dns_town(more=(), delays=None):
+    spec = [('根', '10.0.0.1'), ('test 顶级', '10.0.0.2'), ('岛的权威', '10.0.0.3'), ('本地服务器', '10.0.0.4')] + list(more)
+    d = {'根': 15000, 'test 顶级': 10000, '岛的权威': 5000, '本地服务器': 500}
+    d.update(delays or {})
+    ms = town(spec, d)
+    for n, ip in spec[:3]:
+        spawn(ms[n], dns_server(ip))
+    cache, stats = {}, {'out': 0}
+    spawn(ms['本地服务器'], resolver(cache, stats))
+    DNSLOG.clear()
+    return ms, cache, stats
+
+
+def show(r):
+    name, qtype, m, t = r
+    if m['rcode'] == 3:
+        return f'{name} 的 {TNAME[qtype]}：没有这个名字（NXDOMAIN），用了 {t / 1000:.2f} 毫秒'
+    rs = '；'.join(f'{x[0]} {TNAME[x[1]]} {x[3] if x[1] != MX else str(x[3][0]) + " " + x[3][1]}（TTL {x[2]}）' for x in m['an'])
+    return f'{name} 的 {TNAME[qtype]}：{rs}，用了 {t / 1000:.2f} 毫秒'
+
+
+def demo():
+    q = dns_msg(7, 'www.island.test', A)
+    print('一个 DNS 问题（' + str(len(q)) + ' 字节）：' + q.hex(' '))
+    print('  前 12 字节是首部：标识 0007、标志 0100（RD=1，请替我问到底）、问题 1 个、回答 0 个……；后面是 3 www 6 island 4 test 0、类型 A、类别 IN')
+    ms, cache, stats = dns_town([('小格', '10.0.0.5'), ('豆子', '10.0.0.6')])
+    out = []
+    plan = [(0, '小格', 'www.island.test.', A), (1e6, '豆子', 'www.island.test.', A), (2e6, '小格', 'game.island.test.', A),
+            (3e6, '豆子', 'island.test.', MX), (4e6, '小格', 'nosuch.island.test.', A), (600e6, '豆子', 'www.island.test.', A)]
+    marks = []
+    for t, who, name, qt in plan:
+        SIM.at(t, lambda w=who, n=name, qt=qt: (marks.append((len(DNSLOG), stats['out'])), spawn(ms[w], lookup(n, qt, out))))
+    SIM.run()
+    marks.append((len(DNSLOG), stats['out']))
+    for k, (t, who, name, qt) in enumerate(plan):
+        print(f'\n{who} 问 {name.rstrip(".")} 的 {TNAME[qt]}' + ('（10 分钟以后，300 秒的 TTL 过期了）' if t > 5e6 else ''))
+        print('\n'.join('  ' + x for x in DNSLOG[marks[k][0]:marks[k + 1][0]]))
+        print('  → ' + show(out[k]) + f'；本地服务器往外问了 {marks[k + 1][1] - marks[k][1]} 次')
+
+
+#>> 23
+# ---------- 第 23 步 · HTTP：一问一答的网页 ----------
+# HTTP/1.1 是一行一行的文字：请求行、几行首部、一个空行，后面是内容。
+# Web 服务器跑在 www.island.test（10.0.0.10）的 80 号端口上，用的是第 16—19 步写的 TCP。
+import re
+
+ISLAND_TXT = '\n'.join([
+    '~~~~~~~~~~~~~~~~',
+    '~~....T...::~~~~',
+    '~..T.....#..:~~~',
+    '~....##.....T.~~',
+    '~.T........#..:~',
+    '~...:..T.......~',
+    '~~..##.....T..~~',
+    '~~~.....T....~~~',
+    '~~~~~..::...~~~~',
+    '~~~~~~~~~~~~~~~~'])
+SITE = {
+    '/': ('text/html; charset=utf-8', '<h1>方格岛</h1>\n<p><a href="/map.txt">地图</a></p>\n'
+          '<img src="/duck.png"><img src="/tree.png"><img src="/stone.png">\n'.encode()),
+    '/map.txt': ('text/plain; charset=utf-8', ISLAND_TXT.encode()),
+    '/duck.png': ('image/png', bytes(i % 251 for i in range(2600))),    # 假装是图片：一串字节
+    '/tree.png': ('image/png', bytes(i % 241 for i in range(1800))),
+    '/stone.png': ('image/png', bytes(i % 233 for i in range(900))),
+}
+MOVED = {'/old': '/'}
+REASON = {200: 'OK', 301: 'Moved Permanently', 400: 'Bad Request', 404: 'Not Found'}
+
+
+def town_known(spec, delays=None):
+    """和 town 一样，只是大家先互相认识（ARP 缓存填好），量时间时不把问 MAC 算进去"""
+    ms = town(spec, delays)
+    for m in ms.values():
+        m.arp = {o.if0.ip: o.if0.mac for o in ms.values() if o is not m}
+    return ms
+
+
+def http_parse_req(raw):
+    head = raw.split(b'\r\n\r\n')[0].decode()
+    first, *rest = head.split('\r\n')
+    method, path, ver = first.split(' ')
+    h = {}
+    for ln in rest:
+        k, _, v = ln.partition(':')
+        h[k.strip().lower()] = v.strip()
+    return method, path, ver, h
+
+
+def http_respond(raw):
+    """一个请求（字节）→ 一个回答（字节），以及回答完要不要关掉连接"""
+    try:
+        method, path, ver, h = http_parse_req(raw)
+    except ValueError:
+        return b'HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n', True
+    jar = dict(x.split('=', 1) for x in h.get('cookie', '').split('; ') if '=' in x)
+    extra = [('Set-Cookie', 'visits=%d' % (int(jar.get('visits', 0)) + 1))]   # 服务器记不住人，让浏览器替它记
+    if path in MOVED:
+        code, ctype, body = 301, 'text/plain; charset=utf-8', b'moved'
+        extra.append(('Location', MOVED[path]))
+    elif path in SITE:
+        code, (ctype, body) = 200, SITE[path]
+    else:
+        code, ctype, body = 404, 'text/html; charset=utf-8', '<h1>404 这里什么也没有</h1>'.encode()
+    close = ver == 'HTTP/1.0' or h.get('connection', '').lower() == 'close'
+    hs = [('Content-Type', ctype), ('Content-Length', str(len(body)))] + extra + ([('Connection', 'close')] if close else [])
+    head = f'HTTP/1.1 {code} {REASON[code]}\r\n' + ''.join(f'{k}: {v}\r\n' for k, v in hs) + '\r\n'
+    return head.encode() + (b'' if method == 'HEAD' else body), close
+
+
+def http_server(port=80):
+    s = yield ('socket', 'tcp')
+    yield ('listen', s, port)
+    while True:
+        c = yield ('accept', s)
+        c.trace = False
+        spawn(c.k.m, http_conn(c))                     # 每个连接一个“服务员”进程
+
+
+def http_conn(c):
+    buf = bytearray()
+    while True:
+        while b'\r\n\r\n' not in buf:                  # 首部以一个空行结束
+            d = yield ('recv', c)
+            if not d:
+                yield ('close', c)
+                return
+            buf += d
+        i = buf.index(b'\r\n\r\n') + 4
+        raw = bytes(buf[:i])
+        del buf[:i]
+        resp, close = http_respond(raw)
+        yield ('send', c, resp)
+        if close:
+            yield ('close', c)
+            return
+
+
+def get_req(path, close=False, cookie=None):
+    h = f'GET {path} HTTP/1.1\r\nHost: www.island.test\r\nUser-Agent: xiaoge-browser/0.1\r\n'
+    if cookie:
+        h += f'Cookie: {cookie}\r\n'
+    if close:
+        h += 'Connection: close\r\n'
+    return (h + '\r\n').encode()
+
+
+def read_resp(c, buf):
+    """读一个回答：先读到空行，再按 Content-Length 读够内容"""
+    while b'\r\n\r\n' not in buf:
+        d = yield ('recv', c)
+        if not d:
+            return None
+        buf += d
+    i = buf.index(b'\r\n\r\n') + 4
+    head = bytes(buf[:i]).decode()
+    del buf[:i]
+    n = int(re.search(r'Content-Length: (\d+)', head).group(1))
+    while len(buf) < n:
+        d = yield ('recv', c)
+        if not d:
+            break
+        buf += d
+    body = bytes(buf[:n])
+    del buf[:n]
+    return head, body
+
+
+def tcp_open(ip, port):
+    s = yield ('socket', 'tcp')
+    c = yield ('connect', s, (ip, port))
+    c.trace = False
+    return c
+
+
+def browser(ip, mode, out):
+    """打开首页，再取首页里的三张图。mode：close 每个对象一条新连接；keep 一条持久连接一问一答；pipe 持久连接、一口气把请求都发出去"""
+    t0 = yield ('time',)
+    conns = 1
+    c = yield from tcp_open(ip, 80)
+    yield ('send', c, get_req('/', close=(mode == 'close')))
+    buf = bytearray()
+    head, body = yield from read_resp(c, buf)
+    objs = re.findall(r'src="([^"]+)"', body.decode())
+    if mode == 'close':
+        yield ('close', c)
+        for p in objs:
+            c = yield from tcp_open(ip, 80)
+            conns += 1
+            yield ('send', c, get_req(p, close=True))
+            yield from read_resp(c, bytearray())
+            yield ('close', c)
+    elif mode == 'keep':
+        for p in objs:
+            yield ('send', c, get_req(p))
+            yield from read_resp(c, buf)
+        yield ('close', c)
+    else:
+        yield ('send', c, b''.join(get_req(p) for p in objs))
+        for p in objs:
+            yield from read_resp(c, buf)
+        yield ('close', c)
+    t1 = yield ('time',)
+    out[mode] = (t1 - t0, conns, len(objs) + 1)
+
+
+def visit(ip, path, out, cookie=None):
+    c = yield from tcp_open(ip, 80)
+    yield ('send', c, get_req(path, cookie=cookie))
+    out.append((yield from read_resp(c, bytearray())))
+    yield ('close', c)
+
+
+def real_http():
+    """用真的套接字当服务器，用 Python 自带的 urllib（一个真的 HTTP 客户端）来取"""
+    import urllib.request
+    import urllib.error
+    srv = socket.socket()
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(('127.0.0.1', 0))
+    srv.listen()
+    port = srv.getsockname()[1]
+
+    def serve():
+        for _ in range(2):
+            c, _ = srv.accept()
+            raw = b''
+            while b'\r\n\r\n' not in raw:
+                raw += c.recv(4096)
+            c.sendall(http_respond(raw)[0])
+            c.close()
+        srv.close()
+    th = threading.Thread(target=serve)
+    th.start()
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))   # 不走代理，直接连本机
+    r = opener.open(f'http://127.0.0.1:{port}/map.txt', timeout=5)
+    a = (r.status, r.headers['Content-Type'], r.read().decode().splitlines()[1])
+    try:
+        opener.open(f'http://127.0.0.1:{port}/nope', timeout=5)
+        b = 200
+    except urllib.error.HTTPError as e:
+        b = e.code
+    th.join(5)
+    return port, a, b
+
+
+def demo():
+    spec = [('小格', '10.0.0.5'), ('www', '10.0.0.10')]
+    ms = town_known(spec, {'www': 9500})               # 小格到服务器单程约 10 毫秒，往返约 20 毫秒
+    spawn(ms['www'], http_server())
+    got = []
+    spawn(ms['小格'], visit('10.0.0.10', '/', got))
+    SIM.run()
+    print('小格的浏览器发出的请求：')
+    print('  ' + get_req('/').decode().replace('\r\n', '\n  ').rstrip())
+    head, body = got[0]
+    print('服务器的回答：')
+    print('  ' + head.replace('\r\n', '\n  ').rstrip())
+    print('  ' + body.decode().replace('\n', '\n  ').rstrip())
+    print('\n取首页和里面的三张图（往返时间 20 毫秒）：')
+    names = {'close': '非持久连接：每个对象新开一条 TCP 连接', 'keep': '持久连接：一条连接，一问一答', 'pipe': '持久连接 + 流水线：请求一口气发出去'}
+    for mode in ('close', 'keep', 'pipe'):
+        ms = town_known(spec, {'www': 9500})
+        spawn(ms['www'], http_server())
+        out = {}
+        spawn(ms['小格'], browser('10.0.0.10', mode, out))
+        SIM.run()
+        t, conns, n = out[mode]
+        print(f'  {names[mode]}：{n} 个对象，{conns} 条连接，用了 {t / 1000:.1f} 毫秒（约 {t / 20000:.1f} 个往返）')
+    ms = town_known(spec, {'www': 9500})
+    spawn(ms['www'], http_server())
+    got = []
+
+    def visits():
+        yield from visit('10.0.0.10', '/', got)
+        cookie = re.search(r'Set-Cookie: (\S+)', got[-1][0]).group(1)
+        yield from visit('10.0.0.10', '/', got, cookie)
+        yield from visit('10.0.0.10', '/old', got)
+        yield from visit('10.0.0.10', '/nope', got)
+    spawn(ms['小格'], visits())
+    SIM.run()
+    print('\nCookie：第一次服务器说 “' + re.search(r'Set-Cookie: \S+', got[0][0]).group(0) + '”，第二次浏览器带上它，服务器说 “' + re.search(r'Set-Cookie: \S+', got[1][0]).group(0) + '”')
+    print('GET /old → ' + got[2][0].split('\r\n')[0] + '，' + re.search(r'Location: \S+', got[2][0]).group(0))
+    print('GET /nope → ' + got[3][0].split('\r\n')[0])
+    try:
+        port, a, b = real_http()
+        print(f'\n用真的套接字在本机 127.0.0.1:{port} 开同一个服务器，Python 的 urllib 来取：/map.txt 得到 {a[0]}、{a[1]}，第二行是 “{a[2]}”；/nope 得到 {b}')
+    except OSError as e:
+        print('这台机器上不让开套接字：', e)
+
+
+#>> 24
+# ---------- 第 24 步 · 电子邮件：SMTP 送信，POP3 取信，MIME 装附件 ----------
+# 小格（xiaoge@sky.test）给豆子（doudou@island.test）写信：
+#   小格的邮件程序 —SMTP→ 小格的邮件服务器 mail.sky.test —（查 MX）—SMTP→ 豆子的邮件服务器 mail.island.test
+#   豆子的邮件程序 —POP3→ mail.island.test，把信取回来
+import base64
+import email
+
+MAILLOG = []
+
+
+def readline(c, buf):
+    while b'\n' not in buf:
+        d = yield ('recv', c)
+        if not d:
+            return None
+        buf += d
+    i = buf.index(b'\n')
+    ln = bytes(buf[:i]).decode().rstrip('\r')
+    del buf[:i + 1]
+    return ln
+
+
+def tx(c, who, line):
+    MAILLOG.append(f'  {who}：{line}')
+    yield ('send', c, (line + '\r\n').encode())
+
+
+def dot_stuff(lines):
+    """信里有一行正好是“.”就会被当成信的结尾，所以凡是以“.”开头的行，前面再加一个“.”"""
+    return ['.' + x if x.startswith('.') else x for x in lines]
+
+
+def dns_q(name, qtype):
+    s = yield ('socket', 'udp')
+    yield ('sendto', s, dns_msg(9, name, qtype), ('10.0.0.4', 53))
+    data, _ = yield ('recvfrom', s)
+    return dns_parse(data)
+
+
+def smtp_send(ip, me, helo, frm, rcpt, msg):
+    """SMTP 的客户一方：每说一句，都要等服务器回一个三位数的应答码"""
+    c = yield from tcp_open(ip, 25)
+    buf = bytearray()
+    yield from readline(c, buf)                        # 服务器的应答（服务器那边自己会记下来）
+    for line, ok in ((f'HELO {helo[1]}', '250'), (f'MAIL FROM:<{frm}>', '250'), (f'RCPT TO:<{rcpt}>', '250'), ('DATA', '354')):
+        yield from tx(c, me, line)
+        r = yield from readline(c, buf)
+        if not r.startswith(ok):
+            return False
+    body = dot_stuff(msg.split('\r\n'))
+    MAILLOG.append(f'  {me}：（信的内容，{len(body)} 行，最后一行是一个“.”）')
+    yield ('send', c, ('\r\n'.join(body) + '\r\n.\r\n').encode())
+    yield from readline(c, buf)                        # 服务器的应答（服务器那边自己会记下来）
+    yield from tx(c, me, 'QUIT')
+    yield from readline(c, buf)                        # 服务器的应答（服务器那边自己会记下来）
+    yield ('close', c)
+    return True
+
+
+def smtp_server(host, domain, boxes):
+    s = yield ('socket', 'tcp')
+    yield ('listen', s, 25)
+    while True:
+        c = yield ('accept', s)
+        c.trace = False
+        spawn(c.k.m, smtp_conn(c, host, domain, boxes))
+
+
+def smtp_conn(c, host, domain, boxes):
+    buf, rcpts, frm = bytearray(), [], None
+    yield from tx(c, host, f'220 {host} 准备好了')
+    while True:
+        ln = yield from readline(c, buf)
+        if ln is None:
+            return
+        up = ln.upper()
+        if up.startswith(('HELO', 'EHLO')):
+            yield from tx(c, host, f'250 {host} 你好')
+        elif up.startswith('MAIL FROM:'):
+            frm = ln[10:].strip('<> ')
+            yield from tx(c, host, '250 OK')
+        elif up.startswith('RCPT TO:'):
+            rcpts.append(ln[8:].strip('<> '))
+            yield from tx(c, host, '250 OK')
+        elif up == 'DATA':
+            yield from tx(c, host, '354 请写信，单独一行“.”表示写完')
+            lines_ = []
+            while True:
+                x = yield from readline(c, buf)
+                if x == '.':
+                    break
+                lines_.append(x[1:] if x.startswith('..') else x)          # 去掉发信时多加的那个“.”
+            msg = '\r\n'.join(lines_)
+            for r in rcpts:
+                user, dom = r.split('@')
+                if dom == domain:
+                    boxes.setdefault(user, []).append(msg)
+                else:
+                    spawn(c.k.m, relay(host, frm, r, msg))                # 不是我这儿的人：替他转送
+            yield from tx(c, host, f'250 收下了，一共 {len(msg.encode())} 字节')
+        elif up == 'QUIT':
+            yield from tx(c, host, f'221 {host} 再见')
+            yield ('close', c)
+            return
+        else:
+            yield from tx(c, host, '500 看不懂')
+
+
+def relay(host, frm, rcpt, msg):
+    dom = rcpt.split('@')[1]
+    m = yield from dns_q(dom + '.', MX)
+    mx = m['an'][0][3][1]
+    a = yield from dns_q(mx, A)
+    ip = a['an'][0][3]
+    MAILLOG.append(f'{host} 问 DNS：{dom} 的 MX 是 {mx.rstrip(".")}，它的 A 是 {ip}。{host} → {mx.rstrip(".")}：')
+    yield from smtp_send(ip, host, (mx.rstrip('.'), host), frm, rcpt, msg)
+
+
+def pop3_server(host, boxes, passwords):
+    s = yield ('socket', 'tcp')
+    yield ('listen', s, 110)
+    while True:
+        c = yield ('accept', s)
+        c.trace = False
+        spawn(c.k.m, pop3_conn(c, host, boxes, passwords))
+
+
+def pop3_conn(c, host, boxes, passwords):
+    buf, user, ok = bytearray(), None, False
+    yield from tx(c, host, '+OK POP3 准备好了')
+    while True:
+        ln = yield from readline(c, buf)
+        if ln is None:
+            return
+        cmd, _, arg = ln.partition(' ')
+        box = boxes.get(user, []) if ok else []
+        if cmd == 'USER':
+            user = arg
+            yield from tx(c, host, '+OK')
+        elif cmd == 'PASS':
+            ok = passwords.get(user) == arg
+            yield from tx(c, host, f'+OK 你有 {len(boxes.get(user, []))} 封信' if ok else '-ERR 密码不对')
+        elif cmd == 'STAT' and ok:
+            yield from tx(c, host, f'+OK {len(box)} {sum(len(m.encode()) for m in box)}')
+        elif cmd == 'RETR' and ok:
+            m = box[int(arg) - 1]
+            yield from tx(c, host, f'+OK {len(m.encode())} 字节')
+            MAILLOG.append(f'  {host}：（信的内容……最后一行“.”）')
+            yield ('send', c, ('\r\n'.join(dot_stuff(m.split('\r\n'))) + '\r\n.\r\n').encode())
+        elif cmd == 'DELE' and ok:
+            box[int(arg) - 1] = None
+            yield from tx(c, host, '+OK 删了')
+        elif cmd == 'QUIT':
+            if ok:
+                boxes[user] = [m for m in box if m is not None]
+            yield from tx(c, host, '+OK 再见')
+            yield ('close', c)
+            return
+        else:
+            yield from tx(c, host, '-ERR')
+
+
+def pop3_fetch(ip, me, user, pw, out):
+    c = yield from tcp_open(ip, 110)
+    buf = bytearray()
+    yield from readline(c, buf)
+    for line in (f'USER {user}', f'PASS {pw}', 'STAT', 'RETR 1'):
+        yield from tx(c, me, line)
+        yield from readline(c, buf)
+    msg = []
+    while True:
+        x = yield from readline(c, buf)
+        if x == '.':
+            break
+        msg.append(x[1:] if x.startswith('..') else x)
+    out.append('\r\n'.join(msg))
+    for line in ('DELE 1', 'QUIT'):
+        yield from tx(c, me, line)
+        yield from readline(c, buf)
+    yield ('close', c)
+
+
+PNG = b'\x89PNG\r\n\x1a\n' + bytes(range(64))          # 假装是一张 72 字节的小图
+
+
+def mime_letter(frm, to, subject, text, fname, data):
+    """信封（MAIL FROM、RCPT TO）之外，信纸本身也有“首部”；汉字和图片都要先变成 ASCII 字母（base64）"""
+    bd = 'island-boundary-42'
+    b64 = lambda b: base64.b64encode(b).decode()
+    att = base64.encodebytes(data).decode().rstrip('\n').split('\n')     # 每 76 个字母一行
+    return '\r\n'.join([f'From: {frm}', f'To: {to}', f'Subject: =?UTF-8?B?{b64(subject.encode())}?=', 'MIME-Version: 1.0',
+                        f'Content-Type: multipart/mixed; boundary="{bd}"', '',
+                        f'--{bd}', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', '', b64(text.encode()),
+                        f'--{bd}', f'Content-Type: image/png; name="{fname}"', 'Content-Transfer-Encoding: base64',
+                        f'Content-Disposition: attachment; filename="{fname}"', ''] + att + [f'--{bd}--'])
+
+
+def demo():
+    MAILLOG.clear()
+    ms, cache, stats = dns_town([('小格', '10.0.0.5'), ('豆子', '10.0.0.6'), ('mail.island', '10.0.0.11'), ('mail.sky', '10.0.0.12')],
+                                {'mail.island': 4000, 'mail.sky': 1000})
+    boxes_i, boxes_s = {}, {}
+    spawn(ms['mail.island'], smtp_server('mail.island.test', 'island.test', boxes_i))
+    spawn(ms['mail.island'], pop3_server('mail.island.test', boxes_i, {'doudou': 'dou-123'}))
+    spawn(ms['mail.sky'], smtp_server('mail.sky.test', 'sky.test', boxes_s))
+    letter = mime_letter('xiaoge@sky.test', 'doudou@island.test', '明天一起挖矿', '豆子：\n明天下午三点，方格岛见。我带镐子，你带火把。\n小格', 'duck.png', PNG)
+
+    def send():
+        MAILLOG.append('小格的邮件程序 → mail.sky.test（小格自己的邮件服务器）：')
+        yield from smtp_send('10.0.0.12', '小格', ('mail.sky.test', 'xiaoge-laptop'), 'xiaoge@sky.test', 'doudou@island.test', letter)
+    got = []
+    spawn(ms['小格'], send())
+    SIM.at(2e6, lambda: (MAILLOG.append('（两秒以后）豆子的邮件程序 → mail.island.test，用 POP3 取信：'), spawn(ms['豆子'], pop3_fetch('10.0.0.11', '豆子', 'doudou', 'dou-123', got))))
+    SIM.run()
+    print('\n'.join(MAILLOG))
+    raw = got[0]
+    print(f'\n豆子收到的信一共 {len(raw.encode())} 字节，开头几行：')
+    print('  ' + '\n  '.join(raw.split('\r\n')[:5]))
+    m = email.message_from_string(raw.replace('\r\n', '\n'))
+    subject = str(email.header.make_header(email.header.decode_header(m['Subject'])))
+    parts = [p for p in m.walk() if not p.is_multipart()]
+    text = parts[0].get_payload(decode=True).decode()
+    pic = parts[1].get_payload(decode=True)
+    print(f'用 Python 自带的 email 库拆开：主题“{subject}”；正文“{text.splitlines()[1]}”；附件 {parts[1].get_filename()} {len(pic)} 字节，和原图一样吗？{pic == PNG}')
+    print(f'  附件变成 base64 以后有 {len(base64.b64encode(PNG))} 个字母：每 3 个字节变 4 个字母，多了三分之一')
+    print(f'  POP3 取完信用 DELE 删了它，现在豆子的信箱里还有 {len(boxes_i.get("doudou", []))} 封')
+    print('  点号加倍：', dot_stuff(['.隐藏的一行', '.', '普通的一行']))
+
+
+#>> 25
+# ---------- 第 25 步 · 文件分发：都找服务器要，还是大家互相传 ----------
+# 一个 1 Gb（125 MB）的新地图包要发给 N 个同伴。
+# 这一步不再一个分组一个分组地模拟（文件太大，太慢），而是按“轮”来算：
+# 把文件切成 200 块；一轮的时间正好够一个同伴上传一块。
+# 每一轮：服务器能上传 15 块，每个同伴能上传 1 块，每个同伴最多收 10 块；
+# 谁手里有、对方缺，就传给对方；先传大家最缺的那块（最稀有优先）。
+from collections import Counter
+
+F_BITS = 1e9                    # 文件大小：1 Gb
+US, U, D = 30e6, 2e6, 20e6      # 服务器上传 30 Mbps；每个同伴上传 2 Mbps、下载 20 Mbps
+
+
+def cs_time(n):
+    """客户—服务器：服务器要把 N 份都传出去；最慢的同伴也要把一份收完"""
+    return max(n * F_BITS / US, F_BITS / D)
+
+
+def p2p_bound(n):
+    """对等方式的下界：服务器至少传一份；同伴至少收一份；N 份的总量要靠所有人的上传能力一起扛"""
+    return max(F_BITS / US, F_BITS / D, n * F_BITS / (US + n * U))
+
+
+def swarm(n, pieces=200, rarest=True, seed=25, seed_rounds=None):
+    """seed_rounds：服务器只在头几轮上传，之后就下线了"""
+    rnd = random.Random(seed)
+    tau = F_BITS / pieces / U                    # 一轮多少秒
+    srv_k, dl_k = int(US / U), int(D / U)
+    full = (1 << pieces) - 1
+    have = [0] * n                               # 每个同伴手里有哪几块（用一个整数的二进制位来记）
+    rounds = 0
+    while any(h != full for h in have):
+        rounds += 1
+        count = Counter(p for h in have for p in range(pieces) if h >> p & 1)
+        new, got = [0] * n, [0] * n
+        ups = ['服务器'] * srv_k + list(range(n))
+        rnd.shuffle(ups)
+        for who in ups:
+            if who == '服务器' and seed_rounds and rounds > seed_rounds:
+                continue
+            src = full if who == '服务器' else have[who]
+            cands = [j for j in range(n) if j != who and got[j] < dl_k and src & ~have[j] & ~new[j]]
+            if not cands:
+                continue
+            j = rnd.choice(cands)
+            need = [p for p in range(pieces) if (src & ~have[j] & ~new[j]) >> p & 1]
+            p = min(need, key=lambda x: (count[x], rnd.random())) if rarest else rnd.choice(need)
+            new[j] |= 1 << p
+            got[j] += 1
+            count[p] += 1
+        if not any(got):                         # 这一轮谁也没收到新块：卡住了
+            union = 0
+            for h in have:
+                union |= h
+            return None, rounds, bin(full & ~union).count('1')
+        for j in range(n):
+            have[j] |= new[j]
+    return rounds * tau, rounds, 0
+
+
+def demo():
+    print('把 1 Gb 的文件发给 N 个同伴（服务器上传 30 Mbps，同伴上传 2 Mbps、下载 20 Mbps），最后一个同伴收完要多久：')
+    print('    N   都找服务器要   大家互相传（下界）   大家互相传（模拟）')
+    for n in (1, 2, 5, 10, 30, 100):
+        t, r, _ = swarm(n)
+        print(f'  {n:3}   {cs_time(n):8.0f} 秒   {p2p_bound(n):10.0f} 秒        {t:8.0f} 秒（{r} 轮）')
+    print('都找服务器要：人数翻倍，时间也翻倍。大家互相传：每来一个人，也多带来一份上传能力，时间涨得很慢，最多到 F / U = 500 秒。')
+    print('服务器只上传 14 轮（一共 210 块，刚够把 200 块每块送出去一次）就下线了，30 个同伴：')
+    for rarest in (True, False):
+        t, r, lost = swarm(30, rarest=rarest, seed_rounds=14)
+        how = '先传最稀有的块' if rarest else '随便挑一块传'
+        print(f'  {how}：' + (f'{r} 轮以后人人都收齐了' if t else f'第 {r} 轮卡住了：有 {lost} 块谁手里都没有，永远凑不齐'))
+
+
+#>> 26
+# ---------- 第 26 步 · 安全：加密、校验、证书，和一个小小的 TLS ----------
+# 这一步的密码学是“玩具”：数字太小、写法太简单，只用来看懂道理，千万别拿去保护真东西。
+# 真的程序用 Python 的 ssl 模块（底下是 OpenSSL）。为了每次输出一样，随机数用了固定的种子；
+# 真的程序必须用 secrets 模块产生随机数。
+import hashlib
+import hmac
+from math import gcd
+
+CRYPTO_RNG = random.Random(26)
+P_DH, G_DH = 2 ** 127 - 1, 3          # 迪菲—赫尔曼用的大质数和底数（真的要 2048 位以上，或者用椭圆曲线）
+WIRE = []                              # 路上偷看的人看到的东西
+TAMPER = {'on': False}
+
+
+def xor(a, b):
+    return bytes(x ^ y for x, y in zip(a, b))
+
+
+def keystream(key, nonce, n):
+    """用散列函数一块一块“吐”出一长串看起来随机的字节，和明文异或就是密文（计数器模式的思路）"""
+    out, i = b'', 0
+    while len(out) < n:
+        out += hashlib.sha256(key + nonce + i.to_bytes(4, 'big')).digest()
+        i += 1
+    return out[:n]
+
+
+def is_prime(n):
+    if n < 2:
+        return False
+    small = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)
+    for p in small:
+        if n % p == 0:
+            return n == p
+    d, r = n - 1, 0
+    while d % 2 == 0:
+        d, r = d // 2, r + 1
+    for a in small:                     # 米勒—拉宾检验：对 64 位的数，用这 12 个底数就够了
+        x = pow(a, d, n)
+        if x in (1, n - 1):
+            continue
+        for _ in range(r - 1):
+            x = x * x % n
+            if x == n - 1:
+                break
+        else:
+            return False
+    return True
+
+
+def prime(bits):
+    while True:
+        n = CRYPTO_RNG.getrandbits(bits) | 1 << (bits - 1) | 1
+        if is_prime(n):
+            return n
+
+
+def rsa_keys(bits=64):
+    """RSA：公钥 (n, e) 给大家，私钥 (n, d) 自己藏好。n 只有 128 位：玩具"""
+    while True:
+        p, q = prime(bits), prime(bits)
+        phi = (p - 1) * (q - 1)
+        if p != q and gcd(65537, phi) == 1:
+            n = p * q
+            return (n, 65537), (n, pow(65537, -1, phi))
+
+
+def h_int(data, n):
+    return int.from_bytes(hashlib.sha256(data).digest(), 'big') % n
+
+
+def sign(priv, data):
+    n, d = priv
+    return pow(h_int(data, n), d, n)            # 用私钥“签”：只有有私钥的人算得出来
+
+
+def verify(pub, data, sig):
+    n, e = pub
+    return pow(sig, e, n) == h_int(data, n)     # 用公钥“验”：谁都能验
+
+
+CA_PUB, CA_PRIV = rsa_keys()                   # 认证机构：大家的电脑里都预先装着它的公钥
+
+
+def make_cert(name, pub, ca_priv):
+    body = f'{name}|{pub[0]}|{pub[1]}'.encode()
+    return body + b'|' + str(sign(ca_priv, body)).encode()
+
+
+def check_cert(cert, name):
+    body, _, sig = cert.rpartition(b'|')
+    nm, n, e = body.decode().split('|')
+    if not verify(CA_PUB, body, int(sig)):
+        return None, '证书上的签名对不上：不是装在我电脑里的那个认证机构签的'
+    if nm != name:
+        return None, f'证书是发给 {nm} 的，不是 {name}'
+    return (int(n), int(e)), '证书没问题'
+
+
+def send_frame(c, who, kind, data):
+    out = data
+    if TAMPER['on'] and kind == '密文':
+        out = data[:3] + bytes([data[3] ^ 1]) + data[4:]      # 路上有人偷偷改了一位
+        TAMPER['on'] = False
+    WIRE.append((who, kind, out))
+    yield ('send', c, len(out).to_bytes(2, 'big') + out)       # 第 21 章的长度前缀分帧
+
+
+def recv_frame(c, buf):
+    while len(buf) < 2 or len(buf) < 2 + int.from_bytes(buf[:2], 'big'):
+        d = yield ('recv', c)
+        if not d:
+            return None
+        buf += d
+    n = int.from_bytes(buf[:2], 'big')
+    f = bytes(buf[2:2 + n])
+    del buf[:2 + n]
+    return f
+
+
+def derive(shared, cr, sr):
+    base = hashlib.sha256(shared.to_bytes(16, 'big') + cr + sr).digest()
+    return {k: hashlib.sha256(base + k.encode()).digest() for k in ('c-enc', 'c-mac', 's-enc', 's-mac')}
+
+
+def seal(keys, side, seq, data):
+    nonce = seq.to_bytes(8, 'big')
+    ct = xor(data, keystream(keys[side + '-enc'], nonce, len(data)))
+    return ct + hmac.new(keys[side + '-mac'], nonce + ct, hashlib.sha256).digest()[:16]   # 后面附 16 字节校验码
+
+
+def unseal(keys, side, seq, rec):
+    nonce, ct, tag = seq.to_bytes(8, 'big'), rec[:-16], rec[-16:]
+    if not hmac.compare_digest(tag, hmac.new(keys[side + '-mac'], nonce + ct, hashlib.sha256).digest()[:16]):
+        return None
+    return xor(ct, keystream(keys[side + '-enc'], nonce, len(ct)))
+
+
+def tls_server(cert, priv, log):
+    s = yield ('socket', 'tcp')
+    yield ('listen', s, 443)
+    while True:
+        c = yield ('accept', s)
+        c.trace = False
+        spawn(c.k.m, tls_conn(c, cert, priv, log))
+
+
+def tls_conn(c, cert, priv, log):
+    buf = bytearray()
+    hello = yield from recv_frame(c, buf)
+    _, a_pub, cr = hello.split(b'\n')
+    b = CRYPTO_RNG.randrange(2, P_DH - 2)
+    sr = CRYPTO_RNG.getrandbits(128).to_bytes(16, 'big')
+    part = hello + b'\n' + str(pow(G_DH, b, P_DH)).encode() + b'\n' + sr.hex().encode()
+    yield from send_frame(c, '服务器', '握手', b'SERVER\n' + str(pow(G_DH, b, P_DH)).encode() + b'\n' + sr.hex().encode() + b'\n' + cert + b'\n' + str(sign(priv, part)).encode())
+    keys = derive(pow(int(a_pub), b, P_DH), bytes.fromhex(cr.decode()), sr)
+    rec = yield from recv_frame(c, buf)
+    if rec is None:
+        yield ('close', c)
+        return
+    req = unseal(keys, 'c', 0, rec)
+    if req is None:
+        log.append('服务器：校验码对不上，这条记录在路上被改过！断开连接')
+        yield ('close', c)
+        return
+    resp, _ = http_respond(req)
+    yield from send_frame(c, '服务器', '密文', seal(keys, 's', 0, resp))
+    yield ('close', c)
+
+
+def tls_client(ip, name, log, out):
+    c = yield from tcp_open(ip, 443)
+    buf = bytearray()
+    a = CRYPTO_RNG.randrange(2, P_DH - 2)
+    cr = CRYPTO_RNG.getrandbits(128).to_bytes(16, 'big')
+    hello = b'HELLO\n' + str(pow(G_DH, a, P_DH)).encode() + b'\n' + cr.hex().encode()
+    yield from send_frame(c, '小格', '握手', hello)
+    m = yield from recv_frame(c, buf)
+    _, b_pub, sr, cert, sig = m.split(b'\n')
+    pub, why = check_cert(cert, name)
+    log.append('小格查证书：' + why)
+    if not pub:
+        yield ('close', c)
+        return
+    part = hello + b'\n' + b_pub + b'\n' + sr
+    if not verify(pub, part, int(sig)):
+        log.append('小格：证书是真的，可是对方签不出这次握手——它没有这张证书的私钥，是冒充的！')
+        yield ('close', c)
+        return
+    log.append('小格：对方用证书里的公钥签了这次握手，确实是 ' + name)
+    keys = derive(pow(int(b_pub), a, P_DH), cr, bytes.fromhex(sr.decode()))
+    yield from send_frame(c, '小格', '密文', seal(keys, 'c', 0, get_req('/')))
+    rec = yield from recv_frame(c, buf)
+    if rec:
+        out.append(unseal(keys, 's', 0, rec))
+    yield ('close', c)
+
+
+def tls_run(target, name='www.island.test', tamper=False):
+    ms = town_known([('小格', '10.0.0.5'), ('www', '10.0.0.10'), ('坏人', '10.0.0.66')], {'www': 9500})
+    pub, priv = SERVER_KEYS
+    log, out = [], []
+    spawn(ms['www'], tls_server(make_cert('www.island.test', pub, CA_PRIV), priv, log))
+    BAD['setup'](ms['坏人'])
+    WIRE.clear()
+    TAMPER['on'] = tamper
+    spawn(ms['小格'], tls_client(target, name, log, out))
+    SIM.run()
+    return log, out
+
+
+SERVER_KEYS = rsa_keys()
+BAD = {}
+
+
+def demo():
+    letter = '明天下午三点，方格岛见。'.encode()
+    print('散列（SHA-256）是信的“指纹”：')
+    print('  “' + letter.decode() + '” → ' + hashlib.sha256(letter).hexdigest()[:32] + '…')
+    print('  “' + letter.decode().replace('三', '四') + '” → ' + hashlib.sha256(letter.decode().replace('三', '四').encode()).hexdigest()[:32] + '…（只改一个字，指纹全变了）')
+    a, b = CRYPTO_RNG.randrange(2, P_DH - 2), CRYPTO_RNG.randrange(2, P_DH - 2)
+    A_, B_ = pow(G_DH, a, P_DH), pow(G_DH, b, P_DH)
+    print('迪菲—赫尔曼：小格只把 A 发出去，服务器只把 B 发出去，两人却算出同一个秘密：')
+    print(f'  A = {A_}\n  B = {B_}\n  小格算 B^a = {pow(B_, a, P_DH)}\n  服务器算 A^b = {pow(A_, b, P_DH)}')
+    BAD['setup'] = lambda m: None
+    log, out = tls_run('10.0.0.10')
+    print('\n小格连 www.island.test 的 443 号端口（玩具 TLS）：')
+    print('\n'.join('  ' + x for x in log))
+    print('  小格解开回答，第一行：' + out[0].decode().split('\r\n')[0])
+    print('  路上偷看的人看到的：')
+    for who, kind, data in WIRE:
+        print(f'    {who} 发出 {kind} {len(data)} 字节：' + (data[:40].decode(errors="replace").replace("\n", " / ") + '…' if kind == '握手' else data[:24].hex(' ') + ' …'))
+    print('  线上有没有出现明文的 “GET”？', any(b'GET' in d for _, _, d in WIRE))
+    log, out = tls_run('10.0.0.10', tamper=True)
+    print('\n路上有人把小格的密文改了一位：')
+    print('\n'.join('  ' + x for x in log[1:]))
+    fake_pub, fake_priv = rsa_keys()
+    my_ca_pub, my_ca_priv = rsa_keys()
+    cases = [('坏人自己当认证机构，给自己签了一张 www.island.test 的证书', make_cert('www.island.test', fake_pub, my_ca_priv), fake_priv),
+             ('坏人有一张真的证书，可那是发给 evil.test 的', make_cert('evil.test', fake_pub, CA_PRIV), fake_priv),
+             ('坏人抄来了 www.island.test 的真证书，可是没有它的私钥', make_cert('www.island.test', SERVER_KEYS[0], CA_PRIV), fake_priv)]
+    print('\nDNS 被人骗了，小格以为 10.0.0.66 就是 www.island.test（中间人）：')
+    for title, cert, priv in cases:
+        BAD['setup'] = lambda m, cert=cert, priv=priv: spawn(m, tls_server(cert, priv, []))
+        log, out = tls_run('10.0.0.66')
+        print(f'  {title}：{log[-1]}')
+
+
+#>> 27
+# ---------- 第 27 步 · 方格岛联机：两个人一起玩 ----------
+# 服务器（10.0.0.1）手里是“唯一的真相”：地图、两个人在哪儿、各砍了几棵树、团团在哪儿。
+# 客户只把按键发过去（MOVE w / DIG），服务器每 100 毫秒走一拍，把新的局面发给每个人。
+# 协议还是一行一条（第 21 章）：
+#   客户 → 服务器：JOIN 名字 / MOVE w|a|s|d / DIG
+#   服务器 → 客户：WELCOME 编号、MAP 一行地图（共 10 行）、SET x y 字符、TICK 拍号 编号 x y 木头 …… M x y
+import time
+
+
+class Island:
+    def __init__(self):
+        self.grid = [list(r) for r in ISLAND_TXT.split('\n')]
+        self.H, self.W = len(self.grid), len(self.grid[0])
+        self.players, self.mob, self.n, self.changes, self.events = {}, [7, 4], 0, [], []
+
+    def free(self, x, y):
+        return 0 <= x < self.W and 0 <= y < self.H and self.grid[y][x] in '.:'
+
+    def join(self, name):
+        pid = len(self.players) + 1
+        x, y = [(2, 1), (12, 6), (8, 7)][pid - 1]
+        self.players[pid] = {'name': name, 'x': x, 'y': y, 'face': (1, 0), 'wood': 0, 'home': (x, y)}
+        return pid
+
+    def act(self, pid, cmd):
+        p = self.players[pid]
+        if cmd in ('w', 'a', 's', 'd'):
+            dx, dy = {'w': (0, -1), 'a': (-1, 0), 's': (0, 1), 'd': (1, 0)}[cmd]
+            p['face'] = (dx, dy)
+            nx, ny = p['x'] + dx, p['y'] + dy
+            if self.free(nx, ny) and [nx, ny] != self.mob and not any((q['x'], q['y']) == (nx, ny) for q in self.players.values()):
+                p['x'], p['y'] = nx, ny
+        elif cmd == 'f':
+            tx, ty = p['x'] + p['face'][0], p['y'] + p['face'][1]
+            if self.grid[ty][tx] == 'T':
+                self.grid[ty][tx] = '.'
+                p['wood'] += 1
+                self.changes.append((tx, ty, '.'))
+                self.events.append(f'第 {self.n} 拍：{p["name"]} 砍了一棵树（{tx}, {ty}），现在有 {p["wood"]} 块木头')
+
+    def chase(self):
+        """团团用广度优先找离它最近的人，朝那儿走一步（《链与树》第十七章）"""
+        goal = {(p['x'], p['y']) for p in self.players.values()}
+        start = tuple(self.mob)
+        prev, q = {start: None}, deque([start])
+        while q:
+            cur = q.popleft()
+            if cur in goal:
+                while prev[cur] != start and prev[cur] is not None:
+                    cur = prev[cur]
+                return cur
+            for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)):
+                nx, ny = cur[0] + dx, cur[1] + dy
+                if (nx, ny) not in prev and (self.free(nx, ny) or (nx, ny) in goal):
+                    prev[(nx, ny)] = cur
+                    q.append((nx, ny))
+        return start
+
+    def step(self):
+        self.n += 1
+        if self.n % 3 == 0 and self.players:
+            self.mob = list(self.chase())
+            for p in self.players.values():
+                if [p['x'], p['y']] == self.mob:
+                    lose = (p['wood'] + 1) // 2
+                    p['wood'] -= lose
+                    p['x'], p['y'] = p['home']
+                    self.mob = [7, 4]                     # 团团抱着木头回窝
+                    self.events.append(f'第 {self.n} 拍：团团抓住了 {p["name"]}！抢走 {lose} 块木头跑回窝里，{p["name"]}回到出生点')
+                    break
+
+    def state(self):
+        return f'TICK {self.n} ' + ' '.join(f'{k} {p["x"]} {p["y"]} {p["wood"]}' for k, p in self.players.items()) + f' M {self.mob[0]} {self.mob[1]}'
+
+
+def render(rows, pos, mob):
+    g = [list(r) for r in rows]
+    g[mob[1]][mob[0]] = 'M'
+    for k, (x, y, w) in pos.items():
+        g[y][x] = str(k)
+    return [''.join(r) for r in g]
+
+
+def game_server(game, log, ticks):
+    s = yield ('socket', 'tcp')
+    yield ('listen', s, 7777)
+    conns = []
+    spawn(s_machine(game), game_ticker(game, conns, log, ticks))
+    while True:
+        c = yield ('accept', s)
+        c.trace = False
+        spawn(c.k.m, game_reader(game, c, conns, log))
+
+
+def s_machine(game):
+    return game.machine
+
+
+def game_reader(game, c, conns, log):
+    buf, pid = bytearray(), None
+    while True:
+        while b'\n' not in buf:
+            d = yield ('recv', c)
+            if not d:
+                return
+            buf += d
+        i = buf.index(b'\n')
+        ln = bytes(buf[:i]).decode()
+        del buf[:i + 1]
+        cmd, _, arg = ln.partition(' ')
+        if cmd == 'JOIN':
+            pid = game.join(arg)
+            conns.append(c)
+            out = f'WELCOME {pid}\n' + ''.join(f'MAP {"".join(r)}\n' for r in game.grid)
+            yield ('send', c, out.encode())
+        elif pid:
+            key = arg if cmd == 'MOVE' else 'f'
+            log.append((SIM.now, 'server', game.players[pid]['name'], key))
+            game.act(pid, key)
+
+
+def game_ticker(game, conns, log, ticks):
+    for _ in range(ticks):
+        yield ('sleep', 100000)
+        game.step()
+        out = ''.join(f'SET {x} {y} {ch}\n' for x, y, ch in game.changes) + game.state() + '\n'
+        game.changes.clear()
+        for c in conns:
+            yield ('send', c, out.encode())
+    for c in conns:
+        yield ('close', c)
+
+
+def game_client(name, plan, view, log):
+    c = yield from tcp_open('10.0.0.1', 7777)
+    yield ('send', c, f'JOIN {name}\n'.encode())
+    spawn(c.k.m, client_reader(c, name, view, log))
+    t = 0
+    for at, key in plan:
+        yield ('sleep', at - t)
+        t = at
+        log.append((SIM.now, 'press', name, key))
+        yield ('send', c, (f'MOVE {key}\n' if key != 'f' else 'DIG\n').encode())
+
+
+def client_reader(c, name, view, log):
+    buf, rows, me = bytearray(), [], None
+    while True:
+        d = yield ('recv', c)
+        if not d:
+            return
+        buf += d
+        while b'\n' in buf:
+            i = buf.index(b'\n')
+            ln = bytes(buf[:i]).decode()
+            del buf[:i + 1]
+            w = ln.split(' ')
+            if w[0] == 'WELCOME':
+                me = int(w[1])
+            elif w[0] == 'MAP':
+                rows.append(list(w[1]))
+            elif w[0] == 'SET':
+                rows[int(w[2])][int(w[1])] = w[3]
+            elif w[0] == 'TICK':
+                pos = {int(w[k]): (int(w[k + 1]), int(w[k + 2]), int(w[k + 3])) for k in range(2, len(w) - 3, 4)}
+                old = view.get(name, {}).get('pos', {}).get(me)
+                view[name] = {'n': int(w[1]), 'pos': pos, 'mob': (int(w[-2]), int(w[-1])), 'rows': [''.join(r) for r in rows]}
+                if old and old != pos.get(me):
+                    log.append((SIM.now, 'see', name, None))
+                view.setdefault('frames', {}).setdefault(name, {})[int(w[1])] = render(view[name]['rows'], pos, view[name]['mob'])
+
+
+def real_play():
+    """在本机开一个真的联机方格岛：几个人各开一个终端，用 nc 连上来玩"""
+    import selectors
+    game, sel = Island(), selectors.DefaultSelector()
+    srv = socket.socket()
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(('127.0.0.1', 7777))
+    srv.listen()
+    srv.setblocking(False)
+    sel.register(srv, selectors.EVENT_READ)
+    who, bufs = {}, {}
+    print('方格岛开在 127.0.0.1:7777。另开终端输入 nc 127.0.0.1 7777，先打名字回车，然后用 w a s d 走、f 砍树（每次回车）。按 control + C 关掉。')
+    nxt = time.time()
+    try:
+        while True:
+            for key, _ in sel.select(timeout=max(0, nxt - time.time())):
+                c = key.fileobj
+                if c is srv:
+                    new, _ = srv.accept()
+                    new.setblocking(False)
+                    sel.register(new, selectors.EVENT_READ)
+                    bufs[new] = b''
+                    new.sendall('你叫什么名字？\n'.encode())
+                    continue
+                d = c.recv(1024)
+                if not d:
+                    sel.unregister(c)
+                    c.close()
+                    continue
+                bufs[c] += d
+                while b'\n' in bufs[c]:
+                    ln, bufs[c] = bufs[c].split(b'\n', 1)
+                    ln = ln.decode(errors='replace').strip()
+                    if c not in who:
+                        who[c] = game.join(ln or '无名') if len(game.players) < 3 else None
+                    elif who[c] and ln[:1] in ('w', 'a', 's', 'd', 'f'):
+                        game.act(who[c], ln[:1])
+            if time.time() >= nxt:
+                nxt += 0.3
+                game.step()
+                pos = {k: (p['x'], p['y'], p['wood']) for k, p in game.players.items()}
+                screen = '\x1b[2J\x1b[H' + '\n'.join(render([''.join(r) for r in game.grid], pos, game.mob)) + '\n' + '  '.join(f'{k}={p["name"]}:{p["wood"]}' for k, p in game.players.items()) + '\n'
+                for c in list(who):
+                    try:
+                        c.sendall(screen.encode())
+                    except OSError:
+                        pass
+    except KeyboardInterrupt:
+        print('关掉了')
+    finally:
+        sel.close()
+        srv.close()
+
+
+def demo():
+    ms = town_known([('服务器', '10.0.0.1'), ('小格', '10.0.0.5'), ('豆子', '10.0.0.6')], {'豆子': 39500})
+    game = Island()
+    game.machine = ms['服务器']
+    log, view = [], {}
+    spawn(ms['服务器'], game_server(game, log, 40))
+    spawn(ms['小格'], game_client('小格', [(200000, 's'), (350000, 'd'), (500000, 'f'), (650000, 's'), (800000, 'f'), (1500000, 'd')], view, log))
+    spawn(ms['豆子'], game_client('豆子', [(200000, 'w'), (350000, 'w'), (500000, 'w'), (650000, 'f'), (800000, 's'), (950000, 's'), (1100000, 'a'), (1250000, 'f')], view, log))
+    SIM.run()
+    print('小格到服务器单程约 1 毫秒，豆子约 40 毫秒；服务器每 100 毫秒走一拍。')
+    for name in ('小格', '豆子'):
+        press = next(e for e in log if e[1] == 'press' and e[2] == name)
+        got = next(e for e in log if e[1] == 'server' and e[2] == name)
+        see = next(e for e in log if e[1] == 'see' and e[2] == name)
+        print(f'  {name}第一次按键在 {press[0] / 1000:.0f} 毫秒，服务器 {got[0] / 1000:.0f} 毫秒收到，{name}自己屏幕上看到动了是 {see[0] / 1000:.0f} 毫秒（晚了 {(see[0] - press[0]) / 1000:.0f} 毫秒）')
+    print('服务器上发生的事：')
+    print('\n'.join('  ' + e for e in game.events))
+    fr = view['frames']['小格']
+    for n in (1, 12, 40):
+        print(f'\n小格屏幕上的第 {n} 拍（1 是小格，2 是豆子，M 是团团，T 是树）：')
+        print('\n'.join('  ' + r for r in fr[n]))
+    final = view['小格']['pos']
+    print(f'\n最后：小格 {final[1][2]} 块木头，豆子 {final[2][2]} 块木头。两块屏幕上的画面一样吗？{view["小格"]["rows"] == view["豆子"]["rows"] and view["小格"]["pos"] == view["豆子"]["pos"]}')
+    try:
+        ans = input('\n要不要在本机开一个真的联机方格岛，用几个终端一起玩？（y/n）')
+    except EOFError:
+        ans = 'n'
+    if ans.strip().lower().startswith('y'):
+        real_play()
+    else:
+        print('好的。想玩的时候再运行这个文件，回答 y。')
+
+
 #>> 0
 if __name__ == '__main__':
     demo()

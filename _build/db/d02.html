@@ -1,0 +1,281 @@
+<section class="chap" id="c22" data-vol="卷七 · 事务 · 锁">
+  <div class="chead">
+    <div class="big">锁</div>
+    <div>
+      <div class="no">卷七 · 第二十二章</div>
+      <h2>两段锁和死锁</h2>
+      <dl><dt>讲什么</dt><dd>读要共享锁、写要排他锁；相容表；两段锁：先只拿不放，再只放不拿；严格两段锁：锁拿到提交才放；为什么两段锁保证冲突可串行化；三级封锁协议；锁升级和死锁；等待图找环、超时、等待-死亡和受伤-等待；活锁；多粒度锁和意向锁；幻读和间隙锁；SQLite 的整库锁</dd><dt>装置</dt><dd>一步一步加锁；谁等谁死</dd></dl>
+      <div class="crs" data-c="数据库 系统 离散"></div>
+      <div class="lvs"><a data-l="1" href="#c22-1">第一层 · 30 分钟</a><a data-l="2" href="#c22-2">第二层 · 60 分钟</a><a data-l="3" href="#c22-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>那我改木头之前，先在上面贴一张“我在用”，别人看见就等一下，不就好了？</span></div>
+    <div class="l"><i class="j">舅</i><span>对，这张条子就叫锁。难的是：什么时候贴、什么时候撕，还有两个人互相等对方撕条子怎么办。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出共享锁和排他锁的区别，查相容表判断能不能拿到锁。</li>
+      <li><span class="lg lg1">一</span>说出两段锁的规矩，以及为什么锁要拿到提交才放。</li>
+      <li><span class="lg lg1">一</span>认出死锁，说出数据库怎样发现并解开它。</li>
+      <li><span class="lg lg2">二</span>证明两段锁产生冲突可串行化的调度；说出一级、二级、三级封锁协议各防哪种不一致；用等待-死亡和受伤-等待判断谁等谁撤销；会用意向锁；说出幻读为什么锁住已有的行也挡不住。</li>
+      <li><span class="lg lg3">三</span>说出锁管理器的样子、锁的开销、数据库里的“闩”和“锁”的区别，以及 SQLite、InnoDB 的实际做法。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c22-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第二十一章第一层</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>两种条子</h3>
+      <p>上一章说，坏事出在“两个人同时读了再写同一样东西”。最直接的办法：动一样东西之前，先在上面贴一张条子，这张条子叫<b>锁</b>（lock）。数据库用两种锁：</p>
+      <ul class="plain">
+        <li><b>共享锁（S 锁）</b>：我要<b>读</b>。好几个人可以同时读，所以好几个人可以同时拿着同一样东西的 S 锁。</li>
+        <li><b>排他锁（X 锁）</b>：我要<b>写</b>。写的时候别人既不能读也不能写，所以 X 锁只能一个人拿，而且别人手里不能有任何锁。</li>
+      </ul>
+      <p>能不能拿到，查这张<b>相容表</b>：</p>
+      <div class="scroll-x">
+      <table class="t tt">
+        <tr><th>别人已经拿着 →<br>我想要 ↓</th><th>没人拿</th><th>S</th><th>X</th></tr>
+        <tr><td>S（读）</td><td>✓</td><td>✓</td><td>✗ 等</td></tr>
+        <tr><td>X（写）</td><td>✓</td><td>✗ 等</td><td>✗ 等</td></tr>
+      </table>
+      </div>
+      <p>拿不到就<b>等</b>，等别人把锁放了再拿。</p>
+      <div class="mc"><b>你见过的</b>图书馆的一本书：大家可以围着一起看（共享），可要是有人要拿去改，比如在上面写批注，就得等大家都看完，而且他改的时候谁也不能看（排他）。</div>
+
+      <h3>先只拿，再只放</h3>
+      <p>光有锁还不够。要是小格读完豆子的木头马上把 S 锁放了，豆子就能插进来读、写，又会出上一章的事。规矩是这样的，叫<b>两段锁</b>（two-phase locking）：</p>
+      <ol class="plain">
+        <li>第一段：只能拿锁，不能放锁。</li>
+        <li>第二段：一旦放了一把锁，就再也不能拿新的锁。</li>
+      </ol>
+      <p>数据库实际用的更严一些，叫<b>严格两段锁</b>：所有的锁一直拿到事务<b>提交</b>（或撤销）才一起放。这样别人永远看不到你还没提交的改动。</p>
+      <p>主线第 22 步做了一个实验：五个人每人 20 块木头，随机造 300 批，每批四个转账事务随机交错着做。不加锁，有 255 批的木头总数变了（有人的修改丢了）；用严格两段锁，300 批全都对。</p>
+
+      <h3>互相等：死锁</h3>
+      <p>锁也带来新麻烦。小格从 A 搬木头到 B，豆子从 B 搬到 A，两个人都先读两边：</p>
+<pre class="code">小格读 A（拿 A 的 S 锁）   豆子读 B（拿 B 的 S 锁）
+小格读 B（拿 B 的 S 锁）   豆子读 A（拿 A 的 S 锁）
+小格要写 A：要 X 锁，可豆子拿着 A 的 S 锁 → 等豆子
+豆子要写 B：要 X 锁，可小格拿着 B 的 S 锁 → 等小格</pre>
+      <p>两个人都在等对方放锁，可谁都不会放（锁要拿到提交），永远等下去。这叫<b>死锁</b>（deadlock）。数据库的办法：画一张“谁在等谁”的图，叫<b>等待图</b>，箭头从等的人指向被等的人；图里一出现<b>圈</b>，就挑一个人（通常是最年轻的那个）<b>撤销</b>，把他的锁放了，让他过一会儿重来。</p>
+      <div class="fig" id="lockFig">
+        <div class="fig-label">装置 · 第二十二章 · 一</div>
+        <h4>一步一步加锁</h4>
+        <p class="how">两个事务各有四步。点“T1 走一步”或“T2 走一步”决定谁先动；读之前自动去拿 S 锁、写之前拿 X 锁，拿不到就等。换一个剧本试试。</p>
+        <div class="row" data-k="sc"></div>
+        <div class="row"><button class="btn" data-x="1">T1 走一步</button><button class="btn" data-x="2">T2 走一步</button><button class="btn" data-x="r">重来</button></div>
+        <div class="twocol">
+          <pre class="out" data-k="prog"></pre>
+          <pre class="out" data-k="locks"></pre>
+        </div>
+        <svg data-k="svg" viewBox="0 0 360 110" role="img" aria-label="等待图"></svg>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+      <p>第二个剧本里，两个人读的时候就直接拿 X 锁（SQL 里写 <code>SELECT ... FOR UPDATE</code> 就是这个意思）：后来的人一开始就得等，反而不会死锁。主线实验里，这样做死锁从 3107 次降到 118 次。</p>
+
+      <div class="task" data-id="db-t22a">
+        <div class="th"><b>造一个死锁，再躲开它</b></div>
+        <div class="tb"><p>在“一步一步加锁”的第一个剧本里，按“T1、T2、T1、T2、T1、T2”的顺序点，看死锁怎样出现、谁被撤销。再按“T1 一直走到底，然后 T2”点一遍，看看为什么没有死锁。最后换第二个剧本，按同样的顺序点，比一比。</p></div>
+      </div>
+      <div class="pass" data-id="db-q22a">
+        <div class="qq" data-a="0"><p>小格拿着 A 的 S 锁，豆子想拿 A 的 S 锁，能拿到吗？</p><ol><li>能，大家可以一起读</li><li>不能，要等</li><li>小格的锁会被收走</li></ol><p class="ex">S 和 S 相容。</p></div>
+        <div class="qq" data-a="1"><p>小格拿着 A 的 S 锁，豆子想拿 A 的 X 锁呢？</p><ol><li>能</li><li>要等小格放锁</li><li>两个人都拿到</li></ol><p class="ex">X 和任何锁都不相容。</p></div>
+        <div class="qq" data-a="2"><p>严格两段锁规定锁什么时候放？</p><ol><li>用完马上放</li><li>每隔一秒放一次</li><li>事务提交或撤销时一起放</li></ol><p class="ex">别人就看不到没提交的改动。</p></div>
+        <div class="qq" data-a="0"><p>死锁是什么？</p><ol><li>几个事务互相等对方放锁，谁也走不了</li><li>锁坏了</li><li>一个事务拿了太多锁</li></ol><p class="ex">等待图里有圈。</p></div>
+        <div class="qq" data-a="1"><p>数据库发现死锁以后通常怎么办？</p><ol><li>重启整台机器</li><li>撤销圈里的一个事务，让它重来</li><li>一直等下去</li></ol><p class="ex">放了它的锁，别人就能走了。</p></div>
+        <div class="qq" data-in="255"><p>主线实验里，不加锁时 300 批里有几批木头总数变了？</p><p class="ex">加锁以后是 0 批。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c22-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照“并发控制 · 封锁”</span><span class="tm">约 60 分钟</span><span class="sum">两段锁定理和证明；基本、严格、强两段锁；三级封锁协议；锁升级；死锁的预防、检测和解除；等待-死亡和受伤-等待；活锁；多粒度锁和意向锁；幻读、谓词锁和间隙锁；三道原创题。</span></div>
+    <div class="lyb">
+      <h3>两段锁为什么对</h3>
+      <p><b>定理</b>：所有事务都遵守两段锁，产生的调度一定冲突可串行化。</p>
+      <p>证明思路：每个事务拿到最后一把锁的时刻叫它的<b>封锁点</b>。如果前驱图里有边 T<sub>i</sub> → T<sub>j</sub>，说明有一对冲突动作 T<sub>i</sub> 在前、T<sub>j</sub> 在后，它们碰的是同一数据项、至少一个要 X 锁，所以 T<sub>i</sub> 必须先放这把锁、T<sub>j</sub> 才能拿到。T<sub>i</sub> 放锁时已经过了封锁点，T<sub>j</sub> 拿锁时还没到封锁点，于是 T<sub>i</sub> 的封锁点早于 T<sub>j</sub> 的。要是图里有环 T<sub>1</sub> → … → T<sub>1</sub>，就得到 T<sub>1</sub> 的封锁点早于它自己，矛盾。所以按封锁点排就是一个等价的串行顺序。</p>
+      <p>反过来不成立：有的冲突可串行化调度，两段锁产生不了（两段锁是充分条件）。</p>
+      <ul class="plain">
+        <li><b>基本两段锁</b>：只要求两段，可能级联撤销（放了 X 锁以后、提交之前，别人读到了你的写）。</li>
+        <li><b>严格两段锁</b>：X 锁拿到提交才放，调度是严格的（上一章），不会级联撤销。</li>
+        <li><b>强两段锁</b>（rigorous）：S 锁和 X 锁都拿到提交才放，提交的顺序就是等价串行顺序。大多数数据库实际做的是这种。</li>
+      </ul>
+      <div class="pit"><b>易错</b>两段锁<b>不能</b>防止死锁；一次封锁法、顺序封锁法才是预防死锁的办法。“遵守两段锁”和“不会死锁”没有关系，题目常拿这一点出选择题。</div>
+
+      <h3>三级封锁协议</h3>
+      <p>国内教材按“锁拿多久”分三级，和上一章的三种不一致对应：</p>
+      <div class="scroll-x">
+      <table class="t tt">
+        <tr><th>协议</th><th>规定</th><th>防丢失修改</th><th>防读脏</th><th>防不可重复读</th></tr>
+        <tr><td>一级</td><td>修改前加 X 锁，事务结束才放</td><td>✓</td><td>✗</td><td>✗</td></tr>
+        <tr><td>二级</td><td>一级 + 读前加 S 锁，<b>读完就放</b></td><td>✓</td><td>✓</td><td>✗</td></tr>
+        <tr><td>三级</td><td>一级 + 读前加 S 锁，<b>事务结束才放</b></td><td>✓</td><td>✓</td><td>✓</td></tr>
+      </table>
+      </div>
+      <p>一级只管写，读不加锁，所以能读到别人没提交的值；二级读的时候要等写的人提交，但读完就放，两次读之间别人能改；三级就是强两段锁。</p>
+
+      <h3>锁升级和死锁</h3>
+      <p>先拿 S 锁、后来要写，把它换成 X 锁，叫<b>锁升级</b>。两个人都拿着 S 锁想升级，是最常见的死锁（第一层的例子）。对策是一开始就拿 X 锁（FOR UPDATE），或者用一种专门的“更新锁”（U 锁，SQL Server 等数据库有：和 S 相容、和 U 和 X 不相容，同一时刻只有一个人能准备升级）。</p>
+      <p>处理死锁有三类办法：</p>
+      <ul class="plain">
+        <li><b>预防</b>：一次封锁法（一开始把要的锁全拿上，拿不全就都不拿）；顺序封锁法（给数据项排好顺序，大家都按顺序拿）；时间戳办法（下面两种）。</li>
+        <li><b>检测和解除</b>：定期或每次要等时画<b>等待图</b>找环；有环就选一个<b>牺牲者</b>撤销（考虑它做了多少、拿了多少锁、被撤销过几次），放开它的锁。</li>
+        <li><b>超时</b>：等锁超过一定时间就认为死锁了，撤销自己。简单，但时间长了反应慢，短了误杀。本书尾声的存档服务器用的就是超时。</li>
+      </ul>
+      <p>时间戳预防：每个事务开始时拿一个时间戳，<b>小的老、大的年轻</b>；事务被撤销重来时<b>保留原来的时间戳</b>，所以它会越来越老，最终不会一直被撤销。T<sub>i</sub> 想要的锁被 T<sub>j</sub> 拿着时：</p>
+      <div class="scroll-x">
+      <table class="t tt">
+        <tr><th></th><th>T<sub>i</sub> 比 T<sub>j</sub> 老</th><th>T<sub>i</sub> 比 T<sub>j</sub> 年轻</th></tr>
+        <tr><td>等待-死亡（wait-die）</td><td>T<sub>i</sub> 等</td><td>T<sub>i</sub> 死（自己撤销）</td></tr>
+        <tr><td>受伤-等待（wound-wait）</td><td>T<sub>j</sub> 受伤（被撤销）</td><td>T<sub>i</sub> 等</td></tr>
+      </table>
+      </div>
+      <p>两种办法里，等待都只会朝一个方向（等待-死亡里只有老的等年轻的，受伤-等待里只有年轻的等老的），所以等待图不会有环。</p>
+      <div class="fig" id="wdFig">
+        <div class="fig-label">装置 · 第二十二章 · 二</div>
+        <h4>谁等，谁死</h4>
+        <p class="how">三个事务的时间戳是 5（最老）、10、15（最年轻）。选“谁来要锁”和“锁在谁手里”，看两种办法各怎么处理。下面是主线第 22 步五种办法跑 300 批的真实数字。</p>
+        <div class="row"><span class="dim">要锁的</span><span data-k="req"></span></div>
+        <div class="row"><span class="dim">拿着锁的</span><span data-k="hold"></span></div>
+        <div class="kv" data-k="kv"></div>
+        <div class="hbars" data-k="bars"></div>
+        <div class="say"></div>
+      </div>
+      <p>主线的数字说明了几件事：受伤-等待被锁挡住的拍数最少（老的不用等年轻的）；等待-死亡撤销重来的次数最多（年轻的一碰就死）；“读就拿排他锁”从根上去掉了升级死锁。<b>活锁</b>（饥饿）是另一回事：某个事务一直等，却总有别人插到它前面拿到锁；按先来先服务排队，或者像时间戳办法那样让老的优先，就能避免。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）下面的加锁序列是否遵守两段锁？T1：Slock(A) Xlock(B) Unlock(A) Slock(C) Unlock(B) Unlock(C)；T2：Xlock(A) Slock(B) Unlock(A) Unlock(B)。（2）时间戳 T1 = 3、T2 = 8。T2 要 A 的锁，A 被 T1 拿着；后来 T1 要 B 的锁，B 被 T2 拿着。分别用等待-死亡和受伤-等待说出每一步的结果。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）T1 先放了 A（Unlock(A)）又去拿 C（Slock(C)），违反“放了就不能再拿”，<b>不遵守</b>。T2 先拿完 A、B 再放，<b>遵守</b>。</p>
+          <p>（2）等待-死亡：T2（8，年轻）要 T1（3，老）的锁 → T2 死，撤销重来（时间戳仍是 8），它放掉 B，于是 T1 后来要 B 直接拿到。受伤-等待：T2（年轻）要老的 T1 的锁 → T2 等；T1（老）要年轻的 T2 拿着的 B → T2 受伤被撤销，T1 拿到 B。两种办法都没有形成环。</p>
+        </div></details>
+      </div>
+
+      <h3>锁多大一块：多粒度和意向锁</h3>
+      <p>锁可以加在整个数据库、一张表、一页或一行上。锁得越粗，管理越省事，并发越差；越细，并发越好，锁越多。要是有人想锁整张表，怎么知道表里有没有哪一行被别人锁着？一行一行查太慢。办法是<b>意向锁</b>：锁一行之前，先在它上面的表上挂一个“我打算在下面加锁”的标记。</p>
+      <ul class="plain">
+        <li><b>IS</b>：打算在下面加 S 锁；<b>IX</b>：打算在下面加 X 锁；<b>SIX</b>：整张表 S 锁，同时打算在下面某些行加 X 锁（“扫一遍、改几行”）。</li>
+        <li>规则：加 S 或 IS 之前，上一层要有 IS 或 IX；加 X、IX 或 SIX 之前，上一层要有 IX 或 SIX；从上往下加，从下往上放。</li>
+      </ul>
+      <p>主线第 22 步打印的相容表：</p>
+<pre class="out">          IS   IX    S  SIX    X
+     IS    ✓    ✓    ✓    ✓    ·
+     IX    ✓    ✓    ·    ·    ·
+      S    ✓    ·    ✓    ·    ·
+    SIX    ✓    ·    ·    ·    ·
+      X    ·    ·    ·    ·    ·</pre>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>表 games 有很多行。（1）事务 A 要改第 7 局，要加哪些锁？（2）事务 B 要读整张表算平均分，要加哪些锁？A、B 能不能同时进行？（3）事务 C 要读整张表、把得分为 0 的几局删掉，用哪种锁最合适？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）表上 IX，第 7 局那一行上 X。（2）表上 S 就够（不用一行一行加）。IX 和 S 不相容，所以 A、B 不能同时，后来的要等。（3）表上 SIX：S 部分让它读整张表不用一行一行加锁，IX 部分让它在要删的那几行上加 X。别人还能来 IS（读某几行），但不能来 IX 或 S。</p>
+        </div></details>
+      </div>
+
+      <h3>幻读：锁住已有的行也挡不住</h3>
+      <p>事务 A 数“小格前五天打了几局”，锁住了查到的 3 行；事务 B 插入一局新的“小格第 4 天”，新行不在 A 锁住的任何一行上，B 能顺利插进去并提交。A 再数一遍，变成 4 局。多出来的那一行像幻影，叫<b>幻读</b>。要挡住它，要锁住的不是“已有的行”，而是“满足条件的范围”：</p>
+      <ul class="plain">
+        <li><b>谓词锁</b>：直接锁住条件“player = 1 AND day ≤ 5”。理论上干净，判断两个条件会不会相交太贵，几乎没人实现。</li>
+        <li><b>索引范围锁</b>（键范围锁、间隙锁、next-key 锁）：在 (player, day) 的 B+ 树索引上，把扫过的那一段<b>连同两边的间隙</b>锁住，B 想插入的位置正好在间隙里，就得等。InnoDB 的可重复读就是这样挡幻读的；没有合适的索引时，它只好锁住很大一片。</li>
+        <li>锁住整张表：最简单，最慢。</li>
+      </ul>
+
+      <div class="try">
+        <div class="th"><b>在 Mac 上：SQLite 一锁就锁整个数据库</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+          <p>开两个终端窗口，都进到同一个文件夹。先在第一个窗口：</p>
+<pre class="sh">% sqlite3 lk.db</pre>
+<pre class="code">CREATE TABLE inv(who TEXT PRIMARY KEY, qty INT);
+INSERT INTO inv VALUES ('小格', 12), ('豆子', 30);
+BEGIN;
+UPDATE inv SET qty = qty - 5 WHERE who = '小格';</pre>
+          <p>先不要提交。在第二个窗口：</p>
+<pre class="sh">% sqlite3 lk.db</pre>
+<pre class="code">UPDATE inv SET qty = qty + 1 WHERE who = '豆子';
+SELECT * FROM inv;</pre>
+<pre class="out">Error near line 1: database is locked
+小格|12
+豆子|30</pre>
+          <p>改的是另一行，也被挡住了：SQLite 的锁加在<b>整个数据库文件</b>上，同一时刻只有一个人能写（错误信息的字样在不同版本里可能略有不同）。读还能读，读到的是第一个窗口改之前的值。回到第一个窗口输入 <code>COMMIT;</code>，再在第二个窗口先输入 <code>.timeout 2000</code>（遇到锁最多等 2 秒）再改，就能成功。PostgreSQL 和 InnoDB 是按行加锁的，两个人改不同的行可以同时进行。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题 · 原创</div>
+        <p>“线上偶尔报死锁，日志显示两个事务都在更新订单表和库存表。你会怎么查、怎么改？”</p>
+        <details><summary>答题思路</summary><div>
+          <p>先看数据库的死锁日志（MySQL 的 SHOW ENGINE INNODB STATUS、PostgreSQL 的日志），找出两个事务各拿着什么锁、在等什么锁。常见原因：两段代码按不同顺序更新两张表（或同一张表的不同行）；先 SELECT 后 UPDATE 造成锁升级；没有合适的索引，UPDATE 扫描时锁住了一大片。改法：统一访问顺序（顺序封锁法）；要改的行一开始就 SELECT ... FOR UPDATE；补索引缩小锁的范围；把事务变短；最后，程序里捕获死锁错误并重试，因为死锁不可能完全消除。</p>
+        </div></details>
+      </div>
+      <div class="pass" data-id="db-q22b">
+        <div class="qq" data-a="1"><p>两段锁定理证明里，等价的串行顺序按什么排？</p><ol><li>开始时间</li><li>封锁点（拿到最后一把锁的时刻）</li><li>事务号</li></ol><p class="ex">有边 Ti → Tj 就有 Ti 的封锁点更早。</p></div>
+        <div class="qq" data-a="2"><p>遵守两段锁，能不能保证不死锁？</p><ol><li>能</li><li>严格两段锁能</li><li>不能</li></ol><p class="ex">两段锁和死锁无关。</p></div>
+        <div class="qq" data-a="1"><p>二级封锁协议防不了哪一种？</p><ol><li>丢失修改</li><li>不可重复读</li><li>读脏数据</li></ol><p class="ex">S 锁读完就放。</p></div>
+        <div class="qq" data-a="0"><p>受伤-等待里，老的事务要年轻事务拿着的锁，会怎样？</p><ol><li>年轻的被撤销</li><li>老的等</li><li>老的撤销</li></ol><p class="ex">老的“刺伤”年轻的。</p></div>
+        <div class="qq" data-a="2"><p>要读整张表并改其中几行，表上加什么锁最合适？</p><ol><li>IX</li><li>X</li><li>SIX</li></ol><p class="ex">S 加 IX。</p></div>
+        <div class="qq" data-a="0"><p>只锁住查到的那几行，挡不住哪种问题？</p><ol><li>幻读</li><li>丢失修改</li><li>读脏数据</li></ol><p class="ex">新插入的行不在锁住的行上。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c22-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">锁管理器和真实的数据库</span><span class="tm">约 15 分钟</span><span class="sum">锁表的样子；闩和锁不是一回事；锁的开销和锁升级成表锁；SQLite 的五种状态；InnoDB 的行锁和间隙锁。</span></div>
+    <div class="lyb">
+      <h3>锁管理器</h3>
+      <p>锁管理器是一张散列表：键是被锁的东西（表号、页号、行号），值是一个锁头，里面有“已经授予的锁”的列表和“正在等的请求”的队列。放锁时从队列头开始，把能相容的请求依次授予。每个事务还有一张“我拿着哪些锁”的表，提交时一次放完。死锁检测器定时在这些等待关系上找环（PostgreSQL 等锁超过 deadlock_timeout，默认 1 秒，才去查一次）。</p>
+      <h3>闩不是锁</h3>
+      <p>本书尾声的存档服务器里有两样东西：按表的<b>锁</b>（lock），管的是事务之间的隔离，拿到提交，要处理死锁；还有一把很短的<b>闩</b>（latch），管的是两个线程别同时改同一块内存里的数据结构（比如 B+ 树的一个结点、缓冲池的一张表），只拿几微秒，靠写代码时规定好拿的顺序来避免死锁，不画等待图。数据库文献里这两个词分得很清楚，操作系统课里的“锁”（<a href="../sched/two.html#c10">《调度》第十章</a>）在这里叫闩。</p>
+      <h3>锁太多怎么办</h3>
+      <p>每把行锁都要占内存。一个事务改几百万行时，有的数据库（SQL Server、DB2）会把行锁<b>升级成表锁</b>（lock escalation，和上面的 S → X 升级是两回事）。InnoDB 把锁信息按页用位图存，开销小一些；PostgreSQL 干脆把行锁写在行头里，不放进共享的锁表。</p>
+      <h3>SQLite 和 InnoDB</h3>
+      <p>SQLite 的锁在文件上，状态是 UNLOCKED、SHARED、RESERVED、PENDING、EXCLUSIVE：读拿 SHARED；准备写拿 RESERVED（同时只能一个）；真的写回文件前要等所有读的人离开（PENDING 挡住新来的读），拿到 EXCLUSIVE。WAL 模式下读和写互不挡（下一章）。InnoDB 是行锁加意向表锁，可重复读级别下用 next-key 锁（行锁加它前面的间隙）挡幻读，死锁检测默认打开，发现死锁就撤销“改动较少”的那个事务。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>K. P. Eswaran 等, “The Notions of Consistency and Predicate Locks in a Database System”, CACM 1976（两段锁、谓词锁）。</li>
+          <li>J. Gray, R. Lorie, G. Putzolu, I. Traiger, “Granularity of Locks and Degrees of Consistency in a Shared Data Base”, 1976（多粒度锁、一致性的级别）。</li>
+          <li>D. J. Rosenkrantz, R. E. Stearns, P. M. Lewis, “System Level Concurrency Control for Distributed Database Systems”, ACM TODS 1978（等待-死亡、受伤-等待）。</li>
+          <li>C. Mohan, “ARIES/KVL: A Key-Value Locking Method for Concurrency Control of Multiaction Transactions Operating on B-Tree Indexes”, VLDB 1990。</li>
+          <li>SQLite 文档（File Locking And Concurrency In SQLite Version 3）；PostgreSQL 文档（Explicit Locking、deadlock_timeout）；MySQL 文档（InnoDB Locking、Deadlocks in InnoDB）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q22c">
+        <div class="qq" data-a="1"><p>闩（latch）和锁（lock）的主要区别是？</p><ol><li>闩更慢</li><li>闩保护内存里的数据结构、拿得很短；锁保护事务隔离、拿到提交</li><li>没有区别</li></ol><p class="ex">闩不画等待图。</p></div>
+        <div class="qq" data-a="0"><p>SQLite 准备写时先拿哪种锁？</p><ol><li>RESERVED</li><li>EXCLUSIVE</li><li>IX</li></ol><p class="ex">同一时刻只有一个 RESERVED。</p></div>
+        <div class="qq" data-a="2"><p>InnoDB 在可重复读下用什么挡幻读？</p><ol><li>表锁</li><li>谓词锁</li><li>next-key 锁（行锁加前面的间隙）</li></ol><p class="ex">锁在索引上。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="22">
+    <div class="mh"><b>主线 · 第 22 步</b><span>两段锁和死锁</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>锁管理器和五种并发办法的对照</i></p>
+      <p><code>LockMgr</code> 记着每样东西被谁拿着什么锁，<code>run_2pl</code> 让一批转账事务随机交错着做：不加锁、严格两段锁加等待图找环、读就拿排他锁、等待-死亡、受伤-等待。随机造 300 批：不加锁时 255 批木头总数变了；四种加锁办法都是 0，代价是挡住、撤销重来和变慢（平均拍数从 20 到 37—84）。读就拿排他锁让死锁从 3107 次降到 118 次。最后打出多粒度锁的相容表。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>把锁的粒度从“一个人的木头”换成“整张表”，再跑 300 批，比较挡住的拍数；给 <code>LockMgr</code> 加意向锁，让“锁整张表”和“锁一行”可以同时出现；再加超时（等 5 拍就撤销）代替找环，看撤销次数怎样变。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>锁 <span class="en" data-say="lock">lock</span></b>动一样东西之前贴的“我在用”。</div>
+    <div data-l="1"><b>共享锁 <span class="en" data-say="shared lock">shared lock</span></b>读用的锁，好几个人可以同时拿。</div>
+    <div data-l="1"><b>排他锁 <span class="en" data-say="exclusive lock">exclusive lock</span></b>写用的锁，只能一个人拿。</div>
+    <div data-l="1"><b>两段锁 <span class="en" data-say="two-phase locking">two-phase locking</span></b>先只拿锁，放了一把就不再拿。</div>
+    <div data-l="1"><b>死锁 <span class="en" data-say="deadlock">deadlock</span></b>几个事务互相等对方放锁。</div>
+    <div data-l="2"><b>等待图 <span class="en" data-say="waits-for graph">waits-for graph</span></b>谁在等谁画成的图，有环就是死锁。</div>
+    <div data-l="2"><b>意向锁 <span class="en" data-say="intention lock">intention lock</span></b>在上一层标明“下面要加锁”。</div>
+    <div data-l="2"><b>幻读 <span class="en" data-say="phantom">phantom</span></b>同样的条件再查一次，多出或少了行。</div>
+    <div data-l="2"><b>活锁 <span class="en" data-say="livelock">livelock</span></b>一个事务总被别人插队，一直拿不到锁。</div>
+    <div data-l="3"><b>闩 <span class="en" data-say="latch">latch</span></b>保护内存数据结构的短锁。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>读拿共享锁、写拿排他锁，查相容表决定等不等；两段锁先只拿再只放，严格两段锁拿到提交；互相等对方放锁是死锁，等待图有圈就撤销一个；读的时候直接拿排他锁能少很多死锁。</div>
+    <div><i>第二层带走</i>两段锁 ⇒ 冲突可串行化，按封锁点排；两段锁不防死锁；三级封锁协议对应三种不一致；死锁靠预防、检测或超时，等待-死亡和受伤-等待按时间戳只让一个方向等；意向锁 IS IX SIX；幻读要锁范围（谓词锁、间隙锁）。</div>
+    <div><i>第三层带走</i>锁管理器是一张散列表加等待队列；闩管内存、锁管事务；锁太多会升级成表锁；SQLite 锁整个文件，InnoDB 行锁加间隙锁。</div>
+  </div>
+</section>

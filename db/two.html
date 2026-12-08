@@ -213,8 +213,8 @@ ol.steps{counter-reset:st;list-style:none;padding:0;margin:.4em 0 .8em}
 ol.steps>li{counter-increment:st;position:relative;padding:0 0 0 2.2em;margin:0 0 .9em}
 ol.steps>li::before{content:counter(st);position:absolute;left:0;top:.15em;width:1.6em;height:1.6em;line-height:1.6em;text-align:center;font-family:var(--f-mono);font-size:13px;background:var(--ter);color:var(--paper);border-radius:50%}
 pre{font-family:var(--f-mono);font-size:13px;line-height:1.6;background:var(--code-bg);color:var(--code-ink);border-radius:5px;padding:10px 12px;margin:6px 0 10px;white-space:pre;overflow-x:auto;position:relative;max-width:100%}
-pre[data-k]{padding-top:22px}
-pre[data-k]::before{content:attr(data-k);position:absolute;left:10px;top:3px;font-size:10.5px;letter-spacing:.1em;color:var(--code-dim)}
+pre[data-lab]{padding-top:22px}
+pre[data-lab]::before{content:attr(data-lab);position:absolute;left:10px;top:3px;font-size:10.5px;letter-spacing:.1em;color:var(--code-dim)}
 pre .p{color:var(--code-dim);user-select:none}
 pre .o{color:var(--code-dim)}
 pre .h{color:var(--code-hl)}
@@ -2847,7 +2847,7 @@ const grp = (s, k) => s.replace(new RegExp('(.{' + (k || 4) + '})(?=.)', 'g'), '
 const BOOK = 'db';   // 系列共用的本机记录里，id 前缀是 db-
 const PFILE = ['index', 'two', 'three', 'four'];
 const PAGE = (() => { const m = location.pathname.match(/\/(two|three|four)\.html/); return m ? PFILE.indexOf(m[1]) + 1 : 1; })();
-const READY = 3; // 已经写好的部数
+const READY = 4; // 已经写好的部数
 const PURL = {}; PFILE.forEach((f, i) => PURL[i + 1] = i ? f + '.html' : './');
 const PARTS = [
   {k: '问', s: '关系模型、关系代数、SQL、分组和子查询、约束和视图、ER 图、范式 · 八章'},
@@ -3707,6 +3707,32 @@ p.name  g.day  d.x  d.y
   draw();
 });
 
+/* ---------- 第四部封面 · 出了什么事，谁来管 ---------- */
+dev('#keepFig', box => {
+  const B = [
+    ['两个人同时改同一行', '锁', 'c22', '后来的人等前一个人提交了再改；读的人拿共享锁，写的人拿排他锁，锁一直拿到提交（严格两段锁）。', '一个人的修改把另一个人的盖掉（丢失修改）'],
+    ['一个人在读，另一个人在改', '多版本', 'c23', '改的人写一个新版本，读的人照旧读自己开始那一刻的版本，谁也不用等谁。', '读到一半数据变了，或者读到别人没提交的东西'],
+    ['两个人互相等对方放锁', '找环或超时', 'c22', '画出“谁在等谁”的图，有环就撤销其中一个事务，让它重来。', '两个人都永远卡住（死锁）'],
+    ['两个人各改各的行，合起来却破坏了规矩', '可串行化隔离', 'c23', '快照挡不住；要在提交时检查读过的东西有没有被别人改过，或者对要读的行也加锁。', '“至少一个人守夜”变成没人守夜（写偏斜）'],
+    ['改到一半断电了', '日志：撤销', 'c24', '每改一步先记下旧值和新值；重启后把没提交的事务照日志反着做回去。', '存档只存了一半'],
+    ['刚说完“提交了”就断电', '日志：重做', 'c24', '提交时只要把日志写到磁盘；重启后照日志把已提交的改动再做一遍。', '玩家以为存好了，其实没有'],
+    ['硬盘整块坏了', '备份和复制', 'c25', '同一份数据放在好几台机器上，主的那台坏了，换一台接着用。', '所有存档都没了'],
+    ['网断成两半，两边各自选了“主机”', '共识（Raft）', 'c25', '只有拿到过半数投票的才能当领导、才能提交，少数那一边什么也提交不了。', '两边各写各的，合不回来（脑裂）'],
+    ['一台机器放不下所有数据', '分片', 'c26', '按玩家或者按局号把数据切开，每台机器放一片。', '机器越加越大，还是装不下'],
+    ['一笔转账跨了两台机器', '两阶段提交', 'c26', '先问每台机器“准备好了吗”，都说行才一起提交，有一台不行就一起撤销。', '一台扣了木头，另一台没加上']
+  ];
+  let cur = 0;
+  const draw = () => {
+    $('[data-k="list"]', box).innerHTML = B.map((b, i) => '<span data-i="' + i + '" style="cursor:pointer" class="' + (i === cur ? 'on' : '') + '">' + b[0] + '</span>').join('');
+    const b = B[cur], no = +b[2].slice(1), D = '〇一二三四五六七八九', zh = no < 20 ? '十' + (no % 10 ? D[no % 10] : '') : D[Math.floor(no / 10)] + '十' + (no % 10 ? D[no % 10] : '');
+    const ch = TOC.find(x => x.id === b[2]);
+    kv($('[data-k="kv"]', box), [['不管的话', b[4]], ['谁来守', b[1]], ['在哪儿讲', '<a data-c="' + b[2] + '" href="' + href(b[2]) + '">第' + zh + '章 · ' + ch.t + '</a>']]);
+    $('.say', box).textContent = b[3];
+  };
+  box.addEventListener('click', e => { const sp = e.target.closest('[data-k="list"] span[data-i]'); if (!sp) return; cur = +sp.dataset.i; draw(); });
+  draw();
+});
+
 /* ---------- 主线：岛库，给方格岛造一个数据库，一章一步 ----------
    每章末尾的 <div class="main" data-step="N"> 由 _build/db/main/boxes.py 插入；
    分步代码由 _build/db/main/make.py 生成到 db/main/：sNN.py（第 0—N 步的完整文件）、dNN.py（第 N 步新写的）、oNN.txt（运行结果）。
@@ -3717,7 +3743,7 @@ const MAIN_PART = ['文本存档的四个麻烦', '表和键', '关系代数', '
   '外部排序', '连接算法', '迭代器', '查询改写', '代价和连接顺序', '执行计划',
   '冲突可串行化', '两段锁', '多版本', '日志和恢复', '复制', '分片和两阶段提交', '存档服务器'];
 const MAIN_SKIP = [];                 // 小学生可以先跳过的章（写到时再填）
-const MAIN_ADULT = [4, 7, 11, 13, 16, 19];            // 第一层要大人陪着多一点的章
+const MAIN_ADULT = [4, 7, 11, 13, 16, 19, 24, 25, 26];            // 第一层要大人陪着多一点的章
 const MAIN_RAMP = [];                 // 第二层开头有“入门版”的章（这本书没有）
 const mainDone = n => !!G.d.flag['db-m' + n];
 const mPad = n => (n < 10 ? '0' : '') + n;
@@ -5789,7 +5815,1007 @@ dev('#explainFig', box => {
     $('.say', box).innerHTML = say;
   };
   btnRow($('[data-k="q"]', box), Q.map(q => q[0]), 0, i => { qi = i; li = -1; draw(); });
-  box.addEventListener('click', e => { const s = e.target.closest('[data-l]'); if (!s) return; li = +s.dataset.l; draw(); });
+  box.addEventListener('click', e => { const s = e.target.closest('[data-k="plan"] span[data-l]'); if (!s || !box.contains(s)) return; li = +s.dataset.l; draw(); });
+  draw();
+});
+
+/* ---------- 第二十一章 · 事务和调度 ---------- */
+/* 调度工具（和主线第 21 步同规则），后面几章也用 */
+function txnParse(text){
+  const out = [];
+  for (const tok of text.trim().split(/\s+/)) {
+    if (!tok) continue;
+    const m = tok.match(/^([RWCA])(\d+)(?:\((\w+)\))?$/i);
+    if (!m) throw new Error('看不懂“' + tok + '”');
+    const a = m[1].toUpperCase();
+    if ((a === 'R' || a === 'W') && !m[3]) throw new Error('“' + tok + '”少了括号里的数据项');
+    out.push([+m[2], a, m[3] || null]);
+  }
+  return out;
+}
+function txnText(s){ return s.map(([t, a, x]) => a + t + (x ? '(' + x + ')' : '')).join(' '); }
+function txnIds(s){ return [...new Set(s.map(o => o[0]))].sort((a, b) => a - b); }
+function txnEdges(s){
+  const E = new Map();
+  s.forEach(([ti, ai, xi], i) => s.slice(i + 1).forEach(([tj, aj, xj]) => {
+    if (ti !== tj && xi && xi === xj && (ai === 'W' || aj === 'W') && 'RW'.includes(ai) && 'RW'.includes(aj)) {
+      const k = ti + '>' + tj;
+      if (!E.has(k)) E.set(k, ai + ti + '(' + xi + ') 在 ' + aj + tj + '(' + xj + ') 前面');
+    }
+  }));
+  return E;
+}
+function txnCycle(nodes, E){
+  const nxt = {}; nodes.forEach(n => nxt[n] = []);
+  for (const k of E.keys()) { const [a, b] = k.split('>').map(Number); nxt[a].push(b); }
+  const color = {}, st = [];
+  const dfs = u => { color[u] = 1; st.push(u); for (const v of nxt[u].sort((a, b) => a - b)) { if (color[v] === 1) return st.slice(st.indexOf(v)).concat([v]); if (!color[v]) { const c = dfs(v); if (c) return c; } } color[u] = 2; st.pop(); return null; };
+  for (const n of nodes) if (!color[n]) { const c = dfs(n); if (c) return c; }
+  return null;
+}
+function txnTopo(nodes, E){
+  const ind = {}; nodes.forEach(n => ind[n] = 0);
+  const es = [...E.keys()].map(k => k.split('>').map(Number));
+  es.forEach(([a, b]) => ind[b]++);
+  const ready = nodes.filter(n => !ind[n]), out = [];
+  while (ready.length) { ready.sort((a, b) => a - b); const u = ready.shift(); out.push(u); es.forEach(([a, b]) => { if (a === u && --ind[b] === 0) ready.push(b); }); }
+  return out;
+}
+function txnReadsFrom(s){ const last = {}, rf = []; s.forEach(([t, a, x]) => { if (a === 'R') rf.push(t + ':' + x + ':' + (last[x] || 0)); else if (a === 'W') last[x] = t; }); return [rf.sort().join(','), JSON.stringify(Object.keys(last).sort().map(k => [k, last[k]]))]; }
+function txnView(s){
+  const ids = txnIds(s), [rf, fin] = txnReadsFrom(s);
+  const perm = (a) => a.length <= 1 ? [a] : a.flatMap((x, i) => perm(a.slice(0, i).concat(a.slice(i + 1))).map(p => [x].concat(p)));
+  for (const order of perm(ids)) { const ser = order.flatMap(t => s.filter(o => o[0] === t)); const [rf2, fin2] = txnReadsFrom(ser); if (rf === rf2 && fin === fin2) return order; }
+  return null;
+}
+function txnRecov(s){
+  const end = {}; s.forEach(([t, a], i) => { if (a === 'C' || a === 'A') end[t] = i; });
+  const lastw = {}; let rec = true, casc = true, strict = true;
+  s.forEach(([t, a, x], i) => {
+    if ((a === 'R' || a === 'W') && lastw[x]) {
+      const w = lastw[x];
+      if (w !== t && (end[w] === undefined || end[w] > i)) {
+        strict = false;
+        if (a === 'R') { casc = false; if ((end[t] !== undefined && (end[w] === undefined || end[t] < end[w])) ) rec = false; }
+      }
+    }
+    if (a === 'W') lastw[x] = t;
+  });
+  return strict ? '严格' : casc ? '无级联' : rec ? '可恢复' : '不可恢复';
+}
+/* 画事务之间的箭头：nodes 按圆周摆，双向的边弯开 */
+function txnGraph(nodes, E, o){
+  o = o || {}; const W = o.W || 360, H = o.H || 120, id = o.id || 'tg', hi = o.hi || new Set();
+  const n = nodes.length, pos = {};
+  nodes.forEach((t, i) => {
+    if (n <= 2) pos[t] = [W / 2 + (i - (n - 1) / 2) * 180, H / 2];
+    else { const ang = -Math.PI / 2 + i * 2 * Math.PI / n + (n === 4 ? Math.PI / 4 : 0); pos[t] = [W / 2 + Math.cos(ang) * (H / 2 - 30) * 1.25, H / 2 + Math.sin(ang) * (H / 2 - 30)]; }
+  });
+  let s = '<defs><marker id="' + id + 'A" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink-2)"/></marker>' +
+    '<marker id="' + id + 'B" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--red)"/></marker></defs>';
+  for (const k of E.keys()) {
+    const [a, b] = k.split('>').map(Number), [x1, y1] = pos[a], [x2, y2] = pos[b];
+    const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, r = 20;
+    const both = E.has(b + '>' + a), off = both ? 16 : 0, px = -uy * off, py = ux * off;
+    const sx = x1 + ux * r + px, sy = y1 + uy * r + py, ex = x2 - ux * (r + 2) + px, ey = y2 - uy * (r + 2) + py;
+    const red = hi.has(k);
+    s += '<path d="M' + sx.toFixed(1) + ' ' + sy.toFixed(1) + ' Q' + ((sx + ex) / 2 + px).toFixed(1) + ' ' + ((sy + ey) / 2 + py).toFixed(1) + ' ' + ex.toFixed(1) + ' ' + ey.toFixed(1) + '" fill="none" stroke="' + (red ? 'var(--red)' : 'var(--ink-2)') + '" stroke-width="' + (red ? 2.2 : 1.5) + '" marker-end="url(#' + id + (red ? 'B' : 'A') + ')"/>';
+  }
+  nodes.forEach(t => { const [x, y] = pos[t]; s += '<circle cx="' + x + '" cy="' + y + '" r="19" fill="var(--card)" stroke="var(--main)" stroke-width="2"/>' + txt(x, y + 5, 'T' + t, {s: 15, w: 1, c: 'var(--main)'}); });
+  if (o.label) nodes.forEach(t => { const [x, y] = pos[t]; s += txt(x, y + 36, o.label[t] || '', {s: 12, c: 'var(--ink-2)'}); });
+  return s;
+}
+function cycleEdges(c){ const h = new Set(); if (c) for (let i = 0; i + 1 < c.length; i++) h.add(c[i] + '>' + c[i + 1]); return h; }
+
+dev('#schedFig', box => {
+  const T1 = [[1, 'R', 'A'], [1, 'W', 'A'], [1, 'R', 'B'], [1, 'W', 'B']], T2 = [[2, 'R', 'B'], [2, 'W', 'B']];
+  const all = [];
+  for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) {          // T2 的两个动作放在第 i、j 个位置
+    const s = []; let a = 0;
+    for (let k = 0; k < 6; k++) s.push(k === i ? T2[0] : k === j ? T2[1] : T1[a++]);
+    all.push(s);
+  }
+  const run = s => {   // 真的算一遍
+    const db = {A: 12, B: 30}, L = {1: {}, 2: {}}, pc = {1: 0, 2: 0};
+    const f = {1: [null, l => l.A - 5, null, l => l.B + 5], 2: [null, l => l.B - 3]};
+    s.forEach(([t, a, x]) => { const st = f[t][pc[t]++]; if (a === 'R') L[t][x] = db[x]; else db[x] = st(L[t]); });
+    return db;
+  };
+  let cur = 0;
+  const draw = () => {
+    $('[data-k="list"]', box).innerHTML = all.map((s, i) => { const r = run(s), ok = r.A === 7 && r.B === 32; return '<span data-i="' + i + '" style="cursor:pointer" class="' + (i === cur ? 'on' : ok ? 'hit' : 'miss') + '">' + (i + 1) + '</span>'; }).join('');
+    const s = all[cur], r = run(s), E = txnEdges(s), c = txnCycle([1, 2], E), ok = r.A === 7 && r.B === 32;
+    $('[data-k="sched"]', box).innerHTML = s.map(([t, a, x]) => '<span class="' + (t === 1 ? 'hi' : 'dim') + '">' + a + t + '(' + x + ')</span>').join('  ') + '\n' +
+      s.map(([t, a, x]) => t === 1 ? (a === 'R' ? '小格读' + (x === 'A' ? '自己' : '豆子') : '小格写' + (x === 'A' ? '自己' : '豆子')) : (a === 'R' ? '豆子读自己' : '豆子写自己')).join(' → ');
+    $('[data-k="svg"]', box).innerHTML = txnGraph([1, 2], E, {id: 'sch', hi: cycleEdges(c), label: {1: '小格给 5 块', 2: '豆子用 3 块'}});
+    kv($('[data-k="kv"]', box), [['小格的木头', r.A + (r.A === 7 ? ' ✓' : '')], ['豆子的木头', r.B + (r.B === 32 ? ' ✓' : ' ✗（应该是 32）')], ['箭头', E.size ? [...E.keys()].map(k => 'T' + k.replace('>', '→T')).join('，') : '没有'], ['绕成圈了吗', c ? '是' : '没有']]);
+    $('.say', box).innerHTML = (c ? '箭头绕成了圈：' : '没有圈：') + [...E.entries()].map(([k, why]) => why + '，所以 T' + k.replace('>', ' 要排在 T') + ' 前面').join('；') + '。' +
+      (ok ? (c ? '' : '它和“' + (txnTopo([1, 2], E)[0] === 1 ? '小格先做完，豆子再做' : '豆子先做完，小格再做') + '”效果一样，结果对。') : (r.B === 27 ? '豆子按旧的 30 算，盖掉了小格加的 5 块。' : '小格按旧的 30 算，盖掉了豆子扣的 3 块。'));
+  };
+  box.addEventListener('click', e => { const sp = e.target.closest('[data-k="list"] span[data-i]'); if (!sp) return; cur = +sp.dataset.i; draw(); });
+  draw();
+});
+
+dev('#precFig', box => {
+  const EX = [['第一层的例子', 'R2(B) R1(A) W1(A) R1(B) W1(B) W2(B) C1 C2'], ['典型题', 'R1(A) R2(B) W2(A) R3(A) W1(B) W3(C) R2(C) C1 C2 C3'],
+    ['盲写', 'R1(A) W2(A) W1(A) W3(A) C1 C2 C3'], ['可串行化', 'R1(A) W1(A) R2(A) W2(A) R1(B) W1(B) R2(B) W2(B) C1 C2'],
+    ['不可恢复', 'W1(A) R2(A) C2 C1'], ['四个事务', 'R1(A) W2(B) R3(B) W3(C) R4(C) W4(A) C1 C2 C3 C4']];
+  const inp = $('[data-k="in"]', box);
+  btnRow($('[data-k="ex"]', box), EX.map(e => e[0]), 0, i => { inp.value = EX[i][1]; draw(); });
+  inp.value = EX[0][1];
+  const draw = () => {
+    let s;
+    try { s = txnParse(inp.value); } catch (e) { $('.say', box).textContent = e.message; return; }
+    const ids = txnIds(s);
+    if (ids.length > 4) { $('.say', box).textContent = '最多四个事务。'; return; }
+    if (!ids.length) { $('.say', box).textContent = '写一个调度试试。'; return; }
+    const E = txnEdges(s), c = txnCycle(ids, E);
+    $('[data-k="svg"]', box).innerHTML = txnGraph(ids, E, {id: 'prc', H: 230, hi: cycleEdges(c)});
+    const v = c ? txnView(s) : null;
+    kv($('[data-k="kv"]', box), [['冲突可串行化', c ? '否' : '是'], ['等价的串行顺序', c ? (v ? '（视图等价）' + v.map(t => 'T' + t).join(' → ') : '没有') : txnTopo(ids, E).map(t => 'T' + t).join(' → ')], ['视图可串行化', c ? (v ? '是' : '否') : '是'], ['可恢复性', txnRecov(s)]]);
+    $('.say', box).innerHTML = (E.size ? [...E.entries()].map(([k, why]) => '<b>T' + k.replace('>', ' → T') + '</b>：' + esc(why)).join('；') : '没有冲突的动作。') +
+      (c ? '。<b>红色</b>是一个环：' + c.map(t => 'T' + t).join(' → ') + '。' : '。');
+  };
+  inp.addEventListener('input', draw);
+  draw();
+});
+
+/* ---------- 第二十二章 · 两段锁和死锁 ---------- */
+dev('#lockFig', box => {
+  const SC = [
+    ['先读后写', false, [['R', 'A'], ['R', 'B'], ['W', 'A', l => l.A - 5], ['W', 'B', l => l.B + 5]], [['R', 'B'], ['R', 'A'], ['W', 'B', l => l.B - 3], ['W', 'A', l => l.A + 3]],
+      'T1：小格的 A 搬 5 块给 B；T2：B 搬 3 块给 A。两个人都先读两边再写。'],
+    ['读就拿排他锁', true, [['R', 'A'], ['R', 'B'], ['W', 'A', l => l.A - 5], ['W', 'B', l => l.B + 5]], [['R', 'B'], ['R', 'A'], ['W', 'B', l => l.B - 3], ['W', 'A', l => l.A + 3]],
+      '同样的两笔转账，可是读的时候就拿 X 锁（像 SELECT ... FOR UPDATE）。'],
+    ['各改各的', false, [['R', 'A'], ['W', 'A', l => l.A - 1], ['R', 'C'], ['W', 'C', l => l.C + 1]], [['R', 'B'], ['W', 'B', l => l.B - 2], ['R', 'D'], ['W', 'D', l => l.D + 2]],
+      'T1 只碰 A 和 C，T2 只碰 B 和 D，谁也不挡谁。']
+  ];
+  let sc = 0, S;
+  const reset = () => {
+    S = {db: {A: 20, B: 20, C: 20, D: 20}, pc: {1: 0, 2: 0}, L: {1: {}, 2: {}}, undo: {1: [], 2: []}, locks: {}, wait: {}, done: {}, log: [], msg: SC[sc][4], aborts: 0};
+  };
+  const prog = t => SC[sc][t + 1];
+  const holders = (t, x, mode) => Object.entries(S.locks[x] || {}).filter(([u, m]) => +u !== t && (mode === 'X' || m === 'X')).map(([u]) => +u);
+  const release = t => { Object.values(S.locks).forEach(h => delete h[t]); };
+  const abort = t => {
+    S.undo[t].reverse().forEach(([x, v]) => S.db[x] = v);
+    release(t); S.pc[t] = 0; S.L[t] = {}; S.undo[t] = []; delete S.wait[t]; S.aborts++;
+    S.log.push('撤销 T' + t);
+  };
+  const step = t => {
+    if (S.done[t]) { S.msg = 'T' + t + ' 已经提交了。'; return; }
+    const p = prog(t);
+    if (S.pc[t] === p.length) {
+      release(t); S.done[t] = true; S.log.push('C' + t);
+      S.msg = 'T' + t + ' 提交，所有的锁一起放掉。'; delete S.wait[t];
+      return;
+    }
+    const [a, x, f] = p[S.pc[t]], mode = a === 'R' && !SC[sc][1] ? 'S' : 'X';
+    const h = S.locks[x] = S.locks[x] || {};
+    const hs = holders(t, x, mode);
+    if (hs.length) {
+      S.wait[t] = hs;
+      const E = new Map(); Object.entries(S.wait).forEach(([u, vs]) => vs.forEach(v => E.set(u + '>' + v, '')));
+      const c = txnCycle([1, 2], E);
+      if (c) { abort(2); S.msg = '死锁！T1 等 T2、T2 等 T1，等待图里有圈。撤销年轻的 T2：放开它的锁、改过的值改回去，它要从头再来。'; }
+      else S.msg = 'T' + t + ' 要 ' + x + ' 的 ' + mode + ' 锁，可 T' + hs.join('、T') + ' 拿着 ' + (S.locks[x][hs[0]]) + ' 锁 → 等。';
+      return;
+    }
+    delete S.wait[t];
+    const had = h[t];
+    if (h[t] !== 'X') h[t] = mode;
+    if (a === 'R') S.L[t][x] = S.db[x]; else { S.undo[t].push([x, S.db[x]]); S.db[x] = f(S.L[t]); }
+    S.pc[t]++;
+    S.log.push(a + t + '(' + x + ')');
+    S.msg = 'T' + t + (had === mode || had === 'X' ? ' 已经有 ' + x + ' 的锁，' : (had === 'S' && mode === 'X' ? ' 把 ' + x + ' 的 S 锁升级成 X 锁，' : ' 拿到 ' + x + ' 的 ' + mode + ' 锁，')) + (a === 'R' ? '读到 ' + x + ' = ' + S.L[t][x] + '。' : '把 ' + x + ' 写成 ' + S.db[x] + '。');
+  };
+  const draw = () => {
+    $('[data-k="prog"]', box).innerHTML = [1, 2].map(t => 'T' + t + '：\n' + prog(t).map(([a, x], i) => {
+      const mk = S.done[t] || i < S.pc[t] ? '✓' : i === S.pc[t] ? (S.wait[t] ? '⏳' : '▶') : ' ';
+      return ' ' + mk + ' ' + (a === 'R' ? '读 ' : '写 ') + x;
+    }).join('\n') + '\n ' + (S.done[t] ? '✓' : S.pc[t] === prog(t).length ? '▶' : ' ') + ' 提交').join('\n\n');
+    const rows = Object.entries(S.locks).filter(([x, h]) => Object.keys(h).length).sort();
+    $('[data-k="locks"]', box).innerHTML = '锁表\n' + (rows.length ? rows.map(([x, h]) => ' ' + x + '：' + Object.entries(h).map(([u, m]) => 'T' + u + ' ' + m).join('，')).join('\n') : ' （空）') +
+      '\n\n在等\n' + (Object.keys(S.wait).length ? Object.entries(S.wait).map(([u, vs]) => ' T' + u + ' 等 T' + vs.join('、T')).join('\n') : ' （没有）') +
+      '\n\n做过的\n ' + (S.log.join(' ') || '（还没有）');
+    const E = new Map(); Object.entries(S.wait).forEach(([u, vs]) => vs.forEach(v => E.set(u + '>' + v, '')));
+    $('[data-k="svg"]', box).innerHTML = txnGraph([1, 2], E, {id: 'lkf', H: 110, hi: cycleEdges(txnCycle([1, 2], E))}) + txt(180, 104, '等待图：箭头从等的人指向被等的人', {s: 11, c: 'var(--ink-3)'});
+    const used = SC[sc] === SC[2] ? ['A', 'B', 'C', 'D'] : ['A', 'B'];
+    kv($('[data-k="kv"]', box), used.map(x => [x, S.db[x]]).concat([['加起来', used.reduce((s, x) => s + S.db[x], 0)], ['撤销过', S.aborts + ' 次']]));
+    $('.say', box).textContent = S.msg + (S.done[1] && S.done[2] ? ' 两个都提交了，木头总数没变。' : '');
+  };
+  btnRow($('[data-k="sc"]', box), SC.map(s => s[0]), 0, i => { sc = i; reset(); draw(); });
+  box.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x; if (x === 'r') reset(); else step(+x); draw(); });
+  reset(); draw();
+});
+
+dev('#wdFig', box => {
+  const TS = [5, 10, 15];
+  let req = 2, hold = 0;
+  const row = (k, cur, other) => TS.map((t, i) => '<button class="btn' + (i === cur ? ' on' : '') + '" data-' + k + '="' + i + '"' + (i === other ? ' disabled' : '') + '>T' + t + '</button>').join('');
+  const MAIN = [['不加锁', 20.0, '255 批木头总数变了'], ['两段锁+找环', 83.5, '死锁 3107 次'], ['读就拿排他锁', 37.2, '死锁 118 次'], ['等待-死亡', 74.3, '撤销重来 5012 次'], ['受伤-等待', 37.6, '撤销重来 1225 次']];
+  const draw = () => {
+    $('[data-k="req"]', box).innerHTML = row('r', req, hold);
+    $('[data-k="hold"]', box).innerHTML = row('h', hold, req);
+    const a = TS[req], b = TS[hold], older = a < b;
+    kv($('[data-k="kv"]', box), [['谁老', older ? 'T' + a + '（要锁的）' : 'T' + b + '（拿着锁的）'], ['等待-死亡', older ? 'T' + a + ' 等' : 'T' + a + ' 死：撤销重来，时间戳还是 ' + a], ['受伤-等待', older ? 'T' + b + ' 受伤：被撤销，T' + a + ' 拿到锁' : 'T' + a + ' 等']]);
+    $('[data-k="bars"]', box).innerHTML = MAIN.map((m, i) => '<div><span>' + m[0] + '</span><i class="' + (i ? '' : 't') + '" style="width:' + (m[1] / 85 * 100) + '%"></i><b>' + m[1] + ' 拍</b></div>').join('') +
+      '<p class="dim" style="font-size:13px;margin:4px 0 0">一批四个转账事务平均要走几拍才全部提交（主线第 22 步）。' + MAIN.map(m => m[0] + '：' + m[2]).join('；') + '。</p>';
+    $('.say', box).textContent = older ? '要锁的比拿着锁的老。等待-死亡里老的可以等；受伤-等待里老的不等，直接把年轻的撤销。' : '要锁的比拿着锁的年轻。等待-死亡里年轻的不等，自己撤销；受伤-等待里年轻的可以等老的。两种办法都只让等待朝一个方向，所以不会绕成圈。';
+  };
+  box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; if (b.dataset.r) req = +b.dataset.r; if (b.dataset.h) hold = +b.dataset.h; draw(); });
+  draw();
+});
+
+/* ---------- 第二十三章 · 多版本和隔离级别 ---------- */
+/* 和主线第 23 步的 MV 同一套规则：versions[键] = [[值, 提交时刻或 null, 谁写的], ...] */
+function MVdb(start){
+  this.clock = 0; this.v = {}; this.active = {};
+  for (const k in start) this.v[k] = [[start[k], 0, 0]];
+}
+MVdb.prototype.begin = function(level){
+  this.clock++;
+  const t = {id: this.clock, start: this.clock, level: level, writes: {}, reads: new Set(), scans: [], ok: true, done: false};
+  this.active[t.id] = t; return t;
+};
+MVdb.prototype.vis = function(t, ver){
+  const c = ver[1], w = ver[2];
+  if (w === t.id) return true;
+  if (t.level === 'RU') return true;
+  if (c === null) return false;
+  if (t.level === 'RC') return true;
+  return c <= t.start;
+};
+MVdb.prototype.read = function(t, k){
+  t.reads.add(k);
+  const vs = this.v[k] || [];
+  for (let i = vs.length - 1; i >= 0; i--) if (this.vis(t, vs[i])) return vs[i][0];
+  return null;
+};
+MVdb.prototype.scan = function(t, pred){
+  const ks = Object.keys(this.v).filter(k => { const x = this.read(t, k); return x !== null && pred(k, x); }).sort();
+  t.scans.push(pred); return ks;
+};
+MVdb.prototype.write = function(t, k, val){
+  this.v[k] = (this.v[k] || []).filter(x => !(x[2] === t.id && x[1] === null));
+  this.v[k].push([val, null, t.id]); t.writes[k] = val;
+};
+MVdb.prototype.newer = function(t, k){ return (this.v[k] || []).some(x => x[1] !== null && x[1] > t.start && x[2] !== t.id); };
+MVdb.prototype.commit = function(t){
+  this.clock++;
+  let bad = null;
+  if (t.level === 'SI' || t.level === 'SER') {
+    const k = Object.keys(t.writes).find(k => this.newer(t, k));
+    if (k) bad = '“' + k + '”已经被别人先改了';
+  }
+  if (t.level === 'SER' && !bad) {
+    const k = [...t.reads].sort().find(k => this.newer(t, k));
+    if (k) bad = '读过的“' + k + '”被别人改了';
+    t.scans.forEach(p => { for (const key in this.v) if (!bad && this.v[key].some(x => x[1] !== null && x[1] > t.start && x[2] !== t.id && x[0] !== null && p(key, x[0]))) bad = '查过的范围里多了“' + key + '”'; });
+  }
+  if (bad) { this.abort(t); return bad; }
+  for (const k in this.v) this.v[k] = this.v[k].map(x => [x[0], (x[2] === t.id && x[1] === null) ? this.clock : x[1], x[2]]);
+  delete this.active[t.id]; t.done = true; return null;
+};
+MVdb.prototype.abort = function(t){
+  for (const k in this.v) this.v[k] = this.v[k].filter(x => !(x[2] === t.id && x[1] === null));
+  t.ok = false; t.done = true; delete this.active[t.id];
+};
+MVdb.prototype.latest = function(k){ const vs = (this.v[k] || []).filter(x => x[1] !== null); return vs.length ? vs[vs.length - 1][0] : null; };
+
+const MV_LV = [['RU', '读未提交'], ['RC', '读已提交'], ['SI', '快照'], ['SER', '可串行化']];
+function mvCommitText(db, t){
+  const bad = db.commit(t);
+  return bad ? 'T' + t.id + ' 提交失败：' + bad + '，被撤销，要重来。' : 'T' + t.id + ' 提交成功（第 ' + db.clock + ' 刻）。';
+}
+function mvScripts(){
+  return [
+    {name: '脏读', start: {'小格木头': 12}, steps: [
+      [1, '写 小格木头 = 100', (db, T) => { db.write(T[1], '小格木头', 100); return 'T1 把小格的木头写成 100，还没提交。'; }],
+      [2, '读 小格木头', (db, T, L) => { L.seen = db.read(T[2], '小格木头'); return 'T2 读到 ' + L.seen + '。'; }],
+      [1, '撤销', (db, T) => { db.abort(T[1]); return 'T1 撤销了，100 作废。'; }]],
+      bad: L => L.seen === 100,
+      say: (L, b) => b ? 'T2 读到的 100 后来被撤销了，它根本没存在过：脏读（✗）。' : 'T2 读到的是已经提交的 12，没有脏读（✓）。'},
+    {name: '不可重复读', start: {'小格木头': 12}, steps: [
+      [1, '读 小格木头', (db, T, L) => { L.a1 = db.read(T[1], '小格木头'); return 'T1 读到 ' + L.a1 + '。'; }],
+      [2, '写 小格木头 = 7', (db, T) => { db.write(T[2], '小格木头', 7); return 'T2 把它写成 7。'; }],
+      [2, '提交', (db, T) => mvCommitText(db, T[2])],
+      [1, '再读 小格木头', (db, T, L) => { L.a2 = db.read(T[1], '小格木头'); return 'T1 再读，读到 ' + L.a2 + '。'; }]],
+      bad: L => L.a2 !== L.a1,
+      say: (L, b) => b ? '同一个事务里读两次，' + L.a1 + ' 变成了 ' + L.a2 + '：不可重复读（✗）。' : 'T1 两次都读到 ' + L.a1 + '（✓）。'},
+    {name: '幻读', start: {'第1局': 12, '第2局': 7}, steps: [
+      [1, '查 得分 ≥ 5 的局', (db, T, L) => { const r = db.scan(T[1], (k, v) => v >= 5); L.n1 = r.length; return 'T1 查到 ' + r.length + ' 局：' + r.join('、') + '。'; }],
+      [2, '插入 第3局 = 30', (db, T) => { db.write(T[2], '第3局', 30); return 'T2 插入一局 30 分的。'; }],
+      [2, '提交', (db, T) => mvCommitText(db, T[2])],
+      [1, '再查 得分 ≥ 5 的局', (db, T, L) => { const r = db.scan(T[1], (k, v) => v >= 5); L.n2 = r.length; return 'T1 再查，查到 ' + r.length + ' 局：' + r.join('、') + '。'; }]],
+      bad: L => L.n2 !== L.n1,
+      say: (L, b) => b ? '同样的条件查两次，凭空多了一行：幻读（✗）。' : '两次都是 ' + L.n1 + ' 局（✓）。'},
+    {name: '丢失更新', start: {'豆子木头': 30}, steps: [
+      [1, '读 豆子木头', (db, T, L) => { L.x = db.read(T[1], '豆子木头'); return 'T1 读到 ' + L.x + '。'; }],
+      [2, '读 豆子木头', (db, T, L) => { L.y = db.read(T[2], '豆子木头'); return 'T2 读到 ' + L.y + '。'; }],
+      [1, '写 豆子木头 = 读到的 + 5', (db, T, L) => { db.write(T[1], '豆子木头', L.x + 5); return 'T1 写成 ' + (L.x + 5) + '。'; }],
+      [2, '写 豆子木头 = 读到的 − 3', (db, T, L) => { db.write(T[2], '豆子木头', L.y - 3); return 'T2 写成 ' + (L.y - 3) + '。'; }],
+      [1, '提交', (db, T, L) => { const s = mvCommitText(db, T[1]); L.ra = T[1].ok; return s; }],
+      [2, '提交', (db, T, L) => { const s = mvCommitText(db, T[2]); L.rb = T[2].ok; return s; }]],
+      bad: (L, db) => db.latest('豆子木头') !== 32 && L.ra && L.rb,
+      say: (L, b, db) => b ? '两个都提交了，最后是 ' + db.latest('豆子木头') + '，应该是 30 + 5 − 3 = 32：有一个人的改动丢了（✗）。' : '最后是 ' + db.latest('豆子木头') + '。' + (L.rb === false ? '后提交的 T2 被撤销了，重来一次就会读到新值，改动不会丢（✓）。' : '（✓）')},
+    {name: '写偏斜', start: {'小格守夜': 1, '豆子守夜': 1}, steps: [
+      [1, '读 小格守夜 + 豆子守夜', (db, T, L) => { L.s1 = db.read(T[1], '小格守夜') + db.read(T[1], '豆子守夜'); return 'T1（小格）看到守夜的有 ' + L.s1 + ' 个人。'; }],
+      [1, '若 ≥ 2：小格守夜 = 0', (db, T, L) => { if (L.s1 >= 2) { db.write(T[1], '小格守夜', 0); return '还有别人守，小格请假。'; } return '只剩他一个，小格不请假。'; }],
+      [2, '读 小格守夜 + 豆子守夜', (db, T, L) => { L.s2 = db.read(T[2], '小格守夜') + db.read(T[2], '豆子守夜'); return 'T2（豆子）看到守夜的有 ' + L.s2 + ' 个人。'; }],
+      [2, '若 ≥ 2：豆子守夜 = 0', (db, T, L) => { if (L.s2 >= 2) { db.write(T[2], '豆子守夜', 0); return '还有别人守，豆子请假。'; } return '只剩他一个，豆子不请假。'; }],
+      [1, '提交', (db, T) => mvCommitText(db, T[1])],
+      [2, '提交', (db, T) => mvCommitText(db, T[2])]],
+      bad: (L, db) => db.latest('小格守夜') + db.latest('豆子守夜') === 0,
+      say: (L, b, db) => b ? '两个人都请了假，夜里没人守：写偏斜（✗）。他们改的是不同的行，快照隔离看不出冲突。' : '最后还有 ' + (db.latest('小格守夜') + db.latest('豆子守夜')) + ' 个人守夜（✓）。' + (L.s2 < 2 ? '豆子读到了“小格不守了”，就没请假' + (MV_LAST_LV === 'RU' ? '——他读的是小格还没提交的改动，这次是碰巧。' : '。') : '')}
+  ];
+}
+let MV_LAST_LV = 'SI';
+function mvRun(si, lv, upto){
+  const S = mvScripts()[si];
+  const db = new MVdb(S.start), T = {1: db.begin(lv), 2: db.begin(lv)}, L = {}, log = [];
+  const n = upto === undefined ? S.steps.length : upto;
+  for (let i = 0; i < n; i++) {
+    const [t, , f] = S.steps[i];
+    if (T[t].done) { log.push('T' + t + ' 已经结束了，跳过。'); continue; }
+    log.push(f(db, T, L));
+  }
+  return {S: S, db: db, T: T, L: L, log: log, end: n === S.steps.length};
+}
+
+dev('#mvFig', box => {
+  let an = 4, lv = 2, pos = 0;
+  const lvText = t => t.level === 'RU' ? '看得见所有版本，连没提交的' : t.level === 'RC' ? '每次读都看最新提交的' : '只看第 ' + t.start + ' 刻以前提交的';
+  const draw = () => {
+    MV_LAST_LV = MV_LV[lv][0];
+    const R = mvRun(an, MV_LV[lv][0], pos);
+    $('[data-k="pos"]', box).textContent = pos + ' / ' + R.S.steps.length;
+    $('[data-k="steps"]', box).innerHTML = [1, 2].map(t => {
+      const st = R.T[t];
+      return 'T' + t + '（' + MV_LV[lv][1] + '，第 ' + st.start + ' 刻开始）\n' + R.S.steps.map((s, i) => s[0] !== t ? null :
+        ' ' + (i < pos ? '✓' : i === pos ? '▶' : ' ') + ' ' + s[1]).filter(Boolean).join('\n') +
+        (st.done ? '\n ' + (st.ok ? '<span class="hi">已提交</span>' : '<span class="dim">已撤销</span>') : '');
+    }).join('\n\n');
+    $('[data-k="ver"]', box).innerHTML = '仓库里的版本（从旧到新）\n' + Object.keys(R.db.v).map(k => ' ' + k + '：' + (R.db.v[k].length ? R.db.v[k].map(x =>
+      x[0] + (x[1] === null ? '<span class="dim">（未·T' + x[2] + '）</span>' : '（第 ' + x[1] + ' 刻）')).join(' → ') : '（空）')).join('\n') +
+      '\n\n各看什么\n' + [1, 2].map(t => ' T' + t + '：' + lvText(R.T[t])).join('\n') +
+      '\n\n刚才\n ' + (R.log.length ? R.log[R.log.length - 1] : '两个事务刚开始。');
+    let say = '';
+    if (R.end) { const b = R.S.bad(R.L, R.db); say = R.S.say(R.L, b, R.db); }
+    else say = '按“下一步”，第 ' + (pos + 1) + ' 步由 T' + R.S.steps[pos][0] + ' 做：' + R.S.steps[pos][1] + '。';
+    $('.say', box).textContent = say;
+  };
+  const anBox = $('[data-k="an"]', box), lvBox = $('[data-k="lv"]', box);
+  btnRow(anBox, mvScripts().map(s => s.name), an, i => { an = i; pos = 0; draw(); });
+  btnRow(lvBox, MV_LV.map(x => x[1]), lv, i => { lv = i; pos = 0; draw(); });
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button[data-x]'); if (!b) return;
+    if (b.dataset.x === 'next') { if (pos < mvScripts()[an].steps.length) pos++; }
+    else pos = 0;
+    draw();
+  });
+  window.addEventListener('mv-load', e => {
+    an = e.detail.an; lv = e.detail.lv; pos = mvScripts()[an].steps.length;
+    $$('button', anBox).forEach((x, i) => x.classList.toggle('on', i === an));
+    $$('button', lvBox).forEach((x, i) => x.classList.toggle('on', i === lv));
+    draw();
+  });
+  draw();
+});
+
+dev('#isoFig', box => {
+  const SS = mvScripts();
+  const cell = (si, li) => { MV_LAST_LV = MV_LV[li][0]; const R = mvRun(si, MV_LV[li][0]); return R.S.bad(R.L, R.db); };
+  $('[data-k="tab"]', box).innerHTML = '<div class="scroll-x"><table class="t tt"><tr><th></th>' + MV_LV.map(x => '<th>' + x[1] + '</th>').join('') + '</tr>' +
+    SS.map((s, si) => '<tr><th>' + s.name + '</th>' + MV_LV.map((x, li) => {
+      const b = cell(si, li);
+      return '<td><button class="btn" data-a="' + si + '" data-v="' + li + '" style="min-width:3em;color:' + (b ? 'var(--ter)' : 'var(--l1)') + '">' + (b ? '✗' : '✓') + '</button></td>';
+    }).join('') + '</tr>').join('') + '</table></div>';
+  $('.say', box).textContent = '从左往右，挡住的怪事越来越多；快照这一列只剩写偏斜。读未提交那一格写偏斜是 ✓，是碰巧：点它看看为什么。';
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button[data-a]'); if (!b || !box.contains(b)) return;
+    const si = +b.dataset.a, li = +b.dataset.v;
+    MV_LAST_LV = MV_LV[li][0];
+    const R = mvRun(si, MV_LV[li][0]);
+    $('.say', box).textContent = SS[si].name + ' · ' + MV_LV[li][1] + '：' + R.S.say(R.L, R.S.bad(R.L, R.db), R.db) + ' 上面的装置已经换成这个剧本，可以按“重来”一步一步看。';
+    window.dispatchEvent(new CustomEvent('mv-load', {detail: {an: si, lv: li}}));
+  });
+});
+
+/* ---------- 第二十四章 · 日志和恢复 ---------- */
+/* 和主线第 24 步的 WalDB 同一套规则（ARIES 的简化版） */
+function WalDB(np, kp, rules){
+  this.rules = rules; this.disk = {}; this.pageOf = {};
+  for (let p = 0; p < np; p++) { const d = {}; for (let i = 0; i < kp; i++) { d['k' + (p * kp + i)] = 20; this.pageOf['k' + (p * kp + i)] = p; } this.disk[p] = {lsn: 0, d: d}; }
+  this.logDisk = []; this.logMem = []; this.buf = {}; this.last = {}; this.lsn = 0;
+}
+WalDB.prototype.page = function(p){ if (!this.buf[p]) this.buf[p] = {lsn: this.disk[p].lsn, d: Object.assign({}, this.disk[p].d)}; return this.buf[p]; };
+WalDB.prototype.append = function(r){ this.lsn++; r.lsn = r.lsn || this.lsn; r.prev = this.last[r.t]; this.last[r.t] = r.lsn; this.logMem.push(r); return r.lsn; };
+WalDB.prototype.flushLog = function(upto){ const keep = []; this.logMem.forEach(r => (upto === undefined || r.lsn <= upto ? this.logDisk : keep).push(r)); this.logMem = keep; };
+WalDB.prototype.begin = function(t){ this.append({t: t, type: 'begin'}); };
+WalDB.prototype.update = function(t, k, v){ const pg = this.page(this.pageOf[k]); const n = this.append({t: t, type: 'upd', k: k, old: pg.d[k], nw: v}); pg.d[k] = v; pg.lsn = n; };
+WalDB.prototype.commit = function(t){ this.append({t: t, type: 'commit'}); this.flushLog(); };
+WalDB.prototype.flushPage = function(p){ if (!this.buf[p]) return; if (this.rules.includes('wal')) this.flushLog(this.buf[p].lsn); this.disk[p] = {lsn: this.buf[p].lsn, d: Object.assign({}, this.buf[p].d)}; };
+WalDB.prototype.checkpoint = function(){
+  const all = this.logDisk.concat(this.logMem), done = new Set(all.filter(r => r.type === 'commit' || r.type === 'end').map(r => r.t));
+  const act = {}; [...new Set(all.map(r => r.t))].filter(t => t !== 0 && !done.has(t)).sort((a, b) => a - b).forEach(t => act[t] = this.last[t]);
+  this.append({t: 0, type: 'ckpt', active: act}); this.flushLog();
+};
+WalDB.prototype.crash = function(){ this.buf = {}; this.logMem = []; this.last = {}; };
+WalDB.prototype.recover = function(crashAt){
+  const log = this.logDisk, by = {}; log.forEach(r => by[r.lsn] = r);
+  const cks = log.filter(r => r.type === 'ckpt'), ck = cks.length ? cks[cks.length - 1] : null;
+  const start = ck ? ck.lsn : 0, att = ck ? Object.assign({}, ck.active) : {};
+  log.forEach(r => { if (r.lsn <= start || r.t === 0) return; if (r.type === 'commit' || r.type === 'end') delete att[r.t]; else att[r.t] = r.lsn; });
+  const st = {redo: 0, skip: 0, undo: 0, losers: Object.keys(att).map(Number), news: []};
+  log.forEach(r => { if (r.type !== 'upd' && r.type !== 'clr') return; const pg = this.page(this.pageOf[r.k]); if (pg.lsn < r.lsn) { pg.d[r.k] = r.nw; pg.lsn = r.lsn; st.redo++; } else st.skip++; });
+  this.lsn = Math.max(0, ...log.map(r => r.lsn)); this.last = Object.assign({}, att);
+  if (!this.rules.includes('undo')) { this.flushLog(); Object.keys(this.buf).forEach(p => this.flushPage(+p)); return st; }
+  const todo = Object.assign({}, att);
+  while (Object.keys(todo).length) {
+    const t = +Object.keys(todo).reduce((a, b) => todo[a] >= todo[b] ? a : b), n = todo[t], r = by[n];
+    if (!r || r.type === 'begin') { this.append({t: t, type: 'end'}); st.news.push(this.logMem[this.logMem.length - 1]); delete todo[t]; continue; }
+    if (r.type === 'clr') { todo[t] = r.undoNext; continue; }
+    if (r.type === 'upd') {
+      const pg = this.page(this.pageOf[r.k]);
+      const m = this.append({t: t, type: 'clr', k: r.k, nw: r.old, undoNext: r.prev});
+      by[m] = this.logMem[this.logMem.length - 1]; st.news.push(by[m]);
+      pg.d[r.k] = r.old; pg.lsn = m; st.undo++;
+      if (crashAt !== undefined) { crashAt--; if (crashAt === 0) { this.flushLog(); return null; } }
+    }
+    todo[t] = r.prev;
+  }
+  this.flushLog(); Object.keys(this.buf).forEach(p => this.flushPage(+p));
+  return st;
+};
+WalDB.prototype.state = function(){ const o = {}; Object.keys(this.disk).forEach(p => Object.assign(o, (this.buf[p] || this.disk[p]).d)); return o; };
+function walRec(r){
+  return r.lsn + ' ' + (r.t ? 'T' + r.t + ' ' : '') + (r.type === 'upd' ? 'upd ' + r.k + ' ' + r.old + '→' + r.nw : r.type === 'clr' ? 'clr ' + r.k + '←' + r.nw : r.type === 'ckpt' ? '检查点' : r.type);
+}
+function walTrial(seed, rules, dbl){
+  const R = rng(seed), ri = (a, b) => a + Math.floor(R() * (b - a + 1)), pick = a => a[Math.floor(R() * a.length)];
+  const db = new WalDB(4, 5, rules), truth = db.state(), keys = Object.keys(truth).sort();
+  const owner = {}, live = {}; let nxt = 1;
+  const steps = ri(5, 80);
+  for (let s = 0; s < steps; s++) {
+    const r = R(), ids = Object.keys(live).map(Number).sort((a, b) => a - b);
+    if (r < 0.25 || !ids.length) { live[nxt] = {}; db.begin(nxt); nxt++; }
+    else if (r < 0.75) {
+      const t = pick(ids), free = keys.filter(k => owner[k] === undefined || owner[k] === t);
+      if (free.length >= 2) {
+        const i = Math.floor(R() * free.length); let j = Math.floor(R() * (free.length - 1)); if (j >= i) j++;
+        const a = free[i], b = free[j], cur = db.state(), k = ri(1, 3);
+        [[a, cur[a] - k], [b, cur[b] + k]].forEach(([x, v]) => { owner[x] = t; live[t][x] = v; db.update(t, x, v); });
+      }
+    } else if (r < 0.85) {
+      const t = pick(ids); db.commit(t); Object.assign(truth, live[t]); delete live[t];
+      Object.keys(owner).forEach(x => { if (owner[x] === t) delete owner[x]; });
+    } else if (r < 0.97) db.flushPage(Math.floor(R() * 4));
+    else db.checkpoint();
+  }
+  db.crash();
+  if (dbl) { db.recover(ri(1, 3)); db.crash(); }
+  db.recover();
+  const s = db.state(); return keys.every(k => s[k] === truth[k]);
+}
+
+dev('#walFig', box => {
+  const RULES = [['两条都守', ['wal', 'undo']], ['不守“先写日志”', ['undo']], ['只重做、不撤销', ['wal']]];
+  const ACT = [
+    ['T1 开始', d => d.begin(1)], ['T1：k0 = 15', d => d.update(1, 'k0', 15)], ['T1：k5 = 25', d => d.update(1, 'k5', 25)], ['T1 提交', d => d.commit(1), 1],
+    ['T2 开始', d => d.begin(2)], ['T2：k1 = 99', d => d.update(2, 'k1', 99)], ['写回第 0 页', d => d.flushPage(0)],
+    ['T3 开始', d => d.begin(3)], ['T3：k6 = 1', d => d.update(3, 'k6', 1)], ['写回第 1 页', d => d.flushPage(1)], ['T3 提交', d => d.commit(3), 3],
+    ['T2：k2 = 50', d => d.update(2, 'k2', 50)], ['写回第 0 页', d => d.flushPage(0)]
+  ];
+  let rule = 0, db, pos, phase, truth, st, msg;
+  const reset = () => { db = new WalDB(2, 5, RULES[rule][1]); pos = 0; phase = 'run'; truth = db.state(); st = null; msg = '按“下一步”开始。'; };
+  const pend = {1: {k0: 15, k5: 25}, 3: {k6: 1}};
+  const pages = (src, label) => Object.keys(db.disk).map(p => {
+    const pg = src[p]; if (!pg) return ' 第 ' + p + ' 页：（不在这里）';
+    return ' 第 ' + p + ' 页（页号 ' + pg.lsn + '）\n  ' + Object.entries(pg.d).map(([k, v]) => k + '=' + (v !== 20 ? '<span class="hi">' + v + '</span>' : v)).join(' ');
+  }).join('\n');
+  const draw = () => {
+    $('[data-k="script"]', box).innerHTML = ACT.map((a, i) => (i < pos ? '✓' : i === pos && phase === 'run' ? '▶' : ' ') + ' ' + (i + 1) + ' ' + a[0]).join('\n');
+    $('[data-k="mem"]', box).innerHTML = '内存' + (phase === 'crashed' ? '（断电，全空了）' : '') + '\n' + pages(db.buf) + '\n\n内存里的日志\n ' + (db.logMem.length ? db.logMem.map(walRec).join('\n ') : '（空）');
+    $('[data-k="disk"]', box).innerHTML = '磁盘\n' + pages(db.disk) + '\n\n磁盘上的日志\n ' + (db.logDisk.length ? db.logDisk.map(r => st && st.news.includes(r) ? '<span class="hi">' + walRec(r) + '</span>' : walRec(r)).join('\n ') : '（空）');
+    const s = db.state(), keys = ['k0', 'k1', 'k2', 'k5', 'k6'];
+    const rows = [['应该是（只算已提交的）', keys.map(k => k + '=' + truth[k]).join(' ')]];
+    if (phase === 'done') {
+      const ok = Object.keys(truth).every(k => s[k] === truth[k]);
+      rows.push(['恢复以后', keys.map(k => k + '=' + s[k]).join(' ')], ['对不对', ok ? '对' : '错：' + Object.keys(truth).filter(k => s[k] !== truth[k]).map(k => k + ' 应该是 ' + truth[k] + '，现在是 ' + s[k]).join('；')]);
+    }
+    kv($('[data-k="kv"]', box), rows);
+    $('.say', box).textContent = msg;
+  };
+  btnRow($('[data-k="rule"]', box), RULES.map(r => r[0]), 0, i => { rule = i; reset(); draw(); });
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button[data-x]'); if (!b || !box.contains(b)) return;
+    const x = b.dataset.x;
+    if (x === 'reset') reset();
+    else if (x === 'next') {
+      if (phase !== 'run') msg = phase === 'crashed' ? '已经断电了，按“恢复”。' : '恢复完了，按“重来”再试一次。';
+      else if (pos >= ACT.length) msg = '走完了，按“断电”。';
+      else {
+        const a = ACT[pos]; a[1](db); if (a[2]) Object.assign(truth, pend[a[2]]);
+        msg = '第 ' + (pos + 1) + ' 步：' + a[0] + '。' + (a[2] ? '提交：日志全部写到磁盘，数据页没动。' : a[0].startsWith('写回') ? (RULES[rule][1].includes('wal') ? '按“先写日志”，先把改这一页的日志刷到磁盘，再写页。' : '没守“先写日志”：页直接写回，日志可能还在内存里。') : a[0].includes('=') ? '改的是内存里的页，日志也先记在内存里。' : '');
+        pos++;
+      }
+    } else if (x === 'crash') {
+      if (phase !== 'run') msg = '已经断过电了。';
+      else { db.crash(); phase = 'crashed'; msg = '断电！内存里的页和还没写到磁盘的日志全没了。磁盘上剩下的页，有的旧、有的含着没提交的改动。按“恢复”。'; }
+    } else if (x === 'rec') {
+      if (phase !== 'crashed') msg = phase === 'run' ? '先按“断电”。' : '已经恢复过了。';
+      else {
+        st = db.recover(); phase = 'done';
+        msg = '分析：输家是 ' + (st.losers.length ? st.losers.map(t => 'T' + t).join('、') : '（没有）') + '。重做 ' + st.redo + ' 条、跳过 ' + st.skip + ' 条（页上的号已经够新），撤销 ' + st.undo + ' 条' + (st.news.length ? '，新写的补偿日志标了颜色' : '') + '。' + (RULES[rule][1].includes('undo') ? '' : '这次没撤销，输家的改动留在了页上。');
+      }
+    }
+    draw();
+  });
+  reset(); draw();
+});
+
+dev('#crashFig', box => {
+  const CFG = [['两条规矩都守', ['wal', 'undo'], false], ['两条都守，恢复到一半又断电', ['wal', 'undo'], true], ['不守“先写日志”', ['undo'], false], ['只重做、不撤销', ['wal'], false]];
+  const MAIN = [0, 0, 242, 901];
+  let base = 1;
+  const run = () => {
+    const res = CFG.map(c => { let bad = 0; for (let s = 0; s < 1000; s++) if (!walTrial(base * 1000 + s, c[1], c[2])) bad++; return bad; });
+    $('[data-k="bars"]', box).innerHTML = CFG.map((c, i) => '<div><span>' + c[0] + '</span><i class="' + (res[i] ? 't' : '') + '" style="width:' + Math.max(0.3, res[i] / 10) + '%"></i><b>错 ' + res[i] + '</b></div>').join('');
+    $('[data-k="seed"]', box).textContent = '第 ' + base + ' 组随机数';
+    $('.say', box).textContent = '错的次数（主线用 Python 的随机数跑出来是 ' + MAIN.join('、') + '）。守住两条规矩，怎样断电都对；少一条，就会有一部分断电时刻出错。';
+    base++;
+  };
+  box.addEventListener('click', e => { if (e.target.closest('button[data-x="go"]')) run(); });
+  run();
+});
+
+/* ---------- 第二十五章 · 复制 ---------- */
+/* 和主线第 25 步的 Raft 同一套规则（只有选领导和复制日志），时间单位毫秒 */
+function RaftSim(n, seed){
+  this.n = n; this.R = rng(seed); this.now = 0; this.seq = 0; this.ev = []; this.cut = new Set(); this.leaders = {}; this.bad = 0;
+  this.N = []; for (let i = 0; i < n; i++) this.N.push({id: i, term: 0, voted: null, log: [], commit: 0, role: '跟随者', votes: new Set(), next: {}, match: {}, alive: true, gen: 0, t0: 0, t1: 0});
+  for (let i = 0; i < n; i++) this.resetTimer(i);
+}
+RaftSim.prototype.uni = function(a, b){ return a + (b - a) * this.R(); };
+RaftSim.prototype.push = function(t, kind, data){
+  this.seq++; const e = [t, this.seq, kind, data];
+  let lo = 0, hi = this.ev.length; while (lo < hi) { const m = (lo + hi) >> 1; const x = this.ev[m]; if (x[0] < t || (x[0] === t && x[1] < e[1])) lo = m + 1; else hi = m; }
+  this.ev.splice(lo, 0, e);
+};
+RaftSim.prototype.resetTimer = function(i){ const nd = this.N[i]; nd.gen++; const d = this.uni(150, 300); nd.t0 = this.now; nd.t1 = this.now + d; this.push(nd.t1, 'timeout', [i, nd.gen]); };
+RaftSim.prototype.isCut = function(a, b){ return this.cut.has(a + '-' + b) || this.cut.has(b + '-' + a); };
+RaftSim.prototype.send = function(a, b, msg){ if (this.isCut(a, b)) return; this.push(this.now + this.uni(5, 15), 'msg', [a, b, msg, this.now]); };
+RaftSim.prototype.last = function(nd){ return [nd.log.length, nd.log.length ? nd.log[nd.log.length - 1][0] : 0]; };
+RaftSim.prototype.stepDown = function(nd, term){ if (term > nd.term) { nd.term = term; nd.voted = null; if (nd.role !== '跟随者') { nd.role = '跟随者'; this.resetTimer(nd.id); } } };
+RaftSim.prototype.heartbeat = function(i){
+  const nd = this.N[i];
+  for (let p = 0; p < this.n; p++) if (p !== i) { const nx = nd.next[p], pt = nx >= 2 ? nd.log[nx - 2][0] : 0; this.send(i, p, ['append', nd.term, nx - 1, pt, nd.log.slice(nx - 1), nd.commit]); }
+};
+RaftSim.prototype.handle = function(kind, data){
+  if (kind === 'timeout') {
+    const [i, gen] = data, nd = this.N[i];
+    if (!nd.alive || gen !== nd.gen || nd.role === '领导') return;
+    nd.term++; nd.role = '候选人'; nd.voted = i; nd.votes = new Set([i]); this.resetTimer(i);
+    const [li, lt] = this.last(nd);
+    for (let p = 0; p < this.n; p++) if (p !== i) this.send(i, p, ['vote?', nd.term, li, lt]);
+  } else if (kind === 'beat') {
+    const [i, term] = data, nd = this.N[i];
+    if (nd.alive && nd.role === '领导' && nd.term === term) { this.heartbeat(i); this.push(this.now + 50, 'beat', [i, term]); }
+  } else if (kind === 'msg') {
+    const [a, b, msg] = data, nd = this.N[b];
+    if (!nd.alive) return;
+    this.stepDown(nd, msg[1]);
+    if (msg[0] === 'vote?') {
+      const [, term, li, lt] = msg, [mi, mt] = this.last(nd);
+      const ok = term === nd.term && (nd.voted === null || nd.voted === a) && (lt > mt || (lt === mt && li >= mi));
+      if (ok) { nd.voted = a; this.resetTimer(b); }
+      this.send(b, a, ['vote', nd.term, ok]);
+    } else if (msg[0] === 'vote') {
+      if (nd.role === '候选人' && msg[1] === nd.term && msg[2]) {
+        nd.votes.add(a);
+        if (nd.votes.size * 2 > this.n) {
+          nd.role = '领导';
+          if (this.leaders[nd.term] !== undefined && this.leaders[nd.term] !== b) this.bad++;
+          this.leaders[nd.term] = b;
+          nd.next = {}; nd.match = {}; for (let p = 0; p < this.n; p++) { nd.next[p] = nd.log.length + 1; nd.match[p] = 0; }
+          this.push(this.now, 'beat', [b, nd.term]);
+        }
+      }
+    } else if (msg[0] === 'append') {
+      const [, term, prev, pt, ents, lc] = msg;
+      if (term < nd.term) { this.send(b, a, ['ack', nd.term, false, 0]); return; }
+      if (nd.role !== '跟随者') nd.role = '跟随者';
+      this.resetTimer(b);
+      if (prev > nd.log.length || (prev >= 1 && nd.log[prev - 1][0] !== pt)) { this.send(b, a, ['ack', nd.term, false, 0]); return; }
+      ents.forEach((e, j) => { const k = prev + 1 + j; if (k <= nd.log.length && nd.log[k - 1][0] !== e[0]) nd.log.length = k - 1; if (k > nd.log.length) nd.log.push(e); });
+      nd.commit = Math.max(nd.commit, Math.min(lc, prev + ents.length));
+      this.send(b, a, ['ack', nd.term, true, prev + ents.length]);
+    } else if (msg[0] === 'ack') {
+      const [, term, ok, m] = msg;
+      if (nd.role !== '领导' || term !== nd.term) return;
+      if (ok) {
+        nd.match[a] = Math.max(nd.match[a], m); nd.next[a] = nd.match[a] + 1;
+        for (let k = nd.log.length; k > nd.commit; k--) {
+          let c = 1; for (let p = 0; p < this.n; p++) if (p !== b && nd.match[p] >= k) c++;
+          if (nd.log[k - 1][0] === nd.term && c > Math.floor(this.n / 2)) { nd.commit = k; break; }
+        }
+      } else nd.next[a] = Math.max(1, nd.next[a] - 1);
+    }
+  }
+};
+RaftSim.prototype.run = function(until){ while (this.ev.length && this.ev[0][0] <= until) { const e = this.ev.shift(); this.now = e[0]; this.handle(e[2], e[3]); if (!this.safe()) this.bad++; } this.now = until; };
+RaftSim.prototype.leader = function(){ let L = null; this.N.forEach(nd => { if (nd.alive && nd.role === '领导' && (L === null || nd.term > this.N[L].term)) L = nd.id; }); return L; };
+RaftSim.prototype.write = function(i, cmd){ const nd = this.N[i]; if (nd.role !== '领导') return false; nd.log.push([nd.term, cmd]); nd.match[i] = nd.log.length; return true; };
+RaftSim.prototype.crash = function(i){ this.N[i].alive = false; };
+RaftSim.prototype.restart = function(i){ const nd = this.N[i]; nd.alive = true; nd.role = '跟随者'; nd.commit = 0; this.resetTimer(i); };
+RaftSim.prototype.safe = function(){
+  for (const x of this.N) for (const y of this.N) {
+    const a = x.log.slice(0, x.commit), b = y.log.slice(0, y.commit), m = Math.min(a.length, b.length);
+    for (let i = 0; i < m; i++) if (a[i][0] !== b[i][0] || a[i][1] !== b[i][1]) return false;
+  }
+  return true;
+};
+
+dev('#raftFig', box => {
+  const SPD = [['慢', 15], ['中', 40], ['快', 120]];
+  let sim, playing = false, spd = 1, last = 0, cnt = 0, side = null, msg = '';
+  const svg = $('[data-k="svg"]', box), CX = 180, CY = 112, RR = 82;
+  const pos = i => [CX + RR * Math.sin(i * 2 * Math.PI / 5), CY - RR * Math.cos(i * 2 * Math.PI / 5)];
+  const reset = () => { sim = new RaftSim(5, 7); cnt = 0; side = null; msg = '谁都还不是领导。按“播放”。'; };
+  const draw = () => {
+    let s = '';
+    for (let a = 0; a < 5; a++) for (let b = a + 1; b < 5; b++) {
+      const [x1, y1] = pos(a), [x2, y2] = pos(b);
+      s += '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + (sim.isCut(a, b) ? 'var(--ter)' : 'var(--rule)') + '" stroke-width="1" ' + (sim.isCut(a, b) ? 'stroke-dasharray="3 4"' : '') + '/>';
+    }
+    sim.ev.forEach(e => {
+      if (e[2] !== 'msg') return;
+      const [a, b, m, t0] = e[3], f = Math.max(0, Math.min(1, (sim.now - t0) / (e[0] - t0)));
+      const [x1, y1] = pos(a), [x2, y2] = pos(b);
+      const c = m[0] === 'append' ? 'var(--main)' : m[0] === 'ack' ? 'var(--ter)' : 'var(--gold)';
+      s += '<circle cx="' + (x1 + (x2 - x1) * f) + '" cy="' + (y1 + (y2 - y1) * f) + '" r="3.2" fill="' + c + '"/>';
+    });
+    sim.N.forEach(nd => {
+      const [x, y] = pos(nd.id);
+      const fill = !nd.alive ? 'var(--paper-2)' : nd.role === '领导' ? 'var(--main)' : nd.role === '候选人' ? 'var(--gold)' : 'var(--card)';
+      if (nd.alive && nd.role !== '领导') {
+        const f = Math.max(0, Math.min(1, (sim.now - nd.t0) / (nd.t1 - nd.t0))), a = f * 2 * Math.PI, r = 25;
+        const ex = x + r * Math.sin(a), ey = y - r * Math.cos(a);
+        s += '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="none" stroke="var(--rule)" stroke-width="3"/>';
+        if (f > 0.001) s += f >= 0.999 ? '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="none" stroke="var(--gold)" stroke-width="3"/>' :
+          '<path d="M' + x + ' ' + (y - r) + ' A' + r + ' ' + r + ' 0 ' + (a > Math.PI ? 1 : 0) + ' 1 ' + ex + ' ' + ey + '" fill="none" stroke="var(--gold)" stroke-width="3"/>';
+      }
+      s += '<circle cx="' + x + '" cy="' + y + '" r="20" fill="' + fill + '" stroke="var(--ink-2)" stroke-width="1.2"' + (nd.alive ? '' : ' stroke-dasharray="3 3"') + '/>';
+      s += txt(x, y + 5, nd.id + '号', {s: 13, w: true, c: nd.alive && nd.role === '领导' ? 'var(--paper)' : 'var(--ink)', halo: false});
+      s += txt(x, y + (nd.id === 0 ? -30 : 36), (nd.alive ? '任期 ' + nd.term : '断电') + (nd.alive && nd.role !== '跟随者' ? ' · ' + nd.role : ''), {s: 11, c: 'var(--ink-2)'});
+    });
+    s += txt(CX, 236, '第 ' + Math.round(sim.now) + ' 毫秒', {s: 11, c: 'var(--ink-3)'});
+    svg.innerHTML = s;
+    $('[data-k="log"]', box).innerHTML = sim.N.map(nd => nd.id + '号 ' + (nd.alive ? '' : '✗ ') + '提交到 ' + nd.commit + '｜' + (nd.log.length ? nd.log.map((e, i) => (i < nd.commit ? '<span class="hi">' : '<span class="dim">') + e[1] + '·' + e[0] + '</span>').join(' ') : '（空）')).join('\n');
+    const L = sim.leader();
+    kv($('[data-k="kv"]', box), [['领导', L === null ? '（还没有）' : L + ' 号，任期 ' + sim.N[L].term], ['出过的领导（任期 → 几号）', Object.entries(sim.leaders).map(([t, i]) => t + ' → ' + i).join('，') || '（没有）'], ['提交了的日志各台一致', sim.bad ? '出错 ' + sim.bad + ' 次' : '是']]);
+    $('.say', box).textContent = msg;
+  };
+  const tick = t => {
+    if (!playing) return;
+    const dt = last ? Math.min(100, t - last) : 0; last = t;
+    sim.run(sim.now + dt / 1000 * SPD[spd][1]);
+    const L = sim.leader();
+    if (L !== null && /还不是领导|选不出|正在选/.test(msg)) msg = L + ' 号拿到了过半数的票，当上任期 ' + sim.N[L].term + ' 的领导。可以按“写一条”了。';
+    draw(); requestAnimationFrame(tick);
+  };
+  btnRow($('[data-k="spd"]', box), SPD.map(x => x[0]), spd, i => { spd = i; });
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button[data-x]'); if (!b || !box.contains(b)) return;
+    const x = b.dataset.x, L = sim.leader();
+    if (x === 'play') { playing = !playing; b.textContent = playing ? '暂停' : '播放'; last = 0; if (playing) requestAnimationFrame(tick); }
+    else if (x === 'reset') reset();
+    else if (x === 'write') {
+      if (L === null) msg = '现在没有领导，写不进去，等选出来。';
+      else { cnt++; sim.write(L, (side && side.includes(L) ? '小岛' : '存档') + cnt); msg = L + ' 号领导把“' + sim.N[L].log[sim.N[L].log.length - 1][1] + '”记进日志（灰色），发给大家；过半数记下了才变成提交（深色）。' + (side && side.includes(L) ? '它在少数那边，凑不够过半数，这条一直提交不了。' : ''); }
+    } else if (x === 'kill') {
+      if (L === null) msg = '现在没有领导。';
+      else { sim.crash(L); msg = L + ' 号领导断电了。心跳停了，等其他机器的圈走完，会有人站出来拉票，任期加一。正在选……'; }
+    } else if (x === 'up') {
+      const d = sim.N.filter(nd => !nd.alive); d.forEach(nd => sim.restart(nd.id));
+      msg = d.length ? d.map(nd => nd.id + ' 号').join('、') + '重启了：任期和日志存在磁盘上，提交号从 0 重新学，跟着领导补上落下的日志。' : '没有断电的机器。';
+    } else if (x === 'cut') {
+      if (side) msg = '网已经断了。';
+      else {
+        const a = L === null ? 0 : L, bb = (a + 1) % 5; side = [a, bb];
+        for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) if (side.includes(i) && !side.includes(j)) sim.cut.add(i + '-' + j);
+        msg = '网断成两半：' + a + '、' + bb + ' 号在少数那边，另外三台在多数那边。' + (L !== null ? '旧领导还以为自己是领导，可它收的写凑不够过半数；多数那边会选出新领导（任期更大）。' : '');
+      }
+    } else if (x === 'heal') {
+      if (!side) msg = '网本来就是通的。';
+      else { sim.cut.clear(); side = null; msg = '网通了。旧领导一收到更大的任期就退回跟随者；它那边没提交的日志，会被新领导的日志盖掉。'; }
+    }
+    draw();
+  });
+  reset(); draw();
+});
+
+dev('#quorumFig', box => {
+  let N = 3, W = 1, R = 1, pick = null;
+  const svg = $('[data-k="svg"]', box), rr = rng(25);
+  const sample = (n, k, f) => { const a = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = Math.floor(f() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, k); };
+  const draw = () => {
+    W = Math.min(W, N); R = Math.min(R, N);
+    $('#qrWO').textContent = W; $('#qrRO').textContent = R;
+    const f = rng(N * 100 + W * 10 + R); let stale = 0;
+    for (let t = 0; t < 10000; t++) { const w = new Set(sample(N, W, f)); if (!sample(N, R, f).some(p => w.has(p))) stale++; }
+    let s = ''; const bw = Math.min(46, 320 / N - 6), gap = (360 - N * bw) / (N + 1);
+    for (let i = 0; i < N; i++) {
+      const x = gap + i * (bw + gap), wr = pick && pick.w.includes(i), rd = pick && pick.r.includes(i);
+      s += '<rect x="' + x + '" y="18" width="' + bw + '" height="40" rx="5" fill="' + (wr ? 'var(--main)' : 'var(--card)') + '" stroke="' + (rd ? 'var(--ter)' : 'var(--ink-3)') + '" stroke-width="' + (rd ? 4 : 1.2) + '"/>';
+      s += txt(x + bw / 2, 44, wr ? '新' : '旧', {s: 14, w: true, c: wr ? 'var(--paper)' : 'var(--ink-2)', halo: false});
+      s += txt(x + bw / 2, 76, '副本 ' + (i + 1), {s: 10, c: 'var(--ink-3)'});
+    }
+    svg.innerHTML = s;
+    const got = pick ? pick.r.some(p => pick.w.includes(p)) : null;
+    kv($('[data-k="kv"]', box), [['R + W', R + W + (R + W > N ? ' > ' : ' ≤ ') + N], ['读到旧值的比例（一万次）', (stale / 100).toFixed(1) + '%'], ['这一次', pick === null ? '（还没试）' : got ? '读到了新值' : '读到的全是旧值']]);
+    $('.say', box).textContent = R + W > N ? '读的 ' + R + ' 份和写的 ' + W + ' 份加起来超过 ' + N + '，一定有一份重叠，所以一定读得到新值。' + (W === N ? '可是 W = N：坏一台就写不进去了。' : R === N ? '可是 R = N：坏一台就读不了了。' : '') : '加起来不超过 ' + N + '，可能正好错开，读到的全是旧的。';
+  };
+  slider('qrN', null, v => { N = v; pick = null; $('#qrW').max = v; $('#qrR').max = v; draw(); });
+  slider('qrW', null, v => { W = v; pick = null; draw(); });
+  slider('qrR', null, v => { R = v; pick = null; draw(); });
+  box.addEventListener('click', e => { if (!e.target.closest('button[data-x="go"]')) return; pick = {w: sample(N, Math.min(W, N), rr), r: sample(N, Math.min(R, N), rr)}; draw(); });
+});
+
+/* ---------- 第二十六章 · 分片和分布式事务 ---------- */
+function fnv32(s){ let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d) >>> 0; h ^= h >>> 12; return h >>> 0; }
+
+dev('#shardFig', box => {
+  const NAMES = '甲乙丙丁戊己庚', COL = ['var(--main)', 'var(--ter)', 'var(--gold)', 'var(--l1)', 'var(--l3)', 'var(--l2)', 'var(--ink-2)'];
+  const K = 10000, KH = []; for (let k = 1; k <= K; k++) KH.push(fnv32(String(k)));
+  let n = 4, V = 1, cur = null, moved = null, modMoved = null, msg = '';
+  const svg = $('[data-k="svg"]', box), CX = 180, CY = 122, RR = 96, TOP = 4294967296;
+  const ring = (m, v) => { const pts = []; for (let i = 0; i < m; i++) for (let j = 0; j < v; j++) pts.push([fnv32(NAMES[i] + '#' + j), i]); pts.sort((a, b) => a[0] - b[0]); return pts; };
+  const owner = (pts, h) => { let lo = 0, hi = pts.length; while (lo < hi) { const md = (lo + hi) >> 1; if (pts[md][0] <= h) lo = md + 1; else hi = md; } return pts[lo % pts.length][1]; };
+  const assign = (m, v) => { const pts = ring(m, v); return {pts: pts, own: KH.map(h => owner(pts, h))}; };
+  const xy = (h, r) => { const a = h / TOP * 2 * Math.PI; return [CX + r * Math.sin(a), CY - r * Math.cos(a)]; };
+  const draw = () => {
+    let s = '<circle cx="' + CX + '" cy="' + CY + '" r="' + RR + '" fill="none" stroke="var(--rule)" stroke-width="2"/>';
+    for (let k = 0; k < 160; k++) {
+      const [x, y] = xy(KH[k], RR - 14), mv = moved && moved.has(k);
+      s += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (mv ? 3.6 : 2.4) + '" fill="' + COL[cur.own[k]] + '"' + (mv ? ' stroke="var(--ink)" stroke-width="1.2"' : '') + '/>';
+    }
+    cur.pts.forEach(([h, i]) => { const [x, y] = xy(h, RR); s += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (V > 20 ? 3 : 6) + '" fill="' + COL[i] + '" stroke="var(--card)" stroke-width="1"/>'; });
+    if (V <= 3) cur.pts.forEach(([h, i]) => { const [x, y] = xy(h, RR + 14); s += txt(x, y + 4, NAMES[i], {s: 11, c: COL[i], w: true}); });
+    s += txt(CX, CY + 4, n + ' 台机器', {s: 13, c: 'var(--ink-2)'});
+    svg.innerHTML = s;
+    const cnt = Array(n).fill(0); cur.own.forEach(o => cnt[o]++);
+    const mx = Math.max(...cnt);
+    $('[data-k="bars"]', box).innerHTML = cnt.map((c, i) => '<div><span style="color:' + COL[i] + '">' + NAMES[i] + '</span><i style="width:' + (c / mx * 100) + '%;background:' + COL[i] + '"></i><b>' + c + '</b></div>').join('');
+    kv($('[data-k="kv"]', box), [['最多和最少差几倍', (mx / Math.max(1, Math.min(...cnt))).toFixed(2)], ['刚才一致性散列搬了', moved ? moved.size + ' 个（' + (moved.size / 100).toFixed(0) + '%）' : '—'], ['取余的话要搬', modMoved !== null ? modMoved + ' 个（' + (modMoved / 100).toFixed(0) + '%）' : '—']]);
+    $('.say', box).textContent = msg || (V === 1 ? '每台只占环上一个点，弧长有长有短，分到的键差得很多。把滑块往右拉。' : '每台占 ' + V + ' 个点，各台分到的就匀多了。');
+  };
+  const change = m => {
+    if (m < 2 || m > 7) { msg = m < 2 ? '至少留两台。' : '最多七台。'; draw(); return; }
+    const nx = assign(m, V), mv = new Set(); nx.own.forEach((o, k) => { if (o !== cur.own[k]) mv.add(k); });
+    modMoved = KH.reduce((a, h) => a + (h % n !== h % m ? 1 : 0), 0);
+    msg = (m > n ? '加了“' + NAMES[m - 1] + '”：它只从环上的邻居手里接过几段，' : '去掉了“' + NAMES[n] + '”：它的键交给环上顺时针的下一台，') + '搬家的键画了黑边。取余的话 ' + n + ' 台变 ' + m + ' 台，大部分键都要搬。';
+    moved = mv; n = m; cur = nx; draw();
+  };
+  slider('ringV', null, v => { V = v; cur = assign(n, V); moved = null; modMoved = null; msg = ''; draw(); });
+  box.addEventListener('click', e => { const b = e.target.closest('button[data-x]'); if (!b || !box.contains(b)) return; change(b.dataset.x === 'add' ? n + 1 : n - 1); });
+});
+
+dev('#tpcFig', box => {
+  const Y0 = ['第 0 片：把要改的记进日志并落盘，锁住“小格”，回答“行”（YES）', {p0: '准备好了', l0: 1}];
+  const Y1 = ['第 1 片：把要改的记进日志并落盘，锁住“豆子”，回答“行”（YES）', {p1: '准备好了', l1: 1}];
+  const ASK = ['协调者 → 两片：要做这件事，准备好了吗？（PREPARE）', {c: '问过了，等回答'}];
+  const DEC = d => ['协调者：写下决定“' + d + '”并落盘——从这一刻起，结果就定了', {c: '决定：' + d}];
+  const C0 = ['第 0 片：提交，放开锁', {p0: '已提交', l0: 0, w0: 15}], C1 = ['第 1 片：提交，放开锁', {p1: '已提交', l1: 0, w1: 25}];
+  const A0 = ['第 0 片：撤销，放开锁', {p0: '已撤销', l0: 0}], A1 = ['第 1 片：撤销，放开锁', {p1: '已撤销', l1: 0}];
+  const WAIT = {p0: '不确定，干等', p1: '不确定，干等'};
+  const SC = [
+    ['一切顺利', [ASK, Y0, Y1, DEC('提交'), C0, C1], '两片都说“行”，协调者定下提交，两片照办。木头加起来 40。'],
+    ['第 1 片不同意', [ASK, Y0, ['第 1 片：检查约束没通过，回答“不行”（NO）', {p1: '已撤销'}], DEC('撤销'), A0], '有一片说“不行”，整件事撤销。说“不行”的那片自己就撤了，不用再通知它。木头加起来 40。'],
+    ['第 1 片回答完断电', [ASK, Y0, Y1, ['第 1 片：回答完就断电了', {d1: 1}], DEC('提交'), C0, ['第 1 片重启：日志里有“准备好了”、没有结果 → 去问协调者 → “提交”', {d1: 0}], C1], '第 1 片重启后，日志里的“准备好了”让它知道自己还欠一个结果，去问协调者就行。木头加起来 40。'],
+    ['协调者收齐投票后断电', [ASK, Y0, Y1, ['协调者：收齐了投票，还没写下决定就断电', {dc: 1}], ['两片：都说了“行”，不知道结果，不敢提交也不敢撤销，锁着“小格”“豆子”干等……', WAIT], ['协调者重启：日志里没有决定 → 当作撤销（推定撤销），告诉两片', {dc: 0, c: '决定：撤销'}], A0, A1], '两片锁着干等，一直等到协调者回来。这就是两阶段提交的阻塞。木头加起来 40。'],
+    ['协调者写下决定后断电', [ASK, Y0, Y1, DEC('提交'), ['协调者：写完决定就断电，消息没发出去；两片干等', Object.assign({dc: 1}, WAIT)], ['协调者重启：日志里有“提交” → 重新发给两片', {dc: 0}], C0, C1], '决定已经落盘了，所以结果是提交；可两片还是干等到协调者回来。木头加起来 40。'],
+    ['各片自己提交', null, '']
+  ];
+  const NAIVE = [['第 0 片扣 5 块', {w0: 15, u0: 1, l0: 1, p0: '改了，没提交'}], ['第 0 片提交', {u0: 0, l0: 0, p0: '已提交'}], ['第 1 片加 5 块', {w1: 25, u1: 1, l1: 1, p1: '改了，没提交'}], ['第 1 片提交', {u1: 0, l1: 0, p1: '已提交'}]];
+  let sc = 0, pos = 0, cut = 4;
+  const st0 = () => ({c: '还没开始', p0: '还没开始', p1: '还没开始', l0: 0, l1: 0, w0: 20, w1: 20, d0: 0, d1: 0, dc: 0, u0: 0, u1: 0});
+  const card = (title, state, down, lock, wood) => '<div style="border:1.5px solid var(--rule);border-radius:6px;padding:6px 8px;background:var(--card);font-size:13.5px;line-height:1.6;opacity:' + (down ? 0.5 : 1) + '"><b>' + title + '</b>' + (lock ? ' <span style="color:var(--ter)">🔒 ' + lock + '</span>' : '') + '<br>' + (down ? '断电' : state) + (wood ? '<br>' + wood : '') + '</div>';
+  const draw = () => {
+    let S = st0(), lines = [], say = '';
+    if (SC[sc][1]) {
+      const st = SC[sc][1]; st.slice(0, pos).forEach(x => { Object.assign(S, x[1]); lines.push(x[0]); });
+      $('[data-k="pos"]', box).textContent = pos + ' / ' + st.length;
+      say = pos === st.length ? SC[sc][2] : '按“下一步”。';
+      $('[data-k="tl"]', box).innerHTML = st.map((x, i) => (i < pos ? '✓ ' : i === pos ? '▶ ' : '  ') + (i < pos ? x[0] : '<span class="dim">' + x[0] + '</span>')).join('\n');
+    } else {
+      NAIVE.slice(0, cut).forEach(x => Object.assign(S, x[1]));
+      if (S.u0) { S.w0 = 20; S.p0 = '断电，没提交的撤掉了'; S.l0 = 0; }
+      if (S.u1) { S.w1 = 20; S.p1 = '断电，没提交的撤掉了'; S.l1 = 0; }
+      if (S.p0 === '还没开始') S.p0 = '没动'; if (S.p1 === '还没开始') S.p1 = '没动';
+      S.c = '（没有协调者）';
+      $('[data-k="pos"]', box).textContent = '';
+      $('[data-k="tl"]', box).innerHTML = NAIVE.map((x, i) => (i < cut ? '✓ ' : '  ') + x[0]).join('\n') + '\n💥 做完前 ' + cut + ' 步时断电';
+      const tot = S.w0 + S.w1; say = '木头加起来 ' + tot + (tot === 40 ? '，没错。' : '，凭空少了 5 块：第 0 片已经提交了，第 1 片的改动还没提交就丢了。');
+    }
+    $('[data-k="boxes"]', box).innerHTML = '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;grid-column:1/-1">' +
+      card('协调者', S.c, S.dc, 0, '') + card('第 0 片', S.p0, S.d0, S.l0 ? '小格' : 0, '小格 ' + S.w0) + card('第 1 片', S.p1, S.d1, S.l1 ? '豆子' : 0, '豆子 ' + S.w1) + '</div>';
+    $('.say', box).textContent = say;
+  };
+  const scBox = $('[data-k="sc"]', box);
+  btnRow(scBox, SC.map(x => x[0]), 0, i => { sc = i; pos = 0; nv.style.display = SC[sc][1] ? 'none' : ''; draw(); });
+  const nv = document.createElement('div'); nv.className = 'row'; nv.style.display = 'none';
+  nv.innerHTML = '<span class="dim">在第几步之后断电：</span><span data-k="cut"></span>';
+  scBox.after(nv);
+  btnRow($('[data-k="cut"]', nv), ['0', '1', '2', '3', '4'], cut, i => { cut = i; draw(); });
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button[data-x]'); if (!b || !box.contains(b)) return;
+    if (b.dataset.x === 'reset') pos = 0;
+    else if (SC[sc][1] && pos < SC[sc][1].length) pos++;
+    draw();
+  });
+  draw();
+});
+
+/* ---------- 尾声 · 方格岛的存档服务器 ---------- */
+dev('#srvFig', box => {
+  const WHO = ['小格', '豆子'], PID = [1, 2];
+  const EX = i => [
+    ['看木头', 'SELECT player, qty FROM inv WHERE item = 1'],
+    ['给对方 5 块', 'BEGIN; UPDATE inv SET qty = qty - 5 WHERE player = ' + PID[i] + ' AND item = 1; UPDATE inv SET qty = qty + 5 WHERE player = ' + PID[1 - i] + ' AND item = 1; COMMIT'],
+    ['BEGIN 后先读', 'BEGIN; SELECT player, qty FROM inv WHERE item = 1'],
+    ['改自己的木头', 'UPDATE inv SET qty = qty + 1 WHERE player = ' + PID[i] + ' AND item = 1'],
+    ['扣自己 5 块', 'UPDATE inv SET qty = qty - 5 WHERE player = ' + PID[i] + ' AND item = 1'],
+    ['COMMIT', 'COMMIT'], ['ROLLBACK', 'ROLLBACK']];
+  let db, locks, log, C, txid, lines, msg;
+  const reset = () => { db = islandDB(); locks = {}; log = []; txid = 0; lines = ['服务器开好了。']; C = WHO.map(n => ({name: n, tx: null, pending: null, wait: null, out: []})); msg = ''; };
+  const copyT = t => Object.assign({}, t, {rows: t.rows.map(r => r.slice())});
+  const needs = sql => {
+    const m = {}, add = (t, md) => { if (db.T[t] && !db.T[t].view) m[t] = m[t] === 'X' ? 'X' : md; };
+    const re = /\b(?:FROM|JOIN)\s+([A-Za-z_]\w*)/gi; let x; while ((x = re.exec(sql))) add(x[1], 'S');
+    const w = /^\s*(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+([A-Za-z_]\w*)/i.exec(sql);
+    if (w && db.T[w[1]]) {
+      const t = w[1]; add(t, 'X');
+      db.T[t].fks.forEach(f => add(f[1], 'S'));
+      Object.values(db.T).forEach(u => { if (!u.view && u.name !== t && u.fks.some(f => f[1] === t)) add(u.name, 'X'); });
+    }
+    return m;
+  };
+  const blocker = (ci, m) => {
+    for (const [t, md] of Object.entries(m)) for (const [h, hm] of Object.entries(locks[t] || {})) if (+h !== ci && (md === 'X' || hm === 'X')) return [+h, t];
+    return null;
+  };
+  const release = ci => Object.values(locks).forEach(h => delete h[ci]);
+  const sayTo = (ci, s) => { C[ci].out.push(s); if (C[ci].out.length > 14) C[ci].out = C[ci].out.slice(-14); };
+  const endTx = (ci, ok) => {
+    const c = C[ci], tx = c.tx;
+    if (ok) {
+      Object.entries(tx.mode).forEach(([t, md]) => { if (md === 'X') db.T[t] = tx.ws.T[t]; });
+      if (tx.stmts.length) { log.push({who: c.name, id: tx.id, stmts: tx.stmts}); lines.push('事务 ' + tx.id + '（' + c.name + '）提交：写进日志并刷盘，再回答“提交了”。'); }
+    }
+    release(ci); c.tx = null;
+    const o = 1 - ci;
+    if (C[o].pending && C[o].wait === ci) { const p = C[o].pending; C[o].pending = null; C[o].wait = null; sayTo(o, '<span class="dim">（' + c.name + ' 放了锁，接着做）</span>'); batch(o, p); }
+  };
+  const newTx = ci => ({id: ++txid, ws: {T: {}}, mode: {}, stmts: [], auto: false});
+  const one = (ci, sql) => {
+    const c = C[ci], w = sql.split(/\s+/)[0].toUpperCase();
+    if (w === 'BEGIN') { if (c.tx) { sayTo(ci, '已经在事务里了'); return 'ok'; } c.tx = newTx(ci); sayTo(ci, '开始了（事务 ' + c.tx.id + '）'); return 'ok'; }
+    if (w === 'COMMIT' || w === 'ROLLBACK') { if (!c.tx) { sayTo(ci, '没有在进行的事务'); return 'ok'; } const id = c.tx.id; endTx(ci, w === 'COMMIT'); sayTo(ci, w === 'COMMIT' ? '提交了' : '撤销了（事务 ' + id + '）'); return 'ok'; }
+    const auto = !c.tx; if (auto) { c.tx = newTx(ci); c.tx.auto = true; }
+    const m = needs(sql), b = blocker(ci, m);
+    if (b) {
+      const [h, t] = b;
+      if (auto) { txid--; c.tx = null; }
+      if (C[h].wait === ci) {
+        sayTo(ci, '<span class="bad">错误：和' + C[h].name + '互相等“' + t + '”的锁（死锁），这个事务撤销了，请重来</span>');
+        lines.push(c.name + '和' + C[h].name + '互相等，撤销后来的' + c.name + '。（真服务器里是等 1 秒超时）');
+        if (c.tx) endTx(ci, false);
+        return 'abort';
+      }
+      c.wait = h; sayTo(ci, '<span class="dim">等待……“' + t + '”被' + C[h].name + '锁着（' + (locks[t][h]) + ' 锁）</span>');
+      return 'wait';
+    }
+    const tx = c.tx;
+    Object.entries(m).forEach(([t, md]) => {
+      if (!tx.mode[t]) tx.ws.T[t] = copyT(db.T[t]);
+      if (tx.mode[t] !== 'X') tx.mode[t] = md;
+      (locks[t] = locks[t] || {})[ci] = tx.mode[t];
+    });
+    Object.keys(db.T).forEach(n => { if (!tx.mode[n]) tx.ws.T[n] = db.T[n]; });
+    try {
+      const r = sqlRun(tx.ws, sql);
+      if (r.cols) sayTo(ci, esc(r.cols.join('\t')) + '\n' + r.rows.slice(0, 8).map(x => x.map(v => v === null ? 'NULL' : esc(String(v))).join('\t')).join('\n') + (r.rows.length > 8 ? '\n……共 ' + r.rows.length + ' 行' : ''));
+      else { sayTo(ci, esc(r.msg)); tx.stmts.push(sql); }
+      if (auto) endTx(ci, true);
+      return 'ok';
+    } catch (err) {
+      sayTo(ci, '<span class="bad">错误：' + esc(err.message || String(err)) + (tx.auto ? '' : '；这个事务撤销了') + '</span>');
+      endTx(ci, false);
+      return 'abort';
+    }
+  };
+  const batch = (ci, stmts) => {
+    for (let i = 0; i < stmts.length; i++) {
+      const r = one(ci, stmts[i]);
+      if (r === 'wait') { C[ci].pending = stmts.slice(i); return; }
+      if (r === 'abort') return;
+    }
+  };
+  const wood = () => { try { return sqlRun(db, 'SELECT SUM(qty) FROM inv WHERE item = 1').rows[0][0]; } catch (e) { return '?'; } };
+  const cli = $('[data-k="cli"]', box);
+  cli.innerHTML = WHO.map((n, i) => '<div data-who="' + i + '"><b>' + n + '的窗口</b><textarea class="sql" rows="3" spellcheck="false"></textarea>' +
+    '<div class="row"><button class="btn pri" data-a="send">发送</button></div><div class="row">' + EX(i).map((e, j) => '<button class="btn" data-a="ex" data-j="' + j + '">' + e[0] + '</button>').join('') + '</div><pre class="out" data-k="o"></pre></div>').join('');
+  const draw = () => {
+    C.forEach((c, i) => {
+      const p = $('[data-who="' + i + '"] pre', cli);
+      p.innerHTML = (c.tx ? '<span class="hi">在事务 ' + c.tx.id + ' 里</span>' : '<span class="dim">不在事务里</span>') + (c.pending ? '　<span class="bad">等' + C[c.wait].name + '</span>' : '') + '\n' + (c.out.length ? c.out.join('\n') : '（还没发过）');
+      p.scrollTop = p.scrollHeight;
+    });
+    const lk = Object.entries(locks).filter(([t, h]) => Object.keys(h).length).map(([t, h]) => ' ' + t + '：' + Object.entries(h).map(([u, m]) => WHO[u] + ' ' + m).join('，'));
+    $('[data-k="srv"]', box).innerHTML = '服务器\n锁\n' + (lk.length ? lk.join('\n') : ' （没有）') + '\n\n日志（ku_data/save.log，一行一个已提交的事务）\n' +
+      (log.length ? log.slice(-6).map(e => ' #' + e.id + ' ' + e.who + '：' + e.stmts.map(esc).join('; ')).join('\n') : ' （空）') + '\n\n刚才\n ' + esc(lines[lines.length - 1]);
+    kv($('[data-k="kv"]', box), [['木头一共（已提交的）', wood()], ['日志里的事务', log.length + ' 个']]);
+    $('.say', box).textContent = msg;
+  };
+  cli.addEventListener('click', e => {
+    const b = e.target.closest('button[data-a]'); if (!b) return;
+    const ci = +b.closest('[data-who]').dataset.who, ta = $('[data-who="' + ci + '"] textarea', cli);
+    if (b.dataset.a === 'ex') ta.value = EX(ci)[+b.dataset.j][1];
+    if (C[ci].pending) { msg = C[ci].name + '还在等' + C[C[ci].wait].name + '放锁，先让' + C[C[ci].wait].name + '提交或撤销。'; draw(); return; }
+    const stmts = ta.value.split(';').map(s => s.trim()).filter(Boolean);
+    if (!stmts.length) return;
+    sayTo(ci, '<span class="dim">&gt; ' + esc(stmts.join('; ')) + '</span>');
+    msg = ''; batch(ci, stmts); draw();
+  });
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button[data-x]'); if (!b || !box.contains(b)) return;
+    if (b.dataset.x === 'reset') reset();
+    else {
+      const lost = C.filter(c => c.tx).map(c => c.name + '的事务 ' + c.tx.id);
+      db = islandDB(); locks = {};
+      log.forEach(en => en.stmts.forEach(s => sqlRun(db, s)));
+      C.forEach(c => { c.tx = null; c.pending = null; c.wait = null; c.out.push('<span class="bad">（连接断了：服务器断电）</span>'); });
+      lines.push('断电重启：从日志重放了 ' + log.length + ' 个已提交的事务' + (lost.length ? '；没提交的（' + lost.join('、') + '）没了' : '') + '。');
+      msg = lines[lines.length - 1];
+    }
+    draw();
+  });
+  reset(); draw();
+});
+
+dev('#tripFig', box => {
+  const ST = [
+    ['发出去', '游戏把这句 SQL 通过网络发给存档服务器，服务器为这个连接开一个会话。', ['c27']],
+    ['读懂它', '词法分析切成记号，语法分析建成语法树（就是《翻译》第一部做的事）。', ['c3']],
+    ['查目录', '系统目录里查到 inv 有哪些列、主键是 (player, item)、有一条 qty &gt; 0 的检查约束。', ['c10', 'c1']],
+    ['挑路', 'WHERE 正好给出了整个主键，优化器挑“走主键索引”，不扫全表。', ['c18', 'c19', 'c20']],
+    ['哪一片', '如果按玩家分了片，player = 1 落在哪一台，就把语句送到哪一台。', ['c26']],
+    ['加锁', '先拿 inv 这一行（或这张表）的排他锁；别人正在改就等，互相等就撤销一个。', ['c22']],
+    ['执行器', '更新算子向下面的索引扫描要一行，拿到一行改一行。', ['c17']],
+    ['走索引', 'B+ 树从根走到叶子，三四层就找到 (1, 1) 这一行在哪一页的哪个槽。', ['c11']],
+    ['找页', '那一页在缓冲池里吗？不在就从磁盘读进来，钉住它。', ['c9', 'c8']],
+    ['新版本', '多版本的数据库不覆盖旧值，而是添一个新版本，正在读的人照旧看旧的。', ['c23']],
+    ['查约束', '新的 qty 还大于 0，检查约束通过。', ['c5']],
+    ['写日志', '先写一条日志“谁把 (1, 1) 的 qty 从 12 改成 13”，再改缓冲池里的页，页号记成这条日志的号，页变成脏页。', ['c24']],
+    ['提交', '日志刷到磁盘（和别的事务一起成组刷），再发给从机，过半数收到了才算数。', ['c24', 'c25']],
+    ['回答', '放锁，回答“存好了”。脏页过一阵子才写回磁盘，检查点往前推。', ['c22', 'c27']]
+  ];
+  let i = 0;
+  const lab = id => { const t = TOC.find(x => x.id === id); return t ? t.n + ' · ' + t.t : id; };
+  const draw = () => {
+    $('[data-k="list"]', box).innerHTML = ST.map((s, j) => '<span data-i="' + j + '" class="' + (j === i ? 'on' : j < i ? 'hit' : '') + '">' + (j + 1) + ' ' + s[0] + '</span>').join('');
+    kv($('[data-k="kv"]', box), [['第 ' + (i + 1) + ' 站', ST[i][0]], ['在哪几章', ST[i][2].map(id => '<a data-c="' + id + '" href="' + href(id) + '">' + lab(id) + '</a>').join('　')]]);
+    $('.say', box).innerHTML = ST[i][1];
+  };
+  box.addEventListener('click', e => {
+    const s = e.target.closest('[data-k="list"] span[data-i]'), b = e.target.closest('button[data-x]');
+    if (s && box.contains(s)) i = +s.dataset.i;
+    else if (b && box.contains(b)) i = b.dataset.x === 'next' ? Math.min(ST.length - 1, i + 1) : Math.max(0, i - 1);
+    else return;
+    draw();
+  });
   draw();
 });
 

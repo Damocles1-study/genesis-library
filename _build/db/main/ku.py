@@ -4065,6 +4065,1494 @@ def demo20():
 def demo():
     demo20()
 
+#>> 21
+# 第 21 步：事务和调度。一个调度是一串 (事务, 动作, 东西)：R 读、W 写、C 提交、A 撤销。
+import sqlite3
+
+
+def sched(text):
+    """'R1(A) W1(A) R2(A) C1 C2' → [(1, 'R', 'A'), (1, 'W', 'A'), (2, 'R', 'A'), (1, 'C', None), (2, 'C', None)]"""
+    out = []
+    for tok in text.split():
+        m = re.fullmatch(r'([RWCA])(\d+)(?:\((\w+)\))?', tok)
+        out.append((int(m.group(2)), m.group(1), m.group(3)))
+    return out
+
+
+def sched_text(s):
+    return ' '.join(a + str(t) + ('(%s)' % x if x else '') for t, a, x in s)
+
+
+def txns_of(s):
+    return sorted({t for t, a, x in s})
+
+
+def conflict_edges(s):
+    """两个动作冲突：不同的事务、同一样东西、至少一个是写。前面的事务指向后面的事务。"""
+    E = {}
+    for i, (ti, ai, xi) in enumerate(s):
+        for tj, aj, xj in s[i + 1:]:
+            if ti != tj and xi and xi == xj and 'W' in (ai, aj) and ai in 'RW' and aj in 'RW':
+                E.setdefault((ti, tj), '%s%d(%s) 在 %s%d(%s) 前面' % (ai, ti, xi, aj, tj, xj))
+    return E
+
+
+def find_cycle(nodes, edges):
+    nxt = {n: sorted(b for a, b in edges if a == n) for n in nodes}
+    color, stack = {n: 0 for n in nodes}, []
+
+    def dfs(u):
+        color[u] = 1
+        stack.append(u)
+        for v in nxt[u]:
+            if color[v] == 1:
+                return stack[stack.index(v):] + [v]
+            if color[v] == 0:
+                c = dfs(v)
+                if c:
+                    return c
+        color[u] = 2
+        stack.pop()
+        return None
+    for n in nodes:
+        if color[n] == 0:
+            c = dfs(n)
+            if c:
+                return c
+    return None
+
+
+def topo_order(nodes, edges):
+    indeg = {n: 0 for n in nodes}
+    for a, b in edges:
+        indeg[b] += 1
+    ready, out = sorted(n for n in nodes if indeg[n] == 0), []
+    while ready:
+        u = ready.pop(0)
+        out.append(u)
+        for a, b in sorted(edges):
+            if a == u:
+                indeg[b] -= 1
+                if indeg[b] == 0:
+                    ready.append(b)
+                    ready.sort()
+    return out
+
+
+def conflict_serializable(s):
+    T, E = txns_of(s), conflict_edges(s)
+    c = find_cycle(T, E)
+    return (False, c) if c else (True, topo_order(T, E))
+
+
+def reads_from(s):
+    """每一次读，读到的是谁写的（None 表示读到最初的值）"""
+    last, out = {}, []
+    for t, a, x in s:
+        if a == 'R':
+            out.append((t, x, last.get(x)))
+        elif a == 'W':
+            last[x] = t
+    return out, last
+
+
+def view_serializable(s):
+    """和某个串行顺序“读到的一样、最后写的人一样”：穷举所有顺序（只适合很小的调度）"""
+    rf, final = reads_from(s)
+    for order in itertools.permutations(txns_of(s)):
+        ser = [op for t in order for op in s if op[0] == t]
+        rf2, final2 = reads_from(ser)
+        if sorted(rf, key=str) == sorted(rf2, key=str) and final == final2:
+            return order
+    return None
+
+
+def recovery_class(s):
+    """可恢复：读了别人写的，要等那人先提交才能提交。无级联：只读已经提交的。严格：没提交的写，别人不读也不写。"""
+    commit = {t: i for i, (t, a, x) in enumerate(s) if a in 'CA'}
+    lastw, rec, casc, strict = {}, True, True, True
+    for i, (t, a, x) in enumerate(s):
+        if a in 'RW' and x in lastw:
+            w, wi = lastw[x]
+            if w != t and commit.get(w, 10 ** 9) > i:
+                strict = False
+                if a == 'R':
+                    casc = False
+                    if commit.get(t, 10 ** 9) < commit.get(w, 10 ** 9) or (t in commit and w not in commit):
+                        rec = False
+        if a == 'W':
+            lastw[x] = (t, i)
+    return '严格' if strict else '无级联' if casc else '可恢复' if rec else '不可恢复'
+
+
+def interleavings(a, b):
+    n, m = len(a), len(b)
+    for pos in itertools.combinations(range(n + m), m):
+        s, i, j = [], 0, 0
+        for k in range(n + m):
+            if k in pos:
+                s.append(b[j]); j += 1
+            else:
+                s.append(a[i]); i += 1
+        yield s
+
+
+def run_values(s, prog, start):
+    """真的按调度算一遍：prog[t] 是事务 t 的每一步要做的事（读进局部变量，或者算出来写回去）"""
+    db, local, pc = dict(start), {t: {} for t in prog}, {t: 0 for t in prog}
+    for t, a, x in s:
+        step = prog[t][pc[t]]
+        pc[t] += 1
+        if a == 'R':
+            local[t][x] = db[x]
+        else:
+            db[x] = step(local[t])
+    return db
+
+
+def demo21():
+    print('四个调度，画前驱图看有没有环：')
+    for text in ['R1(A) W1(A) R2(A) W2(A) R1(B) W1(B) R2(B) W2(B) C1 C2',
+                 'R1(A) R2(A) W1(A) W2(A) C1 C2',
+                 'R1(A) W2(A) W1(A) W3(A) C1 C2 C3',
+                 'R2(B) W1(A) R2(A) W1(B) C1 C2']:
+        s = sched(text)
+        ok, x = conflict_serializable(s)
+        E = conflict_edges(s)
+        print('  ' + text)
+        print('    边：' + ('；'.join('T%d → T%d（%s）' % (a, b, why) for (a, b), why in sorted(E.items())) or '没有'))
+        if ok:
+            print('    没有环 → 冲突可串行化，等价于 ' + ' → '.join('T%d' % t for t in x))
+        else:
+            v = view_serializable(s)
+            print('    有环 ' + ' → '.join('T%d' % t for t in x) + ' → 不是冲突可串行化' +
+                  ('；但它视图可串行化，等价于 ' + ' → '.join('T%d' % t for t in v) + '（因为有“盲写”）' if v else '，也不是视图可串行化'))
+
+    print('\n小格给豆子 5 块木头（T1），同时豆子用掉 3 块木头做木棍（T2）。A = 小格的木头 12，B = 豆子的木头 30')
+    t1 = [(1, 'R', 'A'), (1, 'W', 'A'), (1, 'R', 'B'), (1, 'W', 'B')]
+    t2 = [(2, 'R', 'B'), (2, 'W', 'B')]
+    prog = {1: [None, lambda L: L['A'] - 5, None, lambda L: L['B'] + 5], 2: [None, lambda L: L['B'] - 3]}
+    start = {'A': 12, 'B': 30}
+    right = run_values(t1 + t2, prog, start)
+    good = cs = both = 0
+    bad = []
+    for s in interleavings(t1, t2):
+        r = run_values(s, prog, start)
+        ok = conflict_serializable(s)[0]
+        good += r == right
+        cs += ok
+        both += ok and r == right
+        if r != right:
+            bad.append((sched_text(s), r))
+    print('  两个事务一共有 %d 种交错的办法；串行做完应该是 A = %d，B = %d' % (len(list(interleavings(t1, t2))), right['A'], right['B']))
+    print('  结果对的 %d 种，前驱图没有环的 %d 种，两者重合 %d 种' % (good, cs, both))
+    for text, r in bad[:3]:
+        print('  ✗ %s → B = %d（有一个人的修改丢了）' % (text, r['B']))
+
+    print('\n可恢复、无级联、严格：')
+    for text in ['W1(A) R2(A) C2 C1', 'W1(A) R2(A) C1 C2', 'W1(A) C1 R2(A) C2', 'W1(A) W2(A) C1 C2', 'W1(A) R2(A) A1 A2']:
+        print('  %-24s %s' % (text, recovery_class(sched(text))))
+
+    print('\n真的 SQLite 里的“原子性”：转账的第二句违反约束，整个事务撤销')
+    con = sqlite3.connect(':memory:')
+    con.execute('CREATE TABLE inv (who TEXT PRIMARY KEY, qty INT CHECK (qty >= 0))')
+    con.executemany('INSERT INTO inv VALUES (?, ?)', [('小格', 12), ('豆子', 30)])
+    con.commit()
+    try:
+        with con:   # with 块：没出错就提交，出错就撤销
+            con.execute("UPDATE inv SET qty = qty + 20 WHERE who = '豆子'")
+            con.execute("UPDATE inv SET qty = qty - 20 WHERE who = '小格'")
+    except sqlite3.IntegrityError as e:
+        print('  出错：', e)
+    print('  撤销以后：', con.execute('SELECT * FROM inv ORDER BY who').fetchall(), '← 豆子那 20 块也没加上')
+
+
+def demo():
+    demo21()
+
+#>> 22
+# 第 22 步：两段锁。读要共享锁（S），写要排他锁（X）；锁一直拿到提交（严格两段锁）。
+
+
+class LockMgr:
+    def __init__(self):
+        self.held = {}     # 东西 → {事务: 'S' 或 'X'}
+
+    def ok(self, t, x, mode):
+        h = self.held.get(x, {})
+        others = {u: m for u, m in h.items() if u != t}
+        return not others or (mode == 'S' and all(m == 'S' for m in others.values()))
+
+    def get(self, t, x, mode):
+        h = self.held.setdefault(x, {})
+        if h.get(t) == 'X' or h.get(t) == mode:
+            return True
+        if self.ok(t, x, mode):
+            h[t] = mode
+            return True
+        return False
+
+    def holders(self, t, x, mode):
+        return [u for u, m in self.held.get(x, {}).items() if u != t and (mode == 'X' or m == 'X')]
+
+    def release(self, t):
+        for h in self.held.values():
+            h.pop(t, None)
+
+
+def transfer_ops(a, b, k):
+    """从 a 搬 k 块到 b：先读两边，再写两边"""
+    return [('R', a, None), ('R', b, None), ('W', a, lambda L: L[a] - k), ('W', b, lambda L: L[b] + k)]
+
+
+def run_2pl(txns, policy, start, rng):
+    """txns: {事务号: 动作表}。policy: none 不加锁；detect 等待图找环；wait-die；wound-wait。
+    每一拍随机挑一个还没做完的事务往前走一步。返回 (提交的调度, 结果, 统计)"""
+    db = dict(start)
+    lm = LockMgr()
+    ts = {t: t for t in txns}                 # 时间戳：号小的老
+    pc = {t: 0 for t in txns}
+    local = {t: {} for t in txns}
+    tries = {t: 0 for t in txns}              # 第几次尝试
+    glog = []                                 # 按时间先后记下 (事务, 第几次, 动作)
+    undo = {t: [] for t in txns}
+    waiting, done = {}, set()
+    st = {'拍数': 0, '等待': 0, '撤销重来': 0, '死锁': 0}   # 等待：被锁挡住的拍数
+
+    def abort(t):
+        for x, old in reversed(undo[t]):
+            db[x] = old
+        lm.release(t)
+        pc[t], local[t], undo[t] = 0, {}, []
+        tries[t] += 1
+        waiting.pop(t, None)
+        st['撤销重来'] += 1
+
+    while len(done) < len(txns):
+        st['拍数'] += 1
+        if st['拍数'] > 100000:
+            raise RuntimeError('跑不完')
+        live = [t for t in sorted(txns) if t not in done]
+        t = rng.choice(live)
+        if pc[t] == len(txns[t]):
+            glog.append((t, tries[t], (t, 'C', None)))
+            lm.release(t)
+            done.add(t)
+            continue
+        a, x, f = txns[t][pc[t]]
+        mode = 'S' if a == 'R' and policy != 'detect-x' else 'X'   # detect-x：读的时候就拿排他锁（像 SELECT ... FOR UPDATE）
+        if policy != 'none' and not lm.get(t, x, mode):
+            hs = lm.holders(t, x, mode)
+            st['等待'] += 1
+            if policy == 'wait-die' and any(ts[t] > ts[u] for u in hs):
+                abort(t)                       # 年轻的不等，自己死
+                continue
+            if policy == 'wound-wait' and any(ts[t] < ts[u] for u in hs):
+                for u in hs:
+                    if ts[t] < ts[u]:
+                        abort(u)               # 老的把年轻的“刺伤”
+                if not lm.get(t, x, mode):
+                    waiting[t] = hs
+                    continue
+            else:
+                waiting[t] = hs
+                if policy.startswith('detect'):
+                    E = {(u, v) for u, vs in waiting.items() for v in vs}
+                    c = find_cycle(sorted({u for e in E for u in e}), E)
+                    if c:
+                        st['死锁'] += 1
+                        abort(max(c, key=lambda u: ts[u]))   # 撤销环里最年轻的
+                continue
+        waiting.pop(t, None)
+        if a == 'R':
+            local[t][x] = db[x]
+        else:
+            undo[t].append((x, db[x]))
+            db[x] = f(local[t])
+        glog.append((t, tries[t], (t, a, x)))
+        pc[t] += 1
+    sched_out = [op for t, k, op in glog if k == tries[t]]   # 撤销掉的那几次尝试不算
+    return sched_out, db, st
+
+
+def compat_table():
+    """多粒度锁的相容表：IS IX S SIX X"""
+    M = ['IS', 'IX', 'S', 'SIX', 'X']
+    # 两种锁相容：一个想往下读/写，另一个不能在这一层上挡着它
+    ok = {('IS', 'IS'), ('IS', 'IX'), ('IS', 'S'), ('IS', 'SIX'), ('IX', 'IS'), ('IX', 'IX'),
+          ('S', 'IS'), ('S', 'S'), ('SIX', 'IS')}
+    return M, ok
+
+
+def demo22():
+    print('先看最经典的死锁：T1 从 A 搬到 B，T2 从 B 搬到 A，两个都先读两边')
+    s = sched('R1(A) R2(B) R1(B) R2(A)')
+    lm = LockMgr()
+    for t, a, x in s:
+        lm.get(t, x, 'S')
+    print('  两个都拿到了 A、B 的共享锁：', {x: dict(h) for x, h in sorted(lm.held.items())})
+    print('  T1 要写 A：', '拿到' if lm.get(1, 'A', 'X') else '等 T%d' % lm.holders(1, 'A', 'X')[0],
+          '；T2 要写 B：', '拿到' if lm.get(2, 'B', 'X') else '等 T%d' % lm.holders(2, 'B', 'X')[0], '→ 互相等，死锁')
+
+    names = ['小格', '豆子', '舅舅', '阿木', '米粒']
+    start = {n: 20 for n in names}
+    print('\n五个人每人 20 块木头。随机造 300 批，每批 4 个转账事务，随机交错着做：')
+    print('  ' + cpad('办法', 18) + ''.join(cpad(h, 10, True) for h in ('木头少了', '不可串行', '挡住几拍', '撤销重来', '死锁', '平均拍数')))
+    for policy in ['none', 'detect', 'detect-x', 'wait-die', 'wound-wait']:
+        rng = random.Random(22)
+        lost = notcs = 0
+        tot = {'拍数': 0, '等待': 0, '撤销重来': 0, '死锁': 0}
+        for batch in range(300):
+            txns = {}
+            for t in range(1, 5):
+                a, b = rng.sample(names, 2)
+                txns[t] = transfer_ops(a, b, rng.randint(1, 5))
+            s, db, st = run_2pl(txns, policy, start, random.Random(batch))
+            lost += sum(db.values()) != 100
+            notcs += not conflict_serializable(s)[0]
+            for k in tot:
+                tot[k] += st[k]
+        label = {'none': '不加锁', 'detect': '两段锁+找环', 'detect-x': '读就拿排他锁+找环', 'wait-die': '等待-死亡', 'wound-wait': '受伤-等待'}[policy]
+        print('  ' + cpad(label, 18) + '%10d%10d%10d%10d%10d%10.1f' % (lost, notcs, tot['等待'], tot['撤销重来'], tot['死锁'], tot['拍数'] / 300))
+    print('  ← 不加锁时，有的批木头总数不再是 100（丢了更新）；加了锁以后 300 批全都冲突可串行化')
+    print('  ← 先读后写的事务都拿着共享锁想升级，最容易互相卡住；读的时候直接拿排他锁，死锁少得多')
+
+    print('\n多粒度锁的相容表（锁整张表之前，先在上一层挂个“意向”）：')
+    M, ok = compat_table()
+    print('       ' + ''.join('%5s' % m for m in M))
+    for a in M:
+        print('  %5s' % a + ''.join('%5s' % ('✓' if (a, b) in ok else '·') for b in M))
+
+
+def demo():
+    demo22()
+
+#>> 23
+# 第 23 步：多版本。改一行不覆盖旧的，而是加一个新版本；每个事务按自己开始那一刻的“快照”去读。
+import shutil, tempfile
+
+
+class MV:
+    """一个多版本的小仓库。versions[键] = [(值, 提交时刻 或 None, 谁写的), ...]，从旧到新。
+    四种隔离级别：RU 读未提交、RC 读已提交、SI 快照（很多数据库把它叫“可重复读”）、SER 可串行化。
+    SER 用的是“提交时检查我读过的东西有没有被别人先改了”的乐观做法（本书的简化版）。"""
+
+    def __init__(self, start):
+        self.clock = 0
+        self.versions = {k: [(v, 0, 0)] for k, v in start.items()}
+        self.active = {}
+
+    def begin(self, level):
+        self.clock += 1
+        t = {'id': self.clock, 'start': self.clock, 'level': level, 'writes': {}, 'reads': set(), 'scans': [], 'ok': True}
+        self.active[t['id']] = t
+        return t
+
+    def visible(self, t, ver):
+        v, cts, who = ver
+        if who == t['id']:
+            return True
+        if t['level'] == 'RU':
+            return True                       # 连别人没提交的也看得见
+        if cts is None:
+            return False
+        if t['level'] == 'RC':
+            return True                       # 看见所有已经提交的
+        return cts <= t['start']              # SI、SER：只看开始以前提交的
+
+    def read(self, t, k):
+        t['reads'].add(k)
+        for ver in reversed(self.versions.get(k, [])):
+            if self.visible(t, ver):
+                return ver[0]
+        return None
+
+    def scan(self, t, pred):
+        keys = sorted(k for k in self.versions if self.read(t, k) is not None and pred(k, self.read(t, k)))
+        t['scans'].append(pred)
+        return keys
+
+    def write(self, t, k, v):
+        vs = self.versions.setdefault(k, [])
+        vs[:] = [x for x in vs if not (x[2] == t['id'] and x[1] is None)]
+        vs.append((v, None, t['id']))       # 没提交的新版本（RU 的人看得见）
+        t['writes'][k] = v
+
+    def newer(self, t, k):
+        return any(c is not None and c > t['start'] and w != t['id'] for v, c, w in self.versions.get(k, []))
+
+    def commit(self, t):
+        self.clock += 1
+        bad = None
+        if t['level'] in ('SI', 'SER'):
+            bad = next((k for k in t['writes'] if self.newer(t, k)), None)   # 先提交的赢
+            if bad:
+                bad = '“%s”已经被别人先改了' % bad
+        if t['level'] == 'SER' and not bad:
+            k = next((k for k in sorted(t['reads']) if self.newer(t, k)), None)
+            if k:
+                bad = '读过的“%s”被别人改了' % k
+            for pred in t['scans']:
+                for key, vs in self.versions.items():
+                    if not bad and any(c is not None and c > t['start'] and w != t['id'] and v is not None and pred(key, v) for v, c, w in vs):
+                        bad = '查过的范围里多了“%s”' % key
+        if bad:
+            self.abort(t)
+            return bad
+        for k, vs in self.versions.items():
+            vs[:] = [(v, self.clock if (w == t['id'] and c is None) else c, w) for v, c, w in vs]
+        del self.active[t['id']]
+        return None
+
+    def abort(self, t):
+        for vs in self.versions.values():
+            vs[:] = [x for x in vs if not (x[2] == t['id'] and x[1] is None)]
+        t['ok'] = False
+        self.active.pop(t['id'], None)
+
+    def vacuum(self):
+        """比所有还在跑的事务都老、又被更新的版本盖住了的旧版本，可以扔掉"""
+        oldest = min([t['start'] for t in self.active.values()], default=self.clock)
+        gone = 0
+        for vs in self.versions.values():
+            keep = []
+            for i, ver in enumerate(vs):
+                later = [x for x in vs[i + 1:] if x[1] is not None and x[1] <= oldest]
+                if later and ver[1] is not None:
+                    gone += 1
+                else:
+                    keep.append(ver)
+            vs[:] = keep
+        return gone
+
+
+def anomaly_runs():
+    """五种异常，每种是一段写好的两个事务交错的剧本。返回 True 表示这种异常真的发生了。"""
+    def dirty(L):
+        db = MV({'小格木头': 12})
+        a, b = db.begin(L), db.begin(L)
+        db.write(a, '小格木头', 100)
+        seen = db.read(b, '小格木头')
+        db.abort(a)
+        return seen == 100                    # 读到了一个后来被撤销的值
+
+    def nonrepeat(L):
+        db = MV({'小格木头': 12})
+        a, b = db.begin(L), db.begin(L)
+        first = db.read(a, '小格木头')
+        db.write(b, '小格木头', 7)
+        db.commit(b)
+        return db.read(a, '小格木头') != first
+
+    def phantom(L):
+        db = MV({'第1局': 12, '第2局': 7})
+        a, b = db.begin(L), db.begin(L)
+        n1 = len(db.scan(a, lambda k, v: v >= 5))
+        db.write(b, '第3局', 30)
+        db.commit(b)
+        return len(db.scan(a, lambda k, v: v >= 5)) != n1
+
+    def lost(L):
+        db = MV({'豆子木头': 30})
+        a, b = db.begin(L), db.begin(L)
+        x, y = db.read(a, '豆子木头'), db.read(b, '豆子木头')
+        db.write(a, '豆子木头', x + 5)
+        db.write(b, '豆子木头', y - 3)
+        ra, rb = db.commit(a), db.commit(b)
+        c = db.begin('RC')
+        return db.read(c, '豆子木头') not in (32,) and ra is None and rb is None
+
+    def skew(L):
+        # 规矩：夜里至少一个人守夜。小格和豆子都在守，各自看到“另一个人还在”，各自请了假
+        db = MV({'小格守夜': 1, '豆子守夜': 1})
+        a, b = db.begin(L), db.begin(L)
+        if db.read(a, '小格守夜') + db.read(a, '豆子守夜') >= 2:
+            db.write(a, '小格守夜', 0)
+        if db.read(b, '小格守夜') + db.read(b, '豆子守夜') >= 2:
+            db.write(b, '豆子守夜', 0)
+        db.commit(a)
+        db.commit(b)
+        c = db.begin('RC')
+        return db.read(c, '小格守夜') + db.read(c, '豆子守夜') == 0
+    return [('脏读', dirty), ('不可重复读', nonrepeat), ('幻读', phantom), ('丢失更新', lost), ('写偏斜', skew)]
+
+
+def demo23():
+    db = MV({'小格木头': 12})
+    t1 = db.begin('SI')
+    t2 = db.begin('SI')
+    db.write(t2, '小格木头', 7)
+    db.commit(t2)
+    t3 = db.begin('SI')
+    print('小格的木头：T1 开始以后，T2 把 12 改成 7 并提交了，然后 T3 开始')
+    print('  仓库里存着两个版本：', [(v, '第 %s 刻提交' % c) for v, c, w in db.versions['小格木头']])
+    print('  T1 读到 %d（它的快照里还是旧的），T3 读到 %d' % (db.read(t1, '小格木头'), db.read(t3, '小格木头')))
+    db.commit(t1)
+    db.commit(t3)
+    print('  两个人都读完了，旧版本没人要了：清理掉 %d 个，剩下 %s' % (db.vacuum(), [v for v, c, w in db.versions['小格木头']]))
+
+    print('\n五种异常 × 四种隔离级别（✗ 表示这种异常真的发生了）：')
+    LV = [('RU', '读未提交'), ('RC', '读已提交'), ('SI', '快照'), ('SER', '可串行化')]
+    print('  ' + cpad('', 12) + ''.join(cpad(n, 10) for k, n in LV))
+    for name, f in anomaly_runs():
+        print('  ' + cpad(name, 12) + ''.join(cpad('✗' if f(k) else '✓', 10) for k, n in LV))
+    print('  ← 快照挡住了前四种（丢失更新是因为后提交的那个被撤销了），挡不住写偏斜：两个人改的是不同的行')
+    print('  ← 读未提交那一格的写偏斜没发生，是碰巧：T2 读到了 T1 还没提交的“小格不守了”，就没请假')
+
+    db = MV({'小格守夜': 1, '豆子守夜': 1})
+    a, b = db.begin('SER'), db.begin('SER')
+    db.read(a, '小格守夜'); db.read(a, '豆子守夜'); db.write(a, '小格守夜', 0)
+    db.read(b, '小格守夜'); db.read(b, '豆子守夜'); db.write(b, '豆子守夜', 0)
+    print('  可串行化下的写偏斜：T1 提交 →', db.commit(a) or '成功', '；T2 提交 →', db.commit(b) or '成功', '（T2 被撤销，要重来）')
+
+    print('\n真的 SQLite：打开 WAL 模式，一个连接在读，另一个连接改了并提交')
+    d = tempfile.mkdtemp()
+    path = os.path.join(d, 'mv.db')
+    w = sqlite3.connect(path, isolation_level=None)
+    w.execute('PRAGMA journal_mode=WAL')
+    w.execute('CREATE TABLE inv (who TEXT PRIMARY KEY, qty INT)')
+    w.execute("INSERT INTO inv VALUES ('小格', 12)")
+    r = sqlite3.connect(path, isolation_level=None)
+    r.execute('BEGIN')
+    print('  读的人第一次读：', r.execute("SELECT qty FROM inv WHERE who = '小格'").fetchone()[0])
+    w.execute("UPDATE inv SET qty = 7 WHERE who = '小格'")
+    print('  写的人改成 7 并提交了；读的人在同一个事务里再读：', r.execute("SELECT qty FROM inv WHERE who = '小格'").fetchone()[0], '← 还是快照里的')
+    r.execute('COMMIT')
+    print('  读的人结束事务以后再读：', r.execute("SELECT qty FROM inv WHERE who = '小格'").fetchone()[0])
+    w2 = sqlite3.connect(path, isolation_level=None, timeout=0)
+    w.execute('BEGIN IMMEDIATE')
+    try:
+        w2.execute('BEGIN IMMEDIATE')
+    except sqlite3.OperationalError as e:
+        print('  两个连接同时要写：', e, '← SQLite 同一时刻只让一个人写')
+    w.execute('COMMIT')
+    for c in (r, w, w2):
+        c.close()
+    shutil.rmtree(d)
+
+
+def demo():
+    demo23()
+
+#>> 24
+# 第 24 步：日志和恢复。先写日志，再改页；提交时只要把日志写到磁盘。断电以后，照日志重做、撤销。
+
+
+class WalDB:
+    """一个按 ARIES 思路的小数据库（简化版）。页 = {'lsn': 最后一次改它的日志号, 'd': {键: 值}}。
+    规矩：
+      先写日志（WAL）：一页要写回磁盘以前，改它的那些日志必须已经在磁盘上；
+      提交时把日志刷到磁盘，但不急着写页（不强制）；没提交的脏页也可能被写回（可偷）。
+    rules 可以故意关掉一条规矩，看看会出什么事。"""
+
+    def __init__(self, npages=4, keys_per=5, rules=('wal', 'undo')):
+        self.rules = rules
+        self.disk = {p: {'lsn': 0, 'd': {'k%d' % (p * keys_per + i): 20 for i in range(keys_per)}} for p in range(npages)}
+        self.page_of = {k: p for p, pg in self.disk.items() for k in pg['d']}
+        self.log_disk = []          # 已经在磁盘上的日志
+        self.log_mem = []           # 还在内存里的日志
+        self.buf = {}               # 内存里的页
+        self.last = {}              # 每个事务最后一条日志的号
+        self.lsn = 0
+
+    def page(self, p):
+        if p not in self.buf:
+            self.buf[p] = {'lsn': self.disk[p]['lsn'], 'd': dict(self.disk[p]['d'])}
+        return self.buf[p]
+
+    def append(self, rec):
+        self.lsn += 1
+        rec['lsn'] = rec.get('lsn') or self.lsn
+        rec['prev'] = self.last.get(rec['t'])
+        self.last[rec['t']] = rec['lsn']
+        self.log_mem.append(rec)
+        return rec['lsn']
+
+    def flush_log(self, upto=None):
+        keep = []
+        for r in self.log_mem:
+            (self.log_disk if upto is None or r['lsn'] <= upto else keep).append(r)
+        self.log_mem = keep
+
+    def begin(self, t):
+        self.append({'t': t, 'type': 'begin'})
+
+    def update(self, t, k, v):
+        pg = self.page(self.page_of[k])
+        n = self.append({'t': t, 'type': 'upd', 'k': k, 'old': pg['d'][k], 'new': v})
+        pg['d'][k] = v
+        pg['lsn'] = n
+
+    def commit(self, t):
+        self.append({'t': t, 'type': 'commit'})
+        self.flush_log()            # 提交 = 日志落盘
+
+    def flush_page(self, p):
+        if p not in self.buf:
+            return
+        if 'wal' in self.rules:
+            self.flush_log(self.buf[p]['lsn'])
+        self.disk[p] = {'lsn': self.buf[p]['lsn'], 'd': dict(self.buf[p]['d'])}
+
+    def checkpoint(self):
+        active = sorted({r['t'] for r in self.log_disk + self.log_mem} - {r['t'] for r in self.log_disk + self.log_mem if r['type'] in ('commit', 'end')} - {0})
+        self.append({'t': 0, 'type': 'ckpt', 'active': {t: self.last[t] for t in active}})   # 真的 ARIES 还记下脏页表，用来决定从哪儿开始重做
+        self.flush_log()
+
+    def crash(self):
+        """断电：内存里的页和没刷下去的日志全没了"""
+        self.buf, self.log_mem, self.last = {}, [], {}
+
+    def recover(self, crash_at=None):
+        """三遍：分析、重做、撤销。crash_at 让它在撤销做到一半时再断一次电（测试用）"""
+        log = self.log_disk
+        by = {r['lsn']: r for r in log}
+        ck = max((r for r in log if r['type'] == 'ckpt'), key=lambda r: r['lsn'], default=None)
+        start = ck['lsn'] if ck else 0
+        att = dict(ck['active']) if ck else {}       # 还没结束的事务 → 最后一条日志
+        for r in log:                                # 分析
+            if r['lsn'] <= start or r['t'] == 0:
+                continue
+            if r['type'] in ('commit', 'end'):
+                att.pop(r['t'], None)
+            else:
+                att[r['t']] = r['lsn']
+        stats = {'重做': 0, '跳过': 0, '撤销': 0}
+        for r in log:                                # 重做：照着历史把所有改动（包括输家的）再做一遍
+            if r['type'] in ('upd', 'clr'):
+                pg = self.page(self.page_of[r['k']])
+                if pg['lsn'] < r['lsn']:
+                    pg['d'][r['k']] = r['new']
+                    pg['lsn'] = r['lsn']
+                    stats['重做'] += 1
+                else:
+                    stats['跳过'] += 1
+        self.lsn = max([r['lsn'] for r in log], default=0)
+        self.last = dict(att)
+        if 'undo' not in self.rules:
+            return stats
+        todo = {t: n for t, n in att.items()}       # 撤销：从后往前，每撤一步写一条补偿日志
+        while todo:
+            t = max(todo, key=lambda u: todo[u])
+            n = todo[t]
+            r = by.get(n)
+            if r is None or r['type'] == 'begin':
+                self.append({'t': t, 'type': 'end'})
+                del todo[t]
+                continue
+            if r['type'] == 'clr':
+                todo[t] = r['undo_next']
+                continue
+            if r['type'] == 'upd':
+                pg = self.page(self.page_of[r['k']])
+                m = self.append({'t': t, 'type': 'clr', 'k': r['k'], 'new': r['old'], 'undo_next': r['prev']})
+                by[m] = self.log_mem[-1]
+                pg['d'][r['k']] = r['old']
+                pg['lsn'] = m
+                stats['撤销'] += 1
+                if crash_at is not None:
+                    crash_at -= 1
+                    if crash_at == 0:
+                        self.flush_log()
+                        return None             # 撤销到一半又断电了
+            todo[t] = r['prev']
+        self.flush_log()
+        for p in list(self.buf):
+            self.flush_page(p)
+        return stats
+
+    def state(self):
+        out = {}
+        for p in self.disk:
+            pg = self.buf.get(p, self.disk[p])
+            out.update(pg['d'])
+        return out
+
+
+def wal_trial(seed, rules=('wal', 'undo'), double=False):
+    """随机跑一段：几个事务交错着搬木头，随机写回脏页、偶尔做检查点，随机一刻断电，再恢复。
+    返回恢复后的结果是否等于“只算已提交的事务”的结果。"""
+    rng = random.Random(seed)
+    db = WalDB(rules=rules)
+    truth = db.state()
+    keys = sorted(truth)
+    owner, live, nxt = {}, {}, 1
+    steps = rng.randint(5, 80)
+    for _ in range(steps):
+        r = rng.random()
+        if r < 0.25 or not live:
+            t, nxt = nxt, nxt + 1
+            live[t] = {}
+            db.begin(t)
+        elif r < 0.75:
+            t = rng.choice(sorted(live))
+            free = [k for k in keys if owner.get(k, t) == t]
+            if len(free) >= 2:
+                a, b = rng.sample(free, 2)
+                cur = db.state()
+                k = rng.randint(1, 3)
+                for x, v in ((a, cur[a] - k), (b, cur[b] + k)):
+                    owner[x] = t
+                    live[t][x] = v
+                    db.update(t, x, v)
+        elif r < 0.85:
+            t = rng.choice(sorted(live))
+            db.commit(t)
+            truth.update(live.pop(t))
+            for x in [x for x, u in owner.items() if u == t]:
+                del owner[x]
+        elif r < 0.97:
+            db.flush_page(rng.randrange(4))
+        else:
+            db.checkpoint()
+    db.crash()
+    if double:
+        db.recover(crash_at=rng.randint(1, 3))
+        db.crash()
+    db.recover()
+    return db.state() == truth
+
+
+def demo24():
+    db = WalDB()
+    db.begin(1); db.update(1, 'k0', 15); db.update(1, 'k5', 25); db.commit(1)
+    db.begin(2); db.update(2, 'k1', 99)
+    db.flush_page(0)
+    db.begin(3); db.update(3, 'k6', 1)
+    print('一段小故事：T1 把 k0 的 5 块搬到 k5 并提交；T2 把 k1 改成 99 没提交，第 0 页被写回了磁盘；T3 改了 k6，日志还在内存里')
+    print('  磁盘上的日志：')
+    for r in db.log_disk:
+        print('    %2d  T%d %-6s %s' % (r['lsn'], r['t'], r['type'], ('%s: %s → %s' % (r['k'], r['old'], r['new'])) if r['type'] == 'upd' else ''))
+    db.crash()
+    print('  断电！磁盘上：k0 = %d, k1 = %d, k5 = %d, k6 = %d（k5 的新值还没写回，k1 的脏值已经写回了）' %
+          tuple(db.disk[db.page_of[k]]['d'][k] for k in ('k0', 'k1', 'k5', 'k6')))
+    st = db.recover()
+    s = db.state()
+    print('  恢复：重做 %d 条、跳过 %d 条（页上的号已经够新），撤销 %d 条' % (st['重做'], st['跳过'], st['撤销']))
+    print('  恢复以后：k0 = %d, k1 = %d, k5 = %d, k6 = %d ← T1 的留下，T2 的撤掉，T3 根本没发生' % (s['k0'], s['k1'], s['k5'], s['k6']))
+    print('  恢复时新写的日志：', ', '.join('%d T%d %s' % (r['lsn'], r['t'], r['type'] + (' %s ← %s' % (r['k'], r['new']) if r['type'] == 'clr' else '')) for r in db.log_disk if r['type'] in ('clr', 'end')))
+
+    print('\n随机断电一千次，每次恢复完和“只算已提交的事务”对答案：')
+    for rules, double, label in [(('wal', 'undo'), False, '两条规矩都守'),
+                                 (('wal', 'undo'), True, '两条都守，而且恢复到一半又断一次电'),
+                                 (('undo',), False, '不守“先写日志”（页先落盘、日志还在内存）'),
+                                 (('wal',), False, '恢复时只重做、不撤销')]:
+        ok = sum(wal_trial(s, rules, double) for s in range(1000))
+        print('  ' + cpad(label, 44) + '对 %4d 次，错 %4d 次' % (ok, 1000 - ok))
+
+
+def demo():
+    demo24()
+
+#>> 25
+# 第 25 步：复制。一份数据放几台机器上：主的那台先记，再把日志传给别的；主的坏了，要选一个新的。
+import heapq
+
+
+def primary_backup(mode, seed, writes=40, crash_at=300):
+    """主从复制的小模拟：每 10 毫秒来一个写；主传日志给从，单程 5—40 毫秒。
+    async：主自己记下就告诉客户“好了”；sync：等从回了“收到”才告诉客户。
+    第 crash_at 毫秒主机断电，从机接手。返回 (告诉过客户“好了”却丢掉的写, 客户平均等多久)"""
+    rng = random.Random(seed)
+    acked, lost, waits = [], 0, []
+    for i in range(writes):
+        t = i * 10
+        if t >= crash_at:
+            break
+        there = t + rng.uniform(5, 40)          # 日志到达从机的时刻
+        back = there + rng.uniform(5, 40)       # “收到”回到主机的时刻
+        if mode == 'async':
+            acked.append((i, there))
+            waits.append(0)
+        elif back < crash_at:
+            acked.append((i, there))
+            waits.append(back - t)
+    lost = sum(1 for i, there in acked if there >= crash_at)
+    return lost, len(acked), (sum(waits) / len(waits) if waits else 0)
+
+
+class Raft:
+    """五台机器上的 Raft（只做了选领导和复制日志，够看清它怎样保证“提交了的不会丢”）。时间单位毫秒。"""
+
+    def __init__(self, n=5, seed=0):
+        self.n, self.rng, self.now, self.seq = n, random.Random(seed), 0.0, 0
+        self.ev = []
+        self.cut = set()                       # 断开的两台：(a, b)
+        self.leaders = {}                      # 任期 → 领导（检查一个任期最多一个领导）
+        self.N = [{'id': i, 'term': 0, 'voted': None, 'log': [], 'commit': 0, 'role': '跟随者',
+                   'votes': set(), 'next': {}, 'match': {}, 'alive': True, 'gen': 0} for i in range(n)]
+        for i in range(n):
+            self.reset_timer(i)
+
+    def push(self, t, kind, data):
+        self.seq += 1
+        heapq.heappush(self.ev, (t, self.seq, kind, data))
+
+    def reset_timer(self, i):
+        nd = self.N[i]
+        nd['gen'] += 1
+        self.push(self.now + self.rng.uniform(150, 300), 'timeout', (i, nd['gen']))
+
+    def send(self, a, b, msg):
+        if (a, b) in self.cut or (b, a) in self.cut:
+            return
+        self.push(self.now + self.rng.uniform(5, 15), 'msg', (a, b, msg))
+
+    def last(self, nd):
+        return len(nd['log']), (nd['log'][-1][0] if nd['log'] else 0)
+
+    def step_down(self, nd, term):
+        if term > nd['term']:
+            nd['term'], nd['voted'] = term, None
+            if nd['role'] != '跟随者':
+                nd['role'] = '跟随者'
+                self.reset_timer(nd['id'])
+
+    def heartbeat(self, i):
+        nd = self.N[i]
+        for p in range(self.n):
+            if p != i:
+                nx = nd['next'][p]
+                prev_t = nd['log'][nx - 2][0] if nx >= 2 else 0
+                self.send(i, p, ('append', nd['term'], nx - 1, prev_t, nd['log'][nx - 1:], nd['commit']))
+
+    def handle(self, kind, data):
+        if kind == 'timeout':
+            i, gen = data
+            nd = self.N[i]
+            if not nd['alive'] or gen != nd['gen'] or nd['role'] == '领导':
+                return
+            nd['term'] += 1
+            nd['role'], nd['voted'], nd['votes'] = '候选人', i, {i}
+            self.reset_timer(i)
+            li, lt = self.last(nd)
+            for p in range(self.n):
+                if p != i:
+                    self.send(i, p, ('vote?', nd['term'], li, lt))
+        elif kind == 'beat':
+            i, term = data
+            nd = self.N[i]
+            if nd['alive'] and nd['role'] == '领导' and nd['term'] == term:
+                self.heartbeat(i)
+                self.push(self.now + 50, 'beat', (i, term))
+        elif kind == 'msg':
+            a, b, msg = data
+            nd = self.N[b]
+            if not nd['alive']:
+                return
+            self.step_down(nd, msg[1])
+            if msg[0] == 'vote?':
+                _, term, li, lt = msg
+                mi, mt = self.last(nd)
+                ok = term == nd['term'] and nd['voted'] in (None, a) and (lt > mt or (lt == mt and li >= mi))
+                if ok:
+                    nd['voted'] = a
+                    self.reset_timer(b)
+                self.send(b, a, ('vote', nd['term'], ok))
+            elif msg[0] == 'vote':
+                if nd['role'] == '候选人' and msg[1] == nd['term'] and msg[2]:
+                    nd['votes'].add(a)
+                    if len(nd['votes']) * 2 > self.n:
+                        nd['role'] = '领导'
+                        assert self.leaders.setdefault(nd['term'], b) == b, '一个任期出了两个领导'
+                        nd['next'] = {p: len(nd['log']) + 1 for p in range(self.n)}
+                        nd['match'] = {p: 0 for p in range(self.n)}
+                        self.push(self.now, 'beat', (b, nd['term']))
+            elif msg[0] == 'append':
+                _, term, prev, prev_t, ents, lc = msg
+                if term < nd['term']:
+                    self.send(b, a, ('ack', nd['term'], False, 0))
+                    return
+                if nd['role'] != '跟随者':
+                    nd['role'] = '跟随者'
+                self.reset_timer(b)
+                if prev > len(nd['log']) or (prev >= 1 and nd['log'][prev - 1][0] != prev_t):
+                    self.send(b, a, ('ack', nd['term'], False, 0))
+                    return
+                for j, e in enumerate(ents):
+                    k = prev + 1 + j
+                    if k <= len(nd['log']) and nd['log'][k - 1][0] != e[0]:
+                        del nd['log'][k - 1:]          # 和领导对不上的尾巴删掉
+                    if k > len(nd['log']):
+                        nd['log'].append(e)
+                nd['commit'] = max(nd['commit'], min(lc, prev + len(ents)))
+                self.send(b, a, ('ack', nd['term'], True, prev + len(ents)))
+            elif msg[0] == 'ack':
+                _, term, ok, m = msg
+                if nd['role'] != '领导' or term != nd['term']:
+                    return
+                if ok:
+                    nd['match'][a] = max(nd['match'][a], m)
+                    nd['next'][a] = nd['match'][a] + 1
+                    for k in range(len(nd['log']), nd['commit'], -1):
+                        if nd['log'][k - 1][0] == nd['term'] and 1 + sum(nd['match'][p] >= k for p in range(self.n) if p != b) > self.n // 2:
+                            nd['commit'] = k           # 过半数都有了，而且是自己任期里的，才算提交
+                            break
+                else:
+                    nd['next'][a] = max(1, nd['next'][a] - 1)
+
+    def run(self, until):
+        while self.ev and self.ev[0][0] <= until:
+            t, _, kind, data = heapq.heappop(self.ev)
+            self.now = t
+            self.handle(kind, data)
+        self.now = until
+
+    def leader(self):
+        ls = [nd for nd in self.N if nd['alive'] and nd['role'] == '领导']
+        return max(ls, key=lambda nd: nd['term'])['id'] if ls else None
+
+    def write(self, i, cmd):
+        nd = self.N[i]
+        if nd['role'] == '领导':
+            nd['log'].append((nd['term'], cmd))
+            nd['match'][i] = len(nd['log'])
+            return True
+        return False
+
+    def crash(self, i):
+        self.N[i]['alive'] = False
+
+    def restart(self, i):
+        nd = self.N[i]
+        nd['alive'], nd['role'], nd['commit'] = True, '跟随者', 0   # 任期、投票、日志存在磁盘上；提交到哪儿可以重新学
+        self.reset_timer(i)
+
+    def safe(self):
+        """提交了的部分，任何两台都必须一样（一台的是另一台的开头）"""
+        for x in self.N:
+            for y in self.N:
+                a, b = x['log'][:x['commit']], y['log'][:y['commit']]
+                if a[:len(b)] != b[:len(a)]:
+                    return False
+        return True
+
+    def show(self, title):
+        print('  ' + title + '（第 %.0f 毫秒）' % self.now)
+        for nd in self.N:
+            log = ' '.join('%s·%d' % (c, t) for t, c in nd['log'])
+            print('    %d号 %s 任期%-2d %s 提交到%-2d  %s' % (nd['id'], '  ' if nd['alive'] else '✗ ', nd['term'], cpad(nd['role'] if nd['alive'] else '断电', 6), nd['commit'], log))
+
+
+def quorum_trials(N, W, R, trials=10000, seed=25):
+    """N 份副本，写到其中 W 份，读其中 R 份、取版本号最大的。读到旧值的比例"""
+    rng = random.Random(seed)
+    stale = 0
+    for _ in range(trials):
+        ver = [0] * N
+        for p in rng.sample(range(N), W):
+            ver[p] = 1
+        stale += max(ver[p] for p in rng.sample(range(N), R)) < 1
+    return stale / trials
+
+
+def demo25():
+    print('主从复制：主机在第 300 毫秒断电，从机接手。三十次模拟的平均：')
+    for mode, label in [('async', '异步：主机记下就回“好了”'), ('sync', '同步：等从机收到才回“好了”')]:
+        res = [primary_backup(mode, s) for s in range(30)]
+        print('  ' + cpad(label, 34) + '回过“好了”的写 %.1f 个，其中丢了 %.1f 个；客户平均等 %.0f 毫秒' %
+              (sum(r[1] for r in res) / 30, sum(r[0] for r in res) / 30, sum(r[2] for r in res) / 30))
+
+    print('\nRaft：五台机器，选领导、复制日志')
+    r = Raft(seed=7)
+    r.run(400)
+    L = r.leader()
+    r.show('一开始谁都不是领导，等得最不耐烦的先站出来拉票；%d 号当选' % L)
+    for k in range(1, 6):
+        r.write(L, '存档%d' % k)
+        r.run(r.now + 20)
+    r.run(r.now + 150)
+    r.show('领导收到五次存档，传给大家，过半数收到就提交')
+    r.crash(L)
+    r.run(r.now + 600)
+    L2 = r.leader()
+    r.write(L2, '存档6')
+    r.run(r.now + 200)
+    r.show('%d 号断电；剩下四台选出 %d 号当新领导，接着存' % (L, L2))
+    r.restart(L)
+    r.run(r.now + 300)
+    r.show('%d 号回来了，跟着新领导补上落下的日志' % L)
+
+    side = [L2, (L2 + 1) % 5]
+    rest = [i for i in range(5) if i not in side]
+    r.cut = {(a, b) for a in side for b in rest}
+    r.write(L2, '小岛A')
+    r.write(L2, '小岛B')
+    r.run(r.now + 700)
+    L3 = r.leader()
+    r.write(L3, '大岛C')
+    r.run(r.now + 200)
+    r.show('网断成两半：%s 号在少数那边，%s 号在多数那边。少数那边的领导收了“小岛A、B”却提交不了；多数那边选出 %d 号' %
+           ('、'.join(map(str, side)), '、'.join(map(str, rest)), L3))
+    r.cut = set()
+    r.run(r.now + 500)
+    r.show('网通了：旧领导看见更大的任期，退回跟随者；没提交的“小岛A、B”被新领导的日志盖掉')
+    print('  出过的领导（任期 → 几号）：', r.leaders, '；提交了的日志各台一致：', r.safe())
+
+    bad = 0
+    for s in range(200):
+        x = Raft(seed=100 + s)
+        rng = random.Random(s)
+        for step in range(30):
+            Lx = x.leader()
+            if Lx is not None:
+                x.write(Lx, 'w%d' % step)
+            c = rng.random()
+            if c < 0.15:
+                x.crash(rng.randrange(5))
+            elif c < 0.3:
+                for nd in x.N:
+                    if not nd['alive']:
+                        x.restart(nd['id'])
+            elif c < 0.4:
+                g = set(rng.sample(range(5), 2))
+                x.cut = {(a, b) for a in g for b in range(5) if b not in g}
+            elif c < 0.5:
+                x.cut = set()
+            x.run(x.now + rng.uniform(20, 200))
+            bad += not x.safe()
+    print('  再随机折腾 200 回（断电、重启、断网，每回 30 下），每一下都检查：出错 %d 次' % bad)
+
+    print('\n不选领导、靠“读写都问好几台”：三份副本，写到 W 份，读 R 份取最新的。读到旧值的比例：')
+    for W, R in [(1, 1), (2, 1), (1, 2), (2, 2), (3, 1)]:
+        print('  W = %d, R = %d：%5.1f%%%s' % (W, R, 100 * quorum_trials(3, W, R), '   ← R + W > N，一定能碰上最新的那份' if R + W > 3 else ''))
+
+
+def demo():
+    demo25()
+
+#>> 26
+# 第 26 步：分片和两阶段提交。一台机器放不下就切成几片；一个事务跨了几片，要么都做、要么都不做。
+import hashlib, bisect
+
+
+def ring_hash(s):
+    return int(hashlib.md5(str(s).encode('utf-8')).hexdigest()[:8], 16)
+
+
+class Ring:
+    """一致性散列：每台机器在圆环上占 v 个点，一个键顺时针找到的第一个点归哪台就放哪台"""
+
+    def __init__(self, nodes, v=100):
+        self.pts = sorted((ring_hash('%s#%d' % (n, i)), n) for n in nodes for i in range(v))
+        self.keys = [p for p, n in self.pts]
+
+    def node(self, k):
+        i = bisect.bisect(self.keys, ring_hash(k)) % len(self.pts)
+        return self.pts[i][1]
+
+
+def two_pc(fail=None):
+    """两阶段提交：小格（第 0 片）给豆子（第 1 片）5 块木头。fail 是故意弄出来的故障。
+    返回 (最后的决定, 时间线, 两片木头加起来, 分片干等的步数)"""
+    tl, shard = [], {0: {'小格': 20}, 1: {'豆子': 20}}
+    op = {0: ('小格', -5), 1: ('豆子', 5)}
+    plog, clog, votes, blocked = {0: [], 1: []}, [], {}, 0
+    tl.append('协调者 → 两片：要做这件事，准备好了吗？（PREPARE）')
+    for p in (0, 1):
+        if fail == ('不同意', p):
+            votes[p] = 'NO'
+            plog[p].append('撤销')
+            tl.append('第 %d 片：检查约束没通过，回答“不行”（NO）' % p)
+        else:
+            votes[p] = 'YES'
+            plog[p].append('准备好了')
+            tl.append('第 %d 片：把要改的记进日志并落盘，锁住“%s”，回答“行”（YES）' % (p, op[p][0]))
+        if fail == ('分片断电', p):
+            tl.append('第 %d 片：回答完就断电了' % p)
+    if fail == ('协调者断电', '收齐投票后'):
+        tl.append('协调者：收齐了投票，还没写下决定就断电')
+        blocked = 3
+        tl.append('两片：都说了“行”，不知道结果，不敢提交也不敢撤销，锁着“小格”“豆子”干等……')
+        tl.append('协调者重启：日志里没有决定 → 当作撤销（推定撤销），告诉两片')
+        decision = '撤销'
+    else:
+        decision = '提交' if all(v == 'YES' for v in votes.values()) else '撤销'
+        clog.append(decision)
+        tl.append('协调者：写下决定“%s”并落盘——从这一刻起，结果就定了' % decision)
+        if fail == ('协调者断电', '写下决定后'):
+            tl.append('协调者：写完决定就断电，消息没发出去；两片干等')
+            blocked = 2
+            tl.append('协调者重启：日志里有“%s” → 重新发给两片' % decision)
+    for p in (0, 1):
+        if fail == ('分片断电', p):
+            tl.append('第 %d 片重启：日志里有“准备好了”、没有结果 → 去问协调者 → “%s”' % (p, decision))
+        if votes[p] == 'YES':
+            if decision == '提交':
+                k, d = op[p]
+                shard[p][k] += d
+            plog[p].append(decision)
+            tl.append('第 %d 片：%s，放开锁' % (p, decision))
+    total = shard[0]['小格'] + shard[1]['豆子']
+    return decision, tl, total, blocked
+
+
+def demo26():
+    games = more_games(3000)
+    print('三千局战绩分到四台机器上，三种分法每台几局：')
+    ways = [('按玩家散列', lambda g: hkey(g[1]) % 4), ('按局号散列', lambda g: hkey(g[0]) % 4),
+            ('按局号分段（每段 750）', lambda g: (g[0] - 1) // 750)]
+    for name, f in ways:
+        cnt = [0] * 4
+        for g in games:
+            cnt[f(g)] += 1
+        need = len({f(g) for g in games if g[1] == 1})
+        last = len({f(g) for g in games if g[2] >= 58})
+        print('  ' + cpad(name, 24) + '%-24s 查小格的全部战绩要问 %d 台；查最后三天要问 %d 台' % (cnt, need, last))
+    print('  ← 按玩家分：五个人只能分出五份，小格、豆子、舅舅各占四分之一，还有两个人撞进了同一台，忙闲不均；')
+    print('     按段分：每台一样多，可是新来的局全挤在最后一台；按局号散列最匀，可是按人查要问遍所有机器')
+
+    keys = list(range(1, 10001))
+    moved_mod = sum(hkey(k) % 4 != hkey(k) % 5 for k in keys)
+    r4, r5 = Ring(['甲', '乙', '丙', '丁']), Ring(['甲', '乙', '丙', '丁', '戊'])
+    moved_ring = sum(r4.node(k) != r5.node(k) for k in keys)
+    share = {n: sum(r5.node(k) == n for k in keys) for n in '甲乙丙丁戊'}
+    print('\n一万个键，四台机器加到五台，要搬家的键：')
+    print('  取余（%% 4 变成 %% 5）：%d 个（%.0f%%）' % (moved_mod, moved_mod / 100))
+    print('  一致性散列（每台 100 个虚拟点）：%d 个（%.0f%%），新来的戊分到 %d 个；各台：%s' %
+          (moved_ring, moved_ring / 100, share['戊'], share))
+
+    print('\n两阶段提交：小格在第 0 片，豆子在第 1 片，小格给豆子 5 块木头')
+    for fail, label in [(None, '一切顺利'), (('不同意', 1), '第 1 片不同意'), (('分片断电', 1), '第 1 片回答完断电'),
+                        (('协调者断电', '收齐投票后'), '协调者收齐投票后断电'), (('协调者断电', '写下决定后'), '协调者写下决定后断电')]:
+        dec, tl, total, blocked = two_pc(fail)
+        print('  【%s】→ %s，木头加起来 %d%s' % (label, dec, total, '，两片锁着干等' if blocked else ''))
+        for line in tl:
+            print('      ' + line)
+
+    print('\n不用两阶段提交、各片自己提交：在哪一步断电，木头还对不对（应该是 40）')
+    steps = ['第 0 片扣 5 块', '第 0 片提交', '第 1 片加 5 块', '第 1 片提交']
+    for k in range(5):
+        a = 20 - 5 if k >= 2 else 20      # 第 0 片提交了才算数
+        b = 20 + 5 if k >= 4 else 20
+        print('  做完前 %d 步断电（%s）：%d %s' % (k, steps[k - 1] if k else '还没开始', a + b, '' if a + b == 40 else '← 木头凭空少了'))
+    print('  两阶段提交下，上面五种故障里木头一直是 40：要么两片都提交，要么都撤销')
+
+
+def demo():
+    demo26()
+
+#>> 27
+# 第 27 步：方格岛的存档服务器。把前面的零件装成一台真的、能用网络连上来的数据库服务器。
+import socket, socketserver, threading, json
+
+
+class TableLocks:
+    """按表加的严格两段锁（第 22 步的思路）。等太久就当作死锁，撤销这个事务。"""
+
+    def __init__(self, wait=1.0):
+        self.held, self.cv, self.wait = {}, threading.Condition(), wait
+
+    def get(self, t, name, mode):
+        with self.cv:
+            end = time.time() + self.wait
+            while True:
+                h = self.held.setdefault(name, {})
+                others = {u: m for u, m in h.items() if u != t}
+                if h.get(t) == 'X' or (mode == 'S' and h.get(t) == 'S'):
+                    return True
+                if not others or (mode == 'S' and all(m == 'S' for m in others.values())):
+                    h[t] = mode
+                    return True
+                left = end - time.time()
+                if left <= 0:
+                    return False
+                self.cv.wait(left)
+
+    def release(self, t):
+        with self.cv:
+            for h in self.held.values():
+                h.pop(t, None)
+            self.cv.notify_all()
+
+
+class SaveServer:
+    """存档服务器：
+      执行 SQL 用第 5 步的 Database；
+      隔离用按表的严格两段锁：读 S、写 X；外键要读的父表加 S，级联会碰的子表加 X；
+      Database 本身不是给多线程写的，所以每条语句执行时再拿一把很短的“闩”（latch）；
+      提交时把这个事务的全部 SQL 写成日志的一行，并且 fsync 落盘之后才回答“提交了”；
+      启动时从开局数据出发，把日志重放一遍（这是“逻辑日志”：记的是 SQL，不是页）。"""
+
+    def __init__(self, path):
+        self.path = path
+        self.db = island_db()
+        self.locks = TableLocks()
+        self.latch = threading.Lock()
+        self.next_id = 1
+        self.replayed = self.torn = 0
+        if os.path.exists(path):
+            for line in open(path, encoding='utf-8'):
+                try:
+                    rec = json.loads(line)
+                except ValueError:
+                    self.torn += 1              # 写到一半断电的那一行：没写完就不算提交
+                    continue
+                for sql in rec['sql']:
+                    self.db.execute(sql)
+                self.replayed += 1
+                self.next_id = max(self.next_id, rec['txn'] + 1)
+        self.log = open(path, 'a', encoding='utf-8')
+
+    def tables_in(self, sql):
+        words = re.findall(r'\b(?:FROM|JOIN|INTO|UPDATE)\s+(\w+)', sql, re.I)
+        return [w for w in words if w in self.db.T]
+
+    def lock_for(self, t, sql):
+        kind = sql.split()[0].upper()
+        target = self.tables_in(sql)[0] if kind in ('INSERT', 'UPDATE', 'DELETE') and self.tables_in(sql) else None
+        need = []
+        for name in self.tables_in(sql):
+            need.append((name, 'X' if name == target else 'S'))
+        if target:
+            tb = self.db.T[target]
+            need += [(other, 'S') for mine, other, theirs, act in tb.fks]
+            need += [(x.name, 'X') for x, a, b, act in self.db.refs_to(tb)]
+        for name, mode in need:
+            if not self.locks.get(t, name, mode):
+                return name
+        return None
+
+    def begin(self):
+        with self.latch:
+            t = self.next_id
+            self.next_id += 1
+        return {'id': t, 'sql': [], 'undo': {}}
+
+    def run(self, tx, sql):
+        """在事务 tx 里执行一条 SQL。返回要回给客户的文字。"""
+        busy = self.lock_for(tx['id'], sql)
+        if busy:
+            self.rollback(tx)
+            raise SQLError('等“%s”的锁太久了（可能死锁），这个事务撤销了，请重来' % busy)
+        with self.latch:
+            kind = sql.split()[0].upper()
+            if kind in ('INSERT', 'UPDATE', 'DELETE'):
+                for x in self.db.tables():
+                    if self.locks.held.get(x.name, {}).get(tx['id']) == 'X' and x.name not in tx['undo']:
+                        tx['undo'][x.name] = list(x.rows)     # 第一次改这张表：先把旧的留一份，撤销时用
+            res = self.db.execute(sql)
+            if kind in ('INSERT', 'UPDATE', 'DELETE'):
+                tx['sql'].append(sql)
+        return res
+
+    def commit(self, tx):
+        if tx['sql']:
+            line = json.dumps({'txn': tx['id'], 'sql': tx['sql']}, ensure_ascii=False)
+            with self.latch:
+                self.log.write(line + '\n')
+                self.log.flush()
+                os.fsync(self.log.fileno())          # 落盘以后才算提交
+        self.locks.release(tx['id'])
+        return '提交了'
+
+    def rollback(self, tx):
+        with self.latch:
+            for name, rows in tx['undo'].items():
+                x = self.db.T[name]
+                x.rows = rows
+                x.keys = {tuple(r[i] for i in x.ki) for r in x.rows}
+        tx['sql'], tx['undo'] = [], {}
+        self.locks.release(tx['id'])
+        return '撤销了'
+
+    def reply(self, res):
+        if isinstance(res, tuple):
+            cols, rows = res
+            return '\n'.join(['\t'.join(cols)] + ['\t'.join(str(v) for v in r) for r in rows])
+        return str(res)
+
+    def serve(self, port=0):
+        me = self
+
+        class H(socketserver.StreamRequestHandler):
+            def handle(self):
+                tx = None
+                self.wfile.write('岛库存档服务器。一行一句 SQL；BEGIN / COMMIT / ROLLBACK 管事务；QUIT 退出\n.\n'.encode('utf-8'))
+                for raw in self.rfile:
+                    sql = raw.decode('utf-8').strip().rstrip(';')
+                    if not sql:
+                        continue
+                    word = sql.split()[0].upper()
+                    try:
+                        if word == 'QUIT':
+                            break
+                        if word == 'BEGIN':
+                            tx = me.begin()
+                            out = '开始了（事务 %d）' % tx['id']
+                        elif word in ('COMMIT', 'ROLLBACK'):
+                            out = (me.commit if word == 'COMMIT' else me.rollback)(tx) if tx else '没有在进行的事务'
+                            tx = None
+                        elif tx:
+                            out = me.reply(me.run(tx, sql))
+                        else:
+                            one = me.begin()                  # 不在事务里：一句就是一个事务
+                            try:
+                                out = me.reply(me.run(one, sql))
+                                me.commit(one)
+                            except SQLError:
+                                me.rollback(one)
+                                raise
+                    except SQLError as e:
+                        out = '错误：' + str(e)
+                        if tx and '撤销了' in str(e):
+                            tx = None
+                    self.wfile.write((out + '\n.\n').encode('utf-8'))
+                if tx:
+                    me.rollback(tx)                          # 客户断开了，没提交的不算
+
+        socketserver.ThreadingTCPServer.allow_reuse_address = True
+        self.srv = socketserver.ThreadingTCPServer(('127.0.0.1', port), H)
+        self.srv.daemon_threads = True
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        return self.srv.server_address[1]
+
+    def stop(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        self.log.close()
+
+
+class Client:
+    def __init__(self, port):
+        self.s = socket.create_connection(('127.0.0.1', port))
+        self.f = self.s.makefile('rwb')
+        self.read()
+
+    def read(self):
+        lines = []
+        for raw in self.f:
+            line = raw.decode('utf-8').rstrip('\n')
+            if line == '.':
+                break
+            lines.append(line)
+        return '\n'.join(lines)
+
+    def ask(self, sql):
+        self.f.write((sql + '\n').encode('utf-8'))
+        self.f.flush()
+        return self.read()
+
+    def close(self):
+        try:
+            self.ask('QUIT')
+        except OSError:
+            pass
+        self.s.close()
+
+
+def wood(c):
+    return int(c.ask('SELECT SUM(qty) FROM inv WHERE item = 1').split('\n')[1])
+
+
+def demo27():
+    path = os.path.join(DATA, 'save.log')
+    if os.path.exists(path):
+        os.remove(path)
+    sv = SaveServer(path)
+    port = sv.serve()
+    print('存档服务器开在本机 127.0.0.1 上（端口号让系统随便给一个空的）')
+    c = Client(port)
+    print('  >', "INSERT INTO inv VALUES (3, 1, 10), (4, 1, 10)", '→', c.ask("INSERT INTO inv VALUES (3, 1, 10), (4, 1, 10)"))
+    print('  > SELECT ...（每人几块木头）')
+    print('   ', c.ask("SELECT p.name, v.qty FROM players p JOIN inv v ON p.id = v.player WHERE v.item = 1 ORDER BY p.id").replace('\n', '\n    '))
+    total = wood(c)
+    print('  木头一共 %d 块' % total)
+
+    print('\n五个人同时连上来，各自随手给别人木头，每人做 30 次（每次一个事务：扣自己的、加别人的）')
+    stats = {'提交': 0, '撤销': 0, '不够': 0}
+    mu = threading.Lock()
+
+    def player(me, seed):
+        rng = random.Random(seed)
+        cl = Client(port)
+        for _ in range(30):
+            to, k = rng.choice([p for p in range(1, 6) if p != me]), rng.randint(1, 4)
+            cl.ask('BEGIN')
+            r = cl.ask('UPDATE inv SET qty = qty - %d WHERE player = %d AND item = 1 AND qty > %d' % (k, me, k))
+            if r.startswith('错误'):
+                with mu:
+                    stats['撤销'] += 1
+                continue
+            if r.startswith('UPDATE 0'):
+                cl.ask('ROLLBACK')
+                with mu:
+                    stats['不够'] += 1
+                continue
+            r = cl.ask('UPDATE inv SET qty = qty + %d WHERE player = %d AND item = 1' % (k, to))
+            if r.startswith('错误'):
+                with mu:
+                    stats['撤销'] += 1
+                continue
+            cl.ask('COMMIT')
+            with mu:
+                stats['提交'] += 1
+        cl.close()
+    ths = [threading.Thread(target=player, args=(p, 270 + p)) for p in range(1, 6)]
+    for th in ths:
+        th.start()
+    for th in ths:
+        th.join()
+    print('  提交 %d 次，木头不够自己撤销 %d 次，因为锁等太久被撤销 %d 次（谁先谁后每次运行都不一样，这几个数会变）' % (stats['提交'], stats['不够'], stats['撤销']))
+    print('  木头一共 %d 块（应该还是 %d）' % (wood(c), total))
+
+    print('\n两个人都先读、再想改同一张表：都拿着共享锁想升级成排他锁，互相等')
+    a, b = Client(port), Client(port)
+    a.ask('BEGIN'); b.ask('BEGIN')
+    a.ask('SELECT qty FROM inv WHERE player = 1 AND item = 1')
+    b.ask('SELECT qty FROM inv WHERE player = 2 AND item = 1')
+    t0 = time.time()
+    print('  甲改 →', a.ask('UPDATE inv SET qty = qty + 1 WHERE player = 1 AND item = 1'), '（等了 %.1f 秒）' % (time.time() - t0))
+    print('  乙改 →', b.ask('UPDATE inv SET qty = qty + 1 WHERE player = 2 AND item = 1'), '→', b.ask('COMMIT'))
+    a.close(); b.close()
+
+    print('\n断电试验：甲开了一个事务、把小格的木头改成 999 还没提交；日志最后一行也只写了一半')
+    before = c.ask("SELECT player, qty FROM inv WHERE item = 1 ORDER BY player")
+    a = Client(port)
+    a.ask('BEGIN')
+    a.ask('UPDATE inv SET qty = 999 WHERE player = 1 AND item = 1')
+    sv.stop()                                        # 服务器“断电”：内存里的东西全没了
+    with open(path, 'a', encoding='utf-8') as f:
+        f.write('{"txn": 99999, "sql": ["UPDATE inv SET qty = 1 WH')
+    sv2 = SaveServer(path)
+    port2 = sv2.serve()
+    c2 = Client(port2)
+    after = c2.ask("SELECT player, qty FROM inv WHERE item = 1 ORDER BY player")
+    print('  重启：重放了 %d 个已提交的事务，扔掉 %d 行没写完的日志' % (sv2.replayed, sv2.torn))
+    print('  重启后每人的木头和断电前最后一次提交的：', '一样' if after == before else '不一样', '（那个没提交的 999 没了）')
+    print('  木头一共 %d 块（刚才乙单独加了 1 块）；小格的木头：%s' % (wood(c2), after.split('\n')[1].split('\t')[1]))
+
+    con = sqlite_db(island_db().T)
+    for line in open(path, encoding='utf-8'):
+        try:
+            for sql in json.loads(line)['sql']:
+                con.execute(sql)
+        except ValueError:
+            pass
+    lite = '\n'.join(['player\tqty'] + ['%d\t%d' % r for r in con.execute('SELECT player, qty FROM inv WHERE item = 1 ORDER BY player')])
+    print('  把同一份日志交给 SQLite 重放，结果和岛库：', '一样' if lite == after else '不一样')
+    c2.close()
+    sv2.stop()
+    try:
+        ans = input('\n要不要开一台真的存档服务器（端口 5433），在别的终端里用 nc 127.0.0.1 5433 连上来玩？(y/n) ')
+    except EOFError:
+        ans = 'n'
+    if ans.strip().lower().startswith('y'):
+        sv3 = SaveServer(path)
+        sv3.serve(5433)
+        print('开好了。在另一个终端里输入：nc 127.0.0.1 5433，然后打 SQL，比如 SELECT * FROM players；按 Ctrl+C 关掉服务器')
+        try:
+            while True:
+                time.sleep(1)
+        except KeyboardInterrupt:
+            sv3.stop()
+    else:
+        print('好的，不开。日志留在 %s，下次启动会从它恢复。' % path)
+
+
+def demo():
+    demo27()
+
 #>> 0
 if __name__ == '__main__':
     demo()

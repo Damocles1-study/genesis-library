@@ -1,0 +1,251 @@
+<section class="chap" id="c25" data-vol="卷八 · 分布 · 复">
+  <div class="vol-h">
+    <div class="k">卷八 · 分布</div>
+    <h2>一台机器不够</h2>
+    <p>前面的岛库都住在一台机器上。可机器会坏，硬盘会坏，机房会停电；玩的人多了，一台机器也忙不过来。这一卷讲把数据放到好几台机器上：多存几份，坏了一台还有别的（复制）；数据太多，切开分给几台（分片）。麻烦也跟着来了：几台机器之间要商量，而网络会慢、会断。</p>
+  </div>
+  <div class="chead">
+    <div class="big">复</div>
+    <div>
+      <div class="no">卷八 · 第二十五章</div>
+      <h2>复制</h2>
+      <dl><dt>讲什么</dt><dd>为什么要多存几份；主从复制；异步和同步；主机坏了谁接手；两台都以为自己是主机；过半数投票；Raft：任期、选领导、复制日志、过半数才提交；网断成两半时少数那边为什么提交不了；复制延迟和读到旧数据；读写法定人数 R + W &gt; N；拜占庭故障</dd><dt>装置</dt><dd>五台机器选领导；写几份、读几份</dd></dl>
+      <div class="crs" data-c="数据库 网络 系统"></div>
+      <div class="lvs"><a data-l="1" href="#c25-1">第一层 · 30 分钟</a><a data-l="2" href="#c25-2">第二层 · 60 分钟</a><a data-l="3" href="#c25-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>存档服务器坏了，我们的岛就全没了？</span></div>
+    <div class="l"><i class="j">舅</i><span>所以要存在好几台上。难的不是多抄几份，是几台机器怎样对“现在算哪一份”意见一致。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出主从复制是怎样做的，异步和同步各丢什么、各慢在哪里。</li>
+      <li><span class="lg lg1">一</span>说出为什么要“过半数”，以及网断成两半时哪一边还能干活。</li>
+      <li><span class="lg lg1">一</span>在装置里看 Raft 选出领导、复制日志、领导坏了再选一个。</li>
+      <li><span class="lg lg2">二</span>说出复制延迟带来的几种怪现象和对策；说出 Raft 的选举限制和“只提交本任期的日志”；判断一组日志里谁能当选；用 R + W &gt; N 选法定人数；知道 2f + 1 台能容忍 f 台坏掉。</li>
+      <li><span class="lg lg3">三</span>说出 Paxos、Raft 的来历，FLP 不可能结果的意思，拜占庭故障为什么要 3f + 1 台。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c25-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第二十四章第一层</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>多存几份</h3>
+      <p>一台机器上存得再小心，硬盘坏了也就没了。办法是把同样的数据放在好几台机器上，叫<b>复制</b>（replication），每一份叫一个<b>副本</b>。好处有两个：一台坏了还有别的；读的人多时可以分到几台去读。</p>
+      <p>最常见的做法是<b>主从复制</b>：只有一台<b>主机</b>接受写；它把自己的日志（上一章那个小本子）一条一条发给几台<b>从机</b>，从机照着日志做一遍，就和主机一样了。</p>
+
+      <h3>同步还是异步</h3>
+      <p>主机收到一次存档，什么时候告诉玩家“存好了”？</p>
+      <ul class="plain">
+        <li><b>异步</b>：主机自己记下就说“好了”，再慢慢发给从机。快，可是主机要是在发出去之前坏了，这几次“存好了”的存档就丢了。</li>
+        <li><b>同步</b>：等从机也收到了，才说“好了”。不会丢，可是每次都要多等一来一回。</li>
+      </ul>
+<pre class="out">主机在第 300 毫秒断电，从机接手。三十次模拟的平均：
+异步：回过“好了”的写 30.0 个，其中丢了 1.6 个；客户平均等 0 毫秒
+同步：回过“好了”的写 26.2 个，其中丢了 0.0 个；客户平均等 44 毫秒</pre>
+      <p>这是主线第 25 步的结果。很多数据库默认用异步，因为快；钱这种丢不起的东西，就要同步。</p>
+
+      <h3>谁来接手</h3>
+      <p>主机坏了，要挑一台从机当新主机。可是“主机坏了”是怎么知道的？是从机收不到它的消息了。也许主机真坏了，也许只是网线断了：主机好好的，还在接受写，从机这边又选了一台新主机。两台都以为自己是主机，各写各的，这叫<b>脑裂</b>。</p>
+      <p>办法是<b>投票，过半数才算</b>。五台机器，要拿到三票才能当领导。网断成两半，一边三台、一边两台：只有三台那边能凑够三票，两台那边永远选不出、也写不成。两个“过半数”一定有一台是共同的，所以不可能两边同时说了算。</p>
+      <div class="mc"><b>你见过的</b>全班选班长，规定要过半数的票。就算一半同学在操场、一半在教室，也只可能有一边凑够过半数，不会同时冒出两个班长。</div>
+
+      <h3>Raft：一种讲得清楚的投票办法</h3>
+      <p>把“过半数”做成一套完整的规矩，叫<b>共识算法</b>。<b>Raft</b> 是其中最好懂的一种：</p>
+      <ol class="plain">
+        <li>每台机器都在等领导的“心跳”。谁等得太久（每台等的时间是随机的），就自己站出来，把<b>任期</b>号加一，向大家拉票。</li>
+        <li>拿到过半数的票，就当这个任期的<b>领导</b>，开始不停地发心跳。</li>
+        <li>玩家的写都交给领导。领导把它记进自己的日志，发给大家；过半数的机器记下了，这一条才算<b>提交</b>，才回答“存好了”。</li>
+        <li>领导坏了，心跳停了，又有人站出来，任期再加一，选新领导。</li>
+      </ol>
+      <div class="fig" id="raftFig">
+        <div class="fig-label">装置 · 第二十五章 · 一</div>
+        <h4>五台机器选领导</h4>
+        <p class="how">按“播放”，看时间慢慢走：每台机器外面的圈是它还要等多久，圈走完它就站出来拉票。小点是在路上的消息：黄的是拉票和投票，蓝的是领导发的日志和心跳，红的是回答。选出领导以后，按“写一条”让它存档；再试试“领导断电”和“断网”。</p>
+        <div class="row"><button class="btn pri" data-x="play">播放</button><span data-k="spd"></span></div>
+        <div class="row"><button class="btn" data-x="write">写一条</button><button class="btn" data-x="kill">领导断电</button><button class="btn" data-x="up">重启断电的</button><button class="btn" data-x="cut">断网</button><button class="btn" data-x="heal">接上网</button><button class="btn" data-x="reset">重来</button></div>
+        <svg data-k="svg" viewBox="0 0 360 240" role="img" aria-label="五台机器"></svg>
+        <pre class="out" data-k="log"></pre>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+      <p>主线第 25 步用 Python 跑了一遍：3 号先当选；3 号断电以后 4 号在任期 2 当选；网断成两半，少数那边的旧领导收了“小岛A、B”却提交不了，多数那边在任期 4 选出 1 号；网通了以后，“小岛A、B”被新领导的日志盖掉。它们从来没有提交过，所以也从来没告诉玩家“存好了”。</p>
+
+      <h3>写几份、读几份</h3>
+      <p>还有一种不选领导的办法：每次写，写到其中 W 份；每次读，问其中 R 份，取最新的那一个。只要 <b>R + W 比副本数 N 大</b>，读的那几份和写的那几份一定有一份是同一台，就一定能读到最新的。</p>
+      <div class="fig" id="quorumFig">
+        <div class="fig-label">装置 · 第二十五章 · 二</div>
+        <h4>写几份、读几份</h4>
+        <p class="how">拉动三个滑块。按“写一次、读一次”：随机挑 W 份写上新值（深色），再随机挑 R 份去读（框出来）。下面是跑一万次读到旧值的比例。</p>
+        <label class="lab">副本数 N：<b id="qrNO"></b></label><input type="range" id="qrN" min="3" max="7" step="1" value="3">
+        <label class="lab">写到几份 W：<b id="qrWO"></b></label><input type="range" id="qrW" min="1" max="7" step="1" value="1">
+        <label class="lab">读几份 R：<b id="qrRO"></b></label><input type="range" id="qrR" min="1" max="7" step="1" value="1">
+        <div class="row"><button class="btn pri" data-x="go">写一次、读一次</button></div>
+        <svg data-k="svg" viewBox="0 0 360 90" role="img" aria-label="副本"></svg>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <div class="task" data-id="db-t25a">
+        <div class="th"><b>让少数派干着急</b></div>
+        <div class="tb"><p>在“五台机器选领导”里：等领导选出来，写三条；按“断网”（领导和另一台被隔到少数那边），再写两条，看它们为什么一直提交不了；等多数那边选出新领导，再写一条；最后“接上网”，看少数那边没提交的两条去哪儿了。</p></div>
+      </div>
+      <div class="pass" data-id="db-q25a">
+        <div class="qq" data-a="1"><p>主从复制里，谁接受写？</p><ol><li>每一台都接受</li><li>只有主机</li><li>只有从机</li></ol><p class="ex">从机照着主机的日志做。</p></div>
+        <div class="qq" data-a="0"><p>异步复制的缺点是？</p><ol><li>主机坏了，可能丢掉刚说过“存好了”的写</li><li>每次都要等很久</li><li>不能读</li></ol><p class="ex">还没发给从机就坏了。</p></div>
+        <div class="qq" data-a="2"><p>两台机器都以为自己是主机，叫什么？</p><ol><li>死锁</li><li>幻读</li><li>脑裂</li></ol><p class="ex">各写各的，数据就分叉了。</p></div>
+        <div class="qq" data-a="1"><p>五台机器断成三台和两台，哪一边还能选出领导？</p><ol><li>两台那边</li><li>三台那边</li><li>两边都能</li></ol><p class="ex">要过半数，也就是三票。</p></div>
+        <div class="qq" data-a="0"><p>Raft 里一条日志什么时候算提交？</p><ol><li>过半数的机器记下了</li><li>领导自己记下了</li><li>所有机器都记下了</li></ol><p class="ex">过半数就够，所以坏几台也能接着干。</p></div>
+        <div class="qq" data-in="4"><p>三份副本（N = 3），写到 2 份（W = 2），至少要读几份 R 才一定能读到最新的？如果改成 N = 5、W = 2 呢？只填后一个问题的答案。</p><p class="ex">R + W &gt; N：前一个 R = 2，后一个 R = 4。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c25-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照“分布式数据库 · 复制和一致性”</span><span class="tm">约 60 分钟</span><span class="sum">复制什么：语句、行、物理日志；同步、异步、半同步；复制延迟的三种怪现象；故障切换、脑裂和隔离；共识问题和 2f + 1；Raft 的选举限制、日志匹配和只提交本任期的日志；读写法定人数；两道原创题。</span></div>
+    <div class="lyb">
+      <h3>复制什么</h3>
+      <ul class="plain">
+        <li><b>语句</b>：把 SQL 原样发给从机再执行一遍。短，但 <code>NOW()</code>、<code>RANDOM()</code>、自增值和执行顺序都可能让从机算出不同的结果。</li>
+        <li><b>行</b>（逻辑日志）：发“哪一行改成了什么”。MySQL 的 binlog 默认用这种（row 格式）。和存储格式无关，从机可以是别的版本，甚至别的数据库。</li>
+        <li><b>物理日志</b>：直接发上一章的重做日志（PostgreSQL 的流复制发 WAL）。最省事，但主从的版本和页格式必须一样。</li>
+      </ul>
+      <p>同步和异步之间还有<b>半同步</b>：至少一台从机确认收到（还不一定执行了）就回答客户；超时就退回异步。PostgreSQL 的 <code>synchronous_commit</code>、MySQL 的半同步插件都是这类开关。</p>
+
+      <h3>复制延迟的怪现象</h3>
+      <p>异步复制时，从机总比主机慢一点（复制延迟），平时几毫秒，忙时可能几秒甚至更久。读从机会碰到：</p>
+      <ul class="plain">
+        <li><b>读不到自己刚写的</b>：存完档立刻刷新，读的是从机，存档“不见了”。对策：自己的数据从主机读，或记下写入时的日志位置，等从机追上了再读（读自己写的一致性）。</li>
+        <li><b>时光倒流</b>：第一次读到一台追上了的从机，第二次读到一台落后的，数据像是“退回去了”。对策：同一个人总读同一台（单调读）。</li>
+        <li><b>先看到回答、后看到问题</b>：两条有因果关系的写落在不同的地方，读的人看到的顺序反了（一致前缀读）。</li>
+      </ul>
+      <p>这些统称<b>最终一致</b>：不再写的话，过一阵子所有副本会一样；但“一阵子”是多久，没有保证。</p>
+
+      <h3>故障切换和隔离</h3>
+      <p>自动切换要解决三件事：怎样判断主机坏了（超时多长？太短会误判，太长会停很久）；选哪台从机（日志最新的那台，否则会丢更多）；怎样让旧主机别再写（<b>隔离</b>，fencing：撤掉它的虚拟 IP、让存储拒绝它的写、给每任主机一个递增的号，存储只认号更大的）。异步复制下切换，旧主机上没发出去的写就丢了，它回来时要把这些写扔掉。2012 年 GitHub 公开过一次事故复盘：切换后新主机的自增主键和旧主机已经发出去的键重复，导致数据串到了别人名下（据其公开的事故报告）。</p>
+
+      <h3>共识</h3>
+      <p>几台机器对一个值（比如“第 7 条日志是什么”“谁是领导”）达成一致，并且一旦定下就不变，叫<b>共识</b>。只考虑机器会停机、消息会丢会慢（不会撒谎）时，2f + 1 台机器能容忍 f 台坏掉：五台容忍两台，三台容忍一台。所以副本数常取奇数，四台和三台一样只能容忍一台。</p>
+      <p>Raft 在第一层的规则之外，还有几条保证安全的关键规矩：</p>
+      <ul class="plain">
+        <li><b>一任期一票</b>：每台机器每个任期只投一票，先到先得。所以一个任期最多一个领导。</li>
+        <li><b>选举限制</b>：投票的人比较双方最后一条日志：任期大的更新；任期一样时，更长的更新。候选人的日志不比我新，我就不投。这保证新领导一定有所有已提交的日志（提交要过半数、当选也要过半数，两个过半数必有交集）。</li>
+        <li><b>日志匹配</b>：领导发日志时附上前一条的位置和任期，跟随者对不上就拒绝，领导往前退一格再发，直到对上，然后用领导的日志盖掉跟随者后面不一样的部分。</li>
+        <li><b>只直接提交本任期的日志</b>：领导只在本任期的一条日志过半数后才推进提交号，之前任期的日志随之间接提交。只看“过半数有了”就提交旧任期的日志，在某些故障顺序下会被后来的领导盖掉（Raft 论文的图 8）。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>五台机器的日志如下（每格是那一条日志的任期），S1 是任期 3 的领导，此刻断电了。</p>
+<pre class="out">     第 1 2 3 4 5 条
+S1：    1 1 2 2 3
+S2：    1 1 2 2
+S3：    1 1 2
+S4：    1 1 2 2 3
+S5：    1 1</pre>
+        <p>（1）任期 4 里，S2、S3、S4、S5 各自站出来拉票，谁有可能当选？（2）第 5 条有没有可能已经提交？（3）如果第 4 条已经提交了，新领导一定有它吗？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）要拿到三票（算上自己）。S4 最后一条任期 3，比谁都新，S2、S3、S5 都会投它，能当选。S2 最后一条是（任期 2，第 4 条）：S3（任期 2，第 3 条）和 S5 会投，S4 不会，加上自己三票，也能当选。S3 只能拿到 S5 的票，两票，不能。S5 谁都不投它。</p>
+          <p>（2）不可能。第 5 条只在 S1、S4 上，没过半数。S2 当选的话，S4 的第 5 条会被盖掉，这没关系，因为它从没提交。</p>
+          <p>（3）一定有。第 4 条提交，说明它在过半数（三台）上；当选也要过半数的票，而投票的人只投日志不比自己旧的候选人，所以能当选的 S2、S4 都有第 4 条。</p>
+        </div></details>
+      </div>
+
+      <h3>读写法定人数</h3>
+      <p>Dynamo 一类的系统不选领导，而是让客户端写 W 份、读 R 份。R + W &gt; N 保证读写集合有交集；W &gt; N / 2 还能保证两次同时的写不会都“成功”。常见取法 N = 3、W = 2、R = 2，坏一台照样能读能写。主线第 25 步在 N = 3 下数了读到旧值的比例：W = 1、R = 1 是 66.5%；W = 2、R = 2 和 W = 3、R = 1 都是 0。要注意，R + W &gt; N 只保证“碰得上”，不等于前一章那种可串行化：有并发写、有机器坏了又回来时，还需要版本号、读修复、提示移交等一堆补丁。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>N = 5。（1）下面哪些配置能保证读到最新写入：W = 1、R = 5；W = 3、R = 2；W = 3、R = 3；W = 4、R = 2？（2）想在坏两台时还能读又能写，选哪一组？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）要 R + W ≥ 6：W = 1、R = 5 可以（6）；W = 3、R = 2 不行（5）；W = 3、R = 3 可以；W = 4、R = 2 可以。（2）坏两台只剩三台，要 W ≤ 3 且 R ≤ 3，又要 R + W ≥ 6，只有 W = 3、R = 3。</p>
+        </div></details>
+      </div>
+
+      <div class="try">
+        <div class="th"><b>在 Mac 上：自己折腾 Raft</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+          <p>下载主线第 25 步的完整代码（页面末尾“主线 · 第 25 步”框里），在终端运行一遍，再用 IDLE 打开改几处：</p>
+<pre class="sh">% python3 s25.py</pre>
+          <ol class="steps">
+            <li>把 <code>Raft(seed=7)</code> 换成别的数，看第一任领导是谁、在第几毫秒当选。</li>
+            <li>在 <code>handle()</code> 里，把投票条件中的 <code>(lt &gt; mt or (lt == mt and li &gt;= mi))</code> 改成 <code>True</code>（去掉选举限制），再跑末尾的“随机折腾 200 回”，看 <code>safe()</code> 会不会报错。</li>
+            <li>把提交条件里的 <code>nd['log'][k - 1][0] == nd['term'] and</code> 删掉（允许直接提交旧任期的日志），多换几个种子试试。这一种不一定很快出错，图 8 那种情况需要特定的故障顺序。</li>
+          </ol>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题 · 原创</div>
+        <p>“用户改完头像，刷新页面还是旧的，过几秒才变。为什么？怎么改？”</p>
+        <details><summary>答题思路</summary><div>
+          <p>多半是读写分离：写去了主库，读走了从库，异步复制有延迟（也可能是缓存没失效）。改法：这个用户自己的资料在写后一段时间内读主库；或者写完把主库的日志位置（如 MySQL 的 GTID、PostgreSQL 的 LSN）带给客户端，读从库前确认从库已经回放到这个位置；或者在应用层先更新缓存。再说一说代价：读主库会加重主库负担，等位置会增加延迟。</p>
+        </div></details>
+      </div>
+      <div class="pass" data-id="db-q25b">
+        <div class="qq" data-a="0"><p>基于语句的复制，最大的麻烦是？</p><ol><li>NOW()、RANDOM() 之类在从机上可能算出不同的结果</li><li>日志太大</li><li>不能跨机房</li></ol><p class="ex">所以多数改成按行复制。</p></div>
+        <div class="qq" data-a="2"><p>同一个人两次读，第二次反而读到更旧的数据，要哪种保证？</p><ol><li>读自己写的</li><li>一致前缀</li><li>单调读</li></ol><p class="ex">让他总读同一台。</p></div>
+        <div class="qq" data-a="1"><p>只考虑停机故障，要容忍 2 台坏掉，至少要几台？</p><ol><li>3</li><li>5</li><li>7</li></ol><p class="ex">2f + 1。</p></div>
+        <div class="qq" data-a="0"><p>Raft 的选举限制保证了什么？</p><ol><li>新领导一定有所有已提交的日志</li><li>选举一定很快</li><li>不会有两个候选人</li></ol><p class="ex">两个过半数必有交集。</p></div>
+        <div class="qq" data-a="2"><p>N = 3、W = 1、R = 1，读到旧值的比例（主线）约是？</p><ol><li>0%</li><li>33%</li><li>67%</li></ol><p class="ex">66.5%。</p></div>
+        <div class="qq" data-a="1"><p>“隔离”（fencing）要防的是？</p><ol><li>从机太慢</li><li>旧主机以为自己还是主机，接着写</li><li>日志太长</li></ol><p class="ex">只认任期号更大的那一个。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c25-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">共识的来历</span><span class="tm">约 15 分钟</span><span class="sum">FLP 不可能结果；Paxos 和它难懂的名声；Raft 为好懂而设计；拜占庭将军和 3f + 1；用在哪里。</span></div>
+    <div class="lyb">
+      <h3>不可能，但能用</h3>
+      <p>Fischer、Lynch、Paterson 1985 年证明（FLP）：在完全异步的系统里（消息延迟没有上限，分不清“慢”和“死”），只要可能有一台机器停机，就没有一个确定性算法能保证共识<b>总能</b>在有限时间内完成。实际系统的应对是：安全性（不会定错）任何时候都保证，活性（能定下来）只在网络“大部分时候还算正常”时保证。Raft 用随机的超时打破僵局，就是这个意思。</p>
+      <h3>Paxos 和 Raft</h3>
+      <p>Lamport 的 Paxos 写成一个希腊小岛议会的故事，1990 年投稿，1998 年才以《The Part-Time Parliament》发表；因为太难懂，他 2001 年又写了《Paxos Made Simple》。谷歌的 Chubby 锁服务用了 Paxos，2007 年的《Paxos Made Live》讲了把它工程化的种种麻烦。Ongaro 和 Ousterhout 2014 年的 Raft 论文（USENIX ATC 最佳论文）明确把“好懂”作为设计目标，把问题拆成选领导、复制日志、安全三块，还做了学生理解程度的对照实验。今天 etcd、Consul、CockroachDB、TiKV 等用 Raft，ZooKeeper 用的是类似的 Zab。</p>
+      <h3>会撒谎的机器</h3>
+      <p>如果坏掉的机器不只是停下，而是会乱发、甚至故意发假消息（拜占庭故障，得名于 Lamport、Shostak、Pease 1982 年的“拜占庭将军问题”），要 3f + 1 台才能容忍 f 台。数据库内部一般假设机器不撒谎，只防停机；区块链一类互不信任的系统才需要拜占庭容错。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>M. J. Fischer, N. A. Lynch, M. S. Paterson, “Impossibility of Distributed Consensus with One Faulty Process”, JACM 1985。</li>
+          <li>L. Lamport, “The Part-Time Parliament”, ACM TOCS 1998；“Paxos Made Simple”, 2001。L. Lamport, R. Shostak, M. Pease, “The Byzantine Generals Problem”, ACM TOPLAS 1982。</li>
+          <li>M. Burrows, “The Chubby Lock Service for Loosely-Coupled Distributed Systems”, OSDI 2006；T. Chandra, R. Griesemer, J. Redstone, “Paxos Made Live”, PODC 2007。</li>
+          <li>D. Ongaro, J. Ousterhout, “In Search of an Understandable Consensus Algorithm”, USENIX ATC 2014；Raft 网站上的可视化。</li>
+          <li>G. DeCandia 等, “Dynamo: Amazon's Highly Available Key-value Store”, SOSP 2007。M. Kleppmann, <i>Designing Data-Intensive Applications</i>, 第 5、9 章。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q25c">
+        <div class="qq" data-a="1"><p>FLP 说的是？</p><ol><li>共识总能很快完成</li><li>完全异步、可能有一台停机时，没有确定性算法能保证共识总在有限时间内完成</li><li>Raft 是错的</li></ol><p class="ex">所以用随机超时、只在网络正常时保证活性。</p></div>
+        <div class="qq" data-a="2"><p>Raft 的设计目标里最突出的是？</p><ol><li>最快</li><li>拜占庭容错</li><li>好懂</li></ol><p class="ex">论文标题就叫“寻找一个好懂的共识算法”。</p></div>
+        <div class="qq" data-a="0"><p>容忍 1 台拜占庭故障至少要几台？</p><ol><li>4</li><li>3</li><li>2</li></ol><p class="ex">3f + 1。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="25">
+    <div class="mh"><b>主线 · 第 25 步</b><span>复制和共识</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>主从复制、Raft 和读写法定人数</i></p>
+      <p><code>primary_backup</code> 比较异步和同步复制：主机断电后，异步平均丢 1.6 个说过“好了”的写，同步不丢但每次多等 44 毫秒。<code>Raft</code> 在五台机器上选领导、复制日志：3 号当选、断电后 4 号接任、网断成两半时少数那边的“小岛A、B”提交不了、网通后被盖掉；再随机折腾 200 回，每一下都检查已提交的日志各台一致，出错 0 次。<code>quorum_trials</code> 数出 R + W 大于 N 时读到旧值的比例是 0。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>去掉投票时的选举限制，或者允许直接提交旧任期的日志，换很多种子跑随机折腾，看 <code>safe()</code> 会不会报错；给 <code>Raft</code> 加上“领导只在确认自己仍是领导后才回答读请求”，想一想没有这一步会读到什么。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>复制 <span class="en" data-say="replication">replication</span></b>同样的数据放在好几台机器上。</div>
+    <div data-l="1"><b>副本 <span class="en" data-say="replica">replica</span></b>其中的一份。</div>
+    <div data-l="1"><b>主从复制 <span class="en" data-say="leader follower replication">leader-follower</span></b>主机接受写，从机照着它的日志做。</div>
+    <div data-l="1"><b>脑裂 <span class="en" data-say="split brain">split brain</span></b>两台都以为自己是主机。</div>
+    <div data-l="1"><b>共识 <span class="en" data-say="consensus">consensus</span></b>几台机器对一个值达成一致。</div>
+    <div data-l="1"><b>任期 <span class="en" data-say="term">term</span></b>Raft 里一届领导的编号。</div>
+    <div data-l="2"><b>复制延迟 <span class="en" data-say="replication lag">replication lag</span></b>从机落后主机的时间。</div>
+    <div data-l="2"><b>最终一致 <span class="en" data-say="eventual consistency">eventual consistency</span></b>不再写的话，副本早晚会一样。</div>
+    <div data-l="2"><b>法定人数 <span class="en" data-say="quorum">quorum</span></b>读写要碰到的副本数，R + W &gt; N。</div>
+    <div data-l="3"><b>拜占庭故障 <span class="en" data-say="Byzantine fault">Byzantine fault</span></b>坏掉的机器会发假消息。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>多存几份防坏；主从复制：主机写、从机照日志做；异步快但可能丢，同步不丢但慢；主机坏了要换，过半数投票防止两个主机；Raft：等太久就拉票，过半数当领导，过半数记下才提交；R + W &gt; N 才一定读到最新。</div>
+    <div><i>第二层带走</i>复制语句、行或物理日志；半同步；复制延迟带来读不到自己写的、时光倒流、顺序颠倒；切换要隔离旧主机；2f + 1 容忍 f；Raft 一任期一票、选举限制、日志匹配、只直接提交本任期的日志；R + W &gt; N 只保证碰得上。</div>
+    <div><i>第三层带走</i>FLP：异步下共识不能保证终止，所以只在网络正常时保证活性；Paxos 难懂，Raft 为好懂而设计；拜占庭故障要 3f + 1。</div>
+  </div>
+</section>

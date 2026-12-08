@@ -1,0 +1,230 @@
+<section class="chap" id="c26" data-vol="卷八 · 分布 · 分">
+  <div class="chead">
+    <div class="big">分</div>
+    <div>
+      <div class="no">卷八 · 第二十六章</div>
+      <h2>分片和分布式事务</h2>
+      <dl><dt>讲什么</dt><dd>一台机器放不下就切开；按范围切和按散列切；热点；加机器时要搬多少数据；一致性散列；跨片查询；一笔转账跨了两台机器；两阶段提交和它卡住的时候；CAP：网断了，要一致还是要可用；NoSQL 的几种样子；NewSQL 和 Spanner</dd><dt>装置</dt><dd>加一台机器，搬多少；两阶段提交出故障</dd></dl>
+      <div class="crs" data-c="数据库 网络 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c26-1">第一层 · 30 分钟</a><a data-l="2" href="#c26-2">第二层 · 60 分钟</a><a data-l="3" href="#c26-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>要是全世界的人都来玩方格岛，一台机器装得下吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>装不下就切开，一台装一块。麻烦在于：小格在这台，豆子在那台，小格要给豆子木头。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出按范围切和按散列切各有什么好处和麻烦。</li>
+      <li><span class="lg lg1">一</span>说出为什么一笔转账跨了两台机器会出事，以及两阶段提交怎样先问、再定。</li>
+      <li><span class="lg lg1">一</span>用一句话说出 CAP 在讲什么。</li>
+      <li><span class="lg lg2">二</span>选分片键；算加机器时取余和一致性散列各要搬多少；分析两阶段提交在各种故障下的结果，说出它为什么会阻塞；说出 CAP 和 PACELC 的准确意思；分清几类 NoSQL 和 NewSQL。</li>
+      <li><span class="lg lg3">三</span>说出 Spanner 怎样用 TrueTime 做全球的事务，以及 Percolator、Calvin 等别的思路。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c26-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十二章第一层（散列）、第二十五章第一层</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>切开</h3>
+      <p>上一章的复制是“每台都存一整份”。可数据要是多到一台根本放不下，或者写的人多到一台忙不过来，就得<b>切开</b>：每台只放一部分，叫<b>分片</b>（sharding），每一部分叫一<b>片</b>。（每一片自己还可以再复制几份，两件事常常一起做。）</p>
+      <p>怎样切？主线第 26 步把三千局战绩分到四台机器上试了三种切法：</p>
+<pre class="out">按玩家散列              [378, 747, 379, 1496]    查小格的全部战绩要问 1 台；查最后三天要问 4 台
+按局号散列              [750, 750, 749, 751]     查小格的全部战绩要问 4 台；查最后三天要问 4 台
+按局号分段（每段 750）  [750, 750, 750, 750]     查小格的全部战绩要问 4 台；查最后三天要问 1 台</pre>
+      <ul class="plain">
+        <li><b>按范围切</b>：第 1—750 局放甲，751—1500 放乙……按范围查很方便（最后三天的都在一台上），可是新来的局全挤到最后一台，它忙死，别的闲着。这叫<b>热点</b>。</li>
+        <li><b>按散列切</b>：用第十二章的散列函数算出一个数，再看它落在哪台。分得最匀，可是“查最后三天”就得问遍所有机器。</li>
+        <li>按什么来切也要紧：按玩家切，查一个人的东西只问一台；可只有五个玩家，就只能切出五份，有的机器分到两个人、有的一个都没有。</li>
+      </ul>
+
+      <h3>加一台机器，要搬多少</h3>
+      <p>按散列切时，最简单的办法是“散列值除以机器数取余”。可是四台变五台，除数变了，几乎每个键的余数都变了：一万个键里有 8045 个要搬家。</p>
+      <p><b>一致性散列</b>换了个办法：把散列值排成一个圆环，每台机器在环上占几个点；一个键落在环上，顺时针找到的第一个点是谁的，就放在谁那儿。加一台机器，它只从邻居手里接过一段，别的键都不用动：一万个键只搬了 2074 个，正好是新机器该分到的那么多。</p>
+      <div class="fig" id="shardFig">
+        <div class="fig-label">装置 · 第二十六章 · 一</div>
+        <h4>加一台机器，搬多少</h4>
+        <p class="how">圆环上的大点是机器占的位置，小点是键，颜色表示它住在哪台。按“加一台”“减一台”，下面数一数一万个键里有多少个要搬家：一致性散列和取余各算一遍。滑块是每台在环上占几个点。（散列函数和主线不同，数字会差一点。）</p>
+        <label class="lab">每台在环上占几个点：<b id="ringVO"></b></label><input type="range" id="ringV" min="1" max="100" step="1" value="1">
+        <div class="row"><button class="btn" data-x="add">加一台</button><button class="btn" data-x="del">减一台</button></div>
+        <svg data-k="svg" viewBox="0 0 360 250" role="img" aria-label="圆环"></svg>
+        <div class="hbars" data-k="bars"></div>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>一笔账跨了两台</h3>
+      <p>小格在第 0 片，豆子在第 1 片，小格要给豆子 5 块木头。要是两台各做各的、各自提交，中间断一次电，就可能第 0 片已经扣了 5 块，第 1 片还没加上：</p>
+<pre class="out">做完前 2 步断电（第 0 片提交）：35 ← 木头凭空少了
+做完前 3 步断电（第 1 片加 5 块）：35 ← 木头凭空少了</pre>
+      <p>第二十一章的原子性在一台机器上靠日志就能做到，可跨了两台，谁也看不见对方的日志。办法是请一个<b>协调者</b>，分两步走，叫<b>两阶段提交</b>：</p>
+      <ol class="plain">
+        <li><b>先问</b>：协调者问每一片“这件事你能做吗？”。每片先把要改的记进日志、锁住要改的东西，再回答“行”或“不行”。回答了“行”，就不许反悔。</li>
+        <li><b>再定</b>：全都说“行”，协调者在自己的日志里写下“提交”；有一个说“不行”，就写“撤销”。写下的那一刻，结果就定了，然后告诉大家照办。</li>
+      </ol>
+      <div class="mc"><b>你见过的</b>班里组织春游：老师先挨个问“去不去、交没交钱”，每个人答了“去”就不能临时变卦；全答“去”老师才订车，有一个不去就整个取消，再通知大家。</div>
+      <div class="fig" id="tpcFig">
+        <div class="fig-label">装置 · 第二十六章 · 二</div>
+        <h4>两阶段提交出故障</h4>
+        <p class="how">选一种情况，按“下一步”一行一行看。上面三个框是协调者和两片此刻的样子；框上标着锁，就说明那一片正锁着这一行、别人动不了。</p>
+        <div class="row" data-k="sc"></div>
+        <div class="row"><button class="btn pri" data-x="next">下一步</button><button class="btn" data-x="reset">重来</button><span class="dim" data-k="pos"></span></div>
+        <div class="twocol" data-k="boxes"></div>
+        <pre class="out" data-k="tl"></pre>
+        <div class="say"></div>
+      </div>
+      <p>两阶段提交有个毛病：一片回答了“行”之后，就只能等协调者的决定。协调者偏偏这时坏了，这一片既不敢提交也不敢撤销，锁着“小格”一直干等，直到协调者回来。这叫<b>阻塞</b>。</p>
+
+      <h3>网断了：要一致，还是要可用</h3>
+      <p>好几台机器之间的网断了，两边都还有玩家来存档。只有两种选择：要么断开的那一边先<b>拒绝</b>（等网通了再说），数据保证一致；要么两边都<b>照收</b>，玩家不受影响，可两边的数据会不一样，以后再想办法合起来。这就是常说的 <b>CAP</b>：网断了（P），一致（C）和可用（A）只能二选一。上一章的 Raft 选的是一致：少数那边拒绝写。</p>
+
+      <div class="task" data-id="db-t26a">
+        <div class="th"><b>谁在干等</b></div>
+        <div class="tb"><p>在“两阶段提交出故障”里，把五种情况各走一遍，记下哪几种情况里两片锁着干等过、等的是谁。再看“各片自己提交”，把断电点从 0 拖到 4，记下哪几个点木头会少。</p></div>
+      </div>
+      <div class="pass" data-id="db-q26a">
+        <div class="qq" data-a="1"><p>按局号范围切，新来的局会怎样？</p><ol><li>分得很匀</li><li>全挤到最后一台，成了热点</li><li>丢掉</li></ol><p class="ex">按散列切就匀了。</p></div>
+        <div class="qq" data-a="0"><p>按散列切的缺点是？</p><ol><li>按范围查要问遍所有机器</li><li>分得不匀</li><li>不能加机器</li></ol><p class="ex">相邻的局被打散了。</p></div>
+        <div class="qq" data-a="2"><p>一致性散列比“取余”好在哪？</p><ol><li>算得更快</li><li>不用散列函数</li><li>加一台机器时只搬一小部分键</li></ol><p class="ex">主线：2074 个对 8045 个。</p></div>
+        <div class="qq" data-a="1"><p>两阶段提交的第一步是？</p><ol><li>直接提交</li><li>协调者问每一片能不能做</li><li>撤销</li></ol><p class="ex">先问，再定。</p></div>
+        <div class="qq" data-a="0"><p>一片回答了“行”之后，协调者坏了，这一片会怎样？</p><ol><li>锁着干等，不敢提交也不敢撤销</li><li>自己提交</li><li>自己撤销</li></ol><p class="ex">这叫阻塞。</p></div>
+        <div class="qq" data-in="35"><p>不用两阶段提交、各片自己提交，第 0 片提交后断电，两人的木头加起来是几块？</p><p class="ex">本来应该是 40。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c26-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照“分布式数据库 · 分片、分布式事务、CAP”</span><span class="tm">约 60 分钟</span><span class="sum">选分片键；范围和散列的比较；二级索引；再平衡和一致性散列；跨片查询；两阶段提交的日志、推定撤销和阻塞；三阶段提交和 Saga；CAP 的准确说法和 PACELC；几类 NoSQL；NewSQL；两道原创题。</span></div>
+    <div class="lyb">
+      <h3>选分片键</h3>
+      <p>分片键决定一行住在哪片。好的分片键：值很多（能切细）、分布匀（没有热点）、常用的查询带着它（只问一片）、跨片的事务少。用户 ID 常是好的分片键；“创建时间”按范围切会有写热点；“国家”值太少、分布也不匀。教材里的分布式数据库还把切法叫<b>水平分片</b>（按行切）和<b>垂直分片</b>（按列切，把常一起用的列放在一起），以及<b>导出分片</b>（按另一张表的分法跟着切，比如订单跟着用户走）。</p>
+      <div class="scroll-x">
+      <table class="t tt">
+        <tr><th></th><th>按范围</th><th>按散列</th></tr>
+        <tr><td>范围查询</td><td>只问相关的几片</td><td>问遍所有片</td></tr>
+        <tr><td>分布</td><td>容易有热点（新数据、热门区间）</td><td>匀</td></tr>
+        <tr><td>加机器</td><td>把一段劈成两段，搬一半</td><td>取余要搬大部分；一致性散列只搬约 1/N</td></tr>
+        <tr><td>例子</td><td>HBase、Bigtable、TiKV 的区间</td><td>Cassandra、Dynamo、Redis 集群的槽</td></tr>
+      </table>
+      </div>
+      <p><b>二级索引</b>（比如按“得分”找）在分片后有两种做法：每片只给自己的数据建索引（本地索引，写快，读要问遍所有片）；建一个也按索引键分片的全局索引（读只问一片，可一次写要改好几片，常常是异步更新）。</p>
+      <p>跨片查询的一般办法是<b>分发—汇总</b>：把查询发给相关的片，各自算出部分结果（比如各片的局部计数、局部前 10 名），再在一处合并。排序加 LIMIT、聚合、连接都要这样拆，第十六章的散列连接也可以按连接键把两张表重新分发到各台上做。</p>
+
+      <h3>一致性散列搬多少</h3>
+      <p>K 个键、N 台机器：取余从 N 变到 N + 1，一个键不搬家的条件是 h mod N = h mod (N + 1)，大约只有 1/(N + 1) 的键满足，要搬的约占 N/(N + 1)（主线：4 → 5 搬了 80%）。一致性散列只把新机器该分的那一份搬过去，约 K/(N + 1)（主线 21%）。每台只占环上一个点时，各台分到的弧长差别很大；占很多个“虚拟点”能把它摊匀，还能按机器的能力给不同数量的点。Redis 集群用的是另一种做法：固定 16384 个槽，键按散列落进槽，再把槽分给机器，加机器时搬整个槽。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>一个圆环取值 0—99，三台机器各占一个点：甲 20、乙 50、丙 80。键顺时针找第一个点（大于等于自己的第一个点，超过 80 就绕回到甲）。键的散列值是 5、25、45、55、70、85、95。（1）每个键在哪台？（2）加入丁占 60，哪些键要搬？（3）如果改成“散列值 mod 3”分给甲乙丙（余 0、1、2），再变成 mod 4，有几个键换了机器？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）5 → 甲，25 → 乙，45 → 乙，55 → 丙，70 → 丙，85 → 甲，95 → 甲。（2）丁占 60，只有落在 (50, 60] 的 55 从丙搬到丁，搬 1 个。（3）mod 3：5、25、45、55、70、85、95 分别余 2、1、0、1、1、1、2；mod 4：余 1、1、1、3、2、1、3。余数还相同（机器不变）的只有 25 和 85，有 5 个键要搬。</p>
+        </div></details>
+      </div>
+
+      <h3>两阶段提交的细节</h3>
+      <p>每一步写什么日志、什么时候落盘，决定了故障时能不能恢复：</p>
+      <ul class="plain">
+        <li>参与者回答“行”以前，必须把准备记录（含要改的内容）落盘：之后它即使断电，重启时看到“准备好了、没有结果”，就去问协调者，而不能自己做主。</li>
+        <li>协调者写下决定并落盘的那一刻是<b>提交点</b>。此前坏了，重启时没有决定，可以当作撤销（<b>推定撤销</b>，一种常见的优化）；此后坏了，重启时把决定再发一遍。</li>
+        <li>参与者在“准备好了”和“收到决定”之间处于<b>不确定状态</b>：锁不能放，也不能自己决定，只能等。这就是阻塞。</li>
+      </ul>
+      <p>一次两阶段提交至少要两轮消息和几次日志落盘，跨机房时很慢。<b>三阶段提交</b>（Skeen，1981）在中间加一轮“预提交”，在同步网络、只有停机故障的假设下可以不阻塞，但网络分区时并不安全，实际很少用。更常见的是把协调者自己做成一个用共识复制的组（Spanner 就这样），协调者“坏”了也有别人顶上。数据库之间的两阶段提交有标准接口 XA。另一条路是不要跨片原子性，用 <b>Saga</b>（第二十一章第三层）：一串本地事务加上出错时的补偿动作，代价是中间状态别人看得见。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>协调者 C，参与者 P1、P2。下面每种情况，最后是提交还是撤销？有没有谁要阻塞等待？（1）P1 回答“行”，P2 在回答前断电，过了很久才恢复。（2）P1、P2 都回答“行”，C 写下“提交”后断电，P1 收到了决定、P2 没收到。（3）P1、P2 都回答“行”，C 还没写决定就断电，P2 能不能去问 P1 来决定？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）C 等 P2 的回答超时，可以决定撤销（P2 还没投票，C 有权撤销），通知 P1 撤销；P2 恢复后日志里没有“准备好了”，自己撤销。没人需要长时间阻塞，只是 C 要等到超时。</p>
+          <p>（2）提交。P1 照办；P2 处于不确定状态，可以去问 P1，P1 已经知道是“提交”，P2 就能提交，不用等 C（这是“协作终止”）。</p>
+          <p>（3）问 P1 没用：P1 也只说过“行”，不知道 C 决定了什么（C 也可能在断电前已经因为别的原因决定撤销并通知了别人）。两片都是不确定状态，只能等 C 恢复。C 恢复后日志里没有决定，推定撤销。这正是两阶段提交阻塞的典型情形。</p>
+        </div></details>
+      </div>
+
+      <h3>CAP 的准确意思</h3>
+      <p>Brewer 2000 年提出、Gilbert 和 Lynch 2002 年证明的 CAP 定理里：C 是<b>线性一致</b>（整个系统看起来像只有一份数据，每次读都读到最近一次完成的写），A 是<b>每个</b>没坏的节点收到请求都要在有限时间内给出非错误的回答，P 是网络会丢任意多的消息。定理说：网络分区时，不能同时满足 C 和 A。它常被误读成“三选二”，其实分区不是你选的，它会发生；要选的只是分区时牺牲哪个。Abadi 2012 年的 <b>PACELC</b> 补上了平时：分区时（P）在可用和一致之间选（A/C），否则（E）在延迟和一致之间选（L/C）。比如上一章的同步复制，没分区时也在用延迟换一致。</p>
+
+      <h3>NoSQL 和 NewSQL</h3>
+      <div class="scroll-x">
+      <table class="t tt">
+        <tr><th>种类</th><th>数据长什么样</th><th>擅长</th><th>例子</th></tr>
+        <tr><td>键值</td><td>键 → 一团值</td><td>按键读写极快、好分片</td><td>Redis、DynamoDB、RocksDB（嵌入式）</td></tr>
+        <tr><td>文档</td><td>键 → JSON 那样的嵌套文档</td><td>一个对象的数据放在一起，结构可以变</td><td>MongoDB、CouchDB</td></tr>
+        <tr><td>宽列</td><td>行键 → 很多列族，稀疏</td><td>海量写入，按行键范围读</td><td>Bigtable、HBase、Cassandra</td></tr>
+        <tr><td>图</td><td>点和边</td><td>沿着关系走好几步</td><td>Neo4j</td></tr>
+      </table>
+      </div>
+      <p>2000 年代后期，互联网公司为了横向扩展和灵活的结构，大量用这类放弃了 SQL、跨行事务或强一致的系统，统称 NoSQL（“不只是 SQL”）。后来大家发现事务和 SQL 很难不要，于是出现了 <b>NewSQL</b>：保留关系模型、SQL 和 ACID 事务，底层自动分片、用共识复制，例如谷歌 Spanner、CockroachDB、TiDB。如今许多 NoSQL 也加回了事务和类 SQL 查询，界线已经很模糊。</p>
+      <div class="exam iv">
+        <div class="eh">面试题 · 原创</div>
+        <p>“订单表按用户 ID 分了 16 片。（1）订单号怎么生成才不重复？（2）商家后台要按商家看订单，怎么办？（3）要按下单时间翻页，第 1000 页怎么查？”</p>
+        <details><summary>答题思路</summary><div>
+          <p>（1）不能用各片自己的自增：可以用“时间戳 + 机器号 + 序号”拼成 64 位（类似 Snowflake 的做法，注意时钟回拨），或号段分配，或 UUID（无序，插入 B+ 树会到处分裂）。还可以把用户 ID 的几位嵌进订单号，让按订单号查也能直接定位分片。（2）按商家再存一份（异步同步的“商家维度”表或全局二级索引），或者导入搜索引擎、分析库。（3）分发—汇总时，第 N 页要每片都取前 N × 页大小行再合并，越往后越慢；改成“以上一页最后一条的时间和订单号为起点往后取”（游标翻页），每片只取一页大小。</p>
+        </div></details>
+      </div>
+      <div class="pass" data-id="db-q26b">
+        <div class="qq" data-a="2"><p>下面哪个最不适合作分片键？</p><ol><li>用户 ID</li><li>订单 ID 的散列</li><li>国家</li></ol><p class="ex">值太少、分布不匀。</p></div>
+        <div class="qq" data-a="0"><p>N 台机器用取余分片，加到 N + 1 台，大约要搬多少键？</p><ol><li>N/(N+1)</li><li>1/(N+1)</li><li>一个都不用</li></ol><p class="ex">一致性散列才是约 1/(N+1)。</p></div>
+        <div class="qq" data-a="1"><p>两阶段提交的提交点是？</p><ol><li>参与者回答“行”</li><li>协调者把决定写进日志并落盘</li><li>参与者提交</li></ol><p class="ex">此后结果不变。</p></div>
+        <div class="qq" data-a="2"><p>CAP 里的 C 指？</p><ol><li>ACID 的一致性</li><li>最终一致</li><li>线性一致</li></ol><p class="ex">像只有一份数据。</p></div>
+        <div class="qq" data-a="0"><p>PACELC 比 CAP 多说了什么？</p><ol><li>没分区时也要在延迟和一致之间选</li><li>分区不会发生</li><li>可以三个都要</li></ol><p class="ex">E 后面的 L/C。</p></div>
+        <div class="qq" data-a="1"><p>NewSQL 的特点是？</p><ol><li>不用 SQL</li><li>保留 SQL 和事务，底层自动分片和复制</li><li>只能单机</li></ol><p class="ex">Spanner、CockroachDB、TiDB。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c26-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">全球一张表</span><span class="tm">约 15 分钟</span><span class="sum">一致性散列的来历；Spanner 和 TrueTime；Percolator 和 Calvin；“NoSQL”这个词。</span></div>
+    <div class="lyb">
+      <h3>一致性散列</h3>
+      <p>Karger 等人 1997 年为网页缓存提出一致性散列，后来被 Akamai 用在内容分发上；亚马逊 2007 年的 Dynamo 论文把它和虚拟节点、法定人数、向量时钟一起带进了数据库，Cassandra、Riak 等都继承了这套设计。</p>
+      <h3>Spanner</h3>
+      <p>谷歌 2012 年的 Spanner 论文描述了一个跨全球数据中心的数据库：数据按范围分片，每片用 Paxos 复制，跨片事务用两阶段提交，协调者和参与者都是 Paxos 组，所以不会因一台机器坏掉而阻塞。最特别的是 <b>TrueTime</b>：用 GPS 和原子钟，让每台机器知道“现在的时间一定在 [最早, 最晚] 之间”，误差通常只有几毫秒。提交时给事务一个时间戳，然后故意<b>等过</b>这段误差（commit wait），保证时间戳的先后和真实的先后一致，从而得到全球范围的外部一致性，还能按时间戳读快照。没有原子钟的 CockroachDB 用混合逻辑时钟加上不确定区间重读来近似。</p>
+      <h3>别的思路</h3>
+      <p>谷歌 2010 年的 Percolator 在 Bigtable 上用“主锁 + 次锁 + 时间戳服务”做快照隔离的分布式事务，TiDB 的事务模型就来自它。Calvin（Thomson 等，2012）反过来：先用共识把所有事务排好一个全局顺序，各片按同样的顺序确定性地执行，就不需要两阶段提交，但要求事务提前声明读写集合。“NoSQL”这个说法因 2009 年旧金山的一次技术聚会而流行，本意只是一个好记的话题标签。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>D. Karger 等, “Consistent Hashing and Random Trees”, STOC 1997。</li>
+          <li>J. Gray, “Notes on Database Operating Systems”, 1978（两阶段提交）；D. Skeen, “Nonblocking Commit Protocols”, SIGMOD 1981。</li>
+          <li>E. Brewer, PODC 2000 主题演讲；S. Gilbert, N. Lynch, “Brewer's Conjecture and the Feasibility of Consistent, Available, Partition-Tolerant Web Services”, SIGACT News 2002；D. Abadi, “Consistency Tradeoffs in Modern Distributed Database System Design”, IEEE Computer 2012。</li>
+          <li>F. Chang 等, “Bigtable”, OSDI 2006；J. C. Corbett 等, “Spanner: Google's Globally-Distributed Database”, OSDI 2012；D. Peng, F. Dabek, “Large-scale Incremental Processing Using Distributed Transactions and Notifications”（Percolator）, OSDI 2010；A. Thomson 等, “Calvin”, SIGMOD 2012。</li>
+          <li>M. Kleppmann, <i>Designing Data-Intensive Applications</i>, 第 6、9 章；Redis Cluster 规范（16384 个槽）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q26c">
+        <div class="qq" data-a="1"><p>Spanner 的 commit wait 是在等什么？</p><ol><li>等别的事务放锁</li><li>等过时钟的不确定区间，保证时间戳先后和真实先后一致</li><li>等磁盘</li></ol><p class="ex">TrueTime 给出一个区间。</p></div>
+        <div class="qq" data-a="0"><p>Spanner 的两阶段提交为什么不怕协调者一台机器坏掉？</p><ol><li>协调者本身是一个 Paxos 复制组</li><li>它不用两阶段提交</li><li>它从不坏</li></ol><p class="ex">坏一台还有别的顶上。</p></div>
+        <div class="qq" data-a="2"><p>Calvin 靠什么避免两阶段提交？</p><ol><li>不要事务</li><li>原子钟</li><li>先排好全局顺序，各片确定性地执行</li></ol><p class="ex">要提前知道读写集合。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="26">
+    <div class="mh"><b>主线 · 第 26 步</b><span>分片和两阶段提交</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>三种分片、一致性散列和两阶段提交</i></p>
+      <p>三千局战绩按三种办法分到四台：按玩家、按局号散列、按局号分段，各自的忙闲和查询要问几台都不一样。一万个键从四台加到五台：取余要搬 8045 个，一致性散列（每台 100 个虚拟点）只搬 2074 个。<code>two_pc</code> 演示两阶段提交在五种情况下的时间线，包括协调者断电时两片锁着干等；不用两阶段提交、各片自己提交时，在两个断电点木头凭空少了 5 块。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>给 <code>two_pc</code> 加“协作终止”：参与者在不确定时先问另一个参与者，只有两人都不知道时才等协调者；把协调者换成第 25 步的三台 Raft，让它的决定也复制，看还会不会阻塞。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>分片 <span class="en" data-say="sharding">sharding</span></b>把数据切开，每台放一部分。</div>
+    <div data-l="1"><b>热点 <span class="en" data-say="hot spot">hot spot</span></b>大部分请求挤在一台上。</div>
+    <div data-l="1"><b>一致性散列 <span class="en" data-say="consistent hashing">consistent hashing</span></b>散列值排成圆环，加机器只搬一小段。</div>
+    <div data-l="1"><b>两阶段提交 <span class="en" data-say="two-phase commit">two-phase commit</span></b>先问每片能不能做，再统一定下提交或撤销。</div>
+    <div data-l="1"><b>协调者 <span class="en" data-say="coordinator">coordinator</span></b>两阶段提交里发问、做决定的那一方。</div>
+    <div data-l="2"><b>分片键 <span class="en" data-say="shard key">shard key</span></b>决定一行住在哪片的列。</div>
+    <div data-l="2"><b>阻塞 <span class="en" data-say="blocking">blocking</span></b>参与者说了“行”以后，只能等协调者的决定。</div>
+    <div data-l="2"><b>线性一致 <span class="en" data-say="linearizability">linearizability</span></b>看起来像只有一份数据，读到最近完成的写。</div>
+    <div data-l="2"><b>分区 <span class="en" data-say="network partition">network partition</span></b>网络断成互相联系不上的几块。</div>
+    <div data-l="3"><b>外部一致性 <span class="en" data-say="external consistency">external consistency</span></b>事务的提交顺序和真实时间的先后一致。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>放不下就分片；按范围切方便范围查但有热点，按散列切匀但范围查要问遍；一致性散列加机器只搬一小段；跨片的转账要两阶段提交：先问再定，协调者写下决定那一刻结果就定了，可它若在中间坏了，各片要锁着干等；网断时一致和可用只能选一个。</div>
+    <div><i>第二层带走</i>分片键要值多、分布匀、常被查询带上；取余搬约 N/(N+1)，一致性散列约 1/(N+1)；两阶段提交：准备记录先落盘，提交点是协调者的决定落盘，推定撤销，不确定状态会阻塞；三阶段提交和 Saga；CAP 的 C 是线性一致，分区时在 C 和 A 之间选，PACELC 补上平时的延迟；NoSQL 四类，NewSQL 把 SQL 和事务带回来。</div>
+    <div><i>第三层带走</i>一致性散列 1997、Dynamo 2007；Spanner 用 Paxos 组做两阶段提交、用 TrueTime 和 commit wait 做外部一致；Percolator、Calvin 是另外两条路。</div>
+  </div>
+</section>

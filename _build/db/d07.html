@@ -1,0 +1,255 @@
+<section class="chap" id="c27" data-vol="尾声 · 回">
+  <div class="vol-h">
+    <div class="k">尾声</div>
+    <h2>一台真的存档服务器</h2>
+    <p>二十七章的零件，装到一起。方格岛的存档不再是一个文本文件，而是一台开在网上的小数据库：好几个人同时连上来，一行一句 SQL；有事务，有锁，有日志；拔了电源再开机，已提交的一个不少。</p>
+  </div>
+  <div class="chead">
+    <div class="big">回</div>
+    <div>
+      <div class="no">尾声 · 第二十七章</div>
+      <h2>方格岛的存档服务器</h2>
+      <dl><dt>讲什么</dt><dd>主线最后一步：一台能联网、能并发、能从断电里恢复的存档服务器；按下“存档”以后，一句 SQL 走过全书的哪些章；全书地图；六句话；和数据库课程的对照；面试的答题骨架；主线还能怎样长；往下读什么；“一层一层”八本书走完了</dd><dt>装置</dt><dd>两个人连上同一台服务器；按下存档以后</dd></dl>
+      <div class="crs" data-c="数据库 网络 系统 结构 编译 离散"></div>
+      <div class="lvs"><a data-l="1" href="#c27-1">第一层 · 30 分钟</a><a data-l="2" href="#c27-2">第二层 · 45 分钟</a><a data-l="3" href="#c27-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>豆子在他家、我在我家，一起往同一个岛上存档，真的不会乱？</span></div>
+    <div class="l"><i class="j">舅</i><span>你们俩各开一个窗口，自己试。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>在网页里扮成两个人连上同一台存档服务器，看锁怎样让一个人等另一个人，断电以后怎样从日志恢复。</li>
+      <li><span class="lg lg1">一</span>说出一句 SQL 从发出去到“存好了”，经过了全书的哪些零件。</li>
+      <li><span class="lg lg2">二</span>把本书对照数据库课程的各章；用一套骨架回答“一条 SQL 是怎样执行的”“事务是怎样保证 ACID 的”这类大题；在 Mac 上开一台真的存档服务器，用 nc 连上去。</li>
+      <li><span class="lg lg3">三</span>知道本书没讲的还有哪些，往下读什么书、上什么课、读哪些源码。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c27-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：前面各章的第一层</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>主线的最后一步</h3>
+      <p>主线第 27 步把全书的零件装成了一台存档服务器：它在本机开一个网络端口（《包》里的套接字），谁连上来都可以一行一句地发 SQL；每句 SQL 先拿表上的锁（第二十二章）；BEGIN 和 COMMIT 把几句捆成一个事务（第二十一章）；提交时先把这个事务写进日志并刷到磁盘（第二十四章），再回答“提交了”；开机时从日志重放，没写完的最后一行扔掉。</p>
+<pre class="out">五个人同时连上来，各自随手给别人木头，每人做 30 次（每次一个事务：扣自己的、加别人的）
+  提交 141 次，木头不够自己撤销 9 次，因为锁等太久被撤销 0 次
+  木头一共 64 块（应该还是 64）
+两个人都先读、再想改同一张表：都拿着共享锁想升级成排他锁，互相等
+  甲改 → 错误：等“inv”的锁太久了（可能死锁），这个事务撤销了，请重来 （等了 1.0 秒）
+  乙改 → UPDATE 1 行 → 提交了
+断电试验：甲开了一个事务、把小格的木头改成 999 还没提交；日志最后一行也只写了一半
+  重启：重放了 143 个已提交的事务，扔掉 1 行没写完的日志
+  重启后每人的木头和断电前最后一次提交的： 一样 （那个没提交的 999 没了）
+  把同一份日志交给 SQLite 重放，结果和岛库： 一样</pre>
+      <p>谁先谁后每次运行都不一样，提交和撤销的次数会变，但木头的总数永远对。</p>
+      <div class="fig" id="srvFig">
+        <div class="fig-label">装置 · 尾声 · 一</div>
+        <h4>两个人连上同一台服务器</h4>
+        <p class="how">左边是小格的窗口，右边是豆子的。在框里写 SQL（几句用分号隔开），按“发送”；也可以按下面的例子。不写 BEGIN 时，一句就是一个事务。试试：两个人都 BEGIN、都先读木头，再都去改，看谁被撤销；或者一个人改到一半，按“断电重启”。</p>
+        <div class="twocol" data-k="cli"></div>
+        <div class="row"><button class="btn" data-x="crash">断电重启</button><button class="btn" data-x="reset">重来</button></div>
+        <pre class="out" data-k="srv"></pre>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>按下“存档”以后</h3>
+      <p>小格捡到一块木头，游戏发出一句 <code>UPDATE inv SET qty = qty + 1 WHERE player = 1 AND item = 1</code>。从这句话出门到收到“存好了”，它路过了这本书的几乎每一章：</p>
+      <div class="fig" id="saveTripFig">
+        <div class="fig-label">装置 · 尾声 · 二</div>
+        <h4>一句 UPDATE 走过全书</h4>
+        <p class="how">按“下一站”，或直接点上面的格子。每一站下面写着在哪几章讲过。</p>
+        <div class="chipline" data-k="list"></div>
+        <div class="row"><button class="btn" data-x="prev">上一站</button><button class="btn pri" data-x="next">下一站</button></div>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>全书地图</h3>
+      <div class="scroll-x">
+      <table class="t tt">
+        <tr><th>部</th><th>问的是</th><th>各章</th></tr>
+        <tr><td>第一部 · 问</td><td>数据该长什么样，怎样问它</td><td><a data-c="c0" href=".">表</a> <a data-c="c1" href=".">键</a> <a data-c="c2" href=".">代</a> <a data-c="c3" href=".">问</a> <a data-c="c4" href=".">组</a> <a data-c="c5" href=".">改</a> <a data-c="c6" href=".">图</a> <a data-c="c7" href=".">范</a></td></tr>
+        <tr><td>第二部 · 存</td><td>数据在磁盘上怎样放，怎样快快找到</td><td><a data-c="c8" href=".">页</a> <a data-c="c9" href=".">缓</a> <a data-c="c10" href=".">堆</a> <a data-c="c11" href=".">树</a> <a data-c="c12" href=".">散</a> <a data-c="c13" href=".">层</a> <a data-c="c14" href=".">列</a></td></tr>
+        <tr><td>第三部 · 算</td><td>同一个问题，怎样少读几页就算出来</td><td><a data-c="c15" href=".">排</a> <a data-c="c16" href=".">连</a> <a data-c="c17" href=".">迭</a> <a data-c="c18" href=".">推</a> <a data-c="c19" href=".">估</a> <a data-c="c20" href=".">计</a></td></tr>
+        <tr><td>第四部 · 守</td><td>好几个人、断电、坏机器，数据还要对</td><td><a data-c="c21" href=".">事</a> <a data-c="c22" href=".">锁</a> <a data-c="c23" href=".">版</a> <a data-c="c24" href=".">志</a> <a data-c="c25" href=".">复</a> <a data-c="c26" href=".">分</a> <a data-c="c27" href=".">回</a></td></tr>
+      </table>
+      </div>
+
+      <h3>如果只记六句</h3>
+      <ol class="plain">
+        <li>数据放进表里，每行有一个认得出它的键；一样事只记一次，关系靠键连起来。</li>
+        <li>SQL 只说“要什么”，不说“怎么找”；怎么找是数据库自己的事。</li>
+        <li>磁盘慢，一次读一页；数据库的大半功夫都花在“少读几页”上：缓冲池、索引、好的连接顺序。</li>
+        <li>同一个问题有很多种算法，代价能差几百倍；优化器靠估计挑一种，估错了就慢。</li>
+        <li>好几个人同时改，靠锁或多版本，让结果像一个一个轮流做的一样。</li>
+        <li>先记日志再动手，提交就是日志落盘；断电了照着日志收拾，机器坏了靠别的副本。</li>
+      </ol>
+      <div class="task" data-id="db-t27a">
+        <div class="th"><b>守住 44 块木头</b></div>
+        <div class="tb"><p>在“两个人连上同一台服务器”里，小格和豆子各按几次“给对方 5 块木头”，中间穿插“断电重启”，一直盯着下面的“木头一共”。它应该一直是 44。再让小格 BEGIN 后只做“扣自己 5 块”那一句就断电，看看恢复以后小格的木头是多少。</p></div>
+      </div>
+      <div class="pass" data-id="db-q27a">
+        <div class="qq" data-a="1"><p>存档服务器回答“提交了”之前，必须做完什么？</p><ol><li>把所有数据页写回磁盘</li><li>把这个事务写进日志并刷到磁盘</li><li>通知所有玩家</li></ol><p class="ex">第二十四章：提交就是日志落盘。</p></div>
+        <div class="qq" data-a="0"><p>开机时，服务器怎样找回已提交的数据？</p><ol><li>从日志重放已提交的事务</li><li>问玩家</li><li>找不回</li></ol><p class="ex">没写完的最后一行扔掉。</p></div>
+        <div class="qq" data-a="2"><p>两个人都先读同一张表、再都想改它，会出什么事？</p><ol><li>两个都成功</li><li>数据丢了</li><li>互相等对方的共享锁，死锁，撤销一个</li></ol><p class="ex">第二十二章的锁升级。</p></div>
+        <div class="qq" data-a="1"><p>WHERE player = 1 AND item = 1 能很快找到那一行，靠的是？</p><ol><li>全表扫描</li><li>主键上的 B+ 树索引</li><li>日志</li></ol><p class="ex">第十一章。</p></div>
+        <div class="qq" data-a="0"><p>“SQL 只说要什么，不说怎么找”，那谁决定怎么找？</p><ol><li>优化器</li><li>玩家</li><li>操作系统</li></ol><p class="ex">第十八到二十章。</p></div>
+        <div class="qq" data-in="64"><p>主线里五个人并发转账以后，木头一共多少块？</p><p class="ex">转来转去，总数不变。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c27-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">课程对照和答题骨架</span><span class="tm">约 45 分钟</span><span class="sum">和数据库系统课程各章的对照；大题的几种组合；“一条 SQL 怎样执行”“ACID 怎样实现”的答题骨架；在 Mac 上开一台真的存档服务器；主线还能怎样长。</span></div>
+    <div class="lyb">
+      <h3>和课程对照</h3>
+      <p>数据库不在 408 统考的四门课里，但它是计算机专业的核心课，很多学校的复试、自命题考试和几乎所有后端面试都会考。下表按国内常用的《数据库系统概论》式的章节对照（不同教材顺序略有不同）：</p>
+      <div class="scroll-x">
+      <table class="t tt">
+        <tr><th>课程内容</th><th>本书</th><th>常考什么</th></tr>
+        <tr><td>绪论：三级模式两级映像、数据独立性</td><td><a data-c="c0" href=".">第零章</a></td><td>概念辨析</td></tr>
+        <tr><td>关系模型、完整性</td><td><a data-c="c1" href=".">第一章</a></td><td>码的概念、三类完整性</td></tr>
+        <tr><td>关系代数（和关系演算）</td><td><a data-c="c2" href=".">第二章</a></td><td>写表达式、除法</td></tr>
+        <tr><td>SQL</td><td><a data-c="c3" href=".">第三</a>、<a data-c="c4" href=".">四</a>、<a data-c="c5" href=".">五章</a></td><td>写查询、分组、嵌套查询、视图、授权</td></tr>
+        <tr><td>数据库安全性、完整性</td><td><a data-c="c5" href=".">第五章</a></td><td>GRANT、触发器、约束</td></tr>
+        <tr><td>关系数据理论</td><td><a data-c="c7" href=".">第七章</a></td><td>求候选码、最小覆盖、判范式、分解</td></tr>
+        <tr><td>数据库设计</td><td><a data-c="c6" href=".">第六章</a></td><td>画 ER 图、转关系模式</td></tr>
+        <tr><td>物理存储和索引（教材常放在“数据库设计”“查询处理”里，概念课讲得少）</td><td><a data-c="c8" href=".">第八</a>到<a data-c="c14" href=".">十四章</a></td><td>B+ 树、散列、聚簇索引</td></tr>
+        <tr><td>查询处理和优化</td><td><a data-c="c15" href=".">第十五</a>到<a data-c="c20" href=".">二十章</a></td><td>查询树优化、连接算法代价</td></tr>
+        <tr><td>数据库恢复技术</td><td><a data-c="c24" href=".">第二十四章</a></td><td>故障种类、日志恢复步骤、检查点</td></tr>
+        <tr><td>并发控制</td><td><a data-c="c21" href=".">第二十一</a>到<a data-c="c23" href=".">二十三章</a></td><td>三种不一致、封锁协议、两段锁、可串行化判断、死锁</td></tr>
+        <tr><td>分布式数据库、新技术</td><td><a data-c="c25" href=".">第二十五</a>、<a data-c="c26" href=".">二十六章</a></td><td>分片、两阶段提交、CAP、NoSQL</td></tr>
+      </table>
+      </div>
+
+      <h3>大题常见的组合</h3>
+      <ul class="plain">
+        <li><b>建模到 SQL</b>：读一段需求 → 画 ER 图 → 转成关系模式、标主键外键 → 写几句 SQL（分组、嵌套、除法式的“全部”）。</li>
+        <li><b>范式</b>：给关系和函数依赖 → 求闭包和候选码 → 判断最高范式 → 分解成 3NF 或 BCNF，说明是否无损、是否保持依赖。</li>
+        <li><b>并发</b>：给一个调度 → 画前驱图判断冲突可串行化 → 判断是否符合两段锁 → 按某级封锁协议或时间戳判断谁等谁。</li>
+        <li><b>恢复</b>：给日志和检查点 → 列重做表和撤销表 → 写出恢复后各数据项的值。</li>
+        <li><b>查询优化</b>：给 SQL → 画查询树 → 用启发式规则优化 → 估算不同连接方法的 I/O 次数。</li>
+      </ul>
+
+      <h3>答题骨架：一条 SQL 是怎样执行的</h3>
+      <ol class="plain">
+        <li>连接和会话：客户端通过网络把 SQL 发给服务器，服务器为连接分配线程或进程。</li>
+        <li>解析：词法、语法分析成语法树；查系统目录做名字和类型检查、权限检查；视图展开。</li>
+        <li>优化：等价改写（子查询展平、谓词下推）；按统计信息估行数和代价，选访问路径（全表扫描还是哪个索引）和连接顺序、连接算法，生成执行计划；预编译语句可以复用计划。</li>
+        <li>执行：算子树按迭代器或向量化方式执行，通过缓冲池按页访问表和索引；B+ 树定位、回表。</li>
+        <li>写语句额外要：加锁或创建新版本、检查约束、写撤销和重做日志、修改缓冲池里的页并标脏。</li>
+        <li>提交：日志刷盘（可成组提交），需要时同步给从库或过半数副本；释放锁；脏页以后由后台写回，检查点推进。</li>
+      </ol>
+      <p>“事务怎样保证 ACID”的骨架：原子性靠撤销日志（和回滚）；持久性靠重做日志、先写日志、提交时日志落盘；隔离性靠锁（两段锁、意向锁、间隙锁）或多版本（快照、可串行化快照隔离）；一致性由前三者加上约束和应用逻辑共同保证。每一条都可以接着往下讲一个具体的数据库怎样做。</p>
+
+      <div class="try">
+        <div class="th"><b>在 Mac 上：开一台真的存档服务器</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+          <p>下载主线第 27 步的完整代码（本章末尾“主线 · 第 27 步”框里），在一个终端窗口运行，最后它问要不要开服务器时输入 <code>y</code>：</p>
+<pre class="sh">% python3 s27.py</pre>
+          <p>再开一个终端窗口，用 macOS 自带的 nc 连上去，一行一句 SQL（每个回答以单独一行“.”结束）：</p>
+<pre class="sh">% nc 127.0.0.1 5433</pre>
+<pre class="out">岛库存档服务器。一行一句 SQL；BEGIN / COMMIT / ROLLBACK 管事务；QUIT 退出
+.
+SELECT name, hp FROM players WHERE id &lt;= 2
+name	hp
+小格	20
+豆子	18
+.
+BEGIN
+开始了（事务 …）
+.
+UPDATE inv SET qty = qty + 1 WHERE player = 1 AND item = 1
+UPDATE 1 行
+.
+COMMIT
+提交了
+.</pre>
+          <p>开第三个终端再连一次，两个窗口都 BEGIN、都去改 inv，看一个怎样等另一个、等太久怎样被撤销。在服务器窗口按 Ctrl+C 关掉它，再运行一次，刚才提交的修改还在：它们在 <code>ku_data/save.log</code> 里，开机时重放。</p>
+        </div>
+      </div>
+
+      <h3>主线还能怎样长</h3>
+      <ul class="plain">
+        <li>把表级锁换成第二十二章的行锁加意向锁，或者换成第二十三章的多版本，比比五个人并发时的提交次数。</li>
+        <li>把“提交时写一行 JSON”换成第二十四章的 <code>WalDB</code>：页式存储加检查点，开机不必重放全部历史。</li>
+        <li>让 <code>execute</code> 先经过第二十章的 <code>Engine</code> 挑计划，给 inv 的 player 列建 B+ 树索引。</li>
+        <li>开三台服务器，用第二十五章的 Raft 复制日志；再按玩家分两片，转账用第二十六章的两阶段提交。</li>
+        <li>用 C 重写页和 B+ 树，和 Python 版比速度；用 SQLite 的测试思路给岛库做随机对拍（第十八章第三层的 NoREC）。</li>
+      </ul>
+      <div class="exam iv">
+        <div class="eh">面试题 · 原创</div>
+        <p>“如果让你从零写一个小数据库，你会先做什么、后做什么？”</p>
+        <details><summary>答题思路</summary><div>
+          <p>可以照本书主线的顺序回答，并说明取舍：先定数据模型和接口（表、SQL 的一个子集），用最笨的办法跑通（全表扫描、整库存文件），再逐步替换：页式存储和缓冲池 → B+ 树索引 → 解析和简单的基于规则的优化 → 事务（先单写者 + 日志，再锁或多版本）→ 崩溃恢复测试（随机断电、和成熟数据库对拍）→ 网络协议和并发连接。强调每一步都有可验证的结果和测试，并说出哪些地方故意简化了（比如表级锁、没有统计信息）。</p>
+        </div></details>
+      </div>
+      <div class="pass" data-id="db-q27b">
+        <div class="qq" data-a="2"><p>数据库课的“关系数据理论”一章在本书哪里？</p><ol><li>第二章</li><li>第十一章</li><li>第七章</li></ol><p class="ex">函数依赖和范式。</p></div>
+        <div class="qq" data-a="0"><p>一条 SELECT 执行时，“选全表扫描还是走索引”发生在哪一步？</p><ol><li>优化</li><li>解析</li><li>提交</li></ol><p class="ex">按代价挑访问路径。</p></div>
+        <div class="qq" data-a="1"><p>ACID 里的原子性主要靠什么？</p><ol><li>重做日志</li><li>撤销日志和回滚</li><li>索引</li></ol><p class="ex">持久性才靠重做日志。</p></div>
+        <div class="qq" data-a="2"><p>存档服务器开机时从哪里恢复？</p><ol><li>从玩家那里</li><li>从 SQLite</li><li>从 ku_data/save.log 重放</li></ol><p class="ex">一行一个已提交的事务。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c27-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">往下读什么</span><span class="tm">约 15 分钟</span><span class="sum">本书没讲的；书、课、论文、源码；“一层一层”八本书。</span></div>
+    <div class="lyb">
+      <h3>本书没讲的</h3>
+      <p>存储过程和触发器的细节、全文检索和倒排索引、空间索引（R 树）、时序数据库、向量检索、流处理、物化视图的增量维护、数据库安全和审计、云原生数据库的存算分离、查询的自适应执行和机器学习优化器。每一样都能写一本书；有了本书的页、索引、算子、事务和日志，读它们时都能找到落脚点。</p>
+      <h3>书和课</h3>
+      <ul class="plain">
+        <li>CMU 15-445/645《数据库系统》（Andy Pavlo 主讲，课程视频和讲义公开，作业是在 BusTub 这个教学数据库上写缓冲池、B+ 树、执行器和并发控制），之后可以接 15-721 高级数据库。</li>
+        <li>A. Silberschatz, H. F. Korth, S. Sudarshan《数据库系统概念》；R. Ramakrishnan, J. Gehrke《数据库管理系统原理与设计》；王珊、萨师煊《数据库系统概论》。</li>
+        <li>J. M. Hellerstein, M. Stonebraker, J. Hamilton, “Architecture of a Database System”（2007），一篇讲清一台关系数据库由哪些部件组成的长文。</li>
+        <li>P. Bailis, J. M. Hellerstein, M. Stonebraker 编《Readings in Database Systems》（“红皮书”第五版，网上公开），每一章选几篇经典论文并写导读。</li>
+        <li>A. Petrov《Database Internals》（2019）：存储引擎和分布式两部分；M. Kleppmann《Designing Data-Intensive Applications》：复制、分片、事务、一致性；J. Gray, A. Reuter《Transaction Processing: Concepts and Techniques》（1992）。</li>
+        <li>源码：SQLite（单个 C 文件的合并版很好读，文档里的架构说明、字节码说明都很详细）；PostgreSQL 的 README 文件（每个子目录里都有）；DuckDB（向量化执行）；etcd 的 raft 包。</li>
+      </ul>
+      <h3>“一层一层”走完了</h3>
+      <p>这是“一层一层”计算机学习系列的最后一本。八本书一层一层往上搭：<a href="../base/">《地基》</a>从开关搭到一台玩具电脑；<a href="../tree/">《链与树》</a>在它的屏幕上做了方格岛；<a href="../chip/">《芯》</a>把处理器从门搭到流水线；<a href="../sched/">《调度》</a>在它上面写了内核；<a href="../net/">《包》</a>让几台连成网；<a href="../math/">《算筹》</a>补上逻辑、概率和矩阵；<a href="../lang/">《翻译》</a>给它发明了一门语言和编译器；这本《表》给岛上的存档造了一台数据库。小岛还是那个小岛，往下挖的每一层都看得见了。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>CMU 15-445/645 课程网站与 BusTub 仓库；J. M. Hellerstein, M. Stonebraker, J. Hamilton, Foundations and Trends in Databases 2007。</li>
+          <li>P. Bailis, J. M. Hellerstein, M. Stonebraker (eds.), <i>Readings in Database Systems</i>, 5th ed., 2015。</li>
+          <li>SQLite 文档（Architecture of SQLite、The SQLite Bytecode Engine、How SQLite Is Tested）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q27c">
+        <div class="qq" data-a="1"><p>CMU 15-445 的作业是在哪个教学数据库上做的？</p><ol><li>SQLite</li><li>BusTub</li><li>岛库</li></ol><p class="ex">写缓冲池、B+ 树、执行器和并发控制。</p></div>
+        <div class="qq" data-a="0"><p>“红皮书”是指？</p><ol><li>《Readings in Database Systems》</li><li>一本 SQL 手册</li><li>本书</li></ol><p class="ex">每章选经典论文加导读。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="27">
+    <div class="mh"><b>主线 · 第 27 步</b><span>存档服务器</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>能联网、能并发、能从断电里恢复的存档服务器</i></p>
+      <p><code>SaveServer</code> 开一个 TCP 端口，谁连上来都能一行一句地发 SQL；每句先按表拿锁（改的表排他锁、它引用的表共享锁），BEGIN 和 COMMIT 把几句捆成事务；提交时把这个事务写成日志的一行并 fsync，再回答“提交了”；开机时重放日志，扔掉没写完的最后一行。五个人同时转账，木头总数一直是 64；两人互相等锁时一个超时撤销；断电试验恢复后和断电前最后一次提交的完全一样，和 SQLite 重放的结果也一样。最后问你要不要开一台真的，在别的终端里用 nc 连上来玩。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>把表级锁换成第 22 步的行锁加意向锁，比较五个人并发时的提交次数；把“一行 JSON 的日志”换成第 24 步的页式日志加检查点；用第 25 步的 Raft 把日志复制到三台服务器上。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>服务器 <span class="en" data-say="server">server</span></b>开着端口、等别人连上来的程序。</div>
+    <div data-l="1"><b>客户端 <span class="en" data-say="client">client</span></b>连上服务器、发请求的一方。</div>
+    <div data-l="1"><b>重放 <span class="en" data-say="replay">replay</span></b>照着日志把已提交的事务再做一遍。</div>
+    <div data-l="2"><b>执行计划 <span class="en" data-say="query plan">query plan</span></b>优化器挑出的那棵算子树。</div>
+    <div data-l="2"><b>会话 <span class="en" data-say="session">session</span></b>一个客户端从连上到断开的那一段。</div>
+    <div data-l="3"><b>存算分离 <span class="en" data-say="disaggregated storage">disaggregated storage</span></b>计算节点和存储节点分开、各自扩展。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>主线最后一步：一台能联网、能并发、断电后能从日志恢复的存档服务器；一句 UPDATE 从解析、优化、找页、加锁、写日志一路走到“存好了”；六句话：键和表、只说要什么、少读几页、代价差几百倍、像轮流做一样、先记日志再动手。</div>
+    <div><i>第二层带走</i>本书和数据库课程各章的对照；五种大题组合；“一条 SQL 怎样执行”六步骨架和“ACID 怎样实现”四条；在 Mac 上开服务器用 nc 连；主线还能长成行锁、页式日志、索引、复制和分片。</div>
+    <div><i>第三层带走</i>往下读 15-445、三本教材、“数据库系统架构”长文、红皮书、Database Internals、DDIA 和 SQLite、PostgreSQL 的源码；“一层一层”八本书到此搭完。</div>
+  </div>
+</section>

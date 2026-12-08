@@ -1,0 +1,257 @@
+<section class="chap" id="c21" data-vol="卷七 · 事务 · 事">
+  <div class="vol-h">
+    <div class="k">卷七 · 事务</div>
+    <h2>好几个人同时改</h2>
+    <p>到现在为止，岛库只有一个人在用。可方格岛是联机的：小格、豆子、舅舅可能同时在存档。两个人同时改同一样东西，会不会把对方的修改弄丢？改到一半断了电，存档会不会只存了一半？这一卷讲“事务”：把几步改动捆成一件事，要么都做、要么都不做，而且好像大家是一个一个轮流做的。</p>
+  </div>
+  <div class="chead">
+    <div class="big">事</div>
+    <div>
+      <div class="no">卷七 · 第二十一章</div>
+      <h2>事务和调度</h2>
+      <dl><dt>讲什么</dt><dd>事务是捆在一起的几步改动；原子性、一致性、隔离性、持久性；两个事务交错着做会出什么事：丢失修改、读脏数据、不可重复读；调度和串行调度；冲突和前驱图：有环就不对；冲突可串行化和视图可串行化；可恢复、无级联、严格；SQL 里的 BEGIN、COMMIT、ROLLBACK</dd><dt>装置</dt><dd>十五种交错；画前驱图</dd></dl>
+      <div class="crs" data-c="数据库 离散 系统"></div>
+      <div class="lvs"><a data-l="1" href="#c21-1">第一层 · 30 分钟</a><a data-l="2" href="#c21-2">第二层 · 60 分钟</a><a data-l="3" href="#c21-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我刚给了豆子 5 块木头，可他说只收到 2 块。我明明扣了 5 块！</span></div>
+    <div class="l"><i class="j">舅</i><span>那时候他是不是也在用木头做东西？两个人同时改同一个数，就可能出这种事。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出什么是事务，用自己的话讲出 A、C、I、D 四个字母。</li>
+      <li><span class="lg lg1">一</span>举例说明两个人同时改同一个数，怎样把一个人的修改弄丢。</li>
+      <li><span class="lg lg1">一</span>判断两个动作冲不冲突，画出箭头，看出有没有绕成圈。</li>
+      <li><span class="lg lg2">二</span>画前驱图判断冲突可串行化并写出等价的串行顺序；说出视图可串行化和盲写；区分可恢复、无级联、严格调度；说出三种不一致（丢失修改、读脏数据、不可重复读）。</li>
+      <li><span class="lg lg3">三</span>说出事务这个概念的来历、ACID 这个词是谁起的，以及长事务和补偿（Saga）。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c21-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第五章第一层（增删改）</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>两步要捆在一起</h3>
+      <p>小格给豆子 5 块木头，在岛库里是两句 SQL：</p>
+<pre class="code">UPDATE inv SET qty = qty - 5 WHERE player = 1 AND item = 1;   -- 小格少 5 块
+UPDATE inv SET qty = qty + 5 WHERE player = 2 AND item = 1;   -- 豆子多 5 块</pre>
+      <p>要是第一句做完、第二句还没做就断电了，小格的 5 块木头就凭空消失了。所以这两句必须<b>捆在一起</b>：要么两句都做完，要么一句都不算。捆在一起的一组改动叫一个<b>事务</b>（transaction）。在 SQL 里这样写：</p>
+<pre class="code">BEGIN;
+UPDATE inv SET qty = qty - 5 WHERE player = 1 AND item = 1;
+UPDATE inv SET qty = qty + 5 WHERE player = 2 AND item = 1;
+COMMIT;      -- 提交：从这一刻起，两句都算数
+-- 中途想反悔就写 ROLLBACK（撤销）：两句都不算</pre>
+      <p>数据库对事务有四个保证，取它们英文的头一个字母，叫 <b>ACID</b>：</p>
+      <ul class="plain">
+        <li><b>A 原子性</b>：要么都做，要么都不做，不会只做一半。（“原子”是“不能再分开”的意思。）</li>
+        <li><b>C 一致性</b>：规矩一直是对的。比如“木头总数不变”“背包里的数不能是负的”，事务开始前是对的，做完还是对的。</li>
+        <li><b>I 隔离性</b>：好几个人同时做，结果也像是一个一个轮流做出来的，谁也不会看到别人做了一半的样子。</li>
+        <li><b>D 持久性</b>：说了“提交了”，就算下一秒断电，改动也不会丢。</li>
+      </ul>
+      <p>这一卷讲 I（第二十一到二十三章），下一章讲锁，再下一章讲多版本；D 和 A 靠日志，在第二十四章；一台机器坏了也不丢，在第二十五、二十六章。</p>
+
+      <h3>同时改，修改会丢</h3>
+      <p>回到书桌上的事。小格（T1）给豆子 5 块木头，同时豆子（T2）用掉自己的 3 块木头做木棍。一开始小格有 12 块、豆子有 30 块。正确的结果应该是小格 7 块、豆子 30 + 5 − 3 = 32 块。</p>
+      <p>可数据库里“改一个数”其实是两步：先<b>读</b>出来，再把算好的数<b>写</b>回去。要是两个人这样交错着做：</p>
+      <ol class="plain">
+        <li>豆子读到自己有 30 块。</li>
+        <li>小格读到豆子有 30 块，算出 30 + 5 = 35，写回去。</li>
+        <li>豆子按自己读到的 30 算出 30 − 3 = 27，写回去。</li>
+      </ol>
+      <p>最后豆子只有 27 块，小格给的 5 块被豆子的写<b>盖掉</b>了。这叫<b>丢失修改</b>。两个人各自都没算错，错在交错的顺序。</p>
+      <div class="mc"><b>你见过的</b>和同学一起在黑板上记分：你看到 30 分，转身去算加 5；同学也看到 30 分，算减 3。你写上 35，他擦掉写 27。你加的那 5 分就没了。在我的世界的服务器里，两个人同时往一个箱子里放东西，服务器也得想办法别让一个人的东西被另一个人“覆盖”掉。</div>
+
+      <h3>谁先谁后要紧</h3>
+      <p>把每个人的动作写成一排：R 是读，W 是写，后面的数字是谁（1 是小格，2 是豆子），括号里是读写的东西（A 是小格的木头，B 是豆子的木头）。大家的动作按时间先后排成的一排，叫一个<b>调度</b>。上面那个出错的调度写出来是：</p>
+<pre class="code">R2(B)  R1(A)  W1(A)  R1(B)  W1(B)  W2(B)</pre>
+      <p>如果一个人全部做完，另一个人再做，叫<b>串行调度</b>，结果一定对。交错着做快一些（等一个人读磁盘的时候，另一个人可以算），可是有的交错会出错。哪些交错不会出错？要看<b>冲突</b>。</p>
+      <p>两个动作<b>冲突</b>，要同时满足三条：是<b>两个不同的人</b>的动作；碰的是<b>同一样东西</b>；<b>至少有一个是写</b>。两个人都只是读，谁先谁后都一样，不冲突。</p>
+      <p>每找到一对冲突的动作，就从<b>先做的那个人</b>画一个箭头指向<b>后做的那个人</b>，意思是“他得排在前面”。全画完，要是箭头<b>绕成了一个圈</b>（1 要在 2 前面，2 又要在 1 前面），就没法排成一个一个轮流做的样子，这个调度就不对；要是没有圈，就能排出一个先后顺序，和它效果一样。</p>
+      <p>上面那个出错的调度里：R2(B) 在 W1(B) 前面，箭头 2 → 1；W1(B) 在 W2(B) 前面，箭头 1 → 2。绕成了圈。</p>
+      <div class="fig" id="schedFig">
+        <div class="fig-label">装置 · 第二十一章 · 一</div>
+        <h4>十五种交错</h4>
+        <p class="how">T1（小格给豆子 5 块）有四个动作，T2（豆子用掉 3 块）有两个动作。不改各自的先后，把它们交错着排，一共有 15 种排法。点一种，看它算出来对不对、箭头有没有绕成圈。</p>
+        <div class="chipline" data-k="list"></div>
+        <pre class="out" data-k="sched"></pre>
+        <svg data-k="svg" viewBox="0 0 360 120" role="img" aria-label="两个事务之间的箭头"></svg>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+      <p>主线第 21 步把 15 种都真的算了一遍：结果对的正好 7 种，箭头没有绕圈的也正好是这 7 种。箭头有没有圈，就是数据库判断一种交错能不能放行的办法；下一章的“锁”，就是让绕圈的交错根本发生不了的工具。</p>
+
+      <div class="task" data-id="db-t21a">
+        <div class="th"><b>找出丢掉的那几块木头</b></div>
+        <div class="tb"><p>在“十五种交错”里，把结果不对的 8 种都点一遍，看看每一种是谁的修改被盖掉了：是小格给的 5 块没了（豆子 27 块），还是豆子用掉的 3 块没扣上（豆子 35 块）？再找一种对的，说说为什么它虽然交错了，结果还是对的。</p></div>
+      </div>
+      <div class="pass" data-id="db-q21a">
+        <div class="qq" data-a="1"><p>事务的“原子性”是什么意思？</p><ol><li>每次只改一行</li><li>一组改动要么都做，要么都不做</li><li>改得很快</li></ol><p class="ex">不会只做一半。</p></div>
+        <div class="qq" data-a="2"><p>ACID 里的 D（持久性）保证的是？</p><ol><li>数据库不会坏</li><li>能存很多年</li><li>说了“提交了”，断电也不会丢</li></ol><p class="ex">提交过的不丢。</p></div>
+        <div class="qq" data-a="0"><p>下面哪一对动作冲突？</p><ol><li>R1(A) 和 W2(A)</li><li>R1(A) 和 R2(A)</li><li>W1(A) 和 W2(B)</li></ol><p class="ex">不同的人、同一样东西、至少一个写。</p></div>
+        <div class="qq" data-in="27"><p>豆子有 30 块木头。小格读到 30、写回 35；豆子先前也读到 30，最后写回 30 − 3。豆子最后有几块？</p><p class="ex">小格的写被盖掉了，这叫丢失修改。</p></div>
+        <div class="qq" data-a="1"><p>画完箭头以后，怎样的调度是不对的？</p><ol><li>箭头很多</li><li>箭头绕成了圈</li><li>没有箭头</li></ol><p class="ex">有圈就排不出先后。</p></div>
+        <div class="qq" data-a="0"><p>写完 BEGIN 和两句 UPDATE 以后，想反悔应该写什么？</p><ol><li>ROLLBACK</li><li>COMMIT</li><li>DELETE</li></ol><p class="ex">撤销，两句都不算。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c21-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照“事务管理 · 并发控制”的前半部分</span><span class="tm">约 60 分钟</span><span class="sum">事务的状态；三种不一致；调度、冲突等价和前驱图；冲突可串行化的判定和等价顺序；视图可串行化和盲写；可恢复、无级联、严格；SQLite 里语句级和事务级的撤销；三道原创题。</span></div>
+    <div class="lyb">
+      <h3>事务的五个状态</h3>
+      <p>一个事务从 BEGIN 开始处于<b>活动</b>状态；最后一句执行完进入<b>部分提交</b>（结果可能还只在内存里）；保证持久以后（日志落盘，第二十四章）才是<b>提交</b>。中途出错进入<b>失败</b>，撤销完它的改动以后是<b>中止</b>，之后可以重新开始，也可以放弃。提交和中止都是终态。</p>
+      <p>ACID 各靠什么实现：A 靠撤销日志（undo），D 靠重做日志（redo）加提交时落盘，这两样在第二十四章；I 靠并发控制（锁、多版本，第二十二、二十三章）；C 一部分靠数据库的约束（第五章），一部分靠程序本身写对，数据库替程序保证不了“业务上的对”。</p>
+
+      <h3>三种不一致</h3>
+      <p>国内教材把并发带来的问题归成三种（表格里写成时间从上到下）：</p>
+      <div class="scroll-x">
+      <table class="t tt">
+        <tr><th>名称</th><th>怎样发生</th><th>主线里的例子</th></tr>
+        <tr><td>丢失修改</td><td>两个事务读同一数据、各自修改写回，后写的盖掉先写的</td><td>R1(B) R2(B) W1(B) W2(B)</td></tr>
+        <tr><td>读“脏”数据</td><td>读到了别人还没提交、后来又撤销了的值</td><td>W1(A) R2(A) A1</td></tr>
+        <tr><td>不可重复读</td><td>同一事务里两次读同一数据，中间被别人改了，两次不一样（包括多出来或少掉的行，即幻读）</td><td>R1(A) W2(A) C2 R1(A)</td></tr>
+      </table>
+      </div>
+      <p>第二十三章会按 SQL 标准把它们细分成脏读、不可重复读、幻读、丢失更新和写偏斜，并说明每种隔离级别挡住哪几种。</p>
+
+      <h3>冲突等价和前驱图</h3>
+      <p>调度 S 里两个相邻的动作，如果<b>不冲突</b>，交换它们的位置不会改变任何事务读到的值，也不会改变最后的结果。只靠交换不冲突的相邻动作，能把 S 变成 S′，就说 S 和 S′ <b>冲突等价</b>。和某个串行调度冲突等价的调度，叫<b>冲突可串行化</b>。</p>
+      <p>判定办法：画<b>前驱图</b>（优先图）。每个事务一个结点；对每一对冲突动作 p<sub>i</sub> 在 q<sub>j</sub> 前面（i ≠ j），画边 T<sub>i</sub> → T<sub>j</sub>。<b>S 冲突可串行化 ⇔ 前驱图无环</b>；无环时，前驱图的任意一个拓扑序就是一个等价的串行顺序（拓扑排序在<a href="../tree/three.html#c20">《链与树》第二十章</a>）。冲突有三种：读-写、写-读、写-写。</p>
+      <div class="fig" id="precFig">
+        <div class="fig-label">装置 · 第二十一章 · 二</div>
+        <h4>画前驱图</h4>
+        <p class="how">在框里写一个调度（R 读、W 写、C 提交、A 撤销，后面跟事务号，括号里是数据项，用空格隔开），或者点一个例子。下面画出前驱图，判断冲突可串行化、视图可串行化和可恢复性。最多四个事务。</p>
+        <div class="row" data-k="ex"></div>
+        <textarea class="sql" data-k="in" rows="2" spellcheck="false"></textarea>
+        <svg data-k="svg" viewBox="0 0 360 230" role="img" aria-label="前驱图"></svg>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>调度 S：R1(A) R2(B) W2(A) R3(A) W1(B) W3(C) R2(C) C1 C2 C3。（1）画出前驱图；（2）S 是否冲突可串行化？若是，写出所有等价的串行顺序。</p>
+        <details><summary>看解答</summary><div>
+          <p>冲突对：R1(A)–W2(A) 得 T1 → T2；W2(A)–R3(A) 得 T2 → T3；R1(A) 和 R3(A) 都是读，不冲突；R2(B)–W1(B) 得 T2 → T1；W3(C)–R2(C) 得 T3 → T2。</p>
+          <p>有 T1 → T2 → T1 的环（也有 T2 → T3 → T2 的环），所以<b>不是</b>冲突可串行化。把 W1(B) 挪到 R2(B) 前面的话，边 T2 → T1 变成 T1 → T2，再把 R2(C) 挪到 W3(C) 前面得 T2 → T3，图就成了 T1 → T2 → T3，唯一的串行顺序是 T1、T2、T3。</p>
+        </div></details>
+      </div>
+      <div class="pit"><b>易错</b>一，边只画在<b>不同事务</b>之间、而且要冲突（同一数据项、至少一个写）；两个读不画边。二，前驱图看的是<b>所有</b>冲突对，不只是相邻的。三，冲突可串行化是“正确”的<b>充分条件</b>，不是必要条件：下面的视图可串行化、甚至碰巧数值对了的调度都可能不是冲突可串行化。四，提交（C）和撤销（A）不参与画边。</div>
+
+      <h3>视图可串行化</h3>
+      <p>更宽的一种等价：两个调度<b>视图等价</b>，要求（1）每个事务读到的值来自同一个写（或都读初值）；（2）每个数据项最后一次写是同一个事务。和某个串行调度视图等价就是<b>视图可串行化</b>。冲突可串行化一定视图可串行化，反过来不一定，差别出在<b>盲写</b>（不读就写）：</p>
+<pre class="code">R1(A)  W2(A)  W1(A)  W3(A)</pre>
+      <p>前驱图有 T1 ⇄ T2 的环，但它和 T1 T2 T3 视图等价：T1 读初值，最后一次写都是 T3，中间被盖掉的两个写谁先谁后无所谓。判定视图可串行化是 NP 完全问题（Papadimitriou，1979），所以数据库实际只用冲突可串行化。</p>
+
+      <h3>可恢复、无级联、严格</h3>
+      <p>前面只看提交了的结果。可事务也会中止，于是有第二类要求：</p>
+      <ul class="plain">
+        <li><b>可恢复</b>：T<sub>j</sub> 读了 T<sub>i</sub> 写的数据，T<sub>i</sub> 必须先于 T<sub>j</sub> 提交。否则 T<sub>j</sub> 已经提交，T<sub>i</sub> 却中止了，T<sub>j</sub> 读到的值不存在，又撤不回来。</li>
+        <li><b>无级联</b>（避免级联撤销）：只读<b>已经提交</b>的数据。否则 T<sub>i</sub> 一中止，读过它的 T<sub>j</sub>、读过 T<sub>j</sub> 的 T<sub>k</sub> 都要跟着撤销，叫级联撤销。</li>
+        <li><b>严格</b>：没提交的写，别人既不读也不<b>写</b>。这样撤销时只要把旧值写回去（第二十四章的撤销日志就是这么做的）。</li>
+      </ul>
+      <p>三者是包含关系：严格 ⊂ 无级联 ⊂ 可恢复。下一章的<b>严格两段锁</b>产生的调度既冲突可串行化又严格，这是它被普遍采用的原因。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>判断下面四个调度属于“不可恢复 / 可恢复 / 无级联 / 严格”里最强的哪一类：（1）W1(A) R2(A) C2 C1；（2）W1(A) R2(A) C1 C2；（3）W1(A) W2(A) C1 C2；（4）W1(A) C1 R2(A) W2(A) C2。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）T2 读了 T1 的写却先提交：<b>不可恢复</b>。（2）T1 先提交了，可 T2 读的时候 T1 还没提交：<b>可恢复</b>但会级联。（3）没有读别人没提交的数据，是无级联；可 T2 写了 T1 没提交的 A，不严格：<b>无级联</b>。（4）T2 的读写都在 T1 提交以后：<b>严格</b>。主线第 21 步的 <code>recovery_class</code> 给出同样的答案。</p>
+        </div></details>
+      </div>
+
+      <div class="try">
+        <div class="th"><b>在 Mac 上：一句出错，整个事务会不会自己撤销</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% sqlite3 :memory:</pre>
+<pre class="code">CREATE TABLE inv(who TEXT PRIMARY KEY, qty INT CHECK (qty &gt;= 0));
+INSERT INTO inv VALUES ('小格', 12), ('豆子', 30);
+BEGIN;
+UPDATE inv SET qty = qty + 20 WHERE who = '豆子';
+UPDATE inv SET qty = qty - 20 WHERE who = '小格';
+SELECT * FROM inv;
+ROLLBACK;
+SELECT * FROM inv;</pre>
+<pre class="out">Error near line 5: CHECK constraint failed: qty &gt;= 0
+小格|12
+豆子|50
+小格|12
+豆子|30</pre>
+          <p>第二句违反约束，只撤销了<b>这一句</b>；事务还开着，豆子已经多了 20 块。要靠程序发现错误、自己写 ROLLBACK，整个事务才撤销。PostgreSQL 不一样：事务里任何一句出错，整个事务进入“已中止”状态，后面的语句都拒绝执行，只能 ROLLBACK。所以写程序时要检查每一句的结果。主线第 21 步用 Python 的 <code>with con:</code>，出错时它会替你撤销整个事务。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题 · 原创</div>
+        <p>“ACID 四个性质分别是怎样实现的？”</p>
+        <details><summary>答题思路</summary><div>
+          <p>原子性：撤销日志，中止或崩溃时把没提交的改动按日志反着做回去。持久性：重做日志，提交时日志先落盘，崩溃后照日志重做。隔离性：并发控制，锁（两段锁）或多版本（快照），不同隔离级别放行不同程度的交错。一致性：是目标，靠前三者加上数据库约束（主键、外键、CHECK）和应用程序本身的正确性。可以补一句：MySQL 的 InnoDB 用 redo log 和 undo log，PostgreSQL 的旧版本直接留在表里，所以“撤销”的做法不同（第二十三、二十四章）。</p>
+        </div></details>
+      </div>
+      <div class="pass" data-id="db-q21b">
+        <div class="qq" data-a="2"><p>事务最后一句执行完、日志还没落盘时处于什么状态？</p><ol><li>提交</li><li>活动</li><li>部分提交</li></ol><p class="ex">持久以后才算提交。</p></div>
+        <div class="qq" data-a="0"><p>前驱图无环时，等价的串行顺序怎样得到？</p><ol><li>做一次拓扑排序</li><li>按事务号排</li><li>按第一个动作的时间排</li></ol><p class="ex">任意一个拓扑序都行。</p></div>
+        <div class="qq" data-a="1"><p>调度 R1(A) W2(A) W1(A) W3(A) 是？</p><ol><li>冲突可串行化</li><li>视图可串行化，但不是冲突可串行化</li><li>都不是</li></ol><p class="ex">盲写。</p></div>
+        <div class="qq" data-a="2"><p>“T<sub>j</sub> 读了 T<sub>i</sub> 写的数据，T<sub>i</sub> 必须先提交”是哪一种要求？</p><ol><li>严格</li><li>无级联</li><li>可恢复</li></ol><p class="ex">否则撤不回来。</p></div>
+        <div class="qq" data-a="0"><p>严格、无级联、可恢复三者的关系是？</p><ol><li>严格 ⊂ 无级联 ⊂ 可恢复</li><li>可恢复 ⊂ 无级联 ⊂ 严格</li><li>互不包含</li></ol><p class="ex">越严格限制越多。</p></div>
+        <div class="qq" data-a="1"><p>R1(A) W2(A) C2 R1(A) C1 出现的是哪种不一致？</p><ol><li>丢失修改</li><li>不可重复读</li><li>读脏数据</li></ol><p class="ex">两次读到的不一样。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c21-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">事务这个概念的来历</span><span class="tm">约 15 分钟</span><span class="sum">从银行和订票系统来；格雷 1981 年的总结；ACID 这个词；可串行化理论；长事务和补偿。</span></div>
+    <div class="lyb">
+      <h3>从订票和记账来</h3>
+      <p>事务的想法来自 1960—70 年代的联机系统：航空订票、银行记账，一笔业务要改好几处，还要很多终端同时用。IBM 的 System R 和伯克利的 Ingres 把它带进了关系数据库。1976 年 Eswaran、Gray、Lorie、Traiger 的论文把“一致性”定义成可串行化，并证明了两段锁能保证它（下一章）。1981 年格雷（Jim Gray）写了《事务的概念：优点与局限》，把原子、一致、持久等性质讲清楚；1983 年 Härder 和 Reuter 在讲恢复的论文里取了 ACID 这个缩写。格雷后来因事务处理方面的贡献获得 1998 年的图灵奖。</p>
+      <h3>C 是不是多余的</h3>
+      <p>常有人说 ACID 里的 C 和别的三个不在一个层面：A、I、D 是数据库提供的机制，C 是“应用想要的规矩一直成立”这个结果，数据库只能替你检查写成约束的那部分。这也是为什么第二十三章会看到，有的隔离级别下每个事务单独看都对，合起来却破坏了规矩。</p>
+      <h3>很长的事务怎么办</h3>
+      <p>订机票、订酒店、租车要跨几个系统、花几分钟甚至几天，不能一直锁着。1987 年 Garcia-Molina 和 Salem 提出 <b>Saga</b>：把长事务拆成一串小事务，每个小事务都配一个“补偿”动作（取消订单、退款）；中途失败，就把已经做完的按相反顺序补偿回去。它放弃了隔离性，换来不用长时间持锁，今天在微服务里很常用。第二十六章的两阶段提交是另一条路：保持原子性，代价是可能阻塞。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>K. P. Eswaran, J. N. Gray, R. A. Lorie, I. L. Traiger, “The Notions of Consistency and Predicate Locks in a Database System”, CACM 1976。</li>
+          <li>J. Gray, “The Transaction Concept: Virtues and Limitations”, VLDB 1981。</li>
+          <li>T. Härder, A. Reuter, “Principles of Transaction-Oriented Database Recovery”, ACM Computing Surveys 1983。</li>
+          <li>C. H. Papadimitriou, “The Serializability of Concurrent Database Updates”, JACM 1979。</li>
+          <li>H. Garcia-Molina, K. Salem, “Sagas”, SIGMOD 1987。</li>
+          <li>J. Gray, A. Reuter,《事务处理：概念与技术》；SQLite 文档（Transaction、ON CONFLICT）；PostgreSQL 文档（Transactions）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q21c">
+        <div class="qq" data-a="1"><p>ACID 这个缩写最早出自？</p><ol><li>SQL 标准</li><li>Härder 和 Reuter 1983 年讲恢复的论文</li><li>System R 的手册</li></ol><p class="ex">格雷 1981 年先讲了这些性质。</p></div>
+        <div class="qq" data-a="0"><p>Saga 用什么代替撤销？</p><ol><li>每一步配一个补偿动作</li><li>两阶段提交</li><li>一直加锁</li></ol><p class="ex">失败时反着补偿回去。</p></div>
+        <div class="qq" data-a="2"><p>为什么数据库实际只检查冲突可串行化？</p><ol><li>视图可串行化不对</li><li>冲突可串行化更宽</li><li>判定视图可串行化是 NP 完全的</li></ol><p class="ex">冲突可串行化用前驱图就能判。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="21">
+    <div class="mh"><b>主线 · 第 21 步</b><span>事务和调度</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>读写调度、前驱图和三种可恢复性</i></p>
+      <p><code>sched()</code> 把 <code>R1(A) W2(A) C1</code> 这样的字串读成调度，<code>conflict_edges</code> 画前驱图，<code>find_cycle</code> 找环，<code>view_serializable</code> 按“读谁写的、谁最后写”判断视图可串行化，<code>recovery_class</code> 分出不可恢复、可恢复、无级联、严格。再把“小格给豆子 5 块、豆子用掉 3 块”的两个事务的 15 种交错全跑一遍：结果对的 7 种，前驱图没有环的也正好是这 7 种。最后用真的 SQLite 看原子性：转账第二句违反约束，整个事务撤销。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>给 <code>view_serializable</code> 加一个计时，调度长度从 6 加到 12，看它怎样变慢（视图可串行化判断是 NP 完全的）；写一个随机调度生成器，统计冲突可串行化和视图可串行化的比例差多少。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>事务 <span class="en" data-say="transaction">transaction</span></b>捆在一起、要么都做要么都不做的一组改动。</div>
+    <div data-l="1"><b>提交 <span class="en" data-say="commit">commit</span></b>事务的改动正式算数。</div>
+    <div data-l="1"><b>撤销 <span class="en" data-say="rollback">rollback</span></b>事务的改动都不算。</div>
+    <div data-l="1"><b>调度 <span class="en" data-say="schedule">schedule</span></b>几个事务的动作按时间排成的一排。</div>
+    <div data-l="1"><b>冲突 <span class="en" data-say="conflict">conflict</span></b>不同事务、同一数据、至少一个写的两个动作。</div>
+    <div data-l="2"><b>前驱图 <span class="en" data-say="precedence graph">precedence graph</span></b>冲突动作的先后画成的有向图。</div>
+    <div data-l="2"><b>冲突可串行化 <span class="en" data-say="conflict serializable">conflict serializable</span></b>和某个串行调度冲突等价。</div>
+    <div data-l="2"><b>级联撤销 <span class="en" data-say="cascading rollback">cascading rollback</span></b>一个事务中止，读过它的事务跟着撤销。</div>
+    <div data-l="2"><b>盲写 <span class="en" data-say="blind write">blind write</span></b>不读就写。</div>
+    <div data-l="3"><b>补偿事务 <span class="en" data-say="saga">saga</span></b>把长事务拆成小事务，失败时用补偿动作撤回。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>事务把几步改动捆成一件事：原子、一致、隔离、持久；两个人同时读了再写，后写的会盖掉先写的；冲突是不同的人、同一样东西、至少一个写；冲突从先做的指向后做的，箭头绕成圈就不对。</div>
+    <div><i>第二层带走</i>三种不一致：丢失修改、读脏数据、不可重复读；前驱图无环 ⇔ 冲突可串行化，拓扑序就是等价的串行顺序；视图可串行化更宽、差在盲写、判定是 NP 完全；严格 ⊂ 无级联 ⊂ 可恢复；SQLite 里一句出错只撤这一句。</div>
+    <div><i>第三层带走</i>事务来自订票和记账；格雷 1981 年总结、Härder 和 Reuter 1983 年起名 ACID；C 是结果不是机制；长事务用补偿（Saga）换掉隔离。</div>
+  </div>
+</section>

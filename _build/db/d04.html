@@ -1,0 +1,267 @@
+<section class="chap" id="c24" data-vol="卷七 · 事务 · 志">
+  <div class="chead">
+    <div class="big">志</div>
+    <div>
+      <div class="no">卷七 · 第二十四章</div>
+      <h2>日志和恢复</h2>
+      <dl><dt>讲什么</dt><dd>断电时内存里的东西全没了；先记日志再动手；提交就是把日志写到磁盘上；恢复时已提交的重做、没提交的撤销；检查点；三种故障；可偷与不强制；408 的恢复步骤；ARIES 的日志号、补偿日志和三遍恢复；成组提交；备份和介质故障；SQLite 的回滚日志和 WAL</dd><dt>装置</dt><dd>挑一刻拔掉电源；随机断电一千次</dd></dl>
+      <div class="crs" data-c="数据库 系统"></div>
+      <div class="lvs"><a data-l="1" href="#c24-1">第一层 · 30 分钟</a><a data-l="2" href="#c24-2">第二层 · 60 分钟</a><a data-l="3" href="#c24-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>豆子刚说“存好了”，他家就跳闸了。那存上了没有？</span></div>
+    <div class="l"><i class="j">舅</i><span>看他“存好了”之前，有没有先在小本子上记一笔。记了，就丢不了。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出断电时内存和磁盘上各剩下什么。</li>
+      <li><span class="lg lg1">一</span>说出“先写日志”这条规矩，以及提交时为什么只要把日志写到磁盘。</li>
+      <li><span class="lg lg1">一</span>说出恢复时哪些要重做、哪些要撤销。</li>
+      <li><span class="lg lg2">二</span>分清三种故障和它们的恢复办法；说出可偷、不强制各需要撤销还是重做；按 408 的步骤从日志和检查点做出重做表和撤销表；照 ARIES 的三遍走一次恢复，判断哪条日志要重做、哪条可以跳过；说出补偿日志为什么让“恢复到一半又断电”也没事。</li>
+      <li><span class="lg lg3">三</span>说出影子分页为什么被日志取代、磁盘和系统怎样“骗”数据库、以及 fsync 的那些坑。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c24-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第九章第一层（书桌和书架）、第二十一章第一层</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>断电时剩下什么</h3>
+      <p>第九章说过：数据库把常用的页搬到内存（书桌）上改，改完了<b>过一阵子</b>才写回磁盘（书架）。为什么不改一次写一次？因为写磁盘慢，而且一页里可能一会儿又要改。</p>
+      <p>可是内存一断电就全空了。拔掉插头的那一刻：</p>
+      <ul class="plain">
+        <li>有些<b>已经提交</b>的改动还在内存里，没来得及写回磁盘：它们会丢。</li>
+        <li>有些<b>还没提交</b>的改动已经被写回了磁盘（书桌放不下时，会先把一页挪回书架）：它们本来不该留下。</li>
+      </ul>
+      <p>原子性说“要么全做、要么全不做”，持久性说“提交了就不能丢”。这两件事，断电时都会出问题。</p>
+
+      <h3>先记一笔，再动手</h3>
+      <p>办法是一个小本子，叫<b>日志</b>（log）。每改一样东西，先在日志里写一行：“谁、把什么、从几改成几”。日志只往后追加，写起来很快。数据库守两条规矩：</p>
+      <ol class="plain">
+        <li><b>先写日志</b>：一页要写回磁盘以前，改它的那几行日志必须已经在磁盘上。</li>
+        <li><b>提交就是日志落盘</b>：说“提交了”之前，这个事务的日志要全部写到磁盘上。数据页可以以后再写。</li>
+      </ol>
+      <p>这样，断电以后只要日志还在，就能把事情理清楚。</p>
+      <div class="mc"><b>你见过的</b>小卖部老板记账：先在本子上写“豆子赊了两包薯片”，再把薯片递过去。就算他转身就忘了，翻本子也能对上。要是先递东西、等会儿再记，忘了就真忘了。</div>
+
+      <h3>恢复：已提交的重做，没提交的撤销</h3>
+      <p>重新开机，数据库先读日志：</p>
+      <ul class="plain">
+        <li>日志里有“提交”的事务：它的改动可能没写回磁盘，照着日志<b>重做</b>一遍（日志里记着新值）。</li>
+        <li>日志里没有“提交”的事务：它的改动可能已经写回了磁盘，照着日志<b>撤销</b>（日志里记着旧值）。</li>
+      </ul>
+      <p>主线第 24 步的小故事：T1 把 k0 的 5 块搬到 k5 并提交；T2 把 k1 改成 99 没提交，而第 0 页已经被写回了磁盘；T3 改了 k6，它的日志还在内存里。断电时磁盘上 k5 是旧的 20（新值没写回）、k1 是 99（脏值写回了）。恢复以后：</p>
+<pre class="out">恢复：重做 1 条、跳过 2 条（页上的号已经够新），撤销 1 条
+恢复以后：k0 = 15, k1 = 20, k5 = 25, k6 = 20 ← T1 的留下，T2 的撤掉，T3 根本没发生</pre>
+      <div class="fig" id="walFig">
+        <div class="fig-label">装置 · 第二十四章 · 一</div>
+        <h4>挑一刻拔掉电源</h4>
+        <p class="how">一步一步往下走，随时按“断电”：内存里的页和还没写到磁盘的日志全没了。再按“恢复”，看数据库能不能把它理回“只算已提交的事务”的样子。也可以故意不守某条规矩，比如不守“先写日志”，在第 10 步写回第 1 页之后断电。</p>
+        <div class="row" data-k="rule"></div>
+        <div class="row"><button class="btn pri" data-x="next">下一步</button><button class="btn" data-x="crash">断电</button><button class="btn" data-x="rec">恢复</button><button class="btn" data-x="reset">重来</button></div>
+        <pre class="out" data-k="script"></pre>
+        <div class="twocol">
+          <pre class="out" data-k="mem"></pre>
+          <pre class="out" data-k="disk"></pre>
+        </div>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>检查点：不用从头读</h3>
+      <p>日志越写越长，每次恢复都从第一行读起太慢了。数据库隔一阵子做一次<b>检查点</b>：在日志里记下“到这儿为止，哪些事务还在跑”，有时还把脏页写回去。恢复时从最近的检查点附近开始读就行，前面的日志也可以清掉一部分。</p>
+      <div class="fig" id="crashFig">
+        <div class="fig-label">装置 · 第二十四章 · 二</div>
+        <h4>随机断电一千次</h4>
+        <p class="how">每一次：几个事务随机地搬木头、提交，随机写回脏页、偶尔做检查点，在随机的一刻断电，再恢复，然后和“只算已提交的事务”对答案。浏览器里现场跑，随机数和主线不同，所以次数和主线不完全一样。</p>
+        <div class="row"><button class="btn pri" data-x="go">跑一千次</button><span class="dim" data-k="seed"></span></div>
+        <div class="hbars" data-k="bars"></div>
+        <div class="say"></div>
+      </div>
+
+      <div class="task" data-id="db-t24a">
+        <div class="th"><b>把它弄坏，再修好</b></div>
+        <div class="tb"><p>在“挑一刻拔掉电源”里：（1）两条规矩都守，在第 7 步之后断电、恢复，看 k1 怎样从 99 变回 20。（2）换成“只重做、不撤销”，同样在第 7 步之后断电，看看哪里错了。（3）换成“不守先写日志”，在第 10 步之后断电，看看 T3 的 k6 为什么撤销不掉。</p></div>
+      </div>
+      <div class="pass" data-id="db-q24a">
+        <div class="qq" data-a="1"><p>断电时，哪些东西会丢？</p><ol><li>磁盘上的数据</li><li>内存里的页和还没写到磁盘的日志</li><li>什么都不丢</li></ol><p class="ex">内存一断电就空了。</p></div>
+        <div class="qq" data-a="0"><p>“先写日志”的意思是？</p><ol><li>一页写回磁盘以前，改它的日志必须已经在磁盘上</li><li>先写数据页，再写日志</li><li>每天写一次日志</li></ol><p class="ex">日志落盘在先。</p></div>
+        <div class="qq" data-a="2"><p>提交时，数据库至少要把什么写到磁盘上？</p><ol><li>所有数据页</li><li>整个数据库</li><li>这个事务的日志</li></ol><p class="ex">数据页可以以后再写。</p></div>
+        <div class="qq" data-a="1"><p>恢复时，已经提交的事务要怎么办？</p><ol><li>撤销</li><li>重做</li><li>不管</li></ol><p class="ex">它的改动可能还没写回磁盘。</p></div>
+        <div class="qq" data-a="0"><p>恢复时，还没提交的事务要怎么办？</p><ol><li>撤销</li><li>重做</li><li>帮它提交</li></ol><p class="ex">它的改动可能已经写回了磁盘。</p></div>
+        <div class="qq" data-in="20"><p>主线的小故事里，恢复以后 k1 是多少？</p><p class="ex">T2 没提交，99 被撤销了。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c24-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照“数据库恢复技术”</span><span class="tm">约 60 分钟</span><span class="sum">三种故障；可偷和不强制的四种组合；日志记录和先写日志的两条规矩；408 的恢复步骤和静态检查点；ARIES：日志号、页号、补偿日志、三遍恢复、模糊检查点；逻辑、物理和物理逻辑日志；成组提交；转储和介质故障；SQLite 的两种日志；两道原创题。</span></div>
+    <div class="lyb">
+      <h3>三种故障</h3>
+      <div class="scroll-x">
+      <table class="t tt">
+        <tr><th>故障</th><th>例子</th><th>丢了什么</th><th>怎么恢复</th></tr>
+        <tr><td>事务故障</td><td>余额不够、违反约束、被死锁检测选中</td><td>只是这一个事务做不下去</td><td>沿着它的日志往回撤销，系统照常运行</td></tr>
+        <tr><td>系统故障</td><td>断电、操作系统崩溃、数据库进程被杀</td><td>内存里的一切</td><td>重启时读日志：已提交的重做，没提交的撤销</td></tr>
+        <tr><td>介质故障</td><td>硬盘坏了</td><td>磁盘上的数据</td><td>装上最近的备份，再用备份以后的日志重做已提交的事务</td></tr>
+      </table>
+      </div>
+
+      <h3>可偷、不强制</h3>
+      <p>缓冲池怎样写页，决定恢复要做什么。<b>可偷</b>（steal）：没提交的脏页可以被写回磁盘（给别的页腾地方）。<b>强制</b>（force）：提交时必须把它改过的页全写回磁盘。</p>
+      <div class="scroll-x">
+      <table class="t tt">
+        <tr><th></th><th>强制</th><th>不强制</th></tr>
+        <tr><th>不可偷</th><td>不用撤销，也不用重做（但缓冲池常被占满、提交很慢）</td><td>不用撤销，要重做</td></tr>
+        <tr><th>可偷</th><td>要撤销，不用重做</td><td><b>要撤销，也要重做</b>（最快，几乎所有数据库都这样）</td></tr>
+      </table>
+      </div>
+      <p>撤销需要日志里记<b>旧值</b>，重做需要记<b>新值</b>，所以一条更新日志写成 &lt;T, X, 旧值, 新值&gt;。另有 &lt;T start&gt;、&lt;T commit&gt;、&lt;T abort&gt;。先写日志（WAL）的两条规矩：可偷时，页写回以前，它的旧值日志要先落盘（才能撤销）；不强制时，提交以前，事务的全部日志要先落盘（才能重做）。</p>
+
+      <h3>408 的恢复步骤</h3>
+      <p>系统故障的恢复：（1）从日志尾往前扫，有 commit 的事务放进<b>重做表</b>，只有 start 没有 commit（或 abort）的放进<b>撤销表</b>；（2）从后往前，把撤销表里事务的每个更新改回旧值；（3）从前往后，把重做表里事务的每个更新写成新值。先撤销后重做，是因为同一个数据项可能先被已提交的事务改、又被没提交的事务改，最后要停在已提交的值上。</p>
+      <p>带<b>检查点</b>时（教材里常讲的静态检查点：暂停新事务、把缓冲区全写回、写一条 &lt;CKPT 还在跑的事务&gt;）：检查点以前就提交了的事务不用管，它们的改动已经在磁盘上；检查点以后提交的进重做表；到故障时还没提交的进撤销表。重做从检查点开始，撤销则要一直往前找到这些事务的 start。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>日志如下，最后一行之后发生系统故障。A、B、C、D 初值见日志旧值。（1）哪些事务要重做、哪些要撤销、哪些不用管？（2）写出恢复的操作顺序和 A、B、C、D 的最终值。</p>
+<pre class="out">&lt;T1 start&gt;  &lt;T1, A, 10, 20&gt;  &lt;T2 start&gt;  &lt;T1 commit&gt;  &lt;T2, B, 5, 8&gt;
+&lt;T3 start&gt;  &lt;CKPT (T2, T3)&gt;  &lt;T3, C, 1, 2&gt;  &lt;T4 start&gt;  &lt;T3 commit&gt;
+&lt;T4, A, 20, 30&gt;  &lt;T5 start&gt;  &lt;T5, D, 7, 9&gt;  &lt;T5 commit&gt;</pre>
+        <details><summary>看解答</summary><div>
+          <p>（1）T1 在检查点以前提交，不用管；T3、T5 在检查点以后提交，重做；T2、T4 没提交，撤销。</p>
+          <p>（2）先从后往前撤销：&lt;T4, A&gt; 改回 20，&lt;T2, B&gt; 改回 5（这一条在检查点以前，所以撤销要往前读过检查点）。再从检查点往后重做：C = 2，D = 9。最终 A = 20、B = 5、C = 2、D = 9。注意 A 停在 T1 提交的 20，不是初值 10。</p>
+        </div></details>
+      </div>
+
+      <h3>ARIES：真正的数据库怎样恢复</h3>
+      <p>IBM 的 Mohan 等人 1992 年发表的 ARIES 是今天大多数数据库恢复的蓝本。几个零件：</p>
+      <ul class="plain">
+        <li><b>日志号</b>（LSN）：每条日志一个递增的号。每条日志还记着同一个事务的上一条（prevLSN），串成一条链。</li>
+        <li><b>页号</b>（pageLSN）：每一页记着最后一次改它的那条日志的号。重做时比一比：页上的号已经不小于日志号，说明这一改动已经在页上了，跳过。这让重做可以放心地重复做。</li>
+        <li><b>补偿日志</b>（CLR）：撤销一条更新时，也写一条日志，记着“我把它改回了什么”，以及下一条该撤销的是谁（undoNext）。撤销到一半又断电，下次恢复时看到补偿日志，就不会重复撤销。</li>
+        <li><b>三遍</b>：分析（从检查点读到尾，算出哪些事务没结束、哪些页可能是脏的）；重做（<b>重现历史</b>：把所有改动，连输家的也算上，都照日志再做一遍，让数据库回到断电那一刻的样子）；撤销（从后往前把输家的改动撤掉，每撤一条写一条补偿日志）。</li>
+        <li><b>模糊检查点</b>：不暂停系统，只把“正在跑的事务表”和“脏页表”记进日志。</li>
+      </ul>
+      <p>主线第 24 步是这个思路的简化版（没有脏页表，重做从头开始）。主线让它随机断电一千次：两条规矩都守时对 1000 次；恢复到一半再断一次电也对 1000 次；不守“先写日志”错 242 次；只重做不撤销错 901 次。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>沿用第一层的小故事。磁盘上的日志是 1 T1 begin、2 T1 upd k0 20→15、3 T1 upd k5 20→25、4 T1 commit、5 T2 begin、6 T2 upd k1 20→99。磁盘上第 0 页（k0—k4）的页号是 6，第 1 页（k5—k9）的页号是 0。按 ARIES 走一遍：（1）分析之后哪些事务是输家？（2）重做时哪几条要做、哪几条跳过？（3）撤销会写出哪些日志？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）T1 有 commit，是赢家；T2 没有，是输家（最后一条是 6）。T3 的日志没落盘，根本不在日志里：对数据库来说它从没发生过。</p>
+          <p>（2）第 2 条改第 0 页，页号 6 ≥ 2，跳过；第 3 条改第 1 页，页号 0 &lt; 3，重做，k5 = 25；第 6 条改第 0 页，页号 6 ≥ 6，跳过。重做 1 条、跳过 2 条，和主线一样。</p>
+          <p>（3）撤销 T2 的第 6 条：写补偿日志 7「T2 clr k1 ← 20，undoNext = 5」，再看 5 是 begin，写 8「T2 end」。</p>
+        </div></details>
+      </div>
+      <div class="pit"><b>易错</b>“重做只重做已提交的事务”是教材里简化方法的做法；ARIES 重做<b>所有</b>改动（包括输家的），再统一撤销输家。两种都对，但不要在 ARIES 的题里只重做赢家。</div>
+
+      <h3>日志记什么</h3>
+      <p><b>物理日志</b>记字节：“第 37 页第 120 字节起从 … 改成 …”；<b>逻辑日志</b>记操作：“往 games 插了一行 (7, 1, 90)”，短，但重做时要保证重新执行的结果一样；<b>物理逻辑日志</b>折中：“第 37 页里插一行 …”，页内用逻辑、页之间用物理，ARIES 和多数数据库这样做。</p>
+      <p>每次提交都等一次磁盘刷写（fsync）很慢，于是有<b>成组提交</b>：几个同时提交的事务攒在一起，刷一次日志一起返回。</p>
+
+      <h3>备份和介质故障</h3>
+      <p>硬盘整个坏了，日志也救不了磁盘上的数据。要定期<b>转储</b>（备份）：静态转储在没有事务时做，简单但要停；动态转储边运行边做，得到的副本可能不一致，所以要同时保存转储期间的日志；海量转储每次全量，增量转储只存变化的部分。恢复时装上备份，再用之后的日志重做。日志本身也要放在另一块盘上，或者多存几份（下一章）。</p>
+
+      <div class="try">
+        <div class="th"><b>在 Mac 上：让 SQLite 断一次电</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+          <p>在一个新文件夹里，用 IDLE 新建 <code>crash.py</code>：</p>
+<pre class="code">import sqlite3, os
+con = sqlite3.connect('j.db', isolation_level=None)
+print(con.execute('PRAGMA journal_mode=WAL').fetchone()[0], flush=True)
+con.execute('CREATE TABLE IF NOT EXISTS t(x)')
+con.execute('BEGIN')
+con.executemany('INSERT INTO t VALUES (?)', [(i,) for i in range(1000)])
+con.execute('COMMIT')
+con.execute('BEGIN')
+con.executemany('INSERT INTO t VALUES (?)', [(i,) for i in range(500)])
+print('提交了 1000 行，又插了 500 行没提交，现在拔电源', flush=True)
+os._exit(0)          # 不关连接、不收尾，直接退出，像断电一样</pre>
+          <p>在终端里运行它，再看看文件，然后重新打开数据库数一数：</p>
+<pre class="sh">% python3 crash.py
+% ls -l j.db*
+% sqlite3 j.db "SELECT count(*) FROM t;"</pre>
+<pre class="out">wal
+提交了 1000 行，又插了 500 行没提交，现在拔电源
+-rw-r--r--  1 …   4096 … j.db
+-rw-r--r--  1 …  32768 … j.db-shm
+-rw-r--r--  1 …  28872 … j.db-wal
+1000</pre>
+          <p>主文件 j.db 只有 4096 字节，提交了的 1000 行全在 <code>j.db-wal</code> 里：WAL 模式下，SQLite 把改过的页追加到 WAL 文件（这就是重做日志），以后再“检查点”搬回主文件；没提交的 500 行从来没算数。默认的回滚日志模式正相反：改之前把<b>旧页</b>复制到 <code>j.db-journal</code>（撤销日志），直接改主文件，断电后用它把主文件改回去。具体字节数可能因版本不同。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题 · 原创</div>
+        <p>“提交的时候数据页并没有写到磁盘，那突然断电，怎么保证提交了的数据不丢？没提交的数据又写进了磁盘，怎么办？”</p>
+        <details><summary>答题思路</summary><div>
+          <p>先写日志。提交时只把这个事务的重做日志顺序写到磁盘并 fsync（顺序写快，还能成组提交），数据页留在缓冲池里以后再写（不强制）。断电后重启，从检查点读日志，把已提交但页上还没有的改动重做出来（按页号判断是否已经做过）。缓冲池可能把没提交的脏页写回（可偷），所以日志里也要有旧值，WAL 保证页写回前它的日志已落盘，恢复时用它撤销没提交的事务，撤销也写补偿日志，防止恢复中再次崩溃。可以举 InnoDB：redo log 管重做、undo log 管撤销和多版本，innodb_flush_log_at_trx_commit = 1 时每次提交都刷 redo log。</p>
+        </div></details>
+      </div>
+      <div class="pass" data-id="db-q24b">
+        <div class="qq" data-a="2"><p>可偷、不强制的缓冲策略，恢复时需要？</p><ol><li>只撤销</li><li>只重做</li><li>撤销和重做都要</li></ol><p class="ex">两种问题都会出现。</p></div>
+        <div class="qq" data-a="0"><p>恢复时为什么先撤销、后重做（教材的做法）？</p><ol><li>同一项可能先被已提交的改、又被没提交的改，最后要停在已提交的值上</li><li>撤销比较快</li><li>没有原因</li></ol><p class="ex">见原创题的 A。</p></div>
+        <div class="qq" data-a="1"><p>ARIES 重做时，页号 ≥ 日志号说明什么？</p><ol><li>这条日志坏了</li><li>这一改动已经在页上了，跳过</li><li>要撤销</li></ol><p class="ex">重做可以放心重复做。</p></div>
+        <div class="qq" data-a="2"><p>补偿日志（CLR）的作用是？</p><ol><li>压缩日志</li><li>记录检查点</li><li>记下撤销做了什么，恢复到一半再断电也不会重复撤销</li></ol><p class="ex">还记着下一条该撤销谁。</p></div>
+        <div class="qq" data-a="0"><p>硬盘坏了属于哪种故障，怎么恢复？</p><ol><li>介质故障；装备份再用日志重做</li><li>事务故障；撤销</li><li>系统故障；重启</li></ol><p class="ex">日志要放在别的盘上。</p></div>
+        <div class="qq" data-in="242"><p>主线里不守“先写日志”，随机断电一千次错了几次？</p><p class="ex">两条都守时错 0 次。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c24-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">被骗的数据库</span><span class="tm">约 15 分钟</span><span class="sum">影子分页；ARIES 的来历；磁盘缓存和 fsync 的坑；文件系统的崩溃一致性研究。</span></div>
+    <div class="lyb">
+      <h3>影子分页</h3>
+      <p>System R 早期用过<b>影子分页</b>（Lorie，1977）：改一页时写到新位置，提交时把页表的指针一下子换过去，旧页就是“影子”。不用撤销也不用重做，可是数据在磁盘上越来越散、每次提交要写页表、并发也难做，后来被日志取代。今天的写时复制文件系统（APFS、ZFS）和 LMDB 又用回了类似的思路，见《调度》第二十四章。</p>
+      <h3>ARIES</h3>
+      <p>ARIES（Algorithms for Recovery and Isolation Exploiting Semantics）由 IBM 的 Mohan、Haderle、Lindsay、Pirahesh、Schwarz 发表在 1992 年的 ACM TODS 上，提出“重现历史”、补偿日志、物理逻辑日志、支持细粒度锁和部分回滚。DB2、SQL Server 等都按它的思路实现。先写日志的规则本身更早，Gray 1978 年的《数据库操作系统笔记》里就系统讲过。</p>
+      <h3>它以为写进去了</h3>
+      <p>日志的一切保证都建立在“fsync 返回了，数据就在盘上”之上，可这一步并不总是真的：磁盘有自己的写缓存；macOS 上普通的 fsync 不保证刷掉磁盘缓存，要用 F_FULLFSYNC（SQLite 有 <code>PRAGMA fullfsync</code>，见《调度》第二十四章）。2018 年 PostgreSQL 社区发现，Linux 上 fsync 失败后再调用一次可能“成功”，而那些写失败的页已经被内核丢掉了（俗称 fsyncgate），PostgreSQL 随后改成 fsync 一失败就让数据库崩溃重启、从日志恢复。Pillai 等人在 OSDI 2014 的论文测试了多个文件系统和应用，发现很多程序对“崩溃时文件系统会保留什么”的假设并不成立。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>C. Mohan, D. Haderle, B. Lindsay, H. Pirahesh, P. Schwarz, “ARIES: A Transaction Recovery Method Supporting Fine-Granularity Locking and Partial Rollbacks Using Write-Ahead Logging”, ACM TODS 1992。</li>
+          <li>J. Gray, “Notes on Database Operating Systems”, 1978；R. A. Lorie, “Physical Integrity in a Large Segmented Database”, ACM TODS 1977。</li>
+          <li>T. Haerder, A. Reuter, “Principles of Transaction-Oriented Database Recovery”, ACM Computing Surveys 1983（可偷、强制这两个词的出处）。</li>
+          <li>T. S. Pillai 等, “All File Systems Are Not Created Equal: On the Complexity of Crafting Crash-Consistent Applications”, OSDI 2014。</li>
+          <li>SQLite 文档（Atomic Commit In SQLite、Write-Ahead Logging、PRAGMA fullfsync）；PostgreSQL 文档（Reliability and the Write-Ahead Log）与 2018 年 fsync 相关的邮件列表讨论；MySQL 文档（InnoDB Redo Log）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q24c">
+        <div class="qq" data-a="1"><p>影子分页提交时做什么？</p><ol><li>写一条日志</li><li>把页表指针换到新写的页</li><li>重做所有改动</li></ol><p class="ex">旧页就是影子。</p></div>
+        <div class="qq" data-a="0"><p>ARIES 的“重现历史”指什么？</p><ol><li>重做时连输家的改动也重做，回到断电那一刻</li><li>把日志打印出来</li><li>只重做赢家</li></ol><p class="ex">然后再撤销输家。</p></div>
+        <div class="qq" data-a="2"><p>macOS 上要保证数据真的刷到磁盘，要用？</p><ol><li>普通 write</li><li>sleep 一会儿</li><li>F_FULLFSYNC</li></ol><p class="ex">普通 fsync 不保证刷磁盘缓存。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="24">
+    <div class="mh"><b>主线 · 第 24 步</b><span>日志和恢复</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>先写日志、检查点和三遍恢复</i></p>
+      <p><code>WalDB</code> 照 ARIES 的思路：每条日志有号，每页记着最后改它的日志号；提交只刷日志不写页，没提交的脏页也可能被写回。<code>recover</code> 分三遍：分析出输家，重做（页上的号够新就跳过），撤销并写补偿日志。小故事里重做 1 条、跳过 2 条、撤销 1 条。再随机断电一千次：两条规矩都守时对 1000 次，恢复到一半再断一次电也对 1000 次；不守先写日志错 242 次，只重做不撤销错 901 次。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>给检查点加上脏页表，让重做从“最早的脏页日志号”开始，数一数恢复时少读了多少条日志；给 <code>WalDB</code> 加成组提交：攒 4 个事务的提交才刷一次日志，看刷盘次数和“提交了却丢了”的风险。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>日志 <span class="en" data-say="log">log</span></b>先记下“谁把什么从几改成几”，只往后追加。</div>
+    <div data-l="1"><b>先写日志 <span class="en" data-say="write-ahead logging">write-ahead logging</span></b>页写回磁盘以前，它的日志要先落盘。</div>
+    <div data-l="1"><b>重做 <span class="en" data-say="redo">redo</span></b>照着日志里的新值再做一遍。</div>
+    <div data-l="1"><b>撤销 <span class="en" data-say="undo">undo</span></b>照着日志里的旧值改回去。</div>
+    <div data-l="1"><b>检查点 <span class="en" data-say="checkpoint">checkpoint</span></b>恢复时不用从头读日志的标记。</div>
+    <div data-l="2"><b>可偷 <span class="en" data-say="steal">steal</span></b>没提交的脏页可以写回磁盘。</div>
+    <div data-l="2"><b>强制 <span class="en" data-say="force">force</span></b>提交时必须把改过的页写回磁盘。</div>
+    <div data-l="2"><b>日志号 <span class="en" data-say="log sequence number">LSN</span></b>每条日志递增的编号，页上也记一个。</div>
+    <div data-l="2"><b>补偿日志 <span class="en" data-say="compensation log record">CLR</span></b>撤销时写下的日志。</div>
+    <div data-l="3"><b>影子分页 <span class="en" data-say="shadow paging">shadow paging</span></b>写到新位置，提交时换指针。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>断电时内存全没了；先在日志里记“从几改成几”再动手；提交就是把日志写到磁盘；恢复时已提交的重做、没提交的撤销；检查点让恢复不用从头读。</div>
+    <div><i>第二层带走</i>事务、系统、介质三种故障；可偷要撤销、不强制要重做；教材方法：扫日志分重做表和撤销表，先撤销后重做，检查点前提交的不管；ARIES：日志号和页号判断要不要重做，重现历史，补偿日志让恢复可重入，模糊检查点；成组提交；介质故障靠转储加日志。</div>
+    <div><i>第三层带走</i>影子分页被日志取代又在写时复制文件系统里回来；ARIES 1992；fsync 和磁盘缓存会“骗”人，macOS 用 F_FULLFSYNC，PostgreSQL 在 2018 年改了 fsync 失败的处理。</div>
+  </div>
+</section>

@@ -1,0 +1,224 @@
+<section class="chap" id="c7" data-vol="卷二 · 设计 · 范">
+  <div class="chead">
+    <div class="big">范</div>
+    <div>
+      <div class="no">卷二 · 第七章</div>
+      <h2>函数依赖和范式</h2>
+      <dl><dt>讲什么</dt><dd>一张大表的三种毛病：改漏、放不进、删多了；“定了……就定了”的函数依赖；一样事只记一次；把大表拆对；阿姆斯特朗公理和闭包；求候选键；最小覆盖；1NF、2NF、3NF、BCNF；无损连接和保持依赖；BCNF 分解和 3NF 合成；多值依赖和 4NF；反规范化</dd><dt>装置</dt><dd>大表和三张小表；函数依赖计算器</dd></dl>
+      <div class="crs" data-c="数据库 离散"></div>
+      <div class="lvs"><a data-l="1" href="#c7-1">第一层 · 40 分钟</a><a data-l="2" href="#c7-2">第二层 · 60 分钟</a><a data-l="3" href="#c7-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>为什么不干脆用一张大表，把名字、血量、物品、种类、数量全写在一起？查起来多方便。</span></div>
+    <div class="l"><i class="j">舅</i><span>第零章那个文本存档就是这样一张大表。还记得豆子改名只改了一半吗？今天来找出毛病的根子。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出一张大表会出的三种毛病。</li>
+      <li><span class="lg lg1">一</span>读懂“名字 → 血量”这样的函数依赖，从一张表里找出它们。</li>
+      <li><span class="lg lg1">一</span>按“一样事只记一次”把大表拆成几张小表，并能用连接拼回去。</li>
+      <li><span class="lg lg2">二</span>求属性集的闭包、全部候选键、最小覆盖；判断 1NF 到 BCNF；判断分解是否无损、是否保持依赖；做 BCNF 分解和 3NF 合成。</li>
+      <li><span class="lg lg3">三</span>说出 4NF 和 5NF 管什么，知道什么时候故意不规范化，以及“求全部候选键”为什么难。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c7-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第一、六章第一层</span><span class="tm">约 40 分钟</span></div>
+    <div class="lyb">
+      <h3>大表的三种毛病</h3>
+      <p>把“谁有什么”写成一张大表 save(名字, 血量, 物品, 种类, 数量)，一共 15 行。豆子有三样东西，所以“豆子, 18”写了三遍；木头有三个人有，所以“木头, 材料”也写了三遍。重复写，就会出三种毛病：</p>
+      <ul class="plain">
+        <li><b>改漏了</b>（修改异常）：豆子改名叫“豆豆”，三行都要改；漏改一行，岛上就同时有“豆子”和“豆豆”。</li>
+        <li><b>放不进</b>（插入异常）：新发明了一样东西“铁锭”，还没有人有。可是大表里每一行都得写一个人，铁锭是“材料”这件事没地方写。</li>
+        <li><b>删多了</b>（删除异常）：米粒吃掉了她唯一的面包。删掉“米粒有面包”这一行，“面包是食物”这件事也跟着没了：全岛只有这一行提到面包。</li>
+      </ul>
+      <div class="fig" id="splitFig">
+        <div class="fig-label">装置 · 第七章 · 一</div>
+        <h4>大表和三张小表</h4>
+        <p class="how">左边是一张大表，右边是拆好的三张小表，存的是同样的事。点上面的按钮做三件事，看两边各要改几行、会不会出毛病。</p>
+        <div class="row" data-k="acts"></div>
+        <div class="twocol" data-k="out"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>定了……就定了</h3>
+      <p>毛病的根子在这里：<b>名字定了，血量就定了</b>。不管豆子有几样东西，他的血量都是 18。数据库里把这句话写成</p>
+      <div class="eq">名字 → 血量</div>
+      <p>读作“名字<b>决定</b>血量”，叫<b>函数依赖</b>。大表里还有两条：</p>
+      <ul class="plain">
+        <li>物品 → 种类：物品定了，种类就定了（木头总是材料）。</li>
+        <li>名字, 物品 → 数量：名字和物品都定了，数量才定（只知道是豆子，不知道他有几个；要说“豆子的木头”）。</li>
+      </ul>
+      <p>“名字 → 血量”说的是“谁的血量”，可是大表的每一行说的是“谁有几个什么”。<b>一行里混着说了三件不同的事</b>，其中“谁的血量”被说了好几遍，这就是重复的来源。</p>
+
+      <h3>一样事只记一次</h3>
+      <p>办法是：每条函数依赖说的事，单独放一张表。</p>
+      <ul class="plain">
+        <li>名字 → 血量 → players(名字, 血量)</li>
+        <li>物品 → 种类 → items(物品, 种类)</li>
+        <li>名字, 物品 → 数量 → inv(名字, 物品, 数量)</li>
+      </ul>
+      <p>这正是第一章的三张表（再给人和物品换成编号）。现在豆子的血量只记一次，改名只改一行；铁锭可以先放进 items；米粒吃掉面包，只删 inv 的一行，“面包是食物”还在 items 里。</p>
+      <p>拆开以后还能拼回去吗？能：用第二章的连接，按名字和物品连起来，正好是原来那 15 行，一行不多一行不少。拆的时候要小心：如果拆成 (名字, 血量, 物品) 和 (血量, 种类, 数量)，靠“血量”去连，好几个人血量都是 20，就会配出很多原来没有的行。<b>拆完能原样拼回去，才叫拆对了</b>。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《一块一块》里每样物品都有一个名字 ID，比如 <code>minecraft:oak_log</code>。游戏不会在每个箱子里都写一遍“橡木原木是一种方块、一组 64 个、能当燃料”，而是在一个地方定义好物品，箱子里只记 ID 和数量。这就是“一样事只记一次”。</p>
+      </div>
+      <div class="task" data-id="db-t7a">
+        <div class="th"><b>拆一张借书表</b></div>
+        <div class="tb"><p>班级图书角有一张大表：(学生学号, 学生名字, 书号, 书名, 作者, 借书日期)。一个学生可以借好几本书，一本书可以被不同的人在不同的日子借。（1）写出三条“定了……就定了”；（2）说出这张大表会怎样改漏、放不进、删多了；（3）拆成几张小表，每张有哪几列？</p></div>
+      </div>
+      <div class="pass" data-id="db-q7a">
+        <div class="qq" data-a="1"><p>新物品“铁锭”还没人有，在大表里放不进去，这叫？</p><ol><li>修改异常</li><li>插入异常</li><li>删除异常</li></ol><p class="ex">放不进。</p></div>
+        <div class="qq" data-a="0"><p>“名字 → 血量”的意思是？</p><ol><li>名字定了，血量就定了</li><li>血量定了，名字就定了</li><li>名字比血量重要</li></ol><p class="ex">读作“名字决定血量”。</p></div>
+        <div class="qq" data-a="2"><p>下面哪一条不是大表 save 里的函数依赖？</p><ol><li>物品 → 种类</li><li>名字, 物品 → 数量</li><li>名字 → 数量</li></ol><p class="ex">只知道是谁，不知道是哪样东西的数量。</p></div>
+        <div class="qq" data-a="1"><p>大表的毛病，根子是？</p><ol><li>行太多</li><li>一行里混着说了几件事，其中有的事被重复说</li><li>没有主键</li></ol><p class="ex">一样事只记一次。</p></div>
+        <div class="qq" data-a="0"><p>怎样算“拆对了”？</p><ol><li>用连接能原样拼回去，不多也不少</li><li>拆成的表越多越好</li><li>每张表只有两列</li></ol><p class="ex">叫无损连接。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c7-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照关系数据理论</span><span class="tm">约 60 分钟</span><span class="sum">函数依赖的定义；平凡、完全、部分、传递依赖；阿姆斯特朗公理；闭包算法；按 L/R/LR/N 分类求候选键；最小覆盖三步；1NF、2NF、3NF、BCNF；无损连接的判定（二分法和追踪表）；保持依赖；BCNF 分解；3NF 合成；多值依赖和 4NF；两道综合题。</span></div>
+    <div class="lyb">
+      <h3>定义</h3>
+      <p>设 <i>R</i>(<i>U</i>)，<i>X</i>, <i>Y</i> ⊆ <i>U</i>。如果对 <i>R</i> 的<b>任何一个可能的</b>关系，任意两个元组在 <i>X</i> 上相等就在 <i>Y</i> 上相等，称 <i>X</i> 函数决定 <i>Y</i>，记作 <i>X</i> → <i>Y</i>。</p>
+      <ul class="plain">
+        <li><b>平凡</b>：<i>Y</i> ⊆ <i>X</i>（总是成立）。</li>
+        <li><b>完全依赖</b> <i>X</i> →<sup>F</sup> <i>Y</i>：<i>X</i> 的任何真子集都不能决定 <i>Y</i>；否则是<b>部分依赖</b> →<sup>P</sup>。save 里 (P, I) → H 是部分依赖，因为 P → H。</li>
+        <li><b>传递依赖</b>：<i>X</i> → <i>Y</i>，<i>Y</i> ↛ <i>X</i>，<i>Y</i> → <i>Z</i>，<i>Z</i> ⊄ <i>Y</i>，则 <i>Z</i> 传递依赖于 <i>X</i>。玩家 → 公会，公会 → 会长，所以会长传递依赖于玩家。</li>
+      </ul>
+      <h3>阿姆斯特朗公理和闭包</h3>
+      <p>三条公理：<b>自反</b>（<i>Y</i> ⊆ <i>X</i> 则 <i>X</i> → <i>Y</i>）、<b>增广</b>（<i>X</i> → <i>Y</i> 则 <i>XZ</i> → <i>YZ</i>）、<b>传递</b>（<i>X</i> → <i>Y</i>，<i>Y</i> → <i>Z</i> 则 <i>X</i> → <i>Z</i>）。推出三条规则：合并（<i>X</i> → <i>Y</i>，<i>X</i> → <i>Z</i> 则 <i>X</i> → <i>YZ</i>）、分解（<i>X</i> → <i>YZ</i> 则 <i>X</i> → <i>Y</i>）、伪传递（<i>X</i> → <i>Y</i>，<i>WY</i> → <i>Z</i> 则 <i>WX</i> → <i>Z</i>）。这组公理是<b>正确的</b>（推出来的都成立）也是<b>完备的</b>（成立的都推得出来）。</p>
+      <p>属性集 <i>X</i> 关于 <i>F</i> 的<b>闭包</b> <i>X</i><sup>+</sup>：从 <i>X</i> 出发能决定的全部属性。算法：令结果 = <i>X</i>；反复扫 <i>F</i>，凡是左边被结果包含的依赖，把右边加进结果；一轮没有新属性就停。<i>X</i> → <i>Y</i> 能推出，当且仅当 <i>Y</i> ⊆ <i>X</i><sup>+</sup>。主线第 7 步的 <code>closure</code> 就是这几行。</p>
+      <h3>求候选键</h3>
+      <p>把属性按在 <i>F</i> 里出现的位置分四类：只在左边出现（L 类）、只在右边（R 类）、两边都有（LR 类）、都不出现（N 类）。<b>L 类和 N 类一定在每个候选键里，R 类一定不在</b>。先求 (L ∪ N)<sup>+</sup>，如果已经是全部属性，它就是唯一的候选键；否则依次往里加 LR 类的属性，一个、两个……求闭包，只保留最小的。</p>
+      <div class="exam">
+        <div class="eh">例 · 原创</div>
+        <p><i>R</i>(ABCDE)，<i>F</i> = {A → B, B → C, C → A, BD → E}。求全部候选键，判断范式。</p>
+        <details><summary>看解答</summary><div>
+          <p>D 只在左边：L 类；E 只在右边：R 类；A、B、C 两边都有。D<sup>+</sup> = D，不够。加一个：AD<sup>+</sup> = ABCDE，BD<sup>+</sup> = ABCDE，CD<sup>+</sup> = ABCDE。候选键：AD、BD、CD。主属性 A、B、C、D，非主属性只有 E。E 完全依赖于每个候选键（D<sup>+</sup> 里没有 E，A<sup>+</sup>、B<sup>+</sup>、C<sup>+</sup> 里也没有），所以是 2NF；再按 3NF 的等价定义逐条检查：A → B、B → C、C → A 的右边都是主属性，BD → E 的左边是超码，所以是 <b>3NF</b>；A → B 的左边 A 不是超码，所以<b>不是 BCNF</b>。</p>
+        </div></details>
+      </div>
+      <h3>最小覆盖</h3>
+      <p>和 <i>F</i> 等价、又没有多余东西的依赖集：（1）每条依赖右边只留一个属性；（2）去掉左边多余的属性：对 <i>XA</i> → <i>B</i>，如果 <i>B</i> ∈ <i>X</i><sup>+</sup>（关于 <i>F</i>），A 就多余；（3）去掉多余的依赖：对 <i>X</i> → <i>A</i>，在去掉它的 <i>F</i> 里算 <i>X</i><sup>+</sup>，如果还含 A，这条多余。最小覆盖可以不唯一（顺序不同结果可能不同），这在考试里要注意。</p>
+      <h3>范式</h3>
+      <div class="tbl"><table class="t">
+        <tr><th>范式</th><th>要求</th><th>去掉了什么</th></tr>
+        <tr><td>1NF</td><td>每个分量都是不可再分的原子值</td><td>表里套表、逗号分隔的列表</td></tr>
+        <tr><td>2NF</td><td>1NF，且每个非主属性完全依赖于每个候选键</td><td>非主属性对键的部分依赖</td></tr>
+        <tr><td>3NF</td><td>2NF，且没有非主属性传递依赖于候选键。等价说法：每个非平凡的 <i>X</i> → <i>A</i>，要么 <i>X</i> 是超码，要么 <i>A</i> 是主属性</td><td>非主属性的传递依赖</td></tr>
+        <tr><td>BCNF</td><td>每个非平凡的 <i>X</i> → <i>Y</i>，<i>X</i> 都是超码</td><td>主属性对键的部分和传递依赖</td></tr>
+      </table></div>
+      <p>BCNF ⊂ 3NF ⊂ 2NF ⊂ 1NF。只有一个候选键、且候选键只有一个属性的关系，满足 3NF 就满足 BCNF；只有两个属性的关系一定是 BCNF。</p>
+      <h3>分解好不好</h3>
+      <ul class="plain">
+        <li><b>无损连接</b>：分解后的各个投影自然连接起来正好等于原关系。<b>分成两个</b>时有简单判定：<i>R</i><sub>1</sub> ∩ <i>R</i><sub>2</sub> → <i>R</i><sub>1</sub> − <i>R</i><sub>2</sub> 或 <i>R</i><sub>1</sub> ∩ <i>R</i><sub>2</sub> → <i>R</i><sub>2</sub> − <i>R</i><sub>1</sub> 属于 <i>F</i><sup>+</sup>（公共属性是其中一边的超码）。分成多个时用<b>追踪表</b>（chase）：每个子模式一行，自己有的属性填 a，没有的填 b<sub>行号</sub>；按依赖反复“左边相同就把右边改成一样”（有 a 就改成 a）；出现全 a 的一行就无损。主线 <code>lossless</code> 就是追踪表。</li>
+        <li><b>保持依赖</b>：各子模式上的依赖（<i>F</i><sup>+</sup> 在子模式上的投影）合起来和 <i>F</i> 等价。检查 <i>X</i> → <i>Y</i> 是否保持：令 <i>Z</i> = <i>X</i>，反复对每个子模式 <i>R</i><sub><i>i</i></sub> 做 <i>Z</i> := <i>Z</i> ∪ ((<i>Z</i> ∩ <i>R</i><sub><i>i</i></sub>)<sup>+</sup> ∩ <i>R</i><sub><i>i</i></sub>)，最后看 <i>Y</i> ⊆ <i>Z</i>。</li>
+      </ul>
+      <h3>两个算法</h3>
+      <ul class="plain">
+        <li><b>BCNF 分解</b>：找一条违反 BCNF 的 <i>X</i> → <i>Y</i>，把 <i>R</i> 拆成 <i>X</i><sup>+</sup> 和 <i>R</i> − (<i>X</i><sup>+</sup> − <i>X</i>)，对两部分递归。每一刀都满足二分法判定，所以<b>一定无损</b>；但<b>不一定保持依赖</b>。</li>
+        <li><b>3NF 合成</b>：求最小覆盖；左边相同的依赖合成一组，每组一个子模式；如果没有一个子模式包含候选键，再加一个只含候选键的子模式；去掉被别人包含的子模式。结果<b>既无损又保持依赖</b>。</li>
+      </ul>
+      <p>主线第 7 步的“上课表”是经典的反例：<i>R</i>(S, T, C)，T → C，SC → T。候选键 SC 和 ST，所有属性都是主属性，所以是 3NF；T → C 的 T 不是超码，所以不是 BCNF。BCNF 分解成 (TC) 和 (ST)，无损，但 SC → T 丢了：两张表各自都检查不了“一个学生一门课只跟一个老师”。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>方格岛的任务登记表 <i>R</i>(P 玩家, G 公会, L 会长, T 任务, W 奖励, D 开始日期)。规矩：每个玩家只在一个公会，P → G；每个公会一个会长，G → L；每个任务奖励固定，T → W；一个玩家接一个任务有一个开始日期，PT → D。（1）求候选键；（2）R 最高满足第几范式？（3）分解成 3NF，并说明无损、保持依赖；（4）这个分解是 BCNF 吗？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）P、T 只在左边（L 类），L、W、D 只在右边，G 两边都有。(PT)<sup>+</sup> = PTGLWD，候选键唯一：PT。</p>
+          <p>（2）1NF。P → G 是非主属性 G 对键 PT 的部分依赖（T → W 也是），不满足 2NF。</p>
+          <p>（3）<i>F</i> 已经是最小覆盖。按左边分组：(PG)、(GL)、(TW)、(PTD)；(PTD) 含候选键，不用再加。无损：追踪表从 (PTD) 那一行出发，用 P → G 填上 G，用 G → L 填上 L，用 T → W 填上 W，得到全 a 行；保持依赖：每条依赖都完整地在某个子模式里。</p>
+          <p>（4）是：四个子模式里，每条依赖的左边都是所在子模式的键。这道题的数字和主线第 7 步的 <code>bcnf_decompose</code>、<code>synth_3nf</code> 跑出来的一致。</p>
+        </div></details>
+      </div>
+      <h3>多值依赖和 4NF</h3>
+      <p>玩家会几种技能、有几个昵称，两件事毫无关系。如果放进一张表 (玩家, 技能, 昵称)，小格会 3 种技能、有 2 个昵称，就要写 3 × 2 = 6 行，否则就像在说“这个昵称只配这个技能”。这叫<b>多值依赖</b>：玩家 →→ 技能，玩家 →→ 昵称。这张表是 BCNF（所有属性合起来是键，没有非平凡的函数依赖），却仍然重复。<b>4NF</b> 要求每个非平凡的多值依赖左边都是超码，办法是拆成 (玩家, 技能) 和 (玩家, 昵称)。第六章“多值属性单独建表”就自然满足它。</p>
+      <div class="pit">易错：判断 2NF 和 3NF 时，看的是<b>非主属性</b>；判断 BCNF 时看<b>所有</b>依赖。还有：范式说的是“关系模式加上它的依赖集”，同一组属性，依赖不同，范式就不同；只看表头无法判断。</div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“你的表设计会严格满足第三范式吗？”</p>
+        <details><summary>看要点</summary><div><p>一般先设计到 3NF 或 BCNF，保证每件事只记一次、写入时不会出现不一致；然后看查询的需要，有意识地<b>反规范化</b>：比如在订单表里冗余一份下单时的商品名和价格（这其实不是冗余，而是“下单那一刻”的事实，商品以后改价不应影响旧订单）；在帖子表里存点赞数；数据仓库里用宽表和星型模型。每一处冗余都要说清楚由谁、在什么时候保持一致（同一个事务、触发器、异步任务），以及不一致时以谁为准。</p></div></details>
+      </div>
+      <div class="pass" data-id="db-q7b">
+        <div class="qq" data-in="ABC|abc"><p><i>R</i>(ABCD)，<i>F</i> = {A → B, B → C, CD → A}。A<sup>+</sup> 是？（按字母顺序写）</p><p class="ex">A → B，B → C；CD → A 用不上：A<sup>+</sup> = ABC。</p></div>
+        <div class="qq" data-a="1"><p>上一题的候选键有几个？</p><ol><li>1 个</li><li>3 个：AD、BD、CD</li><li>2 个</li></ol><p class="ex">D 是 L 类，加 A、B、C 中任何一个都能推出全部。</p></div>
+        <div class="qq" data-a="0"><p>只有两个属性的关系一定满足？</p><ol><li>BCNF</li><li>只有 2NF</li><li>都不一定</li></ol><p class="ex">非平凡依赖的左边只能是一个属性，而它决定另一个，就是超码。</p></div>
+        <div class="qq" data-a="2"><p>BCNF 分解保证什么？</p><ol><li>无损且保持依赖</li><li>保持依赖</li><li>无损，但不一定保持依赖</li></ol><p class="ex">3NF 合成两者都保证。</p></div>
+        <div class="qq" data-a="1"><p><i>R</i>(ABC) 分解成 (AB) 和 (BC)，什么时候一定无损？</p><ol><li>A → B</li><li>B → A 或 B → C</li><li>A → C</li></ol><p class="ex">公共属性 B 要决定其中一边剩下的属性。</p></div>
+        <div class="qq" data-a="0"><p>(玩家, 技能, 昵称) 里技能和昵称毫无关系，这张表违反的是？</p><ol><li>4NF</li><li>2NF</li><li>1NF</li></ol><p class="ex">多值依赖，左边不是超码。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c7-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">更高的范式、复杂度和工程取舍</span><span class="tm">约 15 分钟</span><span class="sum">范式的来历；连接依赖和 5NF；求全部候选键和判断主属性为什么难；反规范化和数据仓库；范式和第一章的“键由语义决定”。</span></div>
+    <div class="lyb">
+      <h3>来历</h3>
+      <p>科德在 1970 年的论文里提出第一范式，1971 年提出第二、第三范式；1974 年博伊斯和科德给出了更强的 BCNF；费金（Ronald Fagin）在 1977 年定义了多值依赖和 4NF，1979 年提出基于连接依赖的 5NF（投影—连接范式）。阿姆斯特朗（William Armstrong）的公理系统发表于 1974 年。</p>
+      <h3>5NF</h3>
+      <p>有时一张三列的表，拆成任何两张都会出错，拆成三张两两的表才能无损拼回：比如“供应商供应零件”“零件用于项目”“供应商供货给项目”三条规则同时成立时，才有“供应商给项目供应这个零件”。这种只能拆成三份的情况由<b>连接依赖</b>描述，消除它叫 5NF。实际工作中很少遇到，知道它的存在就够了。</p>
+      <h3>为什么难</h3>
+      <p>一个关系可以有指数多个候选键（<i>n</i> 个属性两两互相决定的构造），所以“列出全部候选键”在最坏情况下不可能是多项式时间。更细的结论：判断一个属性是不是主属性是 NP 完全的（Lucchesi 和 Osborn，1978）；判断一个子模式是否满足 BCNF 是 coNP 完全的（Beeri 和 Bernstein，1979）。所以教科书上的方法（主线第 7 步也是）都是试子集，只适合十几个属性以内。好在真实的表，候选键通常一眼就看得出来。</p>
+      <h3>工程里的范式</h3>
+      <p>事务型系统（订单、账户）一般贴近 3NF：写得多，最怕不一致。分析型系统（报表、数据仓库）常用<b>星型模型</b>：中间一张巨大的事实表（每一笔销售），四周是维度表（时间、商品、门店），维度表故意不拆细，减少查询时的连接次数。范式不是越高越好，而是知道自己在用多少冗余换多少速度。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>E. F. Codd, “Further Normalization of the Data Base Relational Model”，1971。</li>
+          <li>R. Fagin, “Multivalued Dependencies and a New Normal Form for Relational Databases”，<i>ACM TODS</i>，1977。</li>
+          <li>C. L. Lucchesi, S. L. Osborn, “Candidate Keys for Relations”，<i>JCSS</i>，1978。</li>
+          <li>W. Kent, “A Simple Guide to Five Normal Forms in Relational Database Theory”，<i>CACM</i>，1983（很短，适合入门）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q7c">
+        <div class="qq" data-a="1"><p>4NF 由谁提出？</p><ol><li>科德</li><li>费金</li><li>陈品山</li></ol><p class="ex">1977 年，多值依赖。</p></div>
+        <div class="qq" data-a="0"><p>判断一个属性是不是主属性，复杂度是？</p><ol><li>NP 完全</li><li>线性时间</li><li>不可判定</li></ol><p class="ex">Lucchesi 和 Osborn，1978。</p></div>
+        <div class="qq" data-a="2"><p>数据仓库常用的星型模型，维度表？</p><ol><li>一定满足 BCNF</li><li>不能有主键</li><li>常常故意不拆细，减少连接</li></ol><p class="ex">用冗余换查询速度。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="fig" id="fdFig">
+    <div class="fig-label">装置 · 第七章 · 二</div>
+    <h4>函数依赖计算器</h4>
+    <p class="how">一个大写字母代表一个属性。填属性和依赖（一行一条，像 <code>AB-&gt;C</code>），点“算一算”：闭包、全部候选键、最小覆盖、最高范式、BCNF 分解和 3NF 合成，以及两种分解是否无损、是否保持依赖。也可以先点一个例子。第一层的读者可以试试第一个例子，看看大表是怎样被拆成三张表的。</p>
+    <div class="row" data-k="ex"></div>
+    <div class="row"><label>属性 <input data-k="R" value="PHIKQ" style="width:10em;font-family:var(--f-mono)"></label><label>求闭包 <input data-k="X" value="P" style="width:6em;font-family:var(--f-mono)"></label></div>
+    <textarea class="sql" data-k="F" spellcheck="false" aria-label="函数依赖" style="min-height:6em">P->H
+I->K
+PI->Q</textarea>
+    <div class="row"><button class="btn pri" data-x="go">算一算</button></div>
+    <div class="scroll-x" data-k="out"></div>
+  </div>
+
+  <div class="main" data-step="7">
+    <div class="mh"><b>主线 · 第 7 步</b><span>范式和分解</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>闭包、候选键、最小覆盖、BCNF 分解、3NF 合成、无损和保持依赖的检查</i></p>
+      <p><code>closure</code> 从几个属性出发按函数依赖一直推；<code>keys_of</code> 找全部候选键；<code>is_bcnf</code>、<code>is_3nf</code> 检查范式；<code>bcnf_decompose</code> 找一个违反的依赖就拆一刀；<code>synth_3nf</code> 用最小覆盖一组一组合成；<code>lossless</code> 用追踪表格检查无损连接，<code>preserves</code> 检查依赖有没有丢。第 0 步的存档拆出来，正好是第 1 步的三张表。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b><code>keys_of</code> 和 <code>project_fds</code> 都是硬试子集，最坏是指数级的。找一个 10 个属性的例子量一量时间；再查一查“判断一个属性集是不是 BCNF”和“求全部候选键”为什么在理论上就很难（候选键的个数本身可以是指数级）。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>异常 <span class="en" data-say="anomaly">anomaly</span></b>重复存数据带来的毛病：改漏、放不进、删多了。</div>
+    <div data-l="1"><b>函数依赖 <span class="en" data-say="functional dependency">functional dependency</span></b>X 定了，Y 就定了：X → Y。</div>
+    <div data-l="1"><b>分解 <span class="en" data-say="decomposition">decomposition</span></b>把一张大表拆成几张小表。</div>
+    <div data-l="1"><b>规范化 <span class="en" data-say="normalization">normalization</span></b>按“一样事只记一次”把表拆对。</div>
+    <div data-l="2"><b>闭包 <span class="en" data-say="closure">closure</span></b>从几个属性出发能决定的全部属性。</div>
+    <div data-l="2"><b>无损连接 <span class="en" data-say="lossless join">lossless join</span></b>拆开以后连接能原样拼回去。</div>
+    <div data-l="2"><b>最小覆盖 <span class="en" data-say="minimal cover">minimal cover</span></b>和原来等价、没有多余东西的依赖集。</div>
+    <div data-l="3"><b>反规范化 <span class="en" data-say="denormalization">denormalization</span></b>为了查询快，故意保留冗余。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>重复会带来改漏、放不进、删多了；“定了就定了”的事单独一张表；拆完要能原样拼回去。</div>
+    <div><i>第二层带走</i>闭包算一切；L 类必在键里，R 类必不在；2NF 去部分依赖，3NF 去传递依赖，BCNF 要左边都是超码；BCNF 分解无损，3NF 合成还保持依赖。</div>
+    <div><i>第三层带走</i>4NF 管多值依赖，5NF 管连接依赖；求全部候选键是难问题；工程里按读写比例决定规范化多深。</div>
+  </div>
+</section>

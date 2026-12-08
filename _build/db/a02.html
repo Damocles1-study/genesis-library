@@ -1,0 +1,206 @@
+<section class="chap" id="c1" data-vol="卷一 · 关系 · 键">
+  <div class="vol-h">
+    <div class="k">卷一 · 关系</div>
+    <h2>一切都是表</h2>
+    <p>关系模型只有一样东西：表。人是一张表，物品是一张表，“谁有什么”也是一张表。这一卷先把表本身弄清楚：每一行怎样认出来，表和表怎样连起来（第一章）；再学几种“表进、表出”的运算（第二章）；然后用 SQL 来问（第三、四章）。</p>
+  </div>
+  <div class="chead">
+    <div class="big">键</div>
+    <div>
+      <div class="no">卷一 · 第一章</div>
+      <h2>关系模型</h2>
+      <dl><dt>讲什么</dt><dd>表、行、列和类型；怎样认出每一行：主键；表和表怎样连起来：外键；什么都不知道的 NULL；域、笛卡儿积和关系；超码、候选码、主码；三类完整性；SQLite 的外键开关</dd><dt>装置</dt><dd>认出每一行；坏数据门卫</dd></dl>
+      <div class="crs" data-c="数据库 离散"></div>
+      <div class="lvs"><a data-l="1" href="#c1-1">第一层 · 30 分钟</a><a data-l="2" href="#c1-2">第二层 · 40 分钟</a><a data-l="3" href="#c1-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>要是岛上来了第二个叫“小格”的人，背包表里写的“小格”算谁的？</span></div>
+    <div class="l"><i class="j">舅</i><span>所以要给每个人一个不会重复的编号。这个编号，叫“键”。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出一张表的列为什么要有类型。</li>
+      <li><span class="lg lg1">一</span>找出能认出每一行的列（主键），说出为什么名字不适合当主键。</li>
+      <li><span class="lg lg1">一</span>说出外键是什么：一张表里写着另一张表的编号。</li>
+      <li><span class="lg lg2">二</span>用域和笛卡儿积定义关系；区分超码、候选码、主码、主属性和非主属性；判断一次插入或删除违反了哪一类完整性。</li>
+      <li><span class="lg lg3">三</span>说出 NULL 带来的争议、自然键和代理键的取舍，以及 SQL 的表为什么不完全是“关系”。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c1-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第零章第一层</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>一张表</h3>
+      <p>players 表长这样：</p>
+      <div id="c1players"></div>
+      <p>最上面一行是<b>列名</b>：id（编号）、name（名字）、hp（血量）、joined（哪天来的）。下面每一行是一个人。</p>
+      <p>每一列只能放一种东西。hp 这一列只能放<b>整数</b>，name 这一列放<b>文字</b>。这叫列的<b>类型</b>。有了类型，就不会有人在血量那一格写上“很多”。</p>
+
+      <h3>怎样认出每一行</h3>
+      <p>假如岛上又来了一个也叫“小格”的人，那么“小格的背包”就说不清是哪个小格的了。名字会重复，所以不适合用来认人。</p>
+      <p>办法是给每个人发一个<b>编号</b>，编号永远不重复，也不会空着不写，就像学校里的学号。这种能认出每一行的列，叫<b>主键</b>。players 表的主键是 id。</p>
+      <p>有的表要用两列合起来才能认出一行。背包表 inv 里，“小格有木头”是一行，“小格有木棍”是另一行；只看 player 列会重复，只看 item 列也会重复，可是“谁 + 什么”合起来就不会重复了。所以 inv 的主键是 (player, item) 两列。</p>
+      <div class="fig" id="keyFig">
+        <div class="fig-label">装置 · 第一章 · 一</div>
+        <h4>认出每一行</h4>
+        <p class="how">先选一张表，再勾几列。如果有两行在这几列上一模一样，它们会变红：这几列认不出每一行。找出最少要勾哪几列。</p>
+        <div class="row" data-k="tabs"></div>
+        <div class="row" data-k="cols"></div>
+        <div class="scroll-x" data-k="tbl"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>表和表怎样连起来</h3>
+      <p>背包表里不写“小格”两个字，只写他的编号 1：</p>
+      <div id="c1inv"></div>
+      <p>想知道 1 号是谁，就拿着 1 去 players 表里找。这种“写着另一张表的主键”的列，叫<b>外键</b>。inv 的 player 列是外键，指向 players 的 id；item 列也是外键，指向 items 的 id。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《链与树》第三章的“寻宝纸条”：每张纸条上写着下一张纸条在哪儿。外键就像一张纸条，上面写着“去 players 表找 1 号”。不同的是，链表的纸条写的是内存地址，外键写的是编号；编号不会因为数据挪了地方就失效。</p>
+      </div>
+      <p>外键有一条规矩：<b>纸条上写的编号，必须真的有这个人</b>。背包表里不能写“9 号有 5 块木头”，因为岛上根本没有 9 号。</p>
+
+      <h3>不知道就写 NULL</h3>
+      <p>有时候一格里的东西我们不知道，比如新来的人还没说他哪天来的。这时候那一格写 <b>NULL</b>，意思是“这里没有值、不知道”。NULL 不是 0，也不是空的文字；它就是“不知道”。第四章会看到，“不知道”参与比较时有点奇怪。</p>
+      <div class="fig" id="guardFig">
+        <div class="fig-label">装置 · 第一章 · 二</div>
+        <h4>坏数据门卫</h4>
+        <p class="how">数据库门口站着一个门卫。点一行，试着把它放进表里，看门卫让不让进、为什么。</p>
+        <div class="row" data-k="tries" style="flex-direction:column;align-items:stretch"></div>
+        <div class="say"></div>
+        <div class="dbts scroll-x" data-k="tbl"></div>
+      </div>
+      <div class="task" data-id="db-t1a">
+        <div class="th"><b>给教室设计一张表</b></div>
+        <div class="tb"><p>在纸上给你们班画一张“同学表”：想好有哪几列、每一列是什么类型、哪一列当主键。再画一张“借书表”（谁借了哪本书），它的主键是哪几列？哪几列是外键？如果一个人可以借同一本书很多次，主键要怎样改？</p></div>
+      </div>
+      <div class="pass" data-id="db-q1a">
+        <div class="qq" data-a="2"><p>为什么名字不适合当 players 表的主键？</p><ol><li>名字太长</li><li>名字是文字</li><li>名字可能重复</li></ol><p class="ex">主键要能认出每一行，永远不重复。</p></div>
+        <div class="qq" data-a="1"><p>背包表 inv 的主键是？</p><ol><li>player</li><li>player 和 item 两列合起来</li><li>qty</li></ol><p class="ex">一个人有好几样东西，一样东西好几个人有。</p></div>
+        <div class="qq" data-a="0"><p>inv 表里写 player = 9，可是岛上没有 9 号，违反了什么规矩？</p><ol><li>外键必须指向真的存在的行</li><li>主键不能重复</li><li>类型不对</li></ol><p class="ex">纸条上写的编号必须真的有这个人。</p></div>
+        <div class="qq" data-a="1"><p>NULL 的意思是？</p><ol><li>0</li><li>没有值、不知道</li><li>空格</li></ol><p class="ex">NULL 不是 0 也不是空字符串。</p></div>
+        <div class="qq" data-in="类型|数据类型"><p>hp 这一列只能放整数，name 这一列只能放文字，这叫列的什么？（两个字）</p><p class="ex">类型。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c1-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照关系数据库的基本概念</span><span class="tm">约 40 分钟</span><span class="sum">域、笛卡儿积、关系；元组、属性、度和基数；关系的六条性质；超码、候选码、主码、主属性、全码、外码；实体完整性、参照完整性、用户定义完整性；SQLite 的外键要手动打开。</span></div>
+    <div class="lyb">
+      <h3>域、笛卡儿积、关系</h3>
+      <p><b>域</b>是一组同类型的值，比如“0 到 20 的整数”“所有名字”。给定域 <i>D</i><sub>1</sub>, …, <i>D</i><sub><i>n</i></sub>，它们的<b>笛卡儿积</b>是所有可能的组合：</p>
+      <div class="eq"><i>D</i><sub>1</sub> × <i>D</i><sub>2</sub> × … × <i>D</i><sub><i>n</i></sub> = { (<i>d</i><sub>1</sub>, <i>d</i><sub>2</sub>, …, <i>d</i><sub><i>n</i></sub>) | <i>d</i><sub><i>i</i></sub> ∈ <i>D</i><sub><i>i</i></sub> }</div>
+      <p>每个组合叫一个<b>元组</b>，元组里的每个值叫一个<b>分量</b>。如果每个 <i>D</i><sub><i>i</i></sub> 有 <i>m</i><sub><i>i</i></sub> 个值，笛卡儿积就有 <i>m</i><sub>1</sub><i>m</i><sub>2</sub>…<i>m</i><sub><i>n</i></sub> 个元组（叫它的<b>基数</b>）。<b>关系</b>就是笛卡儿积的一个有意义的<b>子集</b>：所有可能的“(谁, 什么, 几个)”里，真的成立的那些。这和《算筹》<a href="../math/#c5">第五章</a>里“关系是有序对的集合”是同一个意思，只是从两个位置推广到了 <i>n</i> 个位置，<i>n</i> 叫关系的<b>度</b>（或目）。</p>
+      <p>表的每一列叫一个<b>属性</b>。<b>关系模式</b>是对关系的描述，记作 <i>R</i>(<i>A</i><sub>1</sub>, <i>A</i><sub>2</sub>, …, <i>A</i><sub><i>n</i></sub>)，比如 players(id, name, hp, joined)；关系模式是稳定的，关系（表里的数据）是随时在变的。</p>
+      <p>按定义，关系有这些性质：每一列的值来自同一个域；不同的列可以来自同一个域，但要起不同的名字；列的顺序无所谓；行的顺序无所谓；没有两行完全一样；每个分量都是不可再分的值（这一条叫第一范式，第七章）。</p>
+
+      <h3>码</h3>
+      <ul class="plain">
+        <li><b>超码</b>：能唯一确定一个元组的属性集。players 里 {id}、{id, name}、{id, hp} 都是超码。</li>
+        <li><b>候选码</b>：最小的超码，去掉任何一个属性就不再是超码。</li>
+        <li><b>主码</b>（主键）：从候选码里挑一个当代表。</li>
+        <li><b>主属性</b>：出现在某个候选码里的属性；其余是<b>非主属性</b>。所有属性合起来才是候选码时，叫<b>全码</b>。</li>
+        <li><b>外码</b>（外键）：关系 <i>R</i> 里的属性组 <i>F</i>，和关系 <i>S</i> 的主码 <i>K</i> 对应。<i>R</i> 叫参照关系，<i>S</i> 叫被参照关系；两者可以是同一个关系（比如“员工的上级也是员工”）。</li>
+      </ul>
+      <div class="pit">易错：候选码是由<b>语义</b>（现实世界的规矩）决定的，不能只看当前的数据。主线第 1 步里，games 表的 score 在 12 局数据里碰巧没有重复，程序就说它“能当键”，可是谁也不能保证以后不会有两局同分。</div>
+
+      <h3>三类完整性</h3>
+      <ul class="plain">
+        <li><b>实体完整性</b>：主属性不能取空值。主键是认出一行的“身份证”，不能“不知道”。</li>
+        <li><b>参照完整性</b>：外码的每个值，要么是空值，要么等于被参照关系里某个元组的主码值。</li>
+        <li><b>用户定义完整性</b>：针对具体应用的规矩，比如 0 ≤ hp ≤ 20、qty &gt; 0、名字不重复。</li>
+      </ul>
+      <p>前两类叫关系的两个“不变性”，DBMS 自动支持；第三类要在建表时写出来（第五章）。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>关系模式：玩家(编号, 名字, 队伍号)，队伍(队伍号, 队名, 队长编号)。玩家的队伍号参照队伍，队伍的队长编号参照玩家。（1）各自的主码和外码是什么？（2）往玩家里插入 (6, '小满', NULL)，合法吗？（3）删除一个还有队员的队伍，会违反什么？DBMS 可以怎样处理？（4）两个外码互相参照，第一行数据怎样插得进去？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）玩家：主码编号，外码队伍号 → 队伍。队伍：主码队伍号，外码队长编号 → 玩家。（2）合法：外码可以为空（还没入队），只要编号不空。（3）违反参照完整性：队员的队伍号会指向不存在的队伍。可以拒绝删除（RESTRICT），可以级联删掉队员（CASCADE），也可以把队员的队伍号设为空（SET NULL），第五章细讲。（4）先插一个队长编号为空的队伍，再插玩家，再把队长编号改上；或者把约束设成“事务结束时才检查”（SQL 标准里的 DEFERRABLE）。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：SQLite 的外键默认是关着的</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% cd ~/ku &amp;&amp; sqlite3 fk.db</pre>
+<pre class="code">CREATE TABLE players (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE inv (player INTEGER REFERENCES players(id), item INTEGER, qty INTEGER, PRIMARY KEY (player, item));
+INSERT INTO players VALUES (1, '小格');
+INSERT INTO inv VALUES (9, 1, 5);      -- 居然成功了！
+PRAGMA foreign_keys = ON;
+INSERT INTO inv VALUES (8, 1, 5);      -- 这次报错：FOREIGN KEY constraint failed
+.quit</pre>
+          <p>为了兼容很多年前写的老程序，SQLite 默认不检查外键，每次连接都要执行 <code>PRAGMA foreign_keys = ON</code>。MySQL 的 InnoDB 和 PostgreSQL 默认就检查。这种“默认值”是面试和真实项目里很容易踩的坑。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“主键用自增整数好，还是用 UUID 好？”</p>
+        <details><summary>看要点</summary><div><p>自增整数：短（4 或 8 字节），按插入顺序递增，在 B+ 树聚簇索引里总是插在最右边，页分裂少、缓存友好（第十一章）；缺点是会暴露数量和顺序，多台机器各自生成时会撞号。UUID：可以在任何地方生成而不重复，适合分布式和离线；缺点是 16 字节、完全随机的 UUID 插入时会到处分裂页。折中：按时间排序的 ID（如 UUIDv7、雪花算法）。再说明自然键（学号、手机号）和代理键（无意义的编号）的取舍：自然键会变，代理键不会。</p></div></details>
+      </div>
+      <div class="pass" data-id="db-q1b">
+        <div class="qq" data-in="24"><p>三个域分别有 2、3、4 个值，它们的笛卡儿积有几个元组？</p><p class="ex">2 × 3 × 4 = 24。</p></div>
+        <div class="qq" data-a="1"><p>inv(player, item, qty) 的主码是 (player, item)，下面哪个是非主属性？</p><ol><li>player</li><li>qty</li><li>item</li></ol><p class="ex">只有 qty 不在任何候选码里。</p></div>
+        <div class="qq" data-a="2"><p>外码取空值违反参照完整性吗？</p><ol><li>一定违反</li><li>只有在被参照关系为空时违反</li><li>不违反（除非这个外码同时是主属性）</li></ol><p class="ex">外码可以为空；但如果它也是主属性，实体完整性不允许它为空。</p></div>
+        <div class="qq" data-a="0"><p>“关系里行的顺序无所谓”，所以下面哪句对？</p><ol><li>两张行顺序不同、内容相同的表是同一个关系</li><li>每张表都按主键排好序</li><li>SELECT 的结果总是按插入顺序</li></ol><p class="ex">要顺序就得写 ORDER BY（第三章）。</p></div>
+        <div class="qq" data-a="1"><p>所有属性合起来才是候选码，叫？</p><ol><li>超码</li><li>全码</li><li>外码</li></ol><p class="ex">比如“谁 选了 哪门课 跟哪个老师”。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c1-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">NULL 的争议、键的取舍</span><span class="tm">约 15 分钟</span><span class="sum">科德的十二条规则；NULL 该不该有、有几种；SQL 的表是“包”不是集合；SQLite 的 rowid；自然键和代理键。</span></div>
+    <div class="lyb">
+      <h3>十二条规则</h3>
+      <p>八十年代，很多产品都自称“关系数据库”。科德在 1985 年写了一组规则（编号 0 到 12，常被叫作“十二条规则”）来检验：所有信息都用表里的值表示；每个值都能用“表名 + 主键 + 列名”找到；空值要被系统地处理；数据库的结构本身也存在表里（系统目录，第十章）……几乎没有产品能全部满足，但它说清了“关系”的本意。</p>
+      <h3>NULL：一个值，三种意思</h3>
+      <p>NULL 可能表示“不知道”（米粒的生日没登记）、“不适用”（一把镐没有“保质期”），也可能只是“还没填”。科德后来提议用两种不同的空值区分前两种意思；也有学者（比如 C. J. Date）主张干脆不要空值，把可能缺的信息拆到另一张表里。SQL 选择了一种 NULL 加三值逻辑，这是无数 bug 的源头，第四章会碰到几个。</p>
+      <h3>SQL 的表不完全是关系</h3>
+      <p>按定义，关系是集合：没有重复的行，列没有顺序。可是 SQL 的表允许两行完全一样（如果没有主键），<code>SELECT kind FROM items</code> 也会出现重复的“材料”；列也有顺序（<code>SELECT *</code> 按建表的顺序出列）。为什么？去重要排序或散列，代价大；很多时候重复的行本身就有意义（比如统计次数）。所以 SQL 的表是<b>包</b>（多重集），第三章会细说。</p>
+      <h3>rowid 和代理键</h3>
+      <p>SQLite 的每张普通表都有一个隐藏的 64 位整数列 <code>rowid</code>，表本身就是一棵按 rowid 排序的 B 树；如果你声明 <code>id INTEGER PRIMARY KEY</code>，这一列就成了 rowid 的别名。这就是“代理键”：一个没有业务意义、只为认出行而存在的编号。它不会变，最适合拿来被别人引用；而真正的业务规矩（名字不重复）用 UNIQUE 约束去保证。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>E. F. Codd, “Is Your DBMS Really Relational?” 和 “Does Your DBMS Run By the Rules?”，Computerworld，1985。</li>
+          <li>C. J. Date, <i>SQL and Relational Theory</i>（专门讲 SQL 偏离关系理论的地方）。</li>
+          <li>SQLite 文档：“Rowid Tables”“Foreign Key Support”。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q1c">
+        <div class="qq" data-a="1"><p>SQL 的表允许两行完全一样，所以它在数学上是？</p><ol><li>集合</li><li>包（多重集）</li><li>序列</li></ol><p class="ex">集合没有重复元素，包可以有。</p></div>
+        <div class="qq" data-a="0"><p>在 SQLite 里声明 <code>id INTEGER PRIMARY KEY</code>，这一列会？</p><ol><li>成为隐藏的 rowid 的别名</li><li>自动变成 UUID</li><li>被忽略</li></ol><p class="ex">表本身就是按它排序的 B 树。</p></div>
+        <div class="qq" data-a="2"><p>主张“不要 NULL，把可能缺失的信息拆到另一张表”的理由是？</p><ol><li>NULL 太占空间</li><li>NULL 不能建索引</li><li>NULL 带来三值逻辑，意思含糊，容易写出错的查询</li></ol><p class="ex">第四章会看到 NOT IN 遇到 NULL 的怪事。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="1">
+    <div class="mh"><b>主线 · 第 1 步</b><span>表和键</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>Table：列有类型，主键不能重复也不能是 NULL；在一批数据里找候选键</i></p>
+      <p><code>Table</code> 记住每一列的名字和类型（INT、TEXT、REAL），<code>insert</code> 时检查：列数对不对、类型对不对、主键是不是 NULL、是不是和已有的行重复。<code>island_tables</code> 建好方格岛的六张表，地图拆成 160 行的 <code>tiles</code>。最后 <code>candidate_keys</code> 在数据里找“最小的、能认出每一行的几列”，会找出一些“碰巧”的键，比如 games 的 score。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 ku.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>给 <code>Table</code> 加一个 <code>unique</code> 参数（不重复但可以是 NULL 的列），写几条 <code>assert</code> 测试四种坏数据；再分析 <code>candidate_keys</code> 最坏要试多少种列的组合（<i>n</i> 列是 2<sup><i>n</i></sup> − 1）。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>类型 <span class="en" data-say="type">type</span></b>一列能放什么样的值：整数、文字……</div>
+    <div data-l="1"><b>主键 <span class="en" data-say="primary key">primary key</span></b>能认出每一行、不重复也不空的列。</div>
+    <div data-l="1"><b>外键 <span class="en" data-say="foreign key">foreign key</span></b>写着另一张表主键的列。</div>
+    <div data-l="1"><b>空值 <span class="en" data-say="null">NULL</span></b>没有值、不知道。</div>
+    <div data-l="2"><b>元组 <span class="en" data-say="tuple">tuple</span></b>关系里的一行。</div>
+    <div data-l="2"><b>候选码 <span class="en" data-say="candidate key">candidate key</span></b>最小的、能唯一确定一行的属性集。</div>
+    <div data-l="2"><b>参照完整性 <span class="en" data-say="referential integrity">referential integrity</span></b>外码要么空，要么指向真的存在的主码值。</div>
+    <div data-l="3"><b>代理键 <span class="en" data-say="surrogate key">surrogate key</span></b>没有业务意义、只用来认出行的编号。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>每列有类型；主键认出每一行；外键是写着别人编号的纸条，纸条上的人必须存在。</div>
+    <div><i>第二层带走</i>关系是笛卡儿积的子集；超码 ⊇ 候选码，主码是挑出来的一个；实体完整性管主键，参照完整性管外键。</div>
+    <div><i>第三层带走</i>键由语义决定，不能看数据猜；SQL 的表是包，NULL 是一个有争议的设计。</div>
+  </div>
+</section>

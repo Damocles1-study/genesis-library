@@ -1,0 +1,772 @@
+# 第 3 步（共 7 步）的完整代码：包含第 0—3 步
+# 岛库：给方格岛造一个数据库。一章一步，只用 Python 自带的东西（3.9 起都能跑）。
+# 第 0 步：先用最笨的办法存档——一个文本文件，一行一条——看看会出什么事。
+import os, sys, re, random, itertools, functools, math, time
+import unicodedata
+
+random.seed(2026)
+DATA = 'ku_data'                       # 运行时生成的文件都放在这个文件夹里
+os.makedirs(DATA, exist_ok=True)
+
+# 方格岛的地图（和《链与树》《翻译》是同一张）
+ISLAND = [
+    '~~~~~~~~~~~~~~~~',
+    '~~....TT..::~~~~',
+    '~...T.....:::~~~',
+    '~..##..@...::~~~',
+    '~..###......~~~~',
+    '~~..~~~.....T.~~',
+    '~~..~~~..T....~~',
+    '~~~.......##..~~',
+    '~~~~~::....~~~~~',
+    '~~~~~~~~~~~~~~~~',
+]
+
+# 岛上的人和东西（全是虚构的）
+PLAYERS = [  # 编号, 名字, 血量, 来岛上的日子
+    (1, '小格', 20, '2026-01-03'),
+    (2, '豆子', 18, '2026-01-05'),
+    (3, '舅舅', 20, '2026-01-03'),
+    (4, '阿木', 16, '2026-02-11'),
+    (5, '米粒', 20, '2026-02-14'),
+]
+ITEMS = [    # 编号, 名字, 种类, 一组几个
+    (1, '木头', '材料', 64), (2, '石头', '材料', 64), (3, '煤', '材料', 64),
+    (4, '木棍', '材料', 64), (5, '火把', '方块', 64), (6, '木镐', '工具', 1),
+    (7, '石镐', '工具', 1), (8, '苹果', '食物', 64), (9, '面包', '食物', 64),
+    (10, '沙子', '材料', 64),
+]
+INV = [      # 谁, 什么, 几个
+    (1, 1, 12), (1, 4, 6), (1, 6, 1), (1, 8, 3),
+    (2, 1, 30), (2, 2, 9), (2, 3, 4),
+    (3, 2, 40), (3, 3, 16), (3, 5, 8), (3, 7, 1),
+    (4, 8, 5), (4, 10, 20),
+    (5, 1, 2), (5, 9, 2),
+]
+RECIPES = [  # 做出什么, 要什么, 几个
+    (4, 1, 1), (5, 4, 1), (5, 3, 1),
+    (6, 1, 3), (6, 4, 2), (7, 2, 3), (7, 4, 2),
+]
+GAMES = [    # 编号, 谁, 第几天, 得分, 走了几步
+    (1, 1, 1, 12, 40), (2, 2, 1, 7, 55), (3, 1, 2, 15, 38), (4, 3, 2, 21, 30),
+    (5, 2, 3, 9, 61), (6, 4, 3, 5, 70), (7, 1, 4, 18, 35), (8, 3, 4, 19, 33),
+    (9, 5, 5, 11, 44), (10, 2, 5, 14, 50), (11, 1, 6, 22, 31), (12, 4, 6, 8, 66),
+]
+
+
+def name_of(rows, k):
+    return next(r[1] for r in rows if r[0] == k)
+
+
+def flat_rows():
+    """把“谁有什么”摊平成一行一条：名字、血量、物品、种类、数量（这就是文本存档的样子）"""
+    out = []
+    for p, i, q in INV:
+        pl = next(r for r in PLAYERS if r[0] == p)
+        it = next(r for r in ITEMS if r[0] == i)
+        out.append([pl[1], str(pl[2]), it[1], it[2], str(q)])
+    return out
+
+
+def write_lines(path, rows):
+    with open(path, 'w', encoding='utf-8') as f:
+        for r in rows:
+            f.write(','.join(r) + '\n')
+
+
+def read_lines(path):
+    with open(path, encoding='utf-8') as f:
+        return [line.rstrip('\n').split(',') for line in f if line.strip()]
+
+
+def demo0():
+    path = os.path.join(DATA, 'save.txt')
+    write_lines(path, flat_rows())
+    rows = read_lines(path)
+    print('存档 save.txt 一共', len(rows), '行，前四行：')
+    for r in rows[:4]:
+        print('   ', ','.join(r))
+
+    print('\n麻烦一：同一件事记了好几遍')
+    n = sum(1 for r in rows if r[0] == '豆子')
+    print('    “豆子”这个名字写了', n, '遍；他改名叫“小豆”，粗心的程序只改了前两行：')
+    k = 0
+    for r in rows:
+        if r[0] == '豆子' and k < 2:
+            r[0] = '小豆'; k += 1
+    write_lines(path, rows)
+    names = sorted({r[0] for r in read_lines(path)})
+    print('    现在存档里的名字：', ' '.join(names), '←“豆子”和“小豆”到底是不是一个人？')
+
+    print('\n麻烦二：找一样东西，要从头读到尾')
+    seen = 0
+    for r in read_lines(path):
+        seen += 1
+        if r[2] == '石镐':
+            break
+    print('    找“谁有石镐”，读了', seen, '行（东西越多读得越多：一万行就可能读一万行）')
+
+    print('\n麻烦三：两个程序同时改，有一个白改了')
+    a = read_lines(path)                 # 程序甲读进来
+    b = read_lines(path)                 # 程序乙也读进来
+    a.append(['小格', '20', '火把', '方块', '4'])      # 甲：小格做了 4 个火把
+    b.append(['阿木', '16', '面包', '食物', '1'])      # 乙：阿木烤了 1 个面包
+    write_lines(path, a)                 # 甲先写回去
+    write_lines(path, b)                 # 乙后写回去，把甲的覆盖了
+    final = read_lines(path)
+    print('    甲加的火把还在吗？', any(r[2] == '火把' and r[0] == '小格' for r in final),
+          '   乙加的面包还在吗？', any(r[2] == '面包' and r[0] == '阿木' for r in final))
+
+    print('\n麻烦四：写到一半断电')
+    text = ''.join(','.join(r) + '\n' for r in final)
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(text[:len(text) * 2 // 3])   # 只写进去三分之二，然后“断电”
+    tail = open(path, encoding='utf-8').read().split('\n')
+    print('    存档只剩', len([t for t in tail if t]), '行，最后一行是：“' + [t for t in tail if t][-1] + '”')
+
+    print('\n数据库要做到的四件事：一件事只记一次；找东西不用从头读；一起改不打架；断电也不坏。')
+
+
+def demo():
+    demo0()
+
+# 第 1 步：关系模型。一张表 = 名字 + 几列（每列有类型）+ 一堆行；用“键”认出每一行。
+NULL = None
+
+
+def cwidth(s):
+    """一个字符串在等宽字体里占几格：汉字占两格"""
+    return sum(2 if unicodedata.east_asian_width(c) in 'WF' else 1 for c in str(s))
+
+
+def cpad(s, w, right=False):
+    s = str(s)
+    gap = ' ' * max(0, w - cwidth(s))
+    return gap + s if right else s + gap
+
+
+def fmt(v):
+    if v is None:
+        return 'NULL'
+    if isinstance(v, float):
+        return ('%.2f' % v).rstrip('0').rstrip('.')
+    return str(v)
+
+
+def show(cols, rows, title=None, limit=12):
+    """把一张表画出来"""
+    rows = list(rows)
+    cells = [[fmt(v) for v in r] for r in rows[:limit]]
+    w = [max([cwidth(c)] + [cwidth(r[i]) for r in cells]) for i, c in enumerate(cols)]
+    num = [all(isinstance(r[i], (int, float)) or r[i] is None for r in rows[:limit]) and rows for i in range(len(cols))]
+    if title:
+        print(title)
+    print('  ' + ' │ '.join(cpad(c, w[i]) for i, c in enumerate(cols)))
+    print('  ' + '─┼─'.join('─' * x for x in w))
+    for r in cells:
+        print('  ' + ' │ '.join(cpad(v, w[i], right=bool(num[i])) for i, v in enumerate(r)))
+    more = len(rows) - limit
+    print('  （' + str(len(rows)) + ' 行' + ('，只画了前 %d 行' % limit if more > 0 else '') + '）')
+
+
+TYPES = {'INT': int, 'TEXT': str, 'REAL': float}
+
+
+class Table:
+    """一张表：cols 是 [(列名, 类型)]，key 是主键的列名（可以几列）"""
+
+    def __init__(self, name, cols, key):
+        self.name = name
+        self.cols = [c for c, t in cols]
+        self.types = [t for c, t in cols]
+        self.key = list(key)
+        self.ki = [self.cols.index(k) for k in self.key]
+        self.rows = []
+        self.keys = set()
+
+    def check(self, row):
+        if len(row) != len(self.cols):
+            raise ValueError('%s 有 %d 列，这一行给了 %d 个值' % (self.name, len(self.cols), len(row)))
+        for v, c, t in zip(row, self.cols, self.types):
+            if v is not None and not isinstance(v, TYPES[t]) and not (t == 'REAL' and isinstance(v, int)):
+                raise ValueError('%s.%s 要 %s，给的是 %r' % (self.name, c, t, v))
+        k = tuple(row[i] for i in self.ki)
+        if any(x is None for x in k):
+            raise ValueError('主键 %s 不能是 NULL' % '、'.join(self.key))
+        return k
+
+    def insert(self, row):
+        row = tuple(row)
+        k = self.check(row)
+        if k in self.keys:
+            raise ValueError('主键重复：%s 里已经有 %s = %s' % (self.name, '、'.join(self.key), k if len(k) > 1 else k[0]))
+        self.rows.append(row)
+        self.keys.add(k)
+
+    def show(self, limit=12):
+        show(self.cols, self.rows, '表 %s（主键：%s）' % (self.name, '、'.join(self.key)), limit)
+
+
+def tiles_rows():
+    kind = {'~': '水', '.': '草', '#': '石', 'T': '树', ':': '沙', '@': '草'}
+    return [(x, y, kind[ch]) for y, line in enumerate(ISLAND) for x, ch in enumerate(line)]
+
+
+def island_tables():
+    T = {}
+    T['players'] = Table('players', [('id', 'INT'), ('name', 'TEXT'), ('hp', 'INT'), ('joined', 'TEXT')], ['id'])
+    T['items'] = Table('items', [('id', 'INT'), ('name', 'TEXT'), ('kind', 'TEXT'), ('stack', 'INT')], ['id'])
+    T['inv'] = Table('inv', [('player', 'INT'), ('item', 'INT'), ('qty', 'INT')], ['player', 'item'])
+    T['recipes'] = Table('recipes', [('product', 'INT'), ('part', 'INT'), ('qty', 'INT')], ['product', 'part'])
+    T['games'] = Table('games', [('id', 'INT'), ('player', 'INT'), ('day', 'INT'), ('score', 'INT'), ('steps', 'INT')], ['id'])
+    T['tiles'] = Table('tiles', [('x', 'INT'), ('y', 'INT'), ('kind', 'TEXT')], ['x', 'y'])
+    for t, data in [('players', PLAYERS), ('items', ITEMS), ('inv', INV), ('recipes', RECIPES), ('games', GAMES), ('tiles', tiles_rows())]:
+        for r in data:
+            T[t].insert(r)
+    return T
+
+
+def is_superkey(rows, cols, attrs):
+    """这几列的值能不能认出每一行（在这批数据里没有两行一样）"""
+    idx = [cols.index(a) for a in attrs]
+    seen = set()
+    for r in rows:
+        k = tuple(r[i] for i in idx)
+        if k in seen:
+            return False
+        seen.add(k)
+    return True
+
+
+def candidate_keys(rows, cols):
+    """在这批数据里找“最小的超键”：去掉任何一列就认不出来了"""
+    found = []
+    for n in range(1, len(cols) + 1):
+        for attrs in itertools.combinations(cols, n):
+            if any(set(k) <= set(attrs) for k in found):
+                continue
+            if is_superkey(rows, cols, attrs):
+                found.append(attrs)
+    return found
+
+
+def demo1():
+    T = island_tables()
+    T['players'].show()
+    T['items'].show(5)
+    T['inv'].show(6)
+    print('tiles 表一格一行：', len(T['tiles'].rows), '行 = 16 列 × 10 行地图')
+    print('\n试着放进几行坏数据：')
+    for t, row in [('players', (2, '团团', 30, '2026-03-01')), ('players', (6, '团团', '很多', '2026-03-01')),
+                   ('inv', (None, 3, 1)), ('items', (11, '铁锭', '材料'))]:
+        try:
+            T[t].insert(row)
+            print('    放进去了：', row)
+        except ValueError as e:
+            print('    不行：', e)
+    print('\n这批数据里，哪些列能当键（候选键）：')
+    for t in ['players', 'items', 'inv', 'games']:
+        ks = candidate_keys(T[t].rows, T[t].cols)
+        print('    %-8s' % t, '  '.join('(' + '、'.join(k) + ')' for k in ks))
+    print('    注意：players 里 name 现在也能当键，可是“名字不重复”只是这批数据碰巧如此；')
+    print('    键是定规矩的人说了算（以后会不会来两个“小格”？），不能光看数据猜。')
+
+
+def demo():
+    demo1()
+
+# 第 2 步：关系代数。表进、表出的几样运算：选择、投影、并、差、积、连接、改名、除。
+class Rel:
+    """一个关系 = 列名 + 一组行（集合：没有重复，没有顺序）"""
+
+    def __init__(self, cols, rows, name=''):
+        self.cols = list(cols)
+        self.rows = list(dict.fromkeys(tuple(r) for r in rows))   # 去重，保持出现的顺序
+        self.name = name
+
+    def __len__(self):
+        return len(self.rows)
+
+    def show(self, title=None, limit=12):
+        show(self.cols, self.rows, title, limit)
+
+    def col(self, c):
+        if c in self.cols:
+            return self.cols.index(c)
+        hit = [i for i, x in enumerate(self.cols) if x.split('.')[-1] == c]
+        if len(hit) == 1:
+            return hit[0]
+        raise KeyError(('没有这一列：' if not hit else '说不清是哪一列：') + c)
+
+
+def R(t, alias=None):
+    """把一张 Table 变成关系，列名带上表名：players.id、players.name ……"""
+    a = alias or t.name
+    return Rel([a + '.' + c for c in t.cols], t.rows, a)
+
+
+def select(r, pred, text='?'):          # σ 选择：留下满足条件的行
+    get = lambda row: (lambda c: row[r.col(c)])
+    out = Rel(r.cols, [row for row in r.rows if pred(get(row))])
+    out.name = 'σ[%s](%s)' % (text, r.name)
+    return out
+
+
+def project(r, cols):                   # π 投影：只留几列（重复的行合成一行）
+    idx = [r.col(c) for c in cols]
+    out = Rel([r.cols[i] for i in idx], [tuple(row[i] for i in idx) for row in r.rows])
+    out.name = 'π[%s](%s)' % (','.join(cols), r.name)
+    return out
+
+
+def rename(r, new):                     # ρ 改名
+    return Rel(new, r.rows, 'ρ(%s)' % r.name)
+
+
+def same_shape(a, b):
+    if len(a.cols) != len(b.cols):
+        raise ValueError('并、差、交要两边列数一样')
+
+
+def union(a, b):
+    same_shape(a, b); return Rel(a.cols, a.rows + b.rows, '(%s ∪ %s)' % (a.name, b.name))
+
+
+def diff(a, b):
+    same_shape(a, b); s = set(b.rows); return Rel(a.cols, [r for r in a.rows if r not in s], '(%s − %s)' % (a.name, b.name))
+
+
+def intersect(a, b):
+    same_shape(a, b); s = set(b.rows); return Rel(a.cols, [r for r in a.rows if r in s], '(%s ∩ %s)' % (a.name, b.name))
+
+
+def product(a, b):                      # × 笛卡儿积：每一行配每一行
+    return Rel(a.cols + b.cols, [x + y for x in a.rows for y in b.rows], '(%s × %s)' % (a.name, b.name))
+
+
+def join(a, b, on):                     # ⋈ 连接：积 + 选择。on = [(a 的列, b 的列)] 要相等
+    ia = [a.col(x) for x, y in on]
+    ib = [b.col(y) for x, y in on]
+    out = [x + y for x in a.rows for y in b.rows if all(x[i] == y[j] for i, j in zip(ia, ib))]
+    return Rel(a.cols + b.cols, out, '(%s ⋈ %s)' % (a.name, b.name))
+
+
+def natural_join(a, b):                 # 自然连接：同名的列相等，同名的列只留一份
+    short = lambda c: c.split('.')[-1]
+    common = [c for c in a.cols if short(c) in [short(d) for d in b.cols]]
+    on = [(c, next(d for d in b.cols if short(d) == short(c))) for c in common]
+    j = join(a, b, on)
+    drop = {len(a.cols) + b.col(y) for x, y in on}
+    keep = [i for i in range(len(j.cols)) if i not in drop]
+    return Rel([short(j.cols[i]) for i in keep], [tuple(r[i] for i in keep) for r in j.rows], '(%s ⋈ %s)' % (a.name, b.name))
+
+
+def divide(a, b):
+    """÷ 除：a(x, y) ÷ b(y) = 和 b 里每一个 y 都配过的那些 x"""
+    ys = [c for c in a.cols if c.split('.')[-1] in [d.split('.')[-1] for d in b.cols]]
+    xs = [c for c in a.cols if c not in ys]
+    need = set(tuple(r) for r in b.rows)
+    have = {}
+    for r in a.rows:
+        x = tuple(r[a.col(c)] for c in xs)
+        have.setdefault(x, set()).add(tuple(r[a.col(c)] for c in ys))
+    return Rel(xs, [x for x, s in have.items() if need <= s], '(%s ÷ %s)' % (a.name, b.name))
+
+
+def demo2():
+    T = island_tables()
+    P, I, V, C = R(T['players']), R(T['items']), R(T['inv']), R(T['recipes'])
+    q = select(P, lambda c: c('hp') < 20, 'hp < 20')
+    q.show('σ 选择：血量不满 20 的人')
+    project(I, ['kind']).show('π 投影：物品有哪几种（重复的合成一行）')
+    who_wood = project(join(select(V, lambda c: c('item') == 1, 'item = 1'), P, [('inv.player', 'players.id')]), ['players.name'])
+    who_coal = project(join(select(V, lambda c: c('item') == 3, 'item = 3'), P, [('inv.player', 'players.id')]), ['players.name'])
+    print('有木头的：', [r[0] for r in who_wood.rows], '   有煤的：', [r[0] for r in who_coal.rows])
+    print('∩ 两样都有：', [r[0] for r in intersect(who_wood, who_coal).rows],
+          '   ∪ 至少一样：', [r[0] for r in union(who_wood, who_coal).rows],
+          '   − 有木头没煤：', [r[0] for r in diff(who_wood, who_coal).rows])
+    print('\n× 积有多大：players %d 行 × items %d 行 = %d 行' % (len(P), len(I), len(product(P, I))))
+    j = natural_join(natural_join(rename(V, ['player', 'item', 'qty']), rename(project(P, ['players.id', 'players.name']), ['player', 'who'])),
+                     rename(project(I, ['items.id', 'items.name']), ['item', 'what']))
+    project(j, ['who', 'what', 'qty']).show('⋈ 自然连接：把三张表接起来，谁有什么', limit=6)
+    # 除：做一个木镐要的每一样原料，谁都有？
+    need = rename(project(select(C, lambda c: c('product') == 6, 'product = 6'), ['recipes.part']), ['item'])
+    has = rename(project(V, ['inv.player', 'inv.item']), ['player', 'item'])
+    ok = divide(has, need)
+    print('\n÷ 除：做木镐要的原料是', [name_of(ITEMS, r[0]) for r in need.rows], '，每样都有的人：',
+          [name_of(PLAYERS, r[0]) for r in ok.rows])
+    print('  这个式子是：', ok.name)
+
+
+def demo():
+    demo2()
+
+# 第 3 步：SQL。先切记号，再用递归下降读懂 SELECT … FROM … WHERE …，翻译成关系代数，再算。
+# 为了对答案，同样的数据也放进 Python 自带的 SQLite 里跑一遍。
+import sqlite3
+
+KEYWORDS = {'SELECT', 'DISTINCT', 'FROM', 'WHERE', 'AS', 'AND', 'OR', 'NOT', 'IS', 'NULL', 'LIKE', 'IN', 'BETWEEN',
+            'ORDER', 'BY', 'ASC', 'DESC', 'LIMIT', 'GROUP', 'HAVING', 'JOIN', 'ON', 'LEFT', 'INNER', 'EXISTS',
+            'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'CREATE', 'TABLE', 'PRIMARY', 'KEY', 'REFERENCES', 'UNIQUE',
+            'INSERT', 'INTO', 'VALUES', 'UPDATE', 'SET', 'DELETE', 'VIEW', 'CHECK', 'DROP', 'CASCADE', 'DEFAULT',
+            'UNION', 'EXCEPT', 'INTERSECT', 'ALL', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'INDEX', 'EXPLAIN',
+            'BEGIN', 'COMMIT', 'ROLLBACK'}
+TOKEN = re.compile(r"\s*(?:(--[^\n]*)|(\d+\.\d+|\d+)|('(?:[^']|'')*')|([A-Za-z_一-鿿][\w一-鿿]*)|(<>|!=|<=|>=|\|\||[(),.*=<>+\-/%;?]))")
+
+
+class SQLError(Exception):
+    pass
+
+
+def tokenize(sql):
+    out, i = [], 0
+    while i < len(sql):
+        m = TOKEN.match(sql, i)
+        if not m or m.end() == i:
+            if sql[i:].strip() == '':
+                break
+            raise SQLError('看不懂第 %d 个字附近：%r' % (i + 1, sql[i:i + 10]))
+        i = m.end()
+        cmt, num, s, word, op = m.groups()
+        if cmt:
+            continue
+        if num:
+            out.append(('num', float(num) if '.' in num else int(num)))
+        elif s:
+            out.append(('str', s[1:-1].replace("''", "'")))
+        elif word:
+            out.append(('kw', word.upper()) if word.upper() in KEYWORDS else ('name', word))
+        elif op:
+            out.append(('op', '<>' if op == '!=' else op))
+    out.append(('end', None))
+    return out
+
+
+class Parser:
+    """递归下降。表达式用嵌套的元组表示：('col', 名字)、('val', 值)、('bin', 运算, 左, 右)、('not', x) ……"""
+
+    def __init__(self, sql):
+        self.t = tokenize(sql)
+        self.i = 0
+
+    def peek(self, k=0):
+        return self.t[self.i + k]
+
+    def take(self):
+        tok = self.t[self.i]; self.i += 1; return tok
+
+    def at(self, kind, val=None):
+        tok = self.peek()
+        return tok[0] == kind and (val is None or tok[1] == val)
+
+    def kw(self, *words):
+        if self.at('kw') and self.peek()[1] in words:
+            return self.take()[1]
+        return None
+
+    def expect(self, kind, val=None):
+        if not self.at(kind, val):
+            got = self.peek()
+            raise SQLError('这里要 %s，看到的是 %s' % (val or kind, got[1] if got[1] is not None else '结尾'))
+        return self.take()
+
+    def name(self):
+        return self.expect('name')[1]
+
+    # ---------- SELECT ----------
+    def select(self):
+        self.expect('kw', 'SELECT')
+        q = {'distinct': bool(self.kw('DISTINCT')), 'cols': [], 'from': [], 'where': None}
+        while True:
+            if self.at('op', '*'):
+                self.take(); q['cols'].append((('star', None), None))
+            elif self.at('name') and self.peek(1) == ('op', '.') and self.peek(2) == ('op', '*'):
+                t = self.name(); self.take(); self.take(); q['cols'].append((('star', t), None))
+            else:
+                e = self.expr()
+                alias = self.name() if self.kw('AS') else (self.name() if self.at('name') else None)
+                q['cols'].append((e, alias))
+            if not self.at('op', ','):
+                break
+            self.take()
+        self.expect('kw', 'FROM')
+        q['from'].append(self.table_ref())
+        while self.at('op', ','):
+            self.take(); q['from'].append(self.table_ref())
+        if self.kw('WHERE'):
+            q['where'] = self.expr()
+        return q
+
+    def table_ref(self):
+        t = self.name()
+        a = self.name() if self.kw('AS') else (self.name() if self.at('name') else t)
+        return (t, a)
+
+    # ---------- 表达式：OR < AND < NOT < 比较 < 加减 < 乘除 < 一元 < 原子 ----------
+    def expr(self):
+        e = self.and_()
+        while self.kw('OR'):
+            e = ('bin', 'OR', e, self.and_())
+        return e
+
+    def and_(self):
+        e = self.not_()
+        while self.kw('AND'):
+            e = ('bin', 'AND', e, self.not_())
+        return e
+
+    def not_(self):
+        if self.kw('NOT'):
+            return ('not', self.not_())
+        return self.cmp()
+
+    def cmp(self):
+        e = self.add()
+        if self.at('op') and self.peek()[1] in ('=', '<>', '<', '>', '<=', '>='):
+            return ('bin', self.take()[1], e, self.add())
+        if self.kw('IS'):
+            neg = bool(self.kw('NOT')); self.expect('kw', 'NULL')
+            return ('isnull', e, neg)
+        neg = bool(self.kw('NOT'))
+        if self.kw('LIKE'):
+            return ('like', e, self.add(), neg)
+        if self.kw('BETWEEN'):
+            lo = self.add(); self.expect('kw', 'AND'); hi = self.add()
+            r = ('bin', 'AND', ('bin', '>=', e, lo), ('bin', '<=', e, hi))
+            return ('not', r) if neg else r
+        if self.kw('IN'):
+            return self.in_list(e, neg)
+        if neg:
+            raise SQLError('NOT 后面要跟 LIKE、BETWEEN 或 IN')
+        return e
+
+    def in_list(self, e, neg):
+        self.expect('op', '(')
+        vals = [self.expr()]
+        while self.at('op', ','):
+            self.take(); vals.append(self.expr())
+        self.expect('op', ')')
+        return ('in', e, vals, neg)
+
+    def add(self):
+        e = self.mul()
+        while self.at('op') and self.peek()[1] in ('+', '-', '||'):
+            e = ('bin', self.take()[1], e, self.mul())
+        return e
+
+    def mul(self):
+        e = self.unary()
+        while self.at('op') and self.peek()[1] in ('*', '/', '%'):
+            e = ('bin', self.take()[1], e, self.unary())
+        return e
+
+    def unary(self):
+        if self.at('op', '-'):
+            self.take(); return ('bin', '-', ('val', 0), self.unary())
+        return self.atom()
+
+    def atom(self):
+        tok = self.peek()
+        if tok[0] in ('num', 'str'):
+            self.take(); return ('val', tok[1])
+        if self.kw('NULL'):
+            return ('val', None)
+        if self.at('op', '('):
+            self.take(); e = self.expr(); self.expect('op', ')'); return e
+        if tok[0] == 'name':
+            n = self.name()
+            if self.at('op', '.'):
+                self.take(); n = n + '.' + self.name()
+            return ('col', n)
+        raise SQLError('这里要一个值或者列名，看到的是 %s' % (tok[1] if tok[1] is not None else '结尾'))
+
+
+def like(s, pat):
+    rx = '^' + ''.join('.*' if c == '%' else '.' if c == '_' else re.escape(c) for c in pat) + '$'
+    return re.match(rx, s, re.S | re.I) is not None
+
+
+def ev(e, get):
+    """算一个表达式。NULL 参与比较得到 None（“不知道”），这就是 SQL 的三值逻辑"""
+    k = e[0]
+    if k == 'val':
+        return e[1]
+    if k == 'col':
+        return get(e[1])
+    if k == 'not':
+        v = ev(e[1], get)
+        return None if v is None else not v
+    if k == 'isnull':
+        v = ev(e[1], get) is None
+        return not v if e[2] else v
+    if k == 'like':
+        s, p = ev(e[1], get), ev(e[2], get)
+        if s is None or p is None:
+            return None
+        return like(str(s), str(p)) != e[3]
+    if k == 'in':
+        v = ev(e[1], get)
+        if v is None:
+            return None
+        vals = [ev(x, get) for x in e[2]]
+        hit = v in [x for x in vals if x is not None]
+        r = True if hit else (None if None in vals else False)
+        return (None if r is None else not r) if e[3] else r
+    if k == 'bin':
+        op = e[1]
+        if op == 'AND':
+            a = ev(e[2], get)
+            if a is False:
+                return False
+            b = ev(e[3], get)
+            if b is False:
+                return False
+            return None if a is None or b is None else True
+        if op == 'OR':
+            a = ev(e[2], get)
+            if a is True:
+                return True
+            b = ev(e[3], get)
+            if b is True:
+                return True
+            return None if a is None or b is None else False
+        a, b = ev(e[2], get), ev(e[3], get)
+        if a is None or b is None:
+            return None
+        if op == '+': return a + b
+        if op == '-': return a - b
+        if op == '*': return a * b
+        if op == '/':
+            if b == 0:
+                return None
+            return a // b if isinstance(a, int) and isinstance(b, int) else a / b
+        if op == '%': return None if b == 0 else a % b
+        if op == '||': return str(a) + str(b)
+        if op == '=': return a == b
+        if op == '<>': return a != b
+        if op == '<': return a < b
+        if op == '>': return a > b
+        if op == '<=': return a <= b
+        if op == '>=': return a >= b
+    raise SQLError('不认识的表达式：%r' % (e,))
+
+
+def etext(e):
+    """把表达式写回成字"""
+    k = e[0]
+    if k == 'val':
+        return 'NULL' if e[1] is None else ("'%s'" % e[1] if isinstance(e[1], str) else str(e[1]))
+    if k == 'col':
+        return e[1]
+    if k == 'not':
+        return 'NOT ' + etext(e[1])
+    if k == 'isnull':
+        return etext(e[1]) + (' IS NOT NULL' if e[2] else ' IS NULL')
+    if k == 'like':
+        return etext(e[1]) + (' NOT' if e[3] else '') + ' LIKE ' + etext(e[2])
+    if k == 'in':
+        return etext(e[1]) + (' NOT' if e[3] else '') + ' IN (' + ', '.join(etext(x) for x in e[2]) + ')'
+    if k == 'bin':
+        return '(' + etext(e[2]) + ' ' + e[1] + ' ' + etext(e[3]) + ')' if e[1] in ('AND', 'OR') else etext(e[2]) + ' ' + e[1] + ' ' + etext(e[3])
+    if k == 'agg':
+        return e[1] + '(' + ('DISTINCT ' if e[3] else '') + ('*' if e[2] is None else etext(e[2])) + ')'
+    if k == 'sub':
+        return '(子查询)'
+    if k == 'exists':
+        return ('NOT ' if e[2] else '') + 'EXISTS (子查询)'
+    if k == 'case':
+        return 'CASE … END'
+    return '?'
+
+
+def run_select3(q, T):
+    """按定义算：FROM 里的表做积，WHERE 选择，SELECT 投影。注意 SQL 默认保留重复的行（是“包”不是“集合”）"""
+    cols, rows = [], [()]
+    for t, a in q['from']:
+        tb = T[t]
+        cols = cols + [a + '.' + c for c in tb.cols]
+        rows = [r + s for r in rows for s in tb.rows]
+
+    def getter(row):
+        def get(c):
+            if c in cols:
+                return row[cols.index(c)]
+            hit = [i for i, x in enumerate(cols) if x.split('.')[1] == c]
+            if len(hit) != 1:
+                raise SQLError(('没有这一列：' if not hit else '说不清是哪张表的：') + c)
+            return row[hit[0]]
+        return get
+    if q['where'] is not None:
+        rows = [r for r in rows if ev(q['where'], getter(r)) is True]
+    out_cols, exprs = [], []
+    for e, alias in q['cols']:
+        if e[0] == 'star':
+            for c in cols:
+                if e[1] is None or c.split('.')[0] == e[1]:
+                    out_cols.append(c.split('.')[1]); exprs.append(('col', c))
+        else:
+            out_cols.append(alias or etext(e).split('.')[-1]); exprs.append(e)
+    out = [tuple(ev(e, getter(r)) for e in exprs) for r in rows]
+    if q['distinct']:
+        out = list(dict.fromkeys(out))
+    return out_cols, out
+
+
+def algebra_text(q):
+    s = ' × '.join(t if t == a else '%s %s' % (t, a) for t, a in q['from'])
+    if q['where'] is not None:
+        s = 'σ[%s](%s)' % (etext(q['where']), s)
+    cols = ', '.join('*' if e[0] == 'star' else etext(e) for e, a in q['cols'])
+    return ('δ ' if q['distinct'] else '') + 'π[%s](%s)' % (cols, s)
+
+
+def sqlite_db(T):
+    """把同样的表放进 SQLite（内存里），用来对答案"""
+    con = sqlite3.connect(':memory:')
+    for t in T.values():
+        con.execute('CREATE TABLE %s (%s)' % (t.name, ', '.join('%s %s' % (c, ty) for c, ty in zip(t.cols, t.types))))
+        con.executemany('INSERT INTO %s VALUES (%s)' % (t.name, ','.join('?' * len(t.cols))), t.rows)
+    return con
+
+
+def same(a, b):
+    """两个结果是不是同一包行（不管顺序）"""
+    norm = lambda rows: sorted((tuple(round(v, 6) if isinstance(v, float) else v for v in r) for r in rows), key=repr)
+    return norm(a) == norm(b)
+
+
+SQL3 = [
+    "SELECT name, hp FROM players WHERE hp < 20",
+    "SELECT DISTINCT kind FROM items",
+    "SELECT kind FROM items",
+    "SELECT p.name, i.name, v.qty FROM players p, inv v, items i WHERE p.id = v.player AND v.item = i.id AND v.qty >= 10",
+    "SELECT name FROM items WHERE name LIKE '%镐' OR stack = 1",
+    "SELECT x, y FROM tiles WHERE kind = '树'",
+    "SELECT name, hp / 2 AS 心 FROM players WHERE joined BETWEEN '2026-01-01' AND '2026-01-31'",
+]
+
+
+def demo3():
+    T = island_tables()
+    print('切记号：', tokenize("SELECT name FROM players WHERE hp < 20")[:8], '……')
+    con = sqlite_db(T)
+    for sql in SQL3:
+        q = Parser(sql).select()
+        cols, rows = run_select3(q, T)
+        ok = same(rows, con.execute(sql).fetchall())
+        print('\n' + sql)
+        print('  关系代数：', algebra_text(q))
+        show(cols, rows, limit=6)
+        print('  和 SQLite 对答案：', '一样' if ok else '不一样！')
+    for bad in ["SELECT name FROM players WHERE", "SELECT nme FROM players", "SELECT id FROM players, inv"]:
+        try:
+            run_select3(Parser(bad).select(), T)
+        except SQLError as e:
+            print('\n' + bad, '\n  出错：', e)
+
+
+def demo():
+    demo3()
+
+if __name__ == '__main__':
+    demo()

@@ -1,0 +1,50 @@
+{
+ "0": [
+  "文本存档的四个麻烦",
+  "一个用逗号隔开的文本存档，和它会出的四种事",
+  "新建 <code>ku.py</code>。<code>PLAYERS</code>、<code>ITEMS</code>、<code>INV</code> 这几张小表是方格岛的数据（全是虚构的）；<code>flat_rows</code> 把“谁有什么”摊平成一行一条，写进 <code>ku_data/save.txt</code>。运行以后能看到四个麻烦：豆子改名只改了一半；找石镐要从头读；两个程序同时改，火把那一笔白写了；写到三分之二“断电”，最后一行只剩半截。整本书就是为了解决这四件事。",
+  "把 <code>write_lines</code> 改成“先写到临时文件，再用 <code>os.replace</code> 换掉原文件”，再跑一遍麻烦四，看看断电还会不会留下半截行（第二十四章会讲为什么这还不够）。建一个 git 仓库，每做完一步提交一次。"
+ ],
+ "1": [
+  "表和键",
+  "Table：列有类型，主键不能重复也不能是 NULL；在一批数据里找候选键",
+  "<code>Table</code> 记住每一列的名字和类型（INT、TEXT、REAL），<code>insert</code> 时检查：列数对不对、类型对不对、主键是不是 NULL、是不是和已有的行重复。<code>island_tables</code> 建好方格岛的六张表，地图拆成 160 行的 <code>tiles</code>。最后 <code>candidate_keys</code> 在数据里找“最小的、能认出每一行的几列”，会找出一些“碰巧”的键，比如 games 的 score。",
+  "给 <code>Table</code> 加一个 <code>unique</code> 参数（不重复但可以是 NULL 的列），写几条 <code>assert</code> 测试四种坏数据；再分析 <code>candidate_keys</code> 最坏要试多少种列的组合（<i>n</i> 列是 2<sup><i>n</i></sup> − 1）。"
+ ],
+ "2": [
+  "关系代数",
+  "Rel 和九种运算：σ π ∪ − ∩ × ⋈ ρ ÷",
+  "<code>Rel</code> 是一个关系：列名加一组不重复的行。九个函数，每个都是“表进、表出”：<code>select</code> 留下满足条件的行，<code>project</code> 只留几列，<code>union</code>、<code>diff</code>、<code>intersect</code> 是集合运算，<code>product</code> 每行配每行，<code>join</code> 是积再加选择，<code>natural_join</code> 按同名列相等，<code>divide</code> 找“每一样都有”的人。运行会算出：有木头没煤的是小格和米粒，做木镐的原料都有的只有小格。",
+  "用 <code>product</code>、<code>select</code>、<code>project</code> 和 <code>diff</code> 重新写一遍 <code>divide</code>（教科书上的公式 R ÷ S = π<sub>X</sub>(R) − π<sub>X</sub>((π<sub>X</sub>(R) × S) − R)），和原来的结果对拍；再量一量 <code>join</code> 的时间是不是和两边行数的乘积成正比。"
+ ],
+ "3": [
+  "读懂 SQL",
+  "tokenize、递归下降的 Parser、三值逻辑的 ev，和 SQLite 对答案",
+  "<code>tokenize</code> 把一句 SQL 切成记号；<code>Parser</code> 一条规则一个函数（表达式按 OR、AND、NOT、比较、加减、乘除一层一层往下）；<code>ev</code> 算表达式，碰到 NULL 就得到“不知道”；<code>run_select3</code> 照定义算：FROM 里的表做积，WHERE 筛，SELECT 投影。每条 SQL 都同时交给 Python 自带的 <code>sqlite3</code>，结果一模一样。",
+  "给 <code>Parser</code> 加上 <code>IN (1, 2, 3)</code> 以外的一种写法（比如 <code>NOT BETWEEN</code> 已经有了，试试 <code>||</code> 拼字符串），用 <code>sqlite3</code> 对拍；写一个随机生成 WHERE 条件的小程序，自动和 SQLite 对拍一千次。"
+ ],
+ "4": [
+  "分组和子查询",
+  "GROUP BY、HAVING、聚合函数、JOIN 和 LEFT JOIN、IN 和 EXISTS 子查询、CASE、UNION",
+  "<code>run_select</code> 换成完整的版本：先算 FROM（包括 JOIN 和放在括号里的子查询），再 WHERE，再按 GROUP BY 分组、算聚合、用 HAVING 筛组，再算 SELECT，最后 ORDER BY 和 LIMIT。<code>Env</code> 找列时先找自己这一行、再找外层查询的那一行，相关子查询就是这样“看见”外面的。十条查询全部和 SQLite 一样；最后五行演示 NULL：<code>a NOT IN (1, NULL)</code> 一行都查不出来。",
+  "数一数相关子查询“每个人的最高分”调用了几次内层查询（外层每一行一次），再改写成 <code>JOIN</code> 一个 <code>GROUP BY</code> 子查询，比较两种写法的调用次数。第十八章会让优化器自动做这种改写。"
+ ],
+ "5": [
+  "建表和约束",
+  "Database：CREATE TABLE、INSERT、UPDATE、DELETE、外键和级联、视图、问号参数",
+  "<code>Parser.statement</code> 认识建表和三种改数据的语句；<code>Database.execute</code> 每条语句先记下快照，做完以后用 <code>verify</code> 检查全部约束（类型、NOT NULL、UNIQUE、CHECK、主键、外键），有一条不过就整条撤销。删掉阿木，他的背包和战绩跟着删了；想删“煤”，因为还有人背包里有煤，被拦住了。最后演示把输入拼进 SQL 会被注入，用问号传参数就不会。最后 <code>dump_sql</code> 把整个方格岛写成 <code>ku_data/island.sql</code>，<code>sqlite3 island.db &lt; ku_data/island.sql</code> 就能在命令行里建出同样的库。",
+  "现在 <code>verify</code> 每条语句都把所有表从头查一遍，是 O(全部行数)。改成只检查这条语句碰过的表和行（插入只查新行、删除只查引用它的表），用 <code>time.perf_counter</code> 比较往 tiles 里一行一行插 160 行要多久。"
+ ],
+ "6": [
+  "ER 图变成表",
+  "一份写在字典里的 ER 图，和把它变成 CREATE TABLE 的三条规则",
+  "<code>ER</code> 用字典描述方格岛：玩家、物品、箱子、一局，还有一个弱实体“格子”（离开箱子就说不清是哪一格）；六个联系，有一对多也有多对多。<code>er_to_sql</code> 照三条规则变成表：实体变表；一对多在“多”的那边加外键；多对多单独建一张表，两边的键合起来当主键。弱实体的主键带上主人的主键，外键是两列的 <code>FOREIGN KEY</code>，删掉箱子，格子跟着没了。",
+  "给 <code>ER</code> 加一个一对一的联系（比如“玩家 ── 出生点 ── 格子”），想好外键放哪边、要不要 UNIQUE，改 <code>er_to_sql</code> 让它支持；再加一个三元联系（谁 在哪一局 用了什么），看看它变成几张表。"
+ ],
+ "7": [
+  "范式和分解",
+  "闭包、候选键、最小覆盖、BCNF 分解、3NF 合成、无损和保持依赖的检查",
+  "<code>closure</code> 从几个属性出发按函数依赖一直推；<code>keys_of</code> 找全部候选键；<code>is_bcnf</code>、<code>is_3nf</code> 检查范式；<code>bcnf_decompose</code> 找一个违反的依赖就拆一刀；<code>synth_3nf</code> 用最小覆盖一组一组合成；<code>lossless</code> 用追踪表格检查无损连接，<code>preserves</code> 检查依赖有没有丢。第 0 步的存档拆出来，正好是第 1 步的三张表。",
+  "<code>keys_of</code> 和 <code>project_fds</code> 都是硬试子集，最坏是指数级的。找一个 10 个属性的例子量一量时间；再查一查“判断一个属性集是不是 BCNF”和“求全部候选键”为什么在理论上就很难（候选键的个数本身可以是指数级）。"
+ ]
+}

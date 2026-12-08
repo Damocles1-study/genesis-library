@@ -1,0 +1,59 @@
+<section class="chap" id="notes1" data-vol="第一部 · 部末">
+  <div class="vol-h">
+    <div class="k">第一部 · 部末</div>
+    <h2>问，问完了</h2>
+    <p>八章，一件事：把数据放进表里，再用一句话问出想知道的事。数据和程序分开，交给数据库管；每一行有键，表和表靠外键连；关系代数是表进表出的运算，SQL 是它的英语写法，外加分组、外连接、子查询和三值逻辑；设计时先画 ER 图，再用函数依赖检查，让每一样事只记一次。</p>
+  </div>
+
+  <div class="col">
+    <h3>这一部你做到了多少</h3>
+    <div class="achv"></div>
+    <p class="dim" style="font-size:14px">数字记在这台电脑的浏览器里，换一台电脑或清掉浏览器数据就没了。</p>
+
+    <h3>八句话</h3>
+    <ol class="plain">
+      <li>文本存档有四个麻烦：改不一致、找得慢、同时改会丢、断电留半截；数据库就是为这四件事造的。三级模式两级映像带来两种数据独立性。（第零章）</li>
+      <li>关系是笛卡儿积的子集；主键认出每一行，外键指向真的存在的行；键由语义决定，不能看数据猜。（第一章）</li>
+      <li>σ 挑行，π 挑列，连接是积再选择，除是“每一样都有”；五种基本运算生成其余一切。（第二章）</li>
+      <li>SELECT、FROM、WHERE；写的顺序不是算的顺序；SQL 是包，去重要写 DISTINCT；NULL 只能用 IS 判断。（第三章）</li>
+      <li>WHERE 筛行，HAVING 筛堆；LEFT JOIN 留下没对上的；NULL 带来三值逻辑，NOT IN 怕 NULL，NOT EXISTS 不怕。（第四章）</li>
+      <li>约束写在建表时，一条语句不过就全部撤销；外键的动作只管被参照表；用问号传参数，不拼 SQL。（第五章）</li>
+      <li>实体一张表，一对多加外键，多对多单独一张表，弱实体带着主人的主键，多值属性单独建表。（第六章）</li>
+      <li>一样事只记一次；闭包算一切；2NF 去部分依赖，3NF 去传递依赖，BCNF 要左边都是超码；BCNF 分解无损，3NF 合成还保持依赖。（第七章）</li>
+    </ol>
+
+    <h3>主线做到哪儿了</h3>
+    <p><code>ku.py</code> 现在有：会检查类型和主键的表；九种关系代数运算；一个自己写的 SQL 分析器和执行器，认识 SELECT 的全部常用写法（连接、分组、子查询、CASE、集合运算），每条查询都和 Python 自带的 SQLite 对过答案；能建表、增删改、检查五种约束和外键级联、建视图的 <code>Database</code>；把 ER 图变成 CREATE TABLE 的程序；还有一整套函数依赖工具。第 0 步那个文本存档，被第 7 步拆成了第 1 步那三张表。</p>
+    <p>可是岛库现在把所有的行都放在 Python 的列表里：一断电全没了；一百万行时每次查询都要从头读到尾。第二部《存》从这里开始：把表真正写进磁盘上的“页”，再给它们建索引。</p>
+
+    <h3>接下来</h3>
+    <p>第二部《存》：磁盘、页和槽；缓冲池和替换算法；堆文件；B+ 树索引；散列索引；LSM 树；列存储和压缩。</p>
+
+    <h3>哪些是真的，哪些存疑</h3>
+    <p>书桌上的两人对话和方格岛的全部数据（人、物品、背包、配方、战绩、地图、登录框里的账号）都是虚构的。主线里的数字（15 行背包、160 格地图、十条查询的结果、候选键、范式判断）都是程序真实算出来的，SQL 结果都和 SQLite 3 对过。讲到的定义、算法和定理都能在出处列出的教材里核对。下面这些地方有不同说法或细节不确定：</p>
+    <ul class="plain">
+      <li>“SQL 由 SEQUEL 因商标问题改名”出自钱伯林本人的回忆；SQL 的读音两种都常见，标准里没有规定。</li>
+      <li>SQL 注入“最早公开讨论于 1998 年的黑客杂志”是常见说法；2008 年那次支付处理公司数据泄露的入侵途径，依据的是当时的新闻报道和公开的起诉材料。</li>
+      <li>“递归 CTE 让 SQL 图灵完备”是常被引用的说法，依据的是用它模拟循环标签系统等构造的演示，不是标准里的结论。</li>
+      <li>不同教材对“超码、候选码”是否要求“最小”、第三范式的两种定义写法、外键默认动作的叫法（NO ACTION 和 RESTRICT）不完全一样，本书在用到的地方写明了约定。</li>
+      <li>SQLite 各项功能起始的版本号（窗口函数 3.25、RIGHT JOIN 3.39、STRICT 3.37、DROP COLUMN 3.35、行值 3.15）依据 SQLite 的发布记录；命令输出的样子会随版本略有不同。</li>
+      <li>典型题里“学校那道题几张表”取决于“一门课是否只有一个老师”这类假设，本书写出了两种答案。</li>
+    </ul>
+
+    <h3>出处</h3>
+    <ul class="plain">
+      <li>A. Silberschatz, H. F. Korth, S. Sudarshan,《数据库系统概念》；王珊、萨师煊,《数据库系统概论》；R. Ramakrishnan, J. Gehrke,《数据库管理系统原理与设计》；J. D. Ullman, J. Widom, <i>A First Course in Database Systems</i>；C. J. Date, <i>SQL and Relational Theory</i>。</li>
+      <li>E. F. Codd（1970、1971、1972、1985）；D. D. Chamberlin, R. F. Boyce（1974）；W. W. Armstrong（1974）；P. P. Chen（1976）；R. Fagin（1977、1979）；C. L. Lucchesi, S. L. Osborn（1978）；C. Beeri, P. A. Bernstein（1979）；W. Kent（1983）。</li>
+      <li>SQLite 官方文档（Datatypes、Foreign Key Support、Window Functions、The WITH Clause、ALTER TABLE）；OWASP SQL Injection Prevention Cheat Sheet。</li>
+      <li>典型题、面试题均为本书原创，数据都用方格岛；“选了全部课程”“上课表 (S, T, C)”“R(ABCDEG)”是公开的经典例子。</li>
+    </ul>
+  </div>
+
+  <div class="next">
+    <b>书房里的另一本书</b>：关系、闭包和偏序在<a href="../math/#c5">《算筹》第五章</a>；递归下降分析在<a href="../lang/#c4">《翻译》第四章</a>；散列表在<a href="../tree/four.html#c23">《链与树》第二十三章</a>；“一样事只记一次”的反面教材，可以看<a href="../civil/">《铁打的营盘》</a>里那些对不上的账。
+  </div>
+</section>
+<footer>
+  创世书房 · 一层一层 · 计算机学习系列第八本《表》· 第一部《问》<br>
+  写给小学高年级起步的初学者，也写给想重打基础的计算机专业学生。操作步骤在 Apple Silicon 的 Mac 上写成；书里的命令输出会因系统版本不同而略有差别。本书不是任何考试的官方材料。
+</footer>

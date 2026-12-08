@@ -1,0 +1,197 @@
+<section class="chap" id="c6" data-vol="卷二 · 设计 · 图">
+  <div class="chead">
+    <div class="big">图</div>
+    <div>
+      <div class="no">卷二 · 第六章</div>
+      <h2>实体联系图</h2>
+      <dl><dt>讲什么</dt><dd>实体、属性、联系；一对一、一对多、多对多；画 ER 图；变成表的三条规则；离不开主人的弱实体；陈氏记号的细节；参与和基数；多值属性和派生属性；三元联系；泛化和特化；鸦脚记号；陈品山 1976</dd><dt>装置</dt><dd>方格岛的 ER 图；几对几</dd></dl>
+      <div class="crs" data-c="数据库 离散"></div>
+      <div class="lvs"><a data-l="1" href="#c6-1">第一层 · 35 分钟</a><a data-l="2" href="#c6-2">第二层 · 40 分钟</a><a data-l="3" href="#c6-3">第三层 · 10 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我想给岛上加箱子。要建几张表？每张表有哪几列？</span></div>
+    <div class="l"><i class="j">舅</i><span>先别想表。先画一张图：岛上有哪些东西，它们之间是什么关系。图画对了，表就照着规则出来了。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>从一段描述里找出实体、属性和联系。</li>
+      <li><span class="lg lg1">一</span>判断两样东西之间是一对一、一对多还是多对多。</li>
+      <li><span class="lg lg1">一</span>用三条规则把 ER 图变成表。</li>
+      <li><span class="lg lg2">二</span>读写陈氏记号的全部符号；处理弱实体、多值属性、三元联系、泛化；算出转换以后的表数；读懂鸦脚记号。</li>
+      <li><span class="lg lg3">三</span>说出 ER 模型的来历，以及它和 UML、文档数据库的关系。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c6-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第一章第一层</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>东西、样子、关系</h3>
+      <p>读这段话：“岛上有<b>玩家</b>和<b>物品</b>。每个玩家有编号、名字、血量。玩家<b>拥有</b>物品，记着有几个。玩家可以放<b>箱子</b>，箱子在某个坐标，有颜色。”</p>
+      <ul class="plain">
+        <li><b>实体</b>：能单独说起的“东西”，通常是句子里的名词：玩家、物品、箱子。</li>
+        <li><b>属性</b>：实体的样子：编号、名字、血量；箱子的坐标、颜色。</li>
+        <li><b>联系</b>：实体之间的关系，通常是动词：拥有、放。联系也可以有属性：“拥有”记着几个。</li>
+      </ul>
+
+      <h3>几对几</h3>
+      <p>两样东西之间的联系分三种：</p>
+      <ul class="plain">
+        <li><b>一对一</b>（1:1）：一个国家只有一个首都，一个首都只属于一个国家。</li>
+        <li><b>一对多</b>（1:N）：一个玩家可以打很多局，可是每一局只属于一个玩家。一个玩家可以放很多箱子，每个箱子只有一个主人。</li>
+        <li><b>多对多</b>（M:N）：一个玩家有很多样东西，一样东西也可以很多人有。</li>
+      </ul>
+      <p>判断的办法：<b>从两头各问一遍</b>。“一个玩家能有几局？很多。一局能属于几个玩家？一个。”所以是一对多。</p>
+      <div class="fig" id="cardFig">
+        <div class="fig-label">装置 · 第六章 · 一</div>
+        <h4>几对几</h4>
+        <p class="how">每一题是两样东西。从两头各问一遍，再点一对一、一对多或多对多。</p>
+        <div data-k="quiz"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>画出来</h3>
+      <p>画法（叫<b>陈氏记号</b>）：实体画<b>方框</b>，属性画<b>椭圆</b>，联系画<b>菱形</b>，连线上写 1、N 或 M。能认出实体的属性（键）下面画一条线。</p>
+      <div class="fig" id="erFig">
+        <div class="fig-label">装置 · 第六章 · 二</div>
+        <h4>方格岛的 ER 图</h4>
+        <p class="how">这是主线第 6 步里方格岛的 ER 图（属性只画了一部分）。点一个方框或菱形，下面会说它按哪条规则变成什么表。双线方框是弱实体，双线菱形是它靠的联系。</p>
+        <svg data-k="svg" viewBox="0 0 640 380" style="width:100%;max-width:640px"></svg>
+        <div class="say"></div>
+        <pre class="code" data-k="sql"></pre>
+      </div>
+
+      <h3>变成表的三条规则</h3>
+      <ol>
+        <li><b>每个实体变成一张表</b>，属性变成列，键变成主键。</li>
+        <li><b>一对多：在“多”的那一边加一列外键</b>，写着“一”那边的主键。一局属于一个玩家，所以 games 表里加一列 player。不用为“玩了”单独建表。</li>
+        <li><b>多对多：单独建一张表</b>，两边的主键都放进来当外键，合起来当主键；联系的属性也放进来。“拥有”变成 inv(player, item, qty)。</li>
+      </ol>
+      <p>为什么多对多不能也加一列外键？如果在 players 表里加一列 item，小格有四样东西，就得写四行小格，名字和血量重复四遍，正是第零章那个文本存档的麻烦。</p>
+
+      <h3>离不开主人的东西</h3>
+      <p>箱子里有 27 个格子，每个格子有格号 0 到 26。可是“3 号格子”说不清是哪一个：每个箱子都有 3 号格子！格子要靠“哪个箱子 + 几号”才认得出来。这种离开主人就认不出来的实体，叫<b>弱实体</b>。它变成表时，主键要带上主人的主键：slots(chest_x, chest_y, no, …)；箱子删掉了，它的格子也跟着删（第五章的 CASCADE）。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>我的世界里，箱子被打掉，里面的东西会撒一地；格子本身就不存在了。游戏的存档里，箱子的物品也是存在这个箱子的方块实体数据里的，每样东西记着它在第几格（Slot）。这正是“弱实体”：格子跟着箱子走。</p>
+      </div>
+      <div class="task" data-id="db-t6a">
+        <div class="th"><b>给学校画一张 ER 图</b></div>
+        <div class="tb"><p>在纸上画：学生（学号、名字）、班级（班号、班主任）、课程（课号、课名）、老师（工号、名字）。联系：学生属于班级；学生选课程，有成绩；老师教课程。先写出每个联系是几对几，再用三条规则变成表。数一数，一共几张表？（答案在第二层的典型题后面。）</p></div>
+      </div>
+      <div class="pass" data-id="db-q6a">
+        <div class="qq" data-a="1"><p>ER 图里，实体画成？</p><ol><li>椭圆</li><li>方框</li><li>菱形</li></ol><p class="ex">属性椭圆，联系菱形。</p></div>
+        <div class="qq" data-a="2"><p>作者和书之间（一个作者写很多书，一本书可以有几个作者）是？</p><ol><li>一对一</li><li>一对多</li><li>多对多</li></ol><p class="ex">两头都是“很多”。</p></div>
+        <div class="qq" data-a="0"><p>玩家和一局是一对多，外键加在哪边？</p><ol><li>一局（games）那边</li><li>玩家（players）那边</li><li>单独建表</li></ol><p class="ex">加在“多”的那边。</p></div>
+        <div class="qq" data-a="2"><p>多对多的联系变成？</p><ol><li>两边各加一列</li><li>什么都不用</li><li>单独一张表，两边的主键合起来当主键</li></ol><p class="ex">“拥有”变成 inv(player, item, qty)。</p></div>
+        <div class="qq" data-a="1"><p>箱子里的格子为什么是弱实体？</p><ol><li>因为它很小</li><li>只有格号认不出是哪个，要加上箱子</li><li>因为它没有属性</li></ol><p class="ex">离开主人就认不出来。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c6-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照数据库设计：概念结构设计和逻辑结构设计</span><span class="tm">约 40 分钟</span><span class="sum">设计的六个阶段；陈氏记号全表；参与约束和基数；转换规则的完整版（1:1 的三种放法、多值属性、三元联系、自联系）；泛化的三种映射；视图集成和冲突；鸦脚记号；一道算表数的题。</span></div>
+    <div class="lyb">
+      <h3>数据库设计的六个阶段</h3>
+      <p>需求分析（数据字典、数据流图）→ <b>概念结构设计</b>（画 ER 图，和具体数据库无关）→ <b>逻辑结构设计</b>（ER 图转关系模式，再用第七章的范式检查和优化）→ 物理结构设计（存储、索引，第二部）→ 实施 → 运行和维护。各个部门先画自己的“局部 ER 图”，再<b>集成</b>成全局 ER 图，集成时要解决三种冲突：属性冲突（同一属性类型或单位不同）、命名冲突（同名异义、异名同义）、结构冲突（同一个东西在一处是实体、在另一处是属性）。</p>
+      <h3>符号</h3>
+      <div class="tbl"><table class="t">
+        <tr><th>符号</th><th>意思</th></tr>
+        <tr><td>方框 / 双线方框</td><td>实体 / 弱实体</td></tr>
+        <tr><td>菱形 / 双线菱形</td><td>联系 / 弱实体的标识联系</td></tr>
+        <tr><td>椭圆，名字下画实线</td><td>属性，键属性</td></tr>
+        <tr><td>名字下画虚线</td><td>弱实体的部分键（分辨符），如格号</td></tr>
+        <tr><td>双线椭圆 / 虚线椭圆</td><td>多值属性（一个玩家有几个昵称）/ 派生属性（年龄由生日算出）</td></tr>
+        <tr><td>椭圆再连出小椭圆</td><td>复合属性（地址 = 省 + 市 + 街道）</td></tr>
+        <tr><td>实体和联系之间双线</td><td>完全参与：每个实体都必须参加这个联系（每一局都必须有一个玩家）</td></tr>
+        <tr><td>连线上写 (min, max)</td><td>基数的精确写法，如 (0, N)、(1, 1)</td></tr>
+      </table></div>
+      <h3>转换规则</h3>
+      <ul class="plain">
+        <li><b>实体</b> → 关系；复合属性拆成几个简单属性；派生属性一般不存；<b>多值属性单独建表</b>：nicknames(player, nick)，主码是两列合起来。</li>
+        <li><b>1:1</b> → 外键放在任意一边并加 UNIQUE（通常放在完全参与的一边，避免空值）；也可以合并成一张表。</li>
+        <li><b>1:N</b> → 外键放在 N 那边，联系的属性也放过去。</li>
+        <li><b>M:N</b> → 单独一个关系，主码是两边主码的组合。</li>
+        <li><b>三元及以上</b>的联系 → 单独一个关系，包含各方的主码；主码由“多”的那几方决定。</li>
+        <li><b>弱实体</b> → 关系包含主人的主码作外码，主码 = 主人的主码 + 部分键。</li>
+        <li><b>自联系</b>（物品“合成”物品）→ 按它的几对几处理，两个外码都参照同一张表，要起不同的名字（product、part）。</li>
+      </ul>
+      <h3>泛化和特化</h3>
+      <p>“玩家”和“小怪”都是“生物”，都有血量和坐标；玩家另有名字，小怪另有种类。这是 ISA（“是一种”）联系。映射到表有三种办法：（1）一张总表加各自的表，各自的表用总表的主键当主键和外键；（2）只建各自的表，每张都带上公共属性；（3）只建一张大表，加一列“类型”，用不上的列填 NULL。（1）最规范，查公共属性方便；（2）查某一种快，但不重叠且完全覆盖时才不丢信息；（3）最简单，空值多。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>方格岛的“工坊”系统：玩家（编号、名字、若干个昵称）；公会（公会号、名字），每个玩家最多加入一个公会，加入时记下日期；每个公会有且只有一个会长，会长是一个玩家，一个玩家最多当一个公会的会长；任务（任务号、名字、奖励），一个玩家可以接多个任务，一个任务可以被多人接，接的时候记下开始日期。（1）画出 ER 图（说出各联系的类型）；（2）转换成关系模式，标出主码和外码；（3）最少要几个关系模式？（4）上面第一层的学校问题，转换以后几张表？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）加入：玩家—公会 N:1（联系属性：日期）；当会长：玩家—公会 1:1；接：玩家—任务 M:N（属性：开始日期）；昵称是多值属性。</p>
+          <p>（2）玩家(<u>编号</u>, 名字, 公会号, 加入日期)，公会号参照公会；公会(<u>公会号</u>, 名字, 会长)，会长参照玩家、NOT NULL、UNIQUE（会长放在公会这边，因为每个公会都必须有会长，不会出现空值）；任务(<u>任务号</u>, 名字, 奖励)；接任务(<u>编号, 任务号</u>, 开始日期)；昵称(<u>编号, 昵称</u>)。</p>
+          <p>（3）5 个：三个实体 + 一个多对多 + 一个多值属性；两个“对一”的联系都并进了已有的表。（4）四个实体 4 张；学生—班级 N:1 并进学生表；学生—课程 M:N 一张选课表（带成绩）；老师—课程如果是一对多（一门课只有一个老师）并进课程表，共 5 张；如果一门课可以几个老师合上，再多一张，共 6 张。题目没说清时，要写出你的假设。</p>
+        </div></details>
+      </div>
+      <div class="pit">易错：联系的类型由<b>现实的规矩</b>决定，不由“现在的数据”决定。现在每样东西碰巧只有一个人有，不代表“拥有”是一对多。题目没说清的地方，要按常识选一种并写明假设。</div>
+      <h3>鸦脚记号</h3>
+      <p>工程里更常见的是<b>鸦脚记号</b>（crow's foot）：实体画成列出所有列的方框（基本就是表），线的两头画符号：一道竖线是“一”，三叉的鸦脚是“多”，小圆圈是“可以没有”。“玩家 ┼──○&lt; 一局”读作：一个玩家有零到多局，每一局恰好一个玩家。很多建模工具和数据库客户端都用它画图。UML 类图也能表达同样的东西，基数写成 0..*、1。</p>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“设计一个点赞功能：用户可以给帖子点赞，一个人对一个帖子只能点一次。表怎么建？”</p>
+        <details><summary>看要点</summary><div><p>用户和帖子是多对多，点赞单独建表 likes(user_id, post_id, created_at)，主键 (user_id, post_id)，天然保证“只能点一次”；两列各是外键。查“某帖子多少赞”要在 post_id 上有索引（主键的顺序决定了哪种查询能用上它，第十一章）；赞很多时，在 posts 表里另存一个计数，用事务或异步任务维护，这是有意的冗余（第七章的“反规范化”）。</p></div></details>
+      </div>
+      <div class="pass" data-id="db-q6b">
+        <div class="qq" data-a="0"><p>多值属性“昵称”应该？</p><ol><li>单独建表，主码是（玩家编号，昵称）</li><li>在玩家表里存成一个逗号分隔的字符串</li><li>在玩家表里加 nick1、nick2、nick3 三列</li></ol><p class="ex">后两种都违反第一范式或者限死了个数。</p></div>
+        <div class="qq" data-in="4"><p>三个实体、一个 1:N 联系、一个 M:N 联系、一个 1:1 联系，最少转换成几个关系模式？</p><p class="ex">三张实体表，加上 M:N 的一张；1:N 和 1:1 都并进实体表：3 + 1 = 4。</p></div>
+        <div class="qq" data-a="2"><p>双线连接实体和联系表示？</p><ol><li>多对多</li><li>弱实体</li><li>完全参与：每个实体都必须参加这个联系</li></ol><p class="ex">每一局都必须属于一个玩家。</p></div>
+        <div class="qq" data-a="1"><p>1:1 联系的外键最好放在？</p><ol><li>随便哪边都一样，不用加约束</li><li>完全参与的那一边，并加 UNIQUE</li><li>两边都放</li></ol><p class="ex">加 UNIQUE 才保证是“一”。</p></div>
+        <div class="qq" data-a="0"><p>集成局部 ER 图时，“同一个东西在一个部门是实体、在另一个部门是属性”叫？</p><ol><li>结构冲突</li><li>命名冲突</li><li>属性冲突</li></ol><p class="ex">三种冲突之一。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c6-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">ER 模型的来历和变体</span><span class="tm">约 10 分钟</span><span class="sum">陈品山 1976 年的论文；为什么要先画图后建表；ER、UML、对象关系映射；文档数据库是“先合并好的聚合”。</span></div>
+    <div class="lyb">
+      <h3>陈品山的论文</h3>
+      <p>实体联系模型由陈品山（Peter Chen）在 1976 年的论文 “The Entity-Relationship Model — Toward a Unified View of Data” 中提出，这是数据库领域被引用最多的论文之一。当时网状模型、层次模型、关系模型三派争论不休；ER 模型的想法是：先用一种和具体数据库无关、普通人也看得懂的方式描述现实世界，再翻译成哪一种模型都行。今天几乎没人再用网状和层次模型了，但“先画图后建表”的方法留了下来。</p>
+      <h3>文档数据库是另一种取舍</h3>
+      <p>MongoDB 这类文档数据库，常把一个玩家和他的背包存成一个文档：<code>{name: '小格', inv: [{item: '木头', qty: 12}, …]}</code>。这其实是把一对多的联系“预先连接好”，读一个玩家的全部东西只要一次，很快；代价是“谁有木头”这种反方向的查询、以及物品改名，都要扫遍所有文档。它们并不是没有结构（所谓 schema-less），只是结构写在程序里而不是数据库里。选哪一种，取决于查询主要是哪个方向。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>P. P. Chen, “The Entity-Relationship Model — Toward a Unified View of Data”，<i>ACM TODS</i>，1976。</li>
+          <li>M. Kleppmann, <i>Designing Data-Intensive Applications</i>，第二章（关系模型和文档模型）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q6c">
+        <div class="qq" data-a="1"><p>ER 模型是谁提出的？</p><ol><li>科德</li><li>陈品山</li><li>钱伯林</li></ol><p class="ex">1976 年。</p></div>
+        <div class="qq" data-a="2"><p>把玩家的背包嵌在玩家文档里，哪种查询会变慢？</p><ol><li>查小格有什么</li><li>查小格的血量</li><li>查谁有木头</li></ol><p class="ex">反方向要扫所有文档。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="6">
+    <div class="mh"><b>主线 · 第 6 步</b><span>ER 图变成表</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>一份写在字典里的 ER 图，和把它变成 CREATE TABLE 的三条规则</i></p>
+      <p><code>ER</code> 用字典描述方格岛：玩家、物品、箱子、一局，还有一个弱实体“格子”（离开箱子就说不清是哪一格）；六个联系，有一对多也有多对多。<code>er_to_sql</code> 照三条规则变成表：实体变表；一对多在“多”的那边加外键；多对多单独建一张表，两边的键合起来当主键。弱实体的主键带上主人的主键，外键是两列的 <code>FOREIGN KEY</code>，删掉箱子，格子跟着没了。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>给 <code>ER</code> 加一个一对一的联系（比如“玩家 ── 出生点 ── 格子”），想好外键放哪边、要不要 UNIQUE，改 <code>er_to_sql</code> 让它支持；再加一个三元联系（谁 在哪一局 用了什么），看看它变成几张表。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>实体 <span class="en" data-say="entity">entity</span></b>能单独说起的东西：玩家、物品。</div>
+    <div data-l="1"><b>属性 <span class="en" data-say="attribute">attribute</span></b>实体的样子：名字、血量。</div>
+    <div data-l="1"><b>联系 <span class="en" data-say="relationship">relationship</span></b>实体之间的关系：拥有、玩了。</div>
+    <div data-l="1"><b>一对多 <span class="en" data-say="one to many">one-to-many</span></b>一边一个，另一边很多。</div>
+    <div data-l="1"><b>弱实体 <span class="en" data-say="weak entity">weak entity</span></b>离开主人就认不出来的实体。</div>
+    <div data-l="2"><b>完全参与 <span class="en" data-say="total participation">total participation</span></b>每个实体都必须参加这个联系。</div>
+    <div data-l="2"><b>泛化 <span class="en" data-say="generalization">generalization</span></b>几种实体的共同部分提出来，“是一种”。</div>
+    <div data-l="3"><b>鸦脚记号 <span class="en" data-say="crow's foot">crow's foot</span></b>用三叉表示“多”的画法。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>先画东西和关系，再建表；实体一张表，一对多加外键，多对多单独一张表；弱实体带着主人的主键。</div>
+    <div><i>第二层带走</i>多值属性单独建表；1:1 外键加 UNIQUE；表数 = 实体 + 多对多 + 多元 + 多值属性；类型由规矩定，不由数据定。</div>
+    <div><i>第三层带走</i>ER 图和具体数据库无关；文档数据库是把一个方向的连接预先做好。</div>
+  </div>
+</section>

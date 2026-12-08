@@ -1,0 +1,38 @@
+方格岛的 ER 图（[ ] 里是键）：
+  玩家（[id], name, hp）
+  物品（[id], name, kind）
+  箱子（[x], [y], color）
+  一局（[id], day, score）
+  格子 弱实体，靠“箱子”认出（[no], qty）
+  玩家 ──拥有── 物品   M:N，联系有属性 qty
+  玩家 ──玩了── 一局   1:N
+  箱子 ──放── 格子   1:N
+  格子 ──装着── 物品   N:1
+  物品 ──合成── 物品   M:N，联系有属性 qty
+  玩家 ──主人── 箱子   1:N
+
+按规则变成表：
+  CREATE TABLE players (id INT, name TEXT, hp INT, PRIMARY KEY (id))
+  CREATE TABLE items (id INT, name TEXT, kind TEXT, PRIMARY KEY (id))
+  CREATE TABLE chests (x INT, y INT, color TEXT, owner INT REFERENCES players(id), PRIMARY KEY (x, y))
+  CREATE TABLE slots (chest_x INT, chest_y INT, no INT, qty INT, item INT REFERENCES items(id), FOREIGN KEY (chest_x, chest_y) REFERENCES chests(x, y) ON DELETE CASCADE, PRIMARY KEY (chest_x, chest_y, no))
+  CREATE TABLE games (id INT, day INT, score INT, player INT REFERENCES players(id), PRIMARY KEY (id))
+  CREATE TABLE owns (player INT REFERENCES players(id) ON DELETE CASCADE, item INT REFERENCES items(id) ON DELETE CASCADE, qty INT, PRIMARY KEY (player, item))
+  CREATE TABLE recipe (product INT REFERENCES items(id) ON DELETE CASCADE, part INT REFERENCES items(id) ON DELETE CASCADE, qty INT, PRIMARY KEY (product, part))
+
+放一点数据试试：
+  ✓ INSERT INTO players VALUES (1, '小格', 20) → INSERT 1 行
+  ✓ INSERT INTO items VALUES (1, '木头', '材料') → INSERT 1 行
+  ✓ INSERT INTO items VALUES (4, '木棍', '材料') → INSERT 1 行
+  ✓ INSERT INTO chests VALUES (5, 3, '红', 1) → INSERT 1 行
+  ✓ INSERT INTO slots VALUES (5, 3, 0, 12, 1) → INSERT 1 行
+  ✓ INSERT INTO slots VALUES (5, 3, 1, 5, 4) → INSERT 1 行
+  ✗ INSERT INTO slots VALUES (6, 3, 0, 1, 1) 
+       slots(chest_x,chest_y) = (6, 3)，可是 chests 里没有这一行
+  ✓ INSERT INTO owns VALUES (1, 1, 12) → INSERT 1 行
+  ✓ INSERT INTO recipe VALUES (4, 1, 1) → INSERT 1 行
+  ✓ DELETE FROM chests WHERE x = 5 AND y = 3 → DELETE 1 行
+  删了箱子，它的格子也没了（弱实体跟着主人走）： 0 行
+
+数一数：5 个实体 → 5 张表；1:N 的“玩了”“装着”“主人”变成外键；M:N 的“拥有”“合成”各变成一张表；
+“放”连着弱实体，已经包含在 slots 的主键里。一共 7 张表。

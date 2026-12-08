@@ -1,0 +1,280 @@
+<section class="chap" id="c4" data-vol="卷一 · 关系 · 组">
+  <div class="chead">
+    <div class="big">组</div>
+    <div>
+      <div class="no">卷一 · 第四章</div>
+      <h2>分组、连接和子查询</h2>
+      <dl><dt>讲什么</dt><dd>五个聚合函数；GROUP BY 分堆、HAVING 筛堆；JOIN … ON 和 LEFT JOIN；子查询：IN、EXISTS、一个值；CASE；UNION；NULL 和三值逻辑；NOT IN 遇上 NULL；用双重 NOT EXISTS 做除法；窗口函数和递归查询</dd><dt>装置</dt><dd>分组的五步；不知道的第三个值</dd></dl>
+      <div class="crs" data-c="数据库 离散"></div>
+      <div class="lvs"><a data-l="1" href="#c4-1">第一层 · 45 分钟</a><a data-l="2" href="#c4-2">第二层 · 50 分钟</a><a data-l="3" href="#c4-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我想知道每个人一共有多少东西。一行一行加，好麻烦。</span></div>
+    <div class="l"><i class="j">舅</i><span>让数据库先把背包按人分成几堆，再每堆加一次。这叫分组。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用 COUNT、SUM、AVG、MAX、MIN 数一数、加一加。</li>
+      <li><span class="lg lg1">一</span>用 GROUP BY 分堆，用 HAVING 只留下某些堆，说出 HAVING 和 WHERE 的区别。</li>
+      <li><span class="lg lg1">一</span>用 JOIN 和 LEFT JOIN 连表，用 IN 和 EXISTS 写“查询里的查询”。</li>
+      <li><span class="lg lg1">一</span>说出 NULL 参加比较时为什么会得到“不知道”。</li>
+      <li><span class="lg lg2">二</span>写出分组、外连接、相关子查询、除法的标准写法，避开 ON 和 WHERE、NOT IN 和 NULL、COUNT(*) 和 COUNT(列) 这几个坑。</li>
+      <li><span class="lg lg3">三</span>用窗口函数算名次和累计，用递归查询沿着配方一路找下去。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c4-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第三章第一层</span><span class="tm">约 45 分钟</span></div>
+    <div class="lyb">
+      <h3>数一数、加一加</h3>
+      <p>有五个函数，叫<b>聚合函数</b>：把很多行变成一个数。</p>
+      <div class="tbl"><table class="t">
+        <tr><th>函数</th><th>做什么</th><th>例子</th><th>结果</th></tr>
+        <tr><td><code>COUNT(*)</code></td><td>数有几行</td><td><code>SELECT COUNT(*) FROM games</code></td><td>12</td></tr>
+        <tr><td><code>SUM(列)</code></td><td>加起来</td><td><code>SELECT SUM(qty) FROM inv</code></td><td>159</td></tr>
+        <tr><td><code>AVG(列)</code></td><td>平均</td><td><code>SELECT AVG(score) FROM games</code></td><td>13.4166…</td></tr>
+        <tr><td><code>MAX(列)</code> / <code>MIN(列)</code></td><td>最大 / 最小</td><td><code>SELECT MAX(score) FROM games</code></td><td>22</td></tr>
+      </table></div>
+
+      <h3>分堆：GROUP BY</h3>
+      <p>想知道“每个人”有几样东西，就要先把背包表按人分成几堆，再每一堆数一次：</p>
+<pre class="code">SELECT player, COUNT(*) AS 样数, SUM(qty) AS 个数
+FROM inv
+GROUP BY player</pre>
+      <p>小格那一堆有 4 行，加起来 22 个；舅舅那一堆也是 4 行，加起来 65 个……每一堆变成结果里的一行。</p>
+      <p>分完堆以后，SELECT 里只能写两种东西：分堆用的那一列（player），或者聚合函数。写 <code>item</code> 就不对了：一堆里有好几样东西，选哪一个呢？</p>
+
+      <h3>筛堆：HAVING</h3>
+      <p>“平均分超过 12 的人”：先按人分堆，算每堆的平均分，再只留下超过 12 的堆。筛“堆”要用 <b>HAVING</b>：</p>
+<pre class="code">SELECT player, AVG(score) AS 平均
+FROM games
+GROUP BY player
+HAVING AVG(score) &gt; 12</pre>
+      <p>WHERE 和 HAVING 都是筛，区别在于什么时候筛：<b>WHERE 在分堆之前筛行，HAVING 在分堆之后筛堆</b>。“只算第 3 天以后的局”用 WHERE；“只要打了 3 局以上的人”用 HAVING。</p>
+      <div class="fig" id="groupFig">
+        <div class="fig-label">装置 · 第四章 · 一</div>
+        <h4>分组的五步</h4>
+        <p class="how">选一个查询，再一步一步点“下一步”。看数据库先拿出哪些行（FROM），筛掉哪些（WHERE），怎样分堆（GROUP BY，同一种颜色是一堆），留下哪些堆（HAVING），最后每堆变成一行（SELECT）。</p>
+        <div class="row" data-k="qs"></div>
+        <pre class="code" data-k="sql"></pre>
+        <div class="row" data-k="steps"></div>
+        <div class="scroll-x" data-k="view"></div>
+        <div class="say"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《链与树》第二十三章的散列表：数据库分堆时，常常就是建一个散列表，键是 player，值是这一堆的计数和总和。读一遍背包表，每一行往对应的格子里加一下，读完就分好了。第十五章还会讲另一种办法：先排序，同一个人的行就挨在一起了。</p>
+      </div>
+
+      <h3>JOIN：另一种连表的写法</h3>
+      <p>上一章把连接条件写在 WHERE 里。更清楚的写法是 <b>JOIN … ON</b>，把“怎样对上”和“要筛什么”分开：</p>
+<pre class="code">SELECT p.name, SUM(v.qty) AS 个数
+FROM players p JOIN inv v ON p.id = v.player
+GROUP BY p.name</pre>
+
+      <h3>LEFT JOIN：没对上的也留着</h3>
+      <p>“每样东西要几样原料才做得出来？”配方表 recipes 里只有能做出来的东西：木棍、火把、木镐、石镐。用普通的 JOIN，木头、煤这些“做不出来的原料”就不见了。<b>LEFT JOIN</b> 把左边的表全部留下，右边对不上的地方填 NULL：</p>
+<pre class="code">SELECT i.name, COUNT(r.part) AS 原料
+FROM items i LEFT JOIN recipes r ON i.id = r.product
+GROUP BY i.name</pre>
+      <p>木头、煤、苹果……都出现了，原料是 0 样。注意这里写的是 <code>COUNT(r.part)</code>：它只数不是 NULL 的格子；如果写 <code>COUNT(*)</code>，木头那一堆有一行（全是 NULL 的那一行），就会数出 1。</p>
+
+      <h3>查询里的查询</h3>
+      <p>括号里可以再放一个查询，叫<b>子查询</b>：</p>
+      <ul class="plain">
+        <li><b>IN</b>：“有工具的人”：<code>WHERE id IN (SELECT player FROM inv WHERE item IN (6, 7))</code>，括号里先算出一串编号。</li>
+        <li><b>一个值</b>：“得了最高分的那一局”：<code>WHERE score = (SELECT MAX(score) FROM games)</code>。</li>
+        <li><b>EXISTS</b>（存在）：“背包里一样吃的都没有的人”：对每个人问一次“存在一行是他的、而且是食物吗？”，<code>NOT EXISTS</code> 就是“一行都没有”。答案是豆子和舅舅。</li>
+      </ul>
+
+      <h3>不知道的第三个值</h3>
+      <p>NULL 是“不知道”。不知道的东西和 1 比，大还是小？不知道。所以 <code>NULL = 1</code> 的结果既不是“真”也不是“假”，而是第三个值：<b>不知道</b>。连 <code>NULL = NULL</code> 也是“不知道”：两个不知道的数，谁知道它们一不一样呢？</p>
+      <p>WHERE 只留下结果是“真”的行。“不知道”的行，和“假”的行一样被扔掉。</p>
+      <div class="fig" id="nullFig">
+        <div class="fig-label">装置 · 第四章 · 二</div>
+        <h4>不知道的第三个值</h4>
+        <p class="how">上面是“并且”“或者”“不是”遇到“不知道”时的表。点两个格子当 A 和 B，看结果。下面八个小题：猜一猜每个条件是真、假还是不知道，再点开看答案。</p>
+        <div class="row" data-k="ab"></div>
+        <div class="twocol" data-k="tt"></div>
+        <div class="say"></div>
+        <div data-k="quiz"></div>
+      </div>
+      <p>记住一个窍门：把“不知道”想成“可能是真，也可能是假”。“假 并且 不知道”：不管不知道的那个是什么，结果都是假。“真 或者 不知道”：结果一定是真。其余情况就是“不知道”。</p>
+      <div class="task" data-id="db-t4a">
+        <div class="th"><b>做三张小报表</b></div>
+        <div class="tb"><p>在封面的游乐场里写三条查询：（1）每天一共打了几局、平均几分（按第几天分堆）；（2）每种地形有几格，只要超过 6 格的（tiles 表，要用 HAVING）；（3）每个人打得最好的那一局的分数（按人分堆，用 MAX）。把结果抄在本子上，看看哪种地形最多、哪个人最厉害。</p></div>
+      </div>
+      <div class="pass" data-id="db-q4a">
+        <div class="qq" data-a="1"><p>HAVING 和 WHERE 的区别？</p><ol><li>没有区别</li><li>WHERE 在分堆之前筛行，HAVING 在分堆之后筛堆</li><li>HAVING 只能用在两张表上</li></ol><p class="ex">“打了 3 局以上的人”用 HAVING。</p></div>
+        <div class="qq" data-a="2"><p><code>SELECT player, item FROM inv GROUP BY player</code> 有什么问题？</p><ol><li>没写 WHERE</li><li>player 不能分组</li><li>一堆里有好几样 item，不知道选哪一个</li></ol><p class="ex">分组后只能写分组列或聚合函数。</p></div>
+        <div class="qq" data-a="0"><p>LEFT JOIN 和 JOIN 的区别？</p><ol><li>LEFT JOIN 把左边的表全部留下，对不上的填 NULL</li><li>LEFT JOIN 只要左边的列</li><li>LEFT JOIN 更快</li></ol><p class="ex">木头、煤这些做不出来的东西也会出现。</p></div>
+        <div class="qq" data-a="2"><p><code>NULL = NULL</code> 的结果是？</p><ol><li>真</li><li>假</li><li>不知道</li></ol><p class="ex">两个不知道的数，谁知道它们一不一样。</p></div>
+        <div class="qq" data-a="1"><p>“假 并且 不知道”是？</p><ol><li>不知道</li><li>假</li><li>真</li></ol><p class="ex">不管不知道的那个是什么，结果都是假。</p></div>
+        <div class="qq" data-in="5"><p>games 表里有 5 个不同的人打过局。<code>SELECT player, COUNT(*) FROM games GROUP BY player</code> 有几行？</p><p class="ex">一堆一行。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c4-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 SQL 的分组、连接、嵌套查询</span><span class="tm">约 50 分钟</span><span class="sum">聚合和空值；分组的规则；四种连接和 ON/WHERE 的区别；不相关和相关子查询；IN、EXISTS、ANY/ALL；NOT IN 的陷阱；除法的两种写法；集合运算；三值逻辑的真值表；一组经典查询题。</span></div>
+    <div class="lyb">
+      <h3>聚合和空值</h3>
+      <ul class="plain">
+        <li>除了 <code>COUNT(*)</code>，聚合函数都<b>跳过空值</b>：<code>AVG(x)</code> 是非空值的平均，不是把 NULL 当 0。</li>
+        <li>空表上：<code>COUNT</code> 得 0，<code>SUM</code>、<code>AVG</code>、<code>MAX</code>、<code>MIN</code> 得 NULL。</li>
+        <li><code>COUNT(DISTINCT x)</code> 数不同的非空值。</li>
+      </ul>
+      <p>主线第 4 步最后几行演示了这些：表 t 里有 1、2、NULL，<code>COUNT(*)</code> = 3，<code>COUNT(a)</code> = 2，<code>AVG(a)</code> = 1.5。</p>
+      <h3>分组的规则</h3>
+      <p>有 GROUP BY（或者 SELECT 里有聚合函数）时，SELECT 和 HAVING 里每个不在聚合函数里的列，都必须出现在 GROUP BY 里（标准 SQL 还允许“函数依赖于分组列”的列，第七章）。SQLite 和老版本 MySQL 不检查这一条，会随便挑一行的值返回，这是隐蔽的 bug。<code>WHERE</code> 里不能写聚合函数。</p>
+      <h3>连接</h3>
+      <div class="tbl"><table class="t">
+        <tr><th>写法</th><th>结果</th></tr>
+        <tr><td><code>A JOIN B ON c</code>（INNER）</td><td>只留对上的行</td></tr>
+        <tr><td><code>A LEFT JOIN B ON c</code></td><td>A 全留，B 对不上补 NULL</td></tr>
+        <tr><td><code>A RIGHT JOIN B ON c</code></td><td>B 全留（SQLite 3.39 起支持）</td></tr>
+        <tr><td><code>A FULL JOIN B ON c</code></td><td>两边全留</td></tr>
+        <tr><td><code>A CROSS JOIN B</code></td><td>笛卡儿积</td></tr>
+        <tr><td><code>A NATURAL JOIN B</code></td><td>同名列相等（别在生产代码里用：表加了同名列，结果会悄悄变）</td></tr>
+      </table></div>
+      <div class="pit">易错：外连接的条件放在 ON 里还是 WHERE 里，结果不一样。<code>players p LEFT JOIN games g ON g.player = p.id AND g.score &gt;= 20</code> 得到五个人，豆子、阿木、米粒的分数是 NULL；把 <code>g.score &gt;= 20</code> 挪到 WHERE，NULL &gt;= 20 是“不知道”，这三个人被筛掉，外连接退化成了内连接，只剩小格 22 和舅舅 21。</div>
+      <h3>子查询</h3>
+      <ul class="plain">
+        <li><b>不相关子查询</b>：里面不引用外面的列，只需算一次（“有工具的人”）。</li>
+        <li><b>相关子查询</b>：里面引用了外面的列（<code>h.player = g.player</code>），按定义外面每一行都要重算一次。主线第 4 步的 <code>Env</code> 就是这样让内层“看见”外层的那一行的。</li>
+        <li><code>x θ ANY (子查询)</code>：和某一个比成立；<code>x θ ALL (子查询)</code>：和每一个比都成立。<code>&gt; ALL</code> 等于 <code>&gt; MAX</code>（子查询非空且没有 NULL 时）。SQLite 不支持 ANY/ALL，要改写成 MAX/MIN 或 EXISTS。</li>
+      </ul>
+      <h3>三值逻辑</h3>
+      <div class="tbl"><table class="t">
+        <tr><th>AND</th><th>真</th><th>不知道</th><th>假</th></tr>
+        <tr><th>真</th><td>真</td><td>不知道</td><td>假</td></tr>
+        <tr><th>不知道</th><td>不知道</td><td>不知道</td><td>假</td></tr>
+        <tr><th>假</th><td>假</td><td>假</td><td>假</td></tr>
+      </table></div>
+      <p>OR 是对偶的（真 OR 任何 = 真），NOT 不知道 = 不知道。这就是克莱尼的三值逻辑。“排中律”不再成立：<code>WHERE x = 1 OR x &lt;&gt; 1</code> 选不出 x 为 NULL 的行。</p>
+      <div class="pit">易错：<code>x NOT IN (1, NULL)</code> 永远选不出行。它等于 <code>x &lt;&gt; 1 AND x &lt;&gt; NULL</code>，后一半总是“不知道”。所以子查询可能返回 NULL 时，<code>NOT IN (SELECT …)</code> 会一行都查不到；改用 <code>NOT EXISTS</code>，它只看“有没有行”，不受 NULL 影响。</div>
+      <h3>除法</h3>
+      <p>“做木镐的每样原料都有的人”＝“不存在一样木镐的原料，是他没有的”：</p>
+<pre class="code">SELECT name FROM players p
+WHERE NOT EXISTS (
+  SELECT * FROM recipes r
+  WHERE r.product = 6
+    AND NOT EXISTS (SELECT * FROM inv v WHERE v.player = p.id AND v.item = r.part))</pre>
+      <p>另一种写法是计数：<code>… GROUP BY v.player HAVING COUNT(*) = (SELECT COUNT(*) FROM recipes WHERE product = 6)</code>，配合 <code>JOIN recipes</code> 只数原料。两种都只得到小格。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>用方格岛的表写 SQL：（1）每个人打了几局、总分，只要总分超过 30 的，按总分从高到低；（2）每个人背包里最多的那样东西叫什么（数量并列时都列出）；（3）每样“材料”类的物品，有它的人数（没人有的也要列出，记 0）；（4）打的每一局都比豆子的最高分高的人；（5）至少有一样东西和小格一样的其他人。</p>
+        <details><summary>看解答</summary><div>
+<pre class="code">-- (1) 小格 4 局 67 分，舅舅 2 局 40 分，豆子 3 局 30 分不够
+SELECT player, COUNT(*) AS 局数, SUM(score) AS 总分 FROM games
+GROUP BY player HAVING SUM(score) &gt; 30 ORDER BY 总分 DESC;
+-- (2) 相关子查询；小格→木头，豆子→木头，舅舅→石头，阿木→沙子，米粒→木头和面包（各 2 个，并列）
+SELECT p.name, i.name FROM inv v JOIN players p ON p.id = v.player JOIN items i ON i.id = v.item
+WHERE v.qty = (SELECT MAX(qty) FROM inv w WHERE w.player = v.player);
+-- (3) 外连接 + COUNT(列)
+SELECT i.name, COUNT(v.player) FROM items i LEFT JOIN inv v ON v.item = i.id
+WHERE i.kind = '材料' GROUP BY i.name;
+-- (4) 豆子最高 14 分；每一局都 &gt; 14 的只有舅舅（21、19）
+SELECT DISTINCT player FROM games g WHERE NOT EXISTS
+  (SELECT * FROM games h WHERE h.player = g.player AND h.score &lt;= (SELECT MAX(score) FROM games WHERE player = 2));
+-- (5) 豆子、米粒（木头）、阿木（苹果）
+SELECT DISTINCT p.name FROM players p JOIN inv v ON v.player = p.id
+WHERE p.id &lt;&gt; 1 AND v.item IN (SELECT item FROM inv WHERE player = 1);</pre>
+          <p>（3）里 <code>WHERE i.kind = '材料'</code> 筛的是左表，放在 WHERE 里没问题；如果要筛右表（比如只数数量超过 10 的），就要放进 ON。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：让 sqlite3 自己说出三值逻辑</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% sqlite3</pre>
+<pre class="code">.nullvalue 不知道
+SELECT NULL = NULL, NULL IS NULL, 1 IN (1, NULL), 2 IN (1, NULL), 2 NOT IN (1, NULL);
+SELECT NULL AND 0, NULL AND 1, NULL OR 1, NULL OR 0, NOT NULL;</pre>
+          <p>SQLite 用 1 表示真、0 表示假、NULL 表示不知道。第一行应该是：不知道、1、1、不知道、不知道。第二行：0、不知道、1、不知道、不知道。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“NOT IN 和 NOT EXISTS 有什么区别？哪个快？”</p>
+        <details><summary>看要点</summary><div><p>语义：子查询结果里有 NULL 时，NOT IN 一行都查不到，NOT EXISTS 正常；所以默认用 NOT EXISTS，或者在子查询里加 <code>WHERE x IS NOT NULL</code>。速度：现代优化器通常把两者都改写成反连接（第二章第三层、第十八章），没有固定的快慢；老的 MySQL 对 IN 子查询优化得不好，才有了“用 EXISTS 代替 IN”的传说。真要比，用 EXPLAIN 看执行计划。</p></div></details>
+      </div>
+      <div class="pass" data-id="db-q4b">
+        <div class="qq" data-in="2"><p>表 t 的 a 列是 1、NULL、3。<code>SELECT AVG(a) FROM t</code> 是？</p><p class="ex">跳过 NULL：(1 + 3) / 2 = 2。</p></div>
+        <div class="qq" data-a="0"><p>空表上 <code>SELECT SUM(x) FROM t</code> 得到？</p><ol><li>NULL</li><li>0</li><li>报错</li></ol><p class="ex">只有 COUNT 得 0。</p></div>
+        <div class="qq" data-a="1"><p>LEFT JOIN 以后在 WHERE 里写右表列的条件（比如 <code>g.score &gt;= 20</code>），会？</p><ol><li>没有影响</li><li>把补了 NULL 的行筛掉，退化成内连接</li><li>报错</li></ol><p class="ex">NULL &gt;= 20 是不知道。</p></div>
+        <div class="qq" data-a="2"><p>子查询返回 (1, 2, NULL)，<code>5 NOT IN (子查询)</code> 是？</p><ol><li>真</li><li>假</li><li>不知道</li></ol><p class="ex">5 &lt;&gt; NULL 是不知道。</p></div>
+        <div class="qq" data-a="1"><p>“选了全部课程的学生”标准写法是？</p><ol><li>一个 IN 子查询</li><li>双重 NOT EXISTS</li><li>LEFT JOIN</li></ol><p class="ex">不存在一门课是他没选的。</p></div>
+        <div class="qq" data-a="0"><p>相关子查询按定义要算几次？</p><ol><li>外层每一行一次</li><li>只算一次</li><li>内层每一行一次</li></ol><p class="ex">优化器常常能改写成连接，就不用算那么多次了。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c4-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">窗口函数、递归查询</span><span class="tm">约 20 分钟</span><span class="sum">窗口函数：分组而不合并；递归 CTE 沿着配方找原料；递归让 SQL 超出关系代数；三值逻辑的争议。</span></div>
+    <div class="lyb">
+      <h3>窗口函数：分组但不合并</h3>
+      <p>GROUP BY 会把一堆合成一行。有时我们想“每一行都留着，同时知道它在堆里排第几、堆里累计多少”，这就是<b>窗口函数</b>（SQL:2003 加入标准，SQLite 3.25 起支持）：</p>
+<pre class="code">SELECT player, day, score,
+       RANK() OVER (ORDER BY score DESC) AS 名次,
+       SUM(score) OVER (PARTITION BY player ORDER BY day) AS 累计
+FROM games</pre>
+      <p><code>OVER</code> 后面描述“窗口”：<code>PARTITION BY</code> 分堆，<code>ORDER BY</code> 规定堆里的顺序。小格四局的累计是 12、27、45、67。排行榜、环比、移动平均、“每个人最近的一局”都用它写，比相关子查询清楚，也往往快得多。</p>
+      <h3>递归查询</h3>
+      <p>第二章说，关系代数算不出“沿着一条链一直往下找”。SQL:1999 加了<b>递归公用表表达式</b>：</p>
+<pre class="code">WITH RECURSIVE need(item, depth) AS (
+  SELECT 6, 0                                    -- 起点：木镐
+  UNION
+  SELECT r.part, n.depth + 1 FROM recipes r JOIN need n ON r.product = n.item
+)
+SELECT i.name, depth FROM need JOIN items i ON i.id = need.item</pre>
+      <p>结果：木镐 0、木头 1、木棍 1、木头 2。木头出现两次：一次是木镐直接要的，一次是“木棍要木头”。数据库反复执行下半句，把新找到的行加进 need，直到找不到新的为止。这和《算筹》第五章的传递闭包、《链与树》第十七章的广度优先是同一件事。组织架构、文件夹树、社交网络的“朋友的朋友”都这样查。</p>
+      <p>有了递归，SQL 的表达能力超出了关系代数（常有人展示用递归 CTE 实现循环标签系统等，说明它在理论上是图灵完备的）。代价是：递归查询可能不停止，写的时候要确保每一轮都在接近终点（比如用 UNION 去重，或者限制深度）。</p>
+      <h3>三值逻辑的代价</h3>
+      <p>三值逻辑让很多直觉上等价的写法不再等价：<code>NOT (x = 1)</code> 和 <code>x &lt;&gt; 1</code> 等价，但 <code>x = 1 OR NOT (x = 1)</code> 不再永远为真；<code>COUNT(*)</code> 和 <code>COUNT(x)</code> 不同；外连接、NOT IN、聚合各有各的规则。批评者（如 C. J. Date）认为这是 SQL 最大的设计错误；支持者认为缺失信息是现实，总得有个办法表示。优化器在做改写时，必须逐条证明在三值逻辑下也成立，这让 SQL 优化比纯关系代数难。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>SQLite 文档：“Window Functions”“The WITH Clause”。</li>
+          <li>C. J. Date, “Why Three- and Four-Valued Logic Don't Work”（收在 <i>Date on Database</i>）。</li>
+          <li>Markus Winand 的网站 <i>Modern SQL</i>（窗口函数和递归查询在各数据库里的支持情况）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q4c">
+        <div class="qq" data-a="1"><p>窗口函数和 GROUP BY 最大的区别？</p><ol><li>窗口函数不能用 SUM</li><li>窗口函数不把一堆合成一行</li><li>窗口函数只能用在一张表上</li></ol><p class="ex">每一行都留着。</p></div>
+        <div class="qq" data-a="0"><p>递归查询什么时候停？</p><ol><li>某一轮没有找到新的行</li><li>固定执行 10 轮</li><li>找到第一行就停</li></ol><p class="ex">所以要确保会收敛。</p></div>
+        <div class="qq" data-in="67"><p>小格四局的分数是 12、15、18、22，按天累计的最后一个值是？</p><p class="ex">12 + 15 + 18 + 22。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="4">
+    <div class="mh"><b>主线 · 第 4 步</b><span>分组和子查询</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>GROUP BY、HAVING、聚合函数、JOIN 和 LEFT JOIN、IN 和 EXISTS 子查询、CASE、UNION</i></p>
+      <p><code>run_select</code> 换成完整的版本：先算 FROM（包括 JOIN 和放在括号里的子查询），再 WHERE，再按 GROUP BY 分组、算聚合、用 HAVING 筛组，再算 SELECT，最后 ORDER BY 和 LIMIT。<code>Env</code> 找列时先找自己这一行、再找外层查询的那一行，相关子查询就是这样“看见”外面的。十条查询全部和 SQLite 一样；最后五行演示 NULL：<code>a NOT IN (1, NULL)</code> 一行都查不出来。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>数一数相关子查询“每个人的最高分”调用了几次内层查询（外层每一行一次），再改写成 <code>JOIN</code> 一个 <code>GROUP BY</code> 子查询，比较两种写法的调用次数。第十八章会让优化器自动做这种改写。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>聚合函数 <span class="en" data-say="aggregate function">aggregate function</span></b>把很多行变成一个数：COUNT、SUM、AVG、MAX、MIN。</div>
+    <div data-l="1"><b>分组 <span class="en" data-say="group by">GROUP BY</span></b>按某几列分堆，每堆变成一行。</div>
+    <div data-l="1"><b>筛堆 <span class="en" data-say="having">HAVING</span></b>分完堆以后，只留下满足条件的堆。</div>
+    <div data-l="1"><b>子查询 <span class="en" data-say="subquery">subquery</span></b>放在括号里的查询。</div>
+    <div data-l="1"><b>左外连接 <span class="en" data-say="left join">LEFT JOIN</span></b>左边全留，右边对不上的填 NULL。</div>
+    <div data-l="2"><b>相关子查询 <span class="en" data-say="correlated subquery">correlated subquery</span></b>引用了外层列的子查询。</div>
+    <div data-l="2"><b>三值逻辑 <span class="en" data-say="three-valued logic">three-valued logic</span></b>真、假、不知道。</div>
+    <div data-l="3"><b>窗口函数 <span class="en" data-say="window function">window function</span></b>分组计算但不合并行。</div>
+    <div data-l="3"><b>公用表表达式 <span class="en" data-say="common table expression">CTE</span></b>WITH 开头、先起名再用的子查询，可以递归。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>分堆用 GROUP BY，筛行用 WHERE，筛堆用 HAVING；LEFT JOIN 留下没对上的；NULL 比较得到“不知道”。</div>
+    <div><i>第二层带走</i>聚合跳过 NULL；外连接的条件看清放 ON 还是 WHERE；NOT IN 怕 NULL，NOT EXISTS 不怕；除法写成双重 NOT EXISTS。</div>
+    <div><i>第三层带走</i>窗口函数分组不合并；递归查询让 SQL 超出关系代数；三值逻辑是 SQL 最有争议的设计。</div>
+  </div>
+</section>

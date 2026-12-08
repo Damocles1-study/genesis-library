@@ -1,0 +1,114 @@
+
+【每个人有几样东西、一共几个】
+SELECT p.name, COUNT(*) AS 样数, SUM(v.qty) AS 个数 FROM players p JOIN inv v ON p.id = v.player GROUP BY p.name ORDER BY 个数 DESC
+  name │ 样数 │ 个数
+  ─────┼──────┼─────
+  舅舅 │    4 │   65
+  豆子 │    3 │   43
+  阿木 │    2 │   25
+  小格 │    4 │   22
+  米粒 │    2 │    4
+  （5 行）
+  和 SQLite 对答案： 一样
+
+【平均分超过 12 的人（HAVING 筛的是组）】
+SELECT player, COUNT(*) AS 局数, AVG(score) AS 平均 FROM games GROUP BY player HAVING AVG(score) > 12 ORDER BY 平均 DESC
+  player │ 局数 │ 平均 
+  ───────┼──────┼──────
+       3 │    2 │    20
+       1 │    4 │ 16.75
+  （2 行）
+  和 SQLite 对答案： 一样
+
+【每种地形几格】
+SELECT kind, COUNT(*) AS 格数 FROM tiles GROUP BY kind ORDER BY 格数 DESC, kind
+  kind │ 格数
+  ─────┼─────
+  水   │   80
+  草   │   59
+  沙   │    9
+  石   │    7
+  树   │    5
+  （5 行）
+  和 SQLite 对答案： 一样
+
+【LEFT JOIN：做不出来的东西也列出来（COUNT(r.part) 不数空值，COUNT(*) 数）】
+SELECT i.name, COUNT(r.part) AS 原料, COUNT(*) AS 行数 FROM items i LEFT JOIN recipes r ON i.id = r.product GROUP BY i.name ORDER BY 原料 DESC, i.name
+  name │ 原料 │ 行数
+  ─────┼──────┼─────
+  木镐 │    2 │    2
+  火把 │    2 │    2
+  石镐 │    2 │    2
+  木棍 │    1 │    1
+  木头 │    0 │    1
+  沙子 │    0 │    1
+  煤   │    0 │    1
+  石头 │    0 │    1
+  （10 行，只画了前 8 行）
+  和 SQLite 对答案： 一样
+
+【子查询 IN：有工具的人】
+SELECT name FROM players WHERE id IN (SELECT player FROM inv WHERE item IN (SELECT id FROM items WHERE kind = '工具'))
+  name
+  ────
+  小格
+  舅舅
+  （2 行）
+  和 SQLite 对答案： 一样
+
+【相关子查询：每个人自己的最高分那一局】
+SELECT g.player, g.day, g.score FROM games g WHERE g.score = (SELECT MAX(score) FROM games h WHERE h.player = g.player) ORDER BY g.player
+  player │ day │ score
+  ───────┼─────┼──────
+       1 │   6 │    22
+       2 │   5 │    14
+       3 │   2 │    21
+       4 │   6 │     8
+       5 │   5 │    11
+  （5 行）
+  和 SQLite 对答案： 一样
+
+【NOT EXISTS：背包里一样吃的都没有的人】
+SELECT name FROM players p WHERE NOT EXISTS (SELECT * FROM inv v JOIN items i ON i.id = v.item WHERE v.player = p.id AND i.kind = '食物')
+  name
+  ────
+  豆子
+  舅舅
+  （2 行）
+  和 SQLite 对答案： 一样
+
+【双重 NOT EXISTS（除法）：做木镐的每样原料都有的人】
+SELECT name FROM players p WHERE NOT EXISTS (SELECT * FROM recipes r WHERE r.product = 6 AND NOT EXISTS (SELECT * FROM inv v WHERE v.player = p.id AND v.item = r.part))
+  name
+  ────
+  小格
+  （1 行）
+  和 SQLite 对答案： 一样
+
+【CASE：给分数分档】
+SELECT CASE WHEN score >= 18 THEN '高' WHEN score >= 10 THEN '中' ELSE '低' END AS 档, COUNT(*) AS 局数 FROM games GROUP BY 档 ORDER BY 局数 DESC, 档
+  档 │ 局数
+  ───┼─────
+  中 │    4
+  低 │    4
+  高 │    4
+  （3 行）
+  和 SQLite 对答案： 一样
+
+【UNION：有木头的人和有煤的人合在一起】
+SELECT player FROM inv WHERE item = 1 UNION SELECT player FROM inv WHERE item = 3
+  player
+  ──────
+       1
+       2
+       5
+       3
+  （4 行）
+  和 SQLite 对答案： 一样
+
+【NULL 是“不知道”】
+  SELECT COUNT(*), COUNT(a), SUM(a), AVG(a) FROM t → [(3, 2, 3, 1.5)]
+  SELECT a FROM t WHERE a <> 1                     → [(2,)]
+  SELECT a FROM t WHERE NOT (a = 1)                → [(2,)]
+  SELECT a FROM t WHERE a IS NULL                  → [(None,)]
+  SELECT a FROM t WHERE a NOT IN (1, NULL)         → []

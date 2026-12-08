@@ -1,0 +1,19 @@
+第 0 步的存档是一张大表：save(名字, 血量, 物品, 种类, 数量)。用一个字母代表一列：
+  P 名字   H 血量   I 物品   K 种类   Q 数量
+  规矩（函数依赖）： P→H，I→K，PI→Q   ← 名字定了血量就定了；物品定了种类就定了；名字和物品定了数量就定了
+  {P} 的闭包 = HP    {P, I} 的闭包 = HIKPQ
+  候选键： ['IP']
+  是 BCNF 吗？ 不是：P→H 的左边不是键
+  是 3NF 吗？ 不是：P→H，血量只依赖键的一部分（部分依赖），连 2NF 都不满足
+  BCNF 分解： (HP) + (IK) + (IPQ)   无损？ True   保持依赖？ True
+  → 这就是第 1 步那三张表：players(名字, 血量)、items(物品, 种类)、inv(名字, 物品, 数量)。“豆子”只记一次，改名就不会改漏。
+
+一个拆不干净的例子：上课表 (S 学生, T 老师, C 课)。一个老师只教一门课 T→C；一个学生每门课只跟一个老师 SC→T
+  候选键： ['CS', 'ST']   3NF？ True   BCNF？ False
+  BCNF 分解： (CT) + (ST)   无损？ True   丢掉的依赖： SC→T
+  → BCNF 一定能无损，但不一定能保持依赖；3NF 两样都能保证。这里 3NF 不用拆。
+
+教科书上的大例子：R(ABCDEG)，F = AB→C, C→A, BC→D, ACD→B, D→EG, BE→C, CG→BD, CE→AG
+  候选键： ['AB', 'BC', 'BD', 'BE', 'CD', 'CE', 'CG']
+  一个最小覆盖： AB→C，C→A，BC→D，D→E，D→G，BE→C，CG→B，CE→G
+  3NF 合成： (ABC) + (BCD) + (DEG) + (BCE) + (BCG) + (CEG)   无损？ True   保持依赖？ True

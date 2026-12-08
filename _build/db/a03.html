@@ -1,0 +1,206 @@
+<section class="chap" id="c2" data-vol="卷一 · 关系 · 代">
+  <div class="chead">
+    <div class="big">代</div>
+    <div>
+      <div class="no">卷一 · 第二章</div>
+      <h2>关系代数</h2>
+      <dl><dt>讲什么</dt><dd>表进、表出的运算：选择、投影；并、差、交；笛卡儿积；连接和自然连接；改名；除；把一个问题写成运算式和查询树；外连接和半连接；关系演算和完备性</dd><dt>装置</dt><dd>关系代数积木；一个问题，一棵树</dd></dl>
+      <div class="crs" data-c="数据库 离散"></div>
+      <div class="lvs"><a data-l="1" href="#c2-1">第一层 · 35 分钟</a><a data-l="2" href="#c2-2">第二层 · 45 分钟</a><a data-l="3" href="#c2-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>“有木头但是没有煤的人”，这种问题怎样让电脑算？</span></div>
+    <div class="l"><i class="j">舅</i><span>把它拆成几步：先找有木头的人，再找有煤的人，再从第一堆里去掉第二堆。每一步都是一张表变成另一张表。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出选择和投影的区别：一个挑行，一个挑列。</li>
+      <li><span class="lg lg1">一</span>用并、差、交回答“两样都有”“至少一样”“有这样没那样”。</li>
+      <li><span class="lg lg1">一</span>说出连接在做什么：把两张表里对得上的行拼成一行。</li>
+      <li><span class="lg lg2">二</span>用 σ、π、∪、−、×、⋈、÷ 写出查询式并画出查询树，算出结果的行数范围；说出五种基本运算和其余运算的关系。</li>
+      <li><span class="lg lg3">三</span>说出外连接、半连接的含义，知道关系演算和“关系完备”是什么意思。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c2-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第一章第一层</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>表进，表出</h3>
+      <p>数学里，加减乘除是“数进、数出”：两个数进去，一个数出来。<b>关系代数</b>是“表进、表出”：一张或两张表进去，一张新表出来。出来的表还能接着算，一步接一步，就能回答很复杂的问题。</p>
+
+      <h3>选择：挑几行</h3>
+      <p><b>选择</b>用希腊字母 σ（读作“西格玛”）表示，意思是“只留下满足条件的行”。</p>
+      <div class="eq">σ<sub>hp &lt; 20</sub>(players)</div>
+      <p>从 players 里挑出血量小于 20 的行：豆子和阿木。列一个都没少，行变少了。</p>
+
+      <h3>投影：挑几列</h3>
+      <p><b>投影</b>用 π（读作“派”）表示，意思是“只留下这几列”。</p>
+      <div class="eq">π<sub>kind</sub>(items)</div>
+      <p>从 items 里只要 kind 这一列。十样东西只有四个种类，重复的“材料”合成了一行。关系是集合，一样的行只留一个。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《一块一块》第四十八章的目标选择器：<code>@e[type=sheep,distance=..10]</code> 就是一次“选择”：从所有实体里挑出离你 10 格以内的羊。“投影”就像只看它们的名字，不管位置和血量。</p>
+      </div>
+
+      <h3>并、差、交</h3>
+      <p>先算出两张一列的表：有木头的人 {小格, 豆子, 米粒}，有煤的人 {豆子, 舅舅}。</p>
+      <ul class="plain">
+        <li><b>交</b> ∩：两样都有的人 = {豆子}。</li>
+        <li><b>并</b> ∪：至少有一样的人 = {小格, 豆子, 米粒, 舅舅}。</li>
+        <li><b>差</b> −：有木头但没煤的人 = {小格, 米粒}。</li>
+      </ul>
+      <p>这三样只能用在“长得一样”的两张表上：列数一样、每列放的东西一样。</p>
+
+      <h3>积和连接：把两张表拼起来</h3>
+      <p><b>积</b>（×）是“每一行配每一行”：players 有 5 行，items 有 10 行，拼出来就是 50 行，每个人配每样东西。积本身用处不大，大多数配对都没意义。</p>
+      <p><b>连接</b>（⋈，像一个领结）是“只留下对得上的配对”。背包表 inv 和 players 连接，条件是 inv.player = players.id：每一行背包，找到写着同一个编号的人，拼成一行。这样“1 号有 12 块木头”就变成了“小格有 12 块木头”。连接其实就是“先积，再选择”。</p>
+      <div class="fig" id="algFig">
+        <div class="fig-label">装置 · 第二章 · 一</div>
+        <h4>关系代数积木</h4>
+        <p class="how">点一种运算，看它把左边的表变成什么。上面写着运算式，结果里变色的是被留下或拼起来的部分。</p>
+        <div class="row" data-k="ops"></div>
+        <div class="eq" data-k="formula"></div>
+        <div class="dbts scroll-x" data-k="in"></div>
+        <div class="dbts scroll-x" data-k="out"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>除：每一样都有</h3>
+      <p>最后一种有点难：<b>除</b>（÷）。做一把木镐要木头和木棍。“做木镐的每一样原料都有的人”是谁？</p>
+      <p>办法是：把“谁有什么”列出来，再看谁的那一堆东西里，木头和木棍<b>都</b>在。小格有木头、木棍、木镐、苹果，两样都在；豆子有木头没木棍；米粒有木头没木棍。答案只有小格。这就是“谁有什么 ÷ 木镐要什么”。</p>
+
+      <h3>把问题拆成几步</h3>
+      <p>“有木头但是没煤的人，叫什么名字？”可以拆成一棵树，从下往上算：</p>
+      <div class="fig" id="treeFig">
+        <div class="fig-label">装置 · 第二章 · 二</div>
+        <h4>一个问题，一棵树</h4>
+        <p class="how">选一个问题，看它被拆成哪几步。树的叶子是原来的表，每个结点是一次运算，旁边的小字是这一步算出几行。点一个结点，下面会显示这一步的结果。</p>
+        <div class="row" data-k="qs"></div>
+        <svg class="tree" data-k="svg" viewBox="0 0 640 300"></svg>
+        <div class="scroll-x" data-k="tbl"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="db-t2a">
+        <div class="th"><b>拆一个问题</b></div>
+        <div class="tb"><p>在纸上把“有工具（kind 是‘工具’）的人的名字”拆成一棵树：要用到 items、inv、players 三张表，几次选择、几次连接、最后一次投影。画好以后去封面的游乐场，试试 <code>SELECT p.name FROM players p, inv v, items i WHERE p.id = v.player AND v.item = i.id AND i.kind = '工具'</code>，看结果和你想的一样吗。</p></div>
+      </div>
+      <div class="pass" data-id="db-q2a">
+        <div class="qq" data-a="0"><p>σ 做的是？</p><ol><li>挑行：留下满足条件的行</li><li>挑列</li><li>拼表</li></ol><p class="ex">选择 σ 挑行，投影 π 挑列。</p></div>
+        <div class="qq" data-a="2"><p>π<sub>kind</sub>(items) 为什么只有 4 行？</p><ol><li>只看了前 4 行</li><li>kind 列只有 4 个格子</li><li>一样的行只留一个</li></ol><p class="ex">关系是集合，重复的行合成一行。</p></div>
+        <div class="qq" data-in="50"><p>players 5 行、items 10 行，players × items 有几行？</p><p class="ex">每一行配每一行：5 × 10 = 50。</p></div>
+        <div class="qq" data-a="1"><p>“有木头但没煤的人”用哪一种？</p><ol><li>交 ∩</li><li>差 −</li><li>并 ∪</li></ol><p class="ex">有木头的人 − 有煤的人。</p></div>
+        <div class="qq" data-a="1"><p>连接等于？</p><ol><li>先投影再选择</li><li>先积再选择</li><li>先并再差</li></ol><p class="ex">积配出所有组合，选择留下对得上的。</p></div>
+        <div class="qq" data-a="0"><p>“每一样原料都有”的问题，用哪一种运算？</p><ol><li>除 ÷</li><li>积 ×</li><li>并 ∪</li></ol><p class="ex">谁有什么 ÷ 要什么。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c2-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照关系代数一节</span><span class="tm">约 45 分钟</span><span class="sum">五种基本运算和派生运算；θ 连接、等值连接、自然连接；除法的定义和公式；结果行数的范围；查询式的写法和查询树；经典的“选了全部课程”题型。</span></div>
+    <div class="lyb">
+      <h3>五种基本运算</h3>
+      <p>关系代数有五种<b>基本运算</b>：选择 σ、投影 π、并 ∪、差 −、笛卡儿积 ×（改名 ρ 也常被算进来，它只换名字）。其余的都能用它们表示：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>运算</th><th>定义</th><th>用基本运算表示</th></tr>
+          <tr><td>交</td><td><i>R</i> ∩ <i>S</i></td><td><i>R</i> − (<i>R</i> − <i>S</i>)</td></tr>
+          <tr><td>θ 连接</td><td><i>R</i> ⋈<sub><i>A</i> θ <i>B</i></sub> <i>S</i>，θ 是比较符</td><td>σ<sub><i>A</i> θ <i>B</i></sub>(<i>R</i> × <i>S</i>)</td></tr>
+          <tr><td>等值连接</td><td>θ 是 = 的 θ 连接</td><td>同上</td></tr>
+          <tr><td>自然连接</td><td>同名属性相等，同名属性只留一份</td><td>π<sub>去掉重复列</sub>(σ<sub>同名属性相等</sub>(<i>R</i> × <i>S</i>))</td></tr>
+          <tr><td>除</td><td>见下</td><td>π<sub><i>X</i></sub>(<i>R</i>) − π<sub><i>X</i></sub>((π<sub><i>X</i></sub>(<i>R</i>) × <i>S</i>) − <i>R</i>)</td></tr>
+        </table>
+      </div>
+      <p>并、差、交要求两个关系<b>相容</b>：度相同，对应属性的域相同。</p>
+      <h3>除法</h3>
+      <p>设 <i>R</i>(<i>X</i>, <i>Y</i>)，<i>S</i>(<i>Y</i>)。对 <i>R</i> 里的每个 <i>x</i>，它的<b>象集</b> <i>Y</i><sub><i>x</i></sub> 是和它配过的所有 <i>y</i>。<i>R</i> ÷ <i>S</i> = { <i>x</i> | <i>Y</i><sub><i>x</i></sub> ⊇ <i>S</i> }。上面那个公式读法是：所有的 <i>x</i>，去掉“和 <i>S</i> 里某个 <i>y</i> 没配过的 <i>x</i>”。“选修了全部课程的学生”“买过某店全部商品的顾客”都是除法。</p>
+      <h3>结果有几行</h3>
+      <p>设 |<i>R</i>| = <i>m</i>，|<i>S</i>| = <i>n</i>：</p>
+      <ul class="plain">
+        <li>σ：0 到 <i>m</i> 行。π：1 到 <i>m</i> 行（<i>R</i> 非空时；去重可能变少）。</li>
+        <li><i>R</i> ∪ <i>S</i>：max(<i>m</i>, <i>n</i>) 到 <i>m</i> + <i>n</i>；<i>R</i> − <i>S</i>：0 到 <i>m</i>；<i>R</i> ∩ <i>S</i>：0 到 min(<i>m</i>, <i>n</i>)。</li>
+        <li><i>R</i> × <i>S</i>：恰好 <i>mn</i> 行，度是两边的度相加。</li>
+        <li>自然连接：0 到 <i>mn</i> 行；如果公共属性是 <i>S</i> 的主码且 <i>R</i> 里是参照 <i>S</i> 的外码（且不为空），结果恰好 <i>m</i> 行。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>方格岛的关系：players(id, name, hp, joined)、items(id, name, kind, stack)、inv(player, item, qty)、recipes(product, part, qty)。用关系代数写出：（1）有“工具”类物品的玩家名字；（2）没有任何食物的玩家名字；（3）做“火把”（id 5）需要的每一样原料都有的玩家编号；（4）至少有两样不同物品、数量都不少于 10 的玩家编号。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）π<sub>players.name</sub>(players ⋈<sub>id = player</sub> inv ⋈<sub>item = items.id</sub> σ<sub>kind = '工具'</sub>(items))。选择先作用在 items 上，中间结果最小（这就是第十八章的“选择下推”）。答案：小格、舅舅。</p>
+          <p>（2）π<sub>name</sub>(players) − π<sub>name</sub>(players ⋈<sub>id = player</sub> inv ⋈<sub>item = items.id</sub> σ<sub>kind = '食物'</sub>(items))。“没有”用差。答案：豆子、舅舅。注意如果有同名的人，用名字做差会出错，严谨的写法先对 id 做差，再连回去取名字。</p>
+          <p>（3）π<sub>player, item</sub>(inv) ÷ ρ<sub>item</sub>(π<sub>part</sub>(σ<sub>product = 5</sub>(recipes)))。火把要木棍和煤，答案：没有人（小格有木棍没煤，豆子和舅舅有煤没木棍）。</p>
+          <p>（4）设 <i>A</i> = σ<sub>qty ≥ 10</sub>(inv)，把它和自己做积：π<sub><i>A</i>1.player</sub>(σ<sub><i>A</i>1.player = <i>A</i>2.player ∧ <i>A</i>1.item ≠ <i>A</i>2.item</sub>(ρ<sub><i>A</i>1</sub>(<i>A</i>) × ρ<sub><i>A</i>2</sub>(<i>A</i>)))。“至少两个不同的”用自身连接加“不相等”。答案：舅舅（石头 40、煤 16）。</p>
+        </div></details>
+      </div>
+      <div class="pit">易错：自然连接只比较<b>同名</b>的属性。inv(player, item, qty) 和 players(id, …) 没有同名属性，自然连接就退化成了积！要么先改名（ρ），要么写等值连接并写明条件。</div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“SQL 里怎样写‘选了全部课程的学生’？”</p>
+        <details><summary>看要点</summary><div><p>SQL 没有除法运算符，常见两种写法：（1）双重 NOT EXISTS：“不存在一门课，是他没选的”（第四章主线第 4 步就是这样写的）；（2）分组计数：<code>GROUP BY 学生 HAVING COUNT(DISTINCT 课程) = (SELECT COUNT(*) FROM 课程)</code>，要注意选课表里不能有不在课程表里的课，否则计数会出错。能说出两种写法的前提和哪种更容易被优化器处理，就是加分项。</p></div></details>
+      </div>
+      <div class="pass" data-id="db-q2b">
+        <div class="qq" data-a="2"><p>下面哪一个不是基本运算？</p><ol><li>差</li><li>笛卡儿积</li><li>交</li></ol><p class="ex">交 = R − (R − S)。</p></div>
+        <div class="qq" data-in="0"><p>R 有 4 行，S 有 6 行，R − S 最少几行？</p><p class="ex">R 的每一行都可能在 S 里。</p></div>
+        <div class="qq" data-a="1"><p>R(A, B, C) 和 S(C, D) 做自然连接，结果的度是？</p><ol><li>5</li><li>4</li><li>3</li></ol><p class="ex">同名属性 C 只留一份：A、B、C、D。</p></div>
+        <div class="qq" data-a="0"><p>inv(player, item, qty) ⋈ players(id, name, …)（自然连接）会得到？</p><ol><li>笛卡儿积：没有同名属性</li><li>正确的“谁有什么”</li><li>空表</li></ol><p class="ex">要先改名或写成等值连接。</p></div>
+        <div class="qq" data-in="15"><p>inv 有 15 行，每行的 player 都是 players 里真实存在的主码。inv ⋈<sub>player = id</sub> players 有几行？</p><p class="ex">外码对主码：每行恰好配上一个人。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c2-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">外连接、半连接、关系演算</span><span class="tm">约 15 分钟</span><span class="sum">外连接三种；半连接和反连接（数据库内部怎样执行 EXISTS）；元组关系演算和域关系演算；科德定理和“关系完备”；关系代数为什么是优化器的语言。</span></div>
+    <div class="lyb">
+      <h3>外连接</h3>
+      <p>普通连接（内连接）会丢掉没配上的行：一样东西如果没人有，它就不出现在“谁有什么”里。<b>左外连接</b> ⟕ 保留左边所有的行，配不上的右边补空值；右外连接 ⟖ 反过来；全外连接 ⟗ 两边都保留。第四章的 LEFT JOIN 就是它。</p>
+      <h3>半连接和反连接</h3>
+      <p><b>半连接</b> <i>R</i> ⋉ <i>S</i>：<i>R</i> 里那些“在 <i>S</i> 里有配对”的行，只要 <i>R</i> 的列，而且每行只出现一次。<b>反连接</b> <i>R</i> ▷ <i>S</i>：没有配对的行。SQL 里的 <code>EXISTS</code> 和 <code>IN</code> 就是半连接，<code>NOT EXISTS</code> 是反连接。优化器会把子查询改写成它们，再用连接算法执行（第十六、十八章）。</p>
+      <h3>关系演算和完备性</h3>
+      <p>关系代数是“怎样算”（一步一步的运算）；<b>关系演算</b>是“要什么”（用逻辑公式描述结果）。<b>元组关系演算</b>写成 { <i>t</i> | <i>P</i>(<i>t</i>) }，比如 { <i>t</i> | <i>t</i> ∈ players ∧ <i>t</i>.hp &lt; 20 }；<b>域关系演算</b>的变量是一个个属性值。科德证明了（安全的）关系演算和关系代数表达能力一样强，一门查询语言如果能表达关系代数能表达的一切，就叫<b>关系完备</b>。SQL 是关系完备的，而且多出了聚合、排序、递归等关系代数没有的东西。</p>
+      <p>反过来，关系代数表达不了“传递闭包”：用固定长度的式子，算不出“沿着外键一直往上找到所有祖先”（这在逻辑上可以证明）。SQL 后来加了递归查询 <code>WITH RECURSIVE</code> 来补上。</p>
+      <h3>为什么数据库内部用关系代数</h3>
+      <p>SQL 是声明式的（像演算），但数据库执行时要把它翻译成一棵关系代数树：树的结点就是“扫描、选择、连接、聚合”这些算子。等价的树有很多棵（先连接哪两张表、选择放在哪儿），算的快慢可以差几千倍。第三部的优化器，就是在这些等价的树里挑一棵最快的。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>E. F. Codd, “Relational Completeness of Data Base Sublanguages”，1972。</li>
+          <li>S. Abiteboul, R. Hull, V. Vianu, <i>Foundations of Databases</i>（网上公开；讲表达能力和传递闭包）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q2c">
+        <div class="qq" data-a="1"><p>SQL 里的 <code>NOT EXISTS</code> 在数据库内部常常被执行成？</p><ol><li>笛卡儿积</li><li>反连接</li><li>全外连接</li></ol><p class="ex">保留没有配对的行。</p></div>
+        <div class="qq" data-a="0"><p>“关系完备”的意思是？</p><ol><li>能表达关系代数能表达的一切查询</li><li>支持所有 SQL 语法</li><li>一定有主键</li></ol><p class="ex">科德 1972 年提出的标准。</p></div>
+        <div class="qq" data-a="2"><p>关系代数做不到的是？</p><ol><li>两样都有</li><li>每一样都有</li><li>沿着外键一直往上找到所有祖先</li></ol><p class="ex">传递闭包需要递归。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="2">
+    <div class="mh"><b>主线 · 第 2 步</b><span>关系代数</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>Rel 和九种运算：σ π ∪ − ∩ × ⋈ ρ ÷</i></p>
+      <p><code>Rel</code> 是一个关系：列名加一组不重复的行。九个函数，每个都是“表进、表出”：<code>select</code> 留下满足条件的行，<code>project</code> 只留几列，<code>union</code>、<code>diff</code>、<code>intersect</code> 是集合运算，<code>product</code> 每行配每行，<code>join</code> 是积再加选择，<code>natural_join</code> 按同名列相等，<code>divide</code> 找“每一样都有”的人。运行会算出：有木头没煤的是小格和米粒，做木镐的原料都有的只有小格。</p>
+      <div class="who1"><b>第一层</b>自己打：点下面的“这一步的新代码”，照着加进 ku.py（加在最后那两行的上面），运行，和“应该看到”对一对。打错了找不出来，就下载“到这一步的完整文件”。</div>
+      <div class="who2"><b>第二层</b>用 <code>product</code>、<code>select</code>、<code>project</code> 和 <code>diff</code> 重新写一遍 <code>divide</code>（教科书上的公式 R ÷ S = π<sub>X</sub>(R) − π<sub>X</sub>((π<sub>X</sub>(R) × S) − R)），和原来的结果对拍；再量一量 <code>join</code> 的时间是不是和两边行数的乘积成正比。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>选择 <span class="en" data-say="selection">selection</span></b>σ：留下满足条件的行。</div>
+    <div data-l="1"><b>投影 <span class="en" data-say="projection">projection</span></b>π：只留下几列。</div>
+    <div data-l="1"><b>连接 <span class="en" data-say="join">join</span></b>⋈：把两张表里对得上的行拼成一行。</div>
+    <div data-l="1"><b>并 / 差 / 交 <span class="en" data-say="union, difference, intersection">union / difference / intersection</span></b>至少一样 / 有这没那 / 两样都有。</div>
+    <div data-l="2"><b>笛卡儿积 <span class="en" data-say="Cartesian product">Cartesian product</span></b>×：每一行配每一行。</div>
+    <div data-l="2"><b>除 <span class="en" data-say="division">division</span></b>÷：和另一张表里每一行都配过的那些。</div>
+    <div data-l="3"><b>半连接 <span class="en" data-say="semi join">semi-join</span></b>有配对的行，只要自己的列，每行一次。</div>
+    <div data-l="3"><b>关系完备 <span class="en" data-say="relationally complete">relationally complete</span></b>能表达关系代数的一切查询。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>σ 挑行，π 挑列；并差交是集合运算；连接是“积再选择”；一个问题可以拆成一棵树，从下往上算。</div>
+    <div><i>第二层带走</i>五种基本运算生成其余一切；除法 = 象集包含；自然连接只看同名属性。</div>
+    <div><i>第三层带走</i>EXISTS 是半连接；演算说要什么，代数说怎样算，两者一样强；优化器在等价的代数树里挑最快的。</div>
+  </div>
+</section>

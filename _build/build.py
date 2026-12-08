@@ -22,6 +22,7 @@
     python3 _build/build.py net1 net2 net3 net4           # 一层一层系列 ·《包》四部
     python3 _build/build.py math1 math2 math3 math4       # 一层一层系列 ·《算筹》四部
     python3 _build/build.py lang1 lang2 lang3 lang4       # 一层一层系列 ·《翻译》四部
+    python3 _build/build.py db1 db2 db3 db4               # 一层一层系列 ·《表》四部
 """
 import os, re, sys
 
@@ -122,6 +123,10 @@ BOOKS = {
     'lang2': ('lang', 'lang/two.html', ['top2.html', 'css.html', 'bar.html'] + ['b%02d.html' % i for i in range(9)]),
     'lang3': ('lang', 'lang/three.html', ['top3.html', 'css.html', 'bar.html'] + ['c%02d.html' % i for i in range(9)]),
     'lang4': ('lang', 'lang/four.html', ['top4.html', 'css.html', 'bar.html'] + ['d%02d.html' % i for i in range(9)]),
+    'db1': ('db', 'db/index.html', ['top1.html', 'css.html', 'bar.html'] + ['a%02d.html' % i for i in range(10)]),
+    'db2': ('db', 'db/two.html', ['top2.html', 'css.html', 'bar.html'] + ['b%02d.html' % i for i in range(9)]),
+    'db3': ('db', 'db/three.html', ['top3.html', 'css.html', 'bar.html'] + ['c%02d.html' % i for i in range(8)]),
+    'db4': ('db', 'db/four.html', ['top4.html', 'css.html', 'bar.html'] + ['d%02d.html' % i for i in range(9)]),
 }
 DRAFT = '--draft' in sys.argv  # 写到一半时跳过缺失段落和锚点检查
 

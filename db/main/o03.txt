@@ -1,0 +1,83 @@
+切记号： [('kw', 'SELECT'), ('name', 'name'), ('kw', 'FROM'), ('name', 'players'), ('kw', 'WHERE'), ('name', 'hp'), ('op', '<'), ('num', 20)] ……
+
+SELECT name, hp FROM players WHERE hp < 20
+  关系代数： π[name, hp](σ[hp < 20](players))
+  name │ hp
+  ─────┼───
+  豆子 │ 18
+  阿木 │ 16
+  （2 行）
+  和 SQLite 对答案： 一样
+
+SELECT DISTINCT kind FROM items
+  关系代数： δ π[kind](items)
+  kind
+  ────
+  材料
+  方块
+  工具
+  食物
+  （4 行）
+  和 SQLite 对答案： 一样
+
+SELECT kind FROM items
+  关系代数： π[kind](items)
+  kind
+  ────
+  材料
+  材料
+  材料
+  材料
+  方块
+  工具
+  （10 行，只画了前 6 行）
+  和 SQLite 对答案： 一样
+
+SELECT p.name, i.name, v.qty FROM players p, inv v, items i WHERE p.id = v.player AND v.item = i.id AND v.qty >= 10
+  关系代数： π[p.name, i.name, v.qty](σ[((p.id = v.player AND v.item = i.id) AND v.qty >= 10)](players p × inv v × items i))
+  name │ name │ qty
+  ─────┼──────┼────
+  小格 │ 木头 │  12
+  豆子 │ 木头 │  30
+  舅舅 │ 石头 │  40
+  舅舅 │ 煤   │  16
+  阿木 │ 沙子 │  20
+  （5 行）
+  和 SQLite 对答案： 一样
+
+SELECT name FROM items WHERE name LIKE '%镐' OR stack = 1
+  关系代数： π[name](σ[(name LIKE '%镐' OR stack = 1)](items))
+  name
+  ────
+  木镐
+  石镐
+  （2 行）
+  和 SQLite 对答案： 一样
+
+SELECT x, y FROM tiles WHERE kind = '树'
+  关系代数： π[x, y](σ[kind = '树'](tiles))
+  x  │ y
+  ───┼──
+   6 │ 1
+   7 │ 1
+   4 │ 2
+  12 │ 5
+   9 │ 6
+  （5 行）
+  和 SQLite 对答案： 一样
+
+SELECT name, hp / 2 AS 心 FROM players WHERE joined BETWEEN '2026-01-01' AND '2026-01-31'
+  关系代数： π[name, hp / 2](σ[(joined >= '2026-01-01' AND joined <= '2026-01-31')](players))
+  name │ 心
+  ─────┼───
+  小格 │ 10
+  豆子 │  9
+  舅舅 │ 10
+  （3 行）
+  和 SQLite 对答案： 一样
+
+SELECT name FROM players WHERE 
+  出错： 这里要一个值或者列名，看到的是 结尾
+
+SELECT nme FROM players 
+  出错： 没有这一列：nme

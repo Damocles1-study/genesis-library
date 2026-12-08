@@ -1,0 +1,246 @@
+<section class="chap" id="c5" data-vol="卷二 · 设计 · 改">
+  <div class="vol-h">
+    <div class="k">卷二 · 设计</div>
+    <h2>表是怎样设计出来的</h2>
+    <p>前四章的表都是现成的。这一卷自己动手：先学会建表、改数据，让数据库替你挡住坏数据（第五章）；再学怎样从“岛上有哪些东西、它们之间什么关系”画出一张图，按规则变成表（第六章）；最后学一套检查方法，看一张表是不是拆对了（第七章）。</p>
+  </div>
+  <div class="chead">
+    <div class="big">改</div>
+    <div>
+      <div class="no">卷二 · 第五章</div>
+      <h2>建表、修改和约束</h2>
+      <dl><dt>讲什么</dt><dd>CREATE TABLE；五种约束；INSERT、UPDATE、DELETE；一条语句要么全做要么不做；删除时怎么办：拦住、跟着删、改成空；视图；SQL 注入和问号参数；DDL、DML、DCL；ALTER；可更新视图；触发器；授权；事故和迁移</dd><dt>装置</dt><dd>约束门卫；登录框里的引号</dd></dl>
+      <div class="crs" data-c="数据库 系统"></div>
+      <div class="lvs"><a data-l="1" href="#c5-1">第一层 · 40 分钟</a><a data-l="2" href="#c5-2">第二层 · 45 分钟</a><a data-l="3" href="#c5-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>第一章的门卫，是谁告诉它哪些数据不能进的？</span></div>
+    <div class="l"><i class="j">舅</i><span>建表的时候你自己写下的规矩。写清楚了，以后谁往里放东西，数据库都会替你检查。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>写出 CREATE TABLE，给列加上类型和五种约束。</li>
+      <li><span class="lg lg1">一</span>用 INSERT、UPDATE、DELETE 放进、修改、删掉数据，知道 UPDATE 和 DELETE 忘了写 WHERE 有多危险。</li>
+      <li><span class="lg lg1">一</span>说出删除被引用的行时数据库可以怎么办；说出视图是什么。</li>
+      <li><span class="lg lg1">一</span>说出为什么不能把别人输入的字直接拼进 SQL。</li>
+      <li><span class="lg lg2">二</span>区分 DDL、DML、DCL；写出外键的五种动作、ALTER TABLE、可更新视图和 WITH CHECK OPTION、触发器、GRANT 和 REVOKE；说出 DELETE、TRUNCATE、DROP 的区别。</li>
+      <li><span class="lg lg3">三</span>说出 SQL 注入的真实危害、ORM 和参数化查询的关系，以及线上改表结构的难处。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c5-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第一、三章第一层</span><span class="tm">约 40 分钟</span></div>
+    <div class="lyb">
+      <h3>建一张表</h3>
+<pre class="code">CREATE TABLE players (
+  id     INT  PRIMARY KEY,
+  name   TEXT NOT NULL UNIQUE,
+  hp     INT  DEFAULT 20 CHECK (hp &gt;= 0 AND hp &lt;= 20),
+  joined TEXT
+);</pre>
+      <p>每一列写名字和类型，后面跟着规矩，叫<b>约束</b>：</p>
+      <div class="tbl"><table class="t">
+        <tr><th>约束</th><th>意思</th></tr>
+        <tr><td><code>PRIMARY KEY</code></td><td>主键：不重复、不能空</td></tr>
+        <tr><td><code>NOT NULL</code></td><td>这一格必须填</td></tr>
+        <tr><td><code>UNIQUE</code></td><td>这一列不许重复（可以空）</td></tr>
+        <tr><td><code>CHECK (…)</code></td><td>必须满足这个条件，比如血量在 0 到 20 之间</td></tr>
+        <tr><td><code>REFERENCES 表(列)</code></td><td>外键：写的编号必须在那张表里真的有</td></tr>
+      </table></div>
+      <p><code>DEFAULT 20</code> 不是约束，是“不写的话就填 20”。</p>
+
+      <h3>放进、修改、删掉</h3>
+<pre class="code">INSERT INTO players (id, name) VALUES (6, '小满');        -- 放进一行，hp 自动是 20
+UPDATE inv SET qty = qty + 10 WHERE player = 1 AND item = 1; -- 小格的木头多 10 块
+DELETE FROM players WHERE name = '阿木';                   -- 删掉阿木</pre>
+      <p><b>UPDATE</b> 和 <b>DELETE</b> 后面的 WHERE 决定改哪几行、删哪几行。<b>忘了写 WHERE，就是改全部、删全部！</b><code>DELETE FROM players</code> 会把所有人都删掉。很多程序员都在这里出过事，所以真正动手之前，先用同样的 WHERE 写一句 SELECT 看看会选中哪些行。</p>
+
+      <h3>门卫：要么全做，要么不做</h3>
+      <p>每条语句做完，数据库都检查一遍所有的规矩。有一条不过，就把这条语句做的事<b>全部撤销</b>，像没发生过一样。一次插两行，一行好一行坏，好的那行也不会留下来。</p>
+      <div class="fig" id="gateFig">
+        <div class="fig-label">装置 · 第五章 · 一</div>
+        <h4>约束门卫</h4>
+        <p class="how">点一条语句（或者自己写），看门卫放不放行。放行了，下面的表会变；没放行，会告诉你违反了哪一条规矩，表一点也不变。点“重来”恢复原样。</p>
+        <div class="row" data-k="tries" style="flex-direction:column;align-items:stretch"></div>
+        <textarea class="sql" spellcheck="false" aria-label="写一条改数据的语句">INSERT INTO players VALUES (7, '小格', 20, '2026-03-01')</textarea>
+        <div class="row"><button class="btn pri" data-x="run">执行</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="say"></div>
+        <div class="row" data-k="tabs"></div>
+        <div class="dbts scroll-x" data-k="tbl"></div>
+      </div>
+
+      <h3>删掉被引用的行怎么办</h3>
+      <p>背包表里写着“3 号物品是煤”的有两行。现在要把“煤”从物品表里删掉，背包里那两行就成了指向“没有的东西”的纸条。数据库有三种办法：</p>
+      <ul class="plain">
+        <li><b>拦住</b>（默认）：还有人引用它，不许删。</li>
+        <li><b>跟着删</b>（<code>ON DELETE CASCADE</code>）：删掉阿木，他的背包和战绩也一起删。方格岛的 inv 和 games 就是这样设的。</li>
+        <li><b>改成空</b>（<code>ON DELETE SET NULL</code>）：纸条上的编号擦掉，写 NULL。</li>
+      </ul>
+
+      <h3>视图：存起来的查询</h3>
+<pre class="code">CREATE VIEW bag AS
+SELECT p.name AS who, i.name AS what, v.qty AS qty
+FROM players p JOIN inv v ON p.id = v.player JOIN items i ON i.id = v.item;</pre>
+      <p>以后 <code>SELECT * FROM bag</code> 就像在查一张“谁有什么”的表，可是它本身不存数据，每次用的时候才去三张表里算。改了背包表，视图马上就变。视图像一扇窗：从不同的窗口看同一间屋子。</p>
+
+      <h3>引号的麻烦</h3>
+      <p>一个登录框，程序把你输入的名字拼进 SQL：<code>"SELECT * FROM accounts WHERE name = '" + 输入 + "'"</code>。正常人输入 <code>小格</code>，没问题。坏人输入 <code>x' OR '1' = '1</code>，拼出来是</p>
+<pre class="code">SELECT * FROM accounts WHERE name = 'x' OR '1' = '1'</pre>
+      <p>'1' = '1' 永远是真，所有账号都被查出来了！这叫 <b>SQL 注入</b>：输入里的引号把“数据”变成了“命令”。办法是<b>永远不要拼</b>，用问号占位，把输入单独交给数据库：<code>WHERE name = ?</code>。数据库知道问号的位置只能是一个值，里面有再多的引号也只是字。</p>
+      <div class="fig" id="injFig">
+        <div class="fig-label">装置 · 第五章 · 二</div>
+        <h4>登录框里的引号</h4>
+        <p class="how">这是一个假的登录框（数据是虚构的，什么都不会发出去）。先输入正常的名字和口令，再试试下面的“坏输入”。左边是拼起来的程序，右边是用问号的程序。</p>
+        <div class="row"><label>名字 <input data-k="u" value="小格" style="width:12em"></label><label>口令 <input data-k="p" value="1234" style="width:8em"></label></div>
+        <div class="row" data-k="bad"></div>
+        <div class="twocol" data-k="out"></div>
+        <div class="say"></div>
+      </div>
+      <div class="task" data-id="db-t5a">
+        <div class="th"><b>建一张“借书表”</b></div>
+        <div class="tb"><p>在封面的游乐场里，建一张表 <code>books (id INT PRIMARY KEY, title TEXT NOT NULL, owner INT REFERENCES players(id))</code>，放进三本书，分别属于小格、豆子、舅舅。再试：（1）放一本 owner = 9 的书，看门卫说什么；（2）把一本书改成属于米粒；（3）用 SELECT 连 players，查出每本书的主人叫什么。</p></div>
+      </div>
+      <div class="pass" data-id="db-q5a">
+        <div class="qq" data-a="2"><p><code>DELETE FROM players</code> 会？</p><ol><li>报错：没写 WHERE</li><li>只删第一行</li><li>删掉所有行</li></ol><p class="ex">没有 WHERE 就是全部。</p></div>
+        <div class="qq" data-a="1"><p>一次插两行，第二行违反 CHECK，第一行？</p><ol><li>留下了</li><li>也不留：整条语句撤销</li><li>留一半</li></ol><p class="ex">要么全做，要么不做。</p></div>
+        <div class="qq" data-a="0"><p>删掉阿木，他的背包也一起删掉，要用？</p><ol><li><code>ON DELETE CASCADE</code></li><li><code>UNIQUE</code></li><li><code>DEFAULT</code></li></ol><p class="ex">跟着删。</p></div>
+        <div class="qq" data-a="1"><p>视图里存的是？</p><ol><li>一份数据的拷贝</li><li>一个查询，用的时候才算</li><li>一个索引</li></ol><p class="ex">改了原来的表，视图马上就变。</p></div>
+        <div class="qq" data-a="2"><p>防止 SQL 注入最好的办法？</p><ol><li>把输入里的引号删掉</li><li>不让用户输入</li><li>用问号占位，把输入当参数传</li></ol><p class="ex">删引号会误伤正常输入，也不一定删得干净。</p></div>
+        <div class="qq" data-in="UNIQUE|unique"><p>“这一列不许重复，但可以空”的约束是？（英文）</p><p class="ex">UNIQUE；主键是不重复且不空。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c5-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 SQL 的数据定义、更新、视图、安全性</span><span class="tm">约 45 分钟</span><span class="sum">DDL、DML、DCL；列级和表级约束；外键的五种动作；ALTER；带子查询的更新；视图的作用和可更新条件；WITH CHECK OPTION；触发器；GRANT、REVOKE 和角色；DELETE、TRUNCATE、DROP。</span></div>
+    <div class="lyb">
+      <h3>三类语句</h3>
+      <ul class="plain">
+        <li><b>DDL</b>（数据定义）：CREATE、ALTER、DROP 表、视图、索引。</li>
+        <li><b>DML</b>（数据操纵）：SELECT、INSERT、UPDATE、DELETE。（有的教材把 SELECT 单独叫 DQL。）</li>
+        <li><b>DCL</b>（数据控制）：GRANT、REVOKE 授权；事务控制 COMMIT、ROLLBACK 有时也归在这里或叫 TCL。</li>
+      </ul>
+      <h3>约束的写法</h3>
+      <p>只涉及一列的约束可以写在列后面（列级）；涉及多列的必须写在最后（表级），比如 <code>PRIMARY KEY (player, item)</code>、<code>FOREIGN KEY (chest_x, chest_y) REFERENCES chests(x, y)</code>、<code>CHECK (start &lt; finish)</code>。约束可以起名字：<code>CONSTRAINT hp_range CHECK (…)</code>，报错时就能看出是哪一条，以后也能按名字删掉。</p>
+      <h3>外键的动作</h3>
+      <div class="tbl"><table class="t">
+        <tr><th>动作</th><th>删除或修改被参照的行时</th></tr>
+        <tr><td><code>NO ACTION</code>（默认）</td><td>拒绝；检查放在语句末尾（可以延迟到事务末尾）</td></tr>
+        <tr><td><code>RESTRICT</code></td><td>立刻拒绝</td></tr>
+        <tr><td><code>CASCADE</code></td><td>参照它的行跟着删除，或跟着改成新值（<code>ON UPDATE CASCADE</code>）</td></tr>
+        <tr><td><code>SET NULL</code> / <code>SET DEFAULT</code></td><td>参照它的列改成空值 / 默认值</td></tr>
+      </table></div>
+      <p>插入或修改<b>参照表</b>（inv）时只有一种做法：外码值不存在就拒绝。主线第 5 步“把豆子的编号改成 9”被拒绝，就是因为没写 <code>ON UPDATE CASCADE</code>。</p>
+      <h3>更新里的子查询</h3>
+<pre class="code">-- 打过 4 局以上的人，血量补满
+UPDATE players SET hp = 20 WHERE id IN (SELECT player FROM games GROUP BY player HAVING COUNT(*) &gt;= 4);
+-- 把平均分写进一张新表
+CREATE TABLE avg_score AS SELECT player, AVG(score) AS a FROM games GROUP BY player;
+-- 修改表结构
+ALTER TABLE players ADD COLUMN level INT DEFAULT 1;</pre>
+      <h3>视图</h3>
+      <p>视图的作用：简化复杂查询；对不同用户只露出他该看的列和行（安全性）；表结构变了，视图保持不变，旧程序照常运行（<b>逻辑独立性</b>，第零章的三级模式）。</p>
+      <p>通过视图做 INSERT、UPDATE、DELETE，要能唯一地翻译回基本表。一般说来，下面这几种视图<b>不可更新</b>：含聚合函数或 GROUP BY 的、含 DISTINCT 的、来自多张表连接的（各家规定不同）、含计算列的那一列。<code>WITH CHECK OPTION</code> 要求通过视图改的行，改完以后仍然满足视图的 WHERE（不能“改出”视图）。SQLite 的视图只读，要更新得写 INSTEAD OF 触发器。</p>
+      <h3>触发器</h3>
+<pre class="code">CREATE TRIGGER no_negative BEFORE UPDATE ON inv
+WHEN NEW.qty &lt; 0
+BEGIN SELECT RAISE(ABORT, '数量不能是负的'); END;</pre>
+      <p>触发器在插入、修改、删除前后自动执行，能做 CHECK 做不到的跨表检查、写审计日志。缺点是“看不见”：读代码的人不知道一条 UPDATE 还会引发什么。</p>
+      <h3>授权</h3>
+<pre class="code">GRANT SELECT, UPDATE (hp) ON players TO xiaoge;
+GRANT SELECT ON players TO doudou WITH GRANT OPTION;   -- 豆子还能再授给别人
+REVOKE SELECT ON players FROM doudou CASCADE;           -- 收回，连他授出去的一起收回
+CREATE ROLE player_admin; GRANT player_admin TO jiujiu;</pre>
+      <p>SQLite 是一个嵌在程序里的文件，没有用户和授权，权限由操作系统的文件权限管；PostgreSQL、MySQL 有完整的授权系统。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>给方格岛加“箱子”：每个箱子有坐标 (x, y)（主码）、颜色、主人（参照 players，主人被删时箱子也删）；每个箱子有若干格，格号 0—26，格里放一种物品和数量（1—64），箱子删了格子跟着删。（1）写出两张表的 CREATE TABLE；（2）把所有红箱子里的木头数量加 5，但不能超过 64；（3）删除所有空箱子（一格都没放的）；（4）建一个视图，列出每个箱子的主人名字和总共放了多少个东西，它可以更新吗？</p>
+        <details><summary>看解答</summary><div>
+<pre class="code">CREATE TABLE chests (x INT, y INT, color TEXT,
+  owner INT NOT NULL REFERENCES players(id) ON DELETE CASCADE, PRIMARY KEY (x, y));
+CREATE TABLE slots (cx INT, cy INT, no INT CHECK (no BETWEEN 0 AND 26),
+  item INT NOT NULL REFERENCES items(id), qty INT CHECK (qty BETWEEN 1 AND 64),
+  PRIMARY KEY (cx, cy, no), FOREIGN KEY (cx, cy) REFERENCES chests(x, y) ON DELETE CASCADE);
+
+UPDATE slots SET qty = MIN(qty + 5, 64)            -- 标准 SQL 用 CASE WHEN qty + 5 &gt; 64 THEN 64 ELSE qty + 5 END
+WHERE item = 1 AND (cx, cy) IN (SELECT x, y FROM chests WHERE color = '红');
+
+DELETE FROM chests WHERE NOT EXISTS (SELECT * FROM slots WHERE cx = chests.x AND cy = chests.y);
+
+CREATE VIEW chest_total AS
+SELECT c.x, c.y, p.name, SUM(s.qty) AS total
+FROM chests c JOIN players p ON p.id = c.owner LEFT JOIN slots s ON s.cx = c.x AND s.cy = c.y
+GROUP BY c.x, c.y, p.name;</pre>
+          <p>（2）里的 <code>MIN(a, b)</code> 是 SQLite 的两参数标量函数，别的数据库用 LEAST 或 CASE；行值比较 <code>(cx, cy) IN (…)</code> 在 SQLite 3.15 起支持。（4）的视图含 GROUP BY 和连接，不可更新。</p>
+        </div></details>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“DELETE、TRUNCATE、DROP 有什么区别？”</p>
+        <details><summary>看要点</summary><div><p>DELETE 是 DML：一行一行删，可以带 WHERE，会写日志、触发触发器、可以回滚，表结构还在。TRUNCATE 是 DDL（在 MySQL、PostgreSQL 里）：清空整张表，通常直接释放数据页，快得多，不触发行级触发器，自增计数会重置；能不能回滚因数据库而异（PostgreSQL 可以在事务里回滚，MySQL 会隐式提交）。DROP 连表结构、索引、约束一起删掉。SQLite 没有 TRUNCATE，<code>DELETE FROM t</code> 不带 WHERE 时会做类似的优化。</p></div></details>
+      </div>
+      <div class="pass" data-id="db-q5b">
+        <div class="qq" data-a="1"><p>GRANT 属于？</p><ol><li>DDL</li><li>DCL</li><li>DML</li></ol><p class="ex">数据控制。</p></div>
+        <div class="qq" data-a="2"><p>主码 (cx, cy, no) 只能写成？</p><ol><li>每列后面写 PRIMARY KEY</li><li>列级约束</li><li>表级约束</li></ol><p class="ex">涉及多列的约束写在最后。</p></div>
+        <div class="qq" data-a="0"><p>往 inv 里插入 player = 9（players 里没有），即使外键写了 ON DELETE CASCADE，会？</p><ol><li>拒绝</li><li>自动在 players 里建 9 号</li><li>把 player 改成 NULL</li></ol><p class="ex">动作只管被参照表的删除和修改。</p></div>
+        <div class="qq" data-a="1"><p>下面哪个视图一般可以更新？</p><ol><li><code>SELECT kind, COUNT(*) FROM items GROUP BY kind</code></li><li><code>SELECT id, name FROM players WHERE hp = 20</code></li><li><code>SELECT DISTINCT kind FROM items</code></li></ol><p class="ex">单表、不聚合、不去重、包含主码。</p></div>
+        <div class="qq" data-a="2"><p>WITH CHECK OPTION 防止的是？</p><ol><li>SQL 注入</li><li>重复的行</li><li>通过视图改出视图之外的行</li></ol><p class="ex">改完以后必须仍然满足视图的条件。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c5-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">注入、ORM 和改表结构</span><span class="tm">约 15 分钟</span><span class="sum">SQL 注入为什么至今还在；参数化查询在协议层怎样做；ORM 不是银弹；SQLite 的 ALTER 限制和“重建表”；大表在线改结构。</span></div>
+    <div class="lyb">
+      <h3>注入至今还在</h3>
+      <p>SQL 注入在 1998 年前后就被公开讨论（据报道最早见于黑客杂志 Phrack），至今仍在 OWASP 的十大网络安全风险里（归在“注入”一类）。有一幅很有名的网络漫画，画的是一位妈妈给孩子起名叫 <code>Robert'); DROP TABLE Students;--</code>，学校的数据库因此被清空，程序员们常拿它互相提醒。据报道，2008 年美国一家支付处理公司的大规模信用卡数据泄露，入侵者最初就是从 SQL 注入进去的。</p>
+      <h3>参数化查询到底做了什么</h3>
+      <p>用问号时，程序先把带问号的 SQL 发给数据库<b>编译</b>成执行计划（这一步叫 prepare），再单独把参数值发过去<b>执行</b>（bind 和 execute）。参数从来不经过 SQL 分析器，所以里面的引号不可能变成语法。附带的好处是：同一条语句换参数反复执行时，不用每次重新分析和优化。注意问号只能代替<b>值</b>，不能代替表名、列名或 ORDER BY 的方向，这些要用白名单检查。</p>
+      <p>ORM（对象关系映射，比如 Django ORM、SQLAlchemy、Hibernate）默认生成参数化查询，所以大大减少了注入；但它们都留着“写原生 SQL”的口子，口子里拼字符串照样出事。ORM 的另一个常见问题是 N+1 查询：先查出 100 个人，再为每个人单独查一次背包，一共 101 次往返，应该用一次连接解决。</p>
+      <h3>改表结构的难处</h3>
+      <p>SQLite 的 ALTER TABLE 只支持改名、加列、删列（3.35 起）等少数几种；要改列的类型或约束，官方建议的做法是：建一张新表，把数据复制过去，删掉旧表，把新表改名，整个过程放在一个事务里。PostgreSQL、MySQL 支持的 ALTER 多得多，但对几亿行的大表，有些 ALTER 要重写整张表、长时间锁表。于是有了 gh-ost、pt-online-schema-change 这样的工具：在后台建一张影子表，边复制边同步新写入，最后一瞬间换名字。项目里管理这些变化的叫“数据库迁移”（migration）：每次改结构写成一个带编号的脚本，和代码一起进版本库。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>OWASP Top 10（注入类）；OWASP SQL Injection Prevention Cheat Sheet。</li>
+          <li>SQLite 文档：“ALTER TABLE”（其中的“Making Other Kinds Of Table Schema Changes”十二步）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q5c">
+        <div class="qq" data-a="1"><p>参数化查询里，参数值？</p><ol><li>先拼进 SQL 再分析</li><li>不经过 SQL 分析器，单独送去执行</li><li>会被加密</li></ol><p class="ex">所以引号变不成语法。</p></div>
+        <div class="qq" data-a="2"><p>问号占位可以代替？</p><ol><li>表名</li><li>列名</li><li>一个值</li></ol><p class="ex">表名、列名要用白名单。</p></div>
+        <div class="qq" data-in="101"><p>先查出 100 个人，再为每个人单独查一次背包，一共查了几次？</p><p class="ex">N + 1 = 101，应该用连接一次查完。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="5">
+    <div class="mh"><b>主线 · 第 5 步</b><span>建表和约束</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>Database：CREATE TABLE、INSERT、UPDATE、DELETE、外键和级联、视图、问号参数</i></p>
+      <p><code>Parser.statement</code> 认识建表和三种改数据的语句；<code>Database.execute</code> 每条语句先记下快照，做完以后用 <code>verify</code> 检查全部约束（类型、NOT NULL、UNIQUE、CHECK、主键、外键），有一条不过就整条撤销。删掉阿木，他的背包和战绩跟着删了；想删“煤”，因为还有人背包里有煤，被拦住了。最后演示把输入拼进 SQL 会被注入，用问号传参数就不会。最后 <code>dump_sql</code> 把整个方格岛写成 <code>ku_data/island.sql</code>，<code>sqlite3 island.db &lt; ku_data/island.sql</code> 就能在命令行里建出同样的库。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>现在 <code>verify</code> 每条语句都把所有表从头查一遍，是 O(全部行数)。改成只检查这条语句碰过的表和行（插入只查新行、删除只查引用它的表），用 <code>time.perf_counter</code> 比较往 tiles 里一行一行插 160 行要多久。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>约束 <span class="en" data-say="constraint">constraint</span></b>建表时写下的规矩，数据库替你检查。</div>
+    <div data-l="1"><b>插入 / 修改 / 删除 <span class="en" data-say="insert, update, delete">INSERT / UPDATE / DELETE</span></b>放进、改、删掉行。</div>
+    <div data-l="1"><b>级联 <span class="en" data-say="cascade">CASCADE</span></b>被引用的行删了，引用它的行跟着删。</div>
+    <div data-l="1"><b>视图 <span class="en" data-say="view">view</span></b>存起来的查询，用的时候才算。</div>
+    <div data-l="1"><b>SQL 注入 <span class="en" data-say="SQL injection">SQL injection</span></b>输入里的引号把数据变成了命令。</div>
+    <div data-l="2"><b>触发器 <span class="en" data-say="trigger">trigger</span></b>增删改前后自动执行的一段程序。</div>
+    <div data-l="2"><b>授权 <span class="en" data-say="grant">GRANT</span></b>把某种权限给某个用户或角色。</div>
+    <div data-l="3"><b>迁移 <span class="en" data-say="migration">migration</span></b>一次表结构的改变，写成带编号的脚本。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>规矩写在建表时，数据库一条语句一检查，不过就全部撤销；UPDATE、DELETE 先看 WHERE；别拼 SQL，用问号。</div>
+    <div><i>第二层带走</i>DDL、DML、DCL；外键五种动作只管被参照表；视图要能翻译回唯一的基本表才可更新。</div>
+    <div><i>第三层带走</i>参数化查询把编译和数据分开；ORM 不保证安全；大表改结构要用影子表。</div>
+  </div>
+</section>

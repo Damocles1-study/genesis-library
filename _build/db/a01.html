@@ -1,0 +1,247 @@
+<section class="chap" id="c0" data-vol="序 · 表">
+  <div class="vol-h">
+    <div class="k">序</div>
+    <h2>一个本子装不下</h2>
+    <p>方格岛上的人越来越多，东西越来越多。一开始，谁有什么写在一个文本文件里就够了；后来，这个文件开始出错：同一个名字写了几遍、改漏了，找一样东西要从头翻，两个人同时改会丢，断电会坏。这一章看看这些麻烦，再认识专门解决它们的程序：数据库。</p>
+  </div>
+  <div class="chead">
+    <div class="big">表</div>
+    <div>
+      <div class="no">序 · 第零章</div>
+      <h2>数据库是什么</h2>
+      <dl><dt>讲什么</dt><dd>存档文件的四个麻烦；表、行、列；数据库管理系统；数据管理的三个阶段；数据模型；三级模式和两级映像；数据独立性；在 Mac 上用 sqlite3；数据库的历史；主线第 0 步</dd><dt>装置</dt><dd>存档文件的四个麻烦；换个放法，问法不变</dd></dl>
+      <div class="crs" data-c="数据库 系统"></div>
+      <div class="lvs"><a data-l="1" href="#c0-1">第一层 · 30 分钟</a><a data-l="2" href="#c0-2">第二层 · 40 分钟</a><a data-l="3" href="#c0-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>舅舅，我把方格岛的背包都记在一个文本文件里了，可是豆子改了个名字，文件就乱了。</span></div>
+    <div class="l"><i class="j">舅</i><span>这正是数据库要管的事。这本书，我们自己造一个。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出用一个文本文件当存档的四个麻烦。</li>
+      <li><span class="lg lg1">一</span>认出一张表里的行和列，说出数据库是做什么的。</li>
+      <li><span class="lg lg1">一</span>在装置里看到：换一种放法，问的话不用变。</li>
+      <li><span class="lg lg2">二</span>区分数据库、数据库管理系统和数据库系统，说出三级模式、两级映像和两种数据独立性，在 Mac 上用 <code>sqlite3</code> 建一个数据库。</li>
+      <li><span class="lg lg3">三</span>说出层次、网状、关系三种数据库各自的年代和代表，知道 Codd、System R 和 SQLite 在历史上的位置。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c0-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：一点 Python；用过表格</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>一个存档文件</h3>
+      <p>方格岛上有五个人：小格、豆子、舅舅、阿木和米粒。每个人的背包里有些东西。最简单的记法，是一行写一条，用逗号隔开：</p>
+<pre class="out">小格,20,木头,材料,12
+小格,20,木棍,材料,6
+豆子,18,木头,材料,30
+豆子,18,石头,材料,9
+……</pre>
+      <p>每一行是：名字、血量、什么东西、哪一类、几个。这样的文件，在电脑里随便哪个程序都能打开，看起来很方便。可是用久了，会出四种麻烦。</p>
+
+      <h3>四个麻烦</h3>
+      <ol class="plain">
+        <li><b>一件事记了好几遍。</b>“豆子 18 血”写了三遍。豆子改名叫“小豆”，要改三个地方；只改了两个，文件里就同时有“豆子”和“小豆”，谁也说不清是不是一个人。</li>
+        <li><b>找东西要从头翻。</b>想知道谁有石镐，只能一行一行往下读。十几行还好，一万行、一百万行呢？</li>
+        <li><b>两个人一起改会丢。</b>小格的程序和阿木的程序同时把文件读进来，各加一行，再各自写回去。后写的那个，把先写的整个盖掉了。</li>
+        <li><b>写到一半断电，文件就坏了。</b>写进去一半，电没了，最后一行只剩半截。</li>
+      </ol>
+      <div class="fig" id="fourFig">
+        <div class="fig-label">装置 · 第零章 · 一</div>
+        <h4>存档文件的四个麻烦</h4>
+        <p class="how">点上面的四个按钮，看每个麻烦是怎样发生的。左边是存档文件里的字，出事的那几行会变颜色。</p>
+        <div class="row" data-k="btns"></div>
+        <div class="twocol"><pre class="out" data-k="file"></pre><div data-k="note"></div></div>
+      </div>
+
+      <h3>数据库</h3>
+      <p>专门替你管数据、解决这四个麻烦的程序，叫<b>数据库</b>。它把数据放在一张一张的<b>表</b>里：</p>
+      <div class="dbts" id="c0tables"></div>
+      <p>表里横着的一条叫<b>行</b>，一行说一个人或者一件东西；竖着的一条叫<b>列</b>，一列是一样信息，比如“名字”“血量”。“豆子”这个名字，只在 players 表里写一次；背包表 inv 里只写他的编号 2。他改名，只要改一个地方。</p>
+      <p>你想知道什么，就用一种专门的语言问它，这种语言叫 <b>SQL</b>（读作“S-Q-L”，也有人读成“sequel”）。比如“血量不满 20 的人”：</p>
+<pre class="code">SELECT name, hp FROM players WHERE hp &lt; 20</pre>
+      <p>意思是：从（FROM）players 表里，挑出（SELECT）名字和血量，条件是（WHERE）血量小于 20。数据库会回答：豆子 18、阿木 16。封面的“岛库游乐场”里，你现在就可以试。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《一块一块》第四十九章的<b>计分板</b>，就是一张表：每一行是一个玩家，每一列是一个记分项。第三十八章找过的存档文件夹 <code>saves</code>，里面的 <code>level.dat</code> 和 <code>region</code> 文件夹，是我的世界自己设计的存档格式。它也怕“写到一半断电”：存档文件夹里常能看到一个 <code>level.dat_old</code>，那是上一次的备份，坏了还能退回去（第二十四章会讲数据库怎样做得更彻底）。</p>
+      </div>
+
+      <h3>换个放法，问法不变</h3>
+      <p>数据库还有一个好处：你只管<b>问什么</b>，不用管它<b>怎样放、怎样找</b>。数据可以放在一个大文件里，也可以按人分成几个小文件，还可以另外做一份“目录”帮着找；你问的那句 SQL 一个字都不用改，只是数据库找得快慢不一样。</p>
+      <div class="fig" id="indepFig">
+        <div class="fig-label">装置 · 第零章 · 二</div>
+        <h4>换个放法，问法不变</h4>
+        <p class="how">问题始终是“谁有石镐？”。点三种不同的放法，看数据库要读多少行才找到答案。拖滑块，让岛上的人变多。</p>
+        <pre class="code" style="margin:6px 0">SELECT name FROM 背包 WHERE 东西 = '石镐'</pre>
+        <div class="row" data-k="ways"></div>
+        <label class="lab">岛上的背包有几行：<b id="indepNO"></b></label><input type="range" id="indepN" min="1" max="6" step="1" value="1">
+        <div class="hbars" data-k="bars"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>这本书要做什么</h3>
+      <p>我们要自己写一个小数据库，叫<b>岛库</b>，用来管方格岛的数据。四部书，正好对应数据库的四样本事：</p>
+      <ul class="plain">
+        <li><b>问</b>：把数据放进表里，用 SQL 问问题（第一部）。</li>
+        <li><b>存</b>：把表存在磁盘上，做“目录”让它找得快（第二部）。</li>
+        <li><b>算</b>：把一句 SQL 变成一步一步的计算，挑最快的算法（第三部）。</li>
+        <li><b>守</b>：一起改不打架，断电不丢东西，坏了一台电脑还有备份（第四部）。</li>
+      </ul>
+      <div class="task" data-id="db-t0a">
+        <div class="th"><b>找出四个麻烦</b></div>
+        <div class="tb"><p>想一想你身边有没有“一件事记了好几遍”的例子（比如班级群里的通讯录、你自己记的单词本）。再在封面的游乐场里试一句：<code>SELECT * FROM players</code>（星号的意思是“所有列”），数一数有几行几列。</p></div>
+      </div>
+      <div class="pass" data-id="db-q0a">
+        <div class="qq" data-a="1"><p>豆子改名，文本存档里只改了两处，结果是？</p><ol><li>什么事也没有</li><li>文件里同时出现“豆子”和“小豆”，说不清是不是一个人</li><li>文件被删掉</li></ol><p class="ex">同一件事记了好几遍，就可能改不全。</p></div>
+        <div class="qq" data-a="0"><p>表里竖着的一条叫？</p><ol><li>列</li><li>行</li><li>格</li></ol><p class="ex">一列是一样信息，比如“名字”。</p></div>
+        <div class="qq" data-a="2"><p>两个程序同时读进存档、各改一点、再各自写回，会怎样？</p><ol><li>两边的改动都在</li><li>文件变成两倍大</li><li>后写的盖掉先写的，有一边白改了</li></ol><p class="ex">这叫“丢失更新”，第四部专门讲怎样避免。</p></div>
+        <div class="qq" data-in="SQL|sql"><p>和数据库说话用的语言叫什么？（三个字母）</p><p class="ex">SQL：SELECT … FROM … WHERE …</p></div>
+        <div class="qq" data-a="1"><p>数据换了一种放法以后，问它的那句 SQL？</p><ol><li>要重写</li><li>不用改，只是快慢可能不一样</li><li>不能用了</li></ol><p class="ex">你只管问什么，数据库管怎样找。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c0-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照数据库系统课的绪论</span><span class="tm">约 40 分钟</span><span class="sum">数据库、数据库管理系统、数据库系统；数据管理的三个阶段；数据模型三要素和三种模型；三级模式两级映像和数据独立性；DBMS 的组成；在 Mac 上用 sqlite3。</span></div>
+    <div class="lyb">
+      <h3>几个名词</h3>
+      <ul class="plain">
+        <li><b>数据库</b>（DB）：长期存放、有组织、可共享的大量数据的集合。</li>
+        <li><b>数据库管理系统</b>（DBMS）：管理数据库的软件，如 SQLite、PostgreSQL、MySQL、Oracle。它负责定义数据、存取数据、管理事务和并发、恢复、安全。</li>
+        <li><b>数据库系统</b>（DBS）：数据库 + DBMS + 应用程序 + 数据库管理员（DBA）合在一起。</li>
+      </ul>
+      <p>日常说“数据库”时三个意思常常混用，考试时要分清。</p>
+
+      <h3>数据管理的三个阶段</h3>
+      <p>教材通常这样分：<b>人工管理</b>（数据跟着程序走，不保存、不共享）→ <b>文件系统</b>（数据存成文件，程序按记录读写）→ <b>数据库系统</b>。文件系统的毛病，就是第一层的四个麻烦，用课本的话说：</p>
+      <div class="tbl">
+        <table class="t">
+          <tr><th>文件系统的问题</th><th>主线第 0 步里的样子</th><th>数据库怎样解决（本书）</th></tr>
+          <tr><td>数据冗余和不一致</td><td>“豆子”写三遍，改漏了</td><td>规范化设计（第七章）、约束（第五章）</td></tr>
+          <tr><td>存取困难、每种查询都要写程序</td><td>找石镐要从头读</td><td>SQL（第三、四章）、索引（第十一—十四章）</td></tr>
+          <tr><td>并发访问异常</td><td>后写的盖掉先写的</td><td>事务和并发控制（第二十一—二十三章）</td></tr>
+          <tr><td>原子性和故障恢复</td><td>写一半断电</td><td>日志和恢复（第二十四章）</td></tr>
+          <tr><td>完整性、安全性难以保证</td><td>血量写成“很多”也没人管</td><td>类型、约束、权限（第一、五章）</td></tr>
+        </table>
+      </div>
+
+      <h3>数据模型</h3>
+      <p><b>数据模型</b>是描述数据的一套工具，有三要素：<b>数据结构</b>（数据长什么样）、<b>数据操作</b>（能对它做什么）、<b>完整性约束</b>（什么样的数据才算对）。按抽象程度分三层：<b>概念模型</b>（给人看的，如第六章的 ER 图）、<b>逻辑模型</b>（给 DBMS 看的，如关系模型）、<b>物理模型</b>（数据在磁盘上怎样放，第二部）。</p>
+      <p>历史上的三种逻辑模型：<b>层次模型</b>（一棵树，每个结点只有一个父亲）、<b>网状模型</b>（一张图，靠指针连起来）、<b>关系模型</b>（一张张表，靠值连起来）。今天绝大多数数据库是关系的；第二十六章会讲“非关系”的那些。</p>
+
+      <h3>三级模式和两级映像</h3>
+      <p>这是绪论里最常考的一块。同一个数据库，从三个高度看：</p>
+      <ul class="plain">
+        <li><b>外模式</b>（子模式、用户模式）：某个用户或应用看到的那一部分，比如“背包视图”。可以有很多个。</li>
+        <li><b>模式</b>（逻辑模式）：全体数据的逻辑结构，比如“有 players、items、inv 三张表，各有哪些列和约束”。只有一个。</li>
+        <li><b>内模式</b>（存储模式）：数据在磁盘上怎样存，用了什么索引、怎样压缩。只有一个。</li>
+      </ul>
+      <p>它们之间有两层<b>映像</b>：外模式/模式映像、模式/内模式映像。好处是两种<b>数据独立性</b>：</p>
+      <ul class="plain">
+        <li><b>物理独立性</b>：内模式变了（换了存法、加了索引），只改模式/内模式映像，模式不变，应用不用改。第一层装置二演示的就是这个。</li>
+        <li><b>逻辑独立性</b>：模式变了（加了一列、把一张表拆成两张），只改外模式/模式映像（比如重新定义视图），外模式不变，应用不用改。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>下面每一种变化，靠的是哪一种独立性？（1）给 inv 表的 item 列建了一个索引，查询变快，程序不用改。（2）players 表多加了一列“出生地”，原来查名字和血量的程序不用改。（3）把 tiles 表从按行存改成按列存。（4）把 inv 拆成 inv_tools 和 inv_others 两张表，再建一个同名视图 inv 把它们合起来，原来的程序照常运行。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）物理独立性：索引是内模式的事。（2）逻辑独立性：模式变了，旧程序看到的外模式没变。（3）物理独立性。（4）逻辑独立性：模式变了，靠重新定义外模式（视图）挡住了变化。注意：逻辑独立性比物理独立性难做到，视图不是总能更新（第五章）。</p>
+        </div></details>
+      </div>
+
+      <h3>DBMS 里面有什么</h3>
+      <p>一个典型的关系数据库，从上到下大致是：<b>查询处理</b>（分析 SQL、优化、执行，第三部）、<b>存储管理</b>（文件、页、缓冲池、索引，第二部）、<b>事务管理</b>（并发控制和恢复，第四部），外加系统目录（记着有哪些表、哪些列）。这本书的主线就是按这个顺序一层一层搭出来的。</p>
+
+      <div class="try">
+        <div class="th"><b>在 Mac 上：用系统自带的 sqlite3</b><span class="tm">15 分钟</span></div>
+        <div class="tb">
+          <p>macOS 自带 SQLite 的命令行。打开“终端”：</p>
+<pre class="sh">% sqlite3 --version
+% mkdir -p ~/ku &amp;&amp; cd ~/ku
+% sqlite3 island.db</pre>
+          <p>出现 <code>sqlite&gt;</code> 提示符以后，一行一行输入（每句 SQL 以分号结尾；以点开头的是 sqlite3 自己的命令）：</p>
+<pre class="code">CREATE TABLE players (id INTEGER PRIMARY KEY, name TEXT, hp INTEGER);
+INSERT INTO players VALUES (1, '小格', 20), (2, '豆子', 18), (4, '阿木', 16);
+.mode box
+SELECT name, hp FROM players WHERE hp &lt; 20;
+.tables
+.schema players
+.quit</pre>
+          <p>回到终端，<code>ls -l island.db</code> 能看到一个文件：整个数据库就在这一个文件里。用《地基》第二章的放大镜看它的开头：</p>
+<pre class="sh">% xxd island.db | head -2</pre>
+          <p>前 16 个字节是 <code>SQLite format 3</code> 加一个 0，这是 SQLite 文件的“魔数”。Python 也自带 SQLite：<code>python3 -c "import sqlite3; print(sqlite3.sqlite_version)"</code>。本书主线每一步都会用它来对答案。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“既然有 Excel 表格和 JSON 文件，为什么还要数据库？”</p>
+        <details><summary>看要点</summary><div><p>从数据量和四件事说：（1）并发：多人同时读写要有事务和隔离，文件只能整份覆盖；（2）可靠：断电崩溃后要能恢复到一致的状态，要有日志；（3）查询：声明式的 SQL 加索引和优化器，不用为每种问题写程序，也不用每次全读；（4）完整性和安全：类型、约束、权限。再补一句取舍：数据量小、单人用、不怕丢，文件完全够用；SQLite 就常被用来替代“自己发明的文件格式”。</p></div></details>
+      </div>
+      <div class="pass" data-id="db-q0b">
+        <div class="qq" data-a="1"><p>SQLite、MySQL 属于？</p><ol><li>数据库</li><li>数据库管理系统</li><li>数据库系统</li></ol><p class="ex">它们是管理数据库的软件。</p></div>
+        <div class="qq" data-a="2"><p>给一列加索引而应用程序不用改，体现的是？</p><ol><li>逻辑独立性</li><li>完整性</li><li>物理独立性</li></ol><p class="ex">索引属于内模式。</p></div>
+        <div class="qq" data-in="1|一"><p>一个数据库有几个模式（逻辑模式）？</p><p class="ex">模式和内模式各一个，外模式可以有很多个。</p></div>
+        <div class="qq" data-a="0"><p>数据模型的三要素不包括？</p><ol><li>数据的存放位置</li><li>数据结构</li><li>完整性约束</li></ol><p class="ex">三要素是数据结构、数据操作、完整性约束。</p></div>
+        <div class="qq" data-a="1"><p>靠指针把记录连成一张图的是？</p><ol><li>关系模型</li><li>网状模型</li><li>层次模型</li></ol><p class="ex">层次模型是树，网状模型是图，关系模型靠值连。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c0-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">数据库的历史、本书的参考书</span><span class="tm">约 20 分钟</span><span class="sum">IMS 和阿波罗计划；巴赫曼和网状数据库；Codd 1970 年的论文；System R、Ingres 和 SQL 的诞生；SQLite；三位图灵奖得主；参考书和公开课。</span></div>
+    <div class="lyb">
+      <h3>树和图</h3>
+      <p>1960 年代，数据库还是“用指针串起来的记录”。通用电气的查尔斯·巴赫曼设计的 IDS 是早期的网状数据库，后来的 CODASYL 标准按它的思路定了下来；巴赫曼因此在 1973 年得了图灵奖，他的获奖演讲题目叫《程序员是导航员》：程序员要顺着指针一条一条走，才能找到数据。IBM 为阿波罗登月计划管理零件清单开发的 IMS 是层次数据库，常被说成最早的商用数据库之一，直到今天还有银行在用。</p>
+      <div class="story"><h5>一篇只有十一页的论文</h5><p>1970 年，IBM 的数学家埃德加·科德（Codd）在《ACM 通讯》上发表了《大型共享数据库的数据关系模型》。他的主张很简单：数据就是一张张“关系”（表），用户只说要什么，不说怎样顺着指针去拿；存储怎样变，用户的程序都不必改。这正是第二层的数据独立性。当时 IBM 正靠 IMS 赚钱，对这个想法并不热心；七十年代中期，IBM 圣何塞实验室的 System R 和加州大学伯克利分校斯通布雷克等人的 Ingres，才分别证明关系数据库能做得又快又可靠。科德在 1981 年得了图灵奖。</p></div>
+      <h3>SQL 和后来</h3>
+      <p>System R 的研究者唐纳德·钱伯林和雷蒙德·博伊斯在 1974 年设计了查询语言 SEQUEL，后来因为商标问题改名 SQL。一家小公司抢先把 SQL 数据库做成产品卖，它后来改名叫 Oracle。System R 的团队里，吉姆·格雷把事务的理论和实现做扎实了（第四部），1998 年得了图灵奖；斯通布雷克后来又做了 Postgres（今天的 PostgreSQL 的前身）等一连串系统，2014 年得了图灵奖。</p>
+      <p>2000 年，理查德·希普为了让一个程序在没有数据库服务器的地方也能用 SQL，写了 SQLite：整个数据库就是一个文件，整个引擎就是一个库。今天手机、浏览器、操作系统里到处都是它，SQLite 的官网说它是世界上部署最多的数据库引擎。这本书的主线拿它来对答案。</p>
+      <h3>这本书怎样取舍</h3>
+      <p>真实的数据库很大：SQLite 有十几万行 C 代码，PostgreSQL 有上百万行。岛库只有几千行 Python，但每一样都是真的：真的分析 SQL、真的把数据放进固定大小的页、真的做 B+ 树分裂、真的按代价挑连接顺序、真的在断电以后靠日志恢复。读完以后再去看 SQLite 的源码或者 CMU 的数据库课，你会认出它们的骨架。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>王珊、杜小勇、陈红，《数据库系统概论》（国内数据库课常用的教材）；A. Silberschatz, H. F. Korth, S. Sudarshan,《数据库系统概念》；R. Ramakrishnan, J. Gehrke,《数据库管理系统》。</li>
+          <li>CMU 15-445/645 Database Systems（安迪·帕夫洛的课，讲义和录像公开）；J. M. Hellerstein, M. Stonebraker, J. Hamilton, “Architecture of a Database System”，2007。</li>
+          <li>M. Kleppmann,《设计数据密集型应用》（第四部的复制和分片多参考它）。</li>
+          <li>E. F. Codd, “A Relational Model of Data for Large Shared Data Banks”, CACM, 1970；C. W. Bachman, “The Programmer as Navigator”，1973 年图灵奖演讲。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q0c">
+        <div class="qq" data-a="1"><p>科德 1970 年的论文最核心的主张是？</p><ol><li>用指针把记录连起来</li><li>用户只说要什么，不必知道数据怎样存、怎样顺着指针去拿</li><li>数据库要用磁带</li></ol><p class="ex">这就是数据独立性。</p></div>
+        <div class="qq" data-a="0"><p>巴赫曼说的“程序员是导航员”，指的是哪种数据库的用法？</p><ol><li>网状数据库：顺着指针一条一条走</li><li>关系数据库</li><li>键值数据库</li></ol><p class="ex">关系模型正是要把程序员从“导航”里解放出来。</p></div>
+        <div class="qq" data-a="2"><p>SQLite 和 MySQL 最大的不同是？</p><ol><li>SQLite 不支持 SQL</li><li>SQLite 只能存数字</li><li>SQLite 没有单独的服务器进程，整个数据库是一个文件</li></ol><p class="ex">它是一个嵌进程序里的库。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="0">
+    <div class="mh"><b>主线 · 第 0 步</b><span>文本存档的四个麻烦</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>一个用逗号隔开的文本存档，和它会出的四种事</i></p>
+      <p>新建 <code>ku.py</code>。<code>PLAYERS</code>、<code>ITEMS</code>、<code>INV</code> 这几张小表是方格岛的数据（全是虚构的）；<code>flat_rows</code> 把“谁有什么”摊平成一行一条，写进 <code>ku_data/save.txt</code>。运行以后能看到四个麻烦：豆子改名只改了一半；找石镐要从头读；两个程序同时改，火把那一笔白写了；写到三分之二“断电”，最后一行只剩半截。整本书就是为了解决这四件事。</p>
+      <div class="who1"><b>第一层</b>新建一个文件夹，下载“到这一步的完整文件”，改名叫 ku.py，运行，和“应该看到”对一对。以后每一步都往这个文件里加一段。</div>
+      <div class="who2"><b>第二层</b>把 <code>write_lines</code> 改成“先写到临时文件，再用 <code>os.replace</code> 换掉原文件”，再跑一遍麻烦四，看看断电还会不会留下半截行（第二十四章会讲为什么这还不够）。建一个 git 仓库，每做完一步提交一次。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>数据库 <span class="en" data-say="database">database</span></b>替你保管数据、回答问题的程序（和它管的那些数据）。</div>
+    <div data-l="1"><b>表 <span class="en" data-say="table">table</span></b>一行一条、一列一样信息的数据。</div>
+    <div data-l="1"><b>行 / 列 <span class="en" data-say="row, column">row / column</span></b>表里横着的一条 / 竖着的一条。</div>
+    <div data-l="1"><b>SQL</b>和数据库说话用的语言。</div>
+    <div data-l="2"><b>数据库管理系统 <span class="en" data-say="database management system">DBMS</span></b>管理数据库的软件。</div>
+    <div data-l="2"><b>模式 <span class="en" data-say="schema">schema</span></b>数据的结构：有哪些表、哪些列、什么约束。</div>
+    <div data-l="2"><b>数据独立性 <span class="en" data-say="data independence">data independence</span></b>存法或结构变了，应用程序不用改。</div>
+    <div data-l="3"><b>网状模型 <span class="en" data-say="network model">network model</span></b>用指针把记录连成图的老式数据库。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>一个文本存档有四个麻烦：重复、难找、一起改会丢、断电会坏。数据库把数据放进表里，用 SQL 来问。</div>
+    <div><i>第二层带走</i>DB、DBMS、DBS 要分清；三级模式两级映像带来物理独立性和逻辑独立性。</div>
+    <div><i>第三层带走</i>从“顺着指针导航”到“只说要什么”，是科德 1970 年的那一步；System R 和 Ingres 证明了它能跑得快。</div>
+  </div>
+</section>

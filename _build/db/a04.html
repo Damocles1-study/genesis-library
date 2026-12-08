@@ -1,0 +1,238 @@
+<section class="chap" id="c3" data-vol="卷一 · 关系 · 问">
+  <div class="chead">
+    <div class="big">问</div>
+    <div>
+      <div class="no">卷一 · 第三章</div>
+      <h2>SQL 查询</h2>
+      <dl><dt>讲什么</dt><dd>SELECT、FROM、WHERE 三个词；比较、AND、OR、NOT；LIKE、BETWEEN、IN；改名和计算；排序和只要前几行；去重；从几张表里一起查；SQL 和关系代数的对应；包语义；在 Mac 上用 sqlite3；SQL 的来历和 SQLite 的“灵活类型”</dd><dt>装置</dt><dd>SQL 练习台；包还是集合</dd></dl>
+      <div class="crs" data-c="数据库 编译"></div>
+      <div class="lvs"><a data-l="1" href="#c3-1">第一层 · 40 分钟</a><a data-l="2" href="#c3-2">第二层 · 40 分钟</a><a data-l="3" href="#c3-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>σ、π、⋈ 这些符号，键盘上打不出来。</span></div>
+    <div class="l"><i class="j">舅</i><span>所以人们发明了一种像英语句子的写法：SQL。你说“选出名字，从玩家表，条件是血量小于 20”，它就去算。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>写出 <code>SELECT 列 FROM 表 WHERE 条件</code>，说出三个词各管什么。</li>
+      <li><span class="lg lg1">一</span>用 AND、OR、NOT、LIKE、BETWEEN、IN 写条件，用 ORDER BY 排序、LIMIT 只要前几行。</li>
+      <li><span class="lg lg1">一</span>从两三张表里一起查出“谁有什么”。</li>
+      <li><span class="lg lg2">二</span>把一条 SELECT 翻译成关系代数，说出 SQL 的逻辑执行顺序；知道 SQL 默认不去重以及为什么；在 Mac 上用 sqlite3 建表、导入、查询。</li>
+      <li><span class="lg lg3">三</span>说出 SQL 的来历，知道 SQLite 的类型亲和性和字符串比较的规则。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c3-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第一章第一层</span><span class="tm">约 40 分钟</span></div>
+    <div class="lyb">
+      <h3>三个词</h3>
+      <p><b>SQL</b>（念作“S-Q-L”，也有人念“sequel”）是问数据库的语言。最常用的一句只有三个词：</p>
+<pre class="code">SELECT name, hp
+FROM players
+WHERE hp &lt; 20</pre>
+      <ul class="plain">
+        <li><b>SELECT</b>（选出）：要哪几列。这是投影 π。</li>
+        <li><b>FROM</b>（从）：从哪张表。</li>
+        <li><b>WHERE</b>（条件是）：要哪几行。这是选择 σ。</li>
+      </ul>
+      <p>结果是一张新表：豆子 18、阿木 16。写 <code>SELECT *</code> 表示“所有列都要”。SQL 的关键字大写小写都行，习惯上写成大写，好和表名、列名分开。文字要用单引号括起来：<code>WHERE name = '小格'</code>。</p>
+
+      <h3>写条件</h3>
+      <div class="tbl"><table class="t">
+        <tr><th>写法</th><th>意思</th><th>例子</th></tr>
+        <tr><td><code>= &lt;&gt; &lt; &lt;= &gt; &gt;=</code></td><td>等于、不等于、小于……</td><td><code>hp = 20</code></td></tr>
+        <tr><td><code>AND</code> / <code>OR</code> / <code>NOT</code></td><td>并且 / 或者 / 不是</td><td><code>hp = 20 AND id &gt; 2</code></td></tr>
+        <tr><td><code>BETWEEN a AND b</code></td><td>在 a 和 b 之间（两头都算）</td><td><code>score BETWEEN 10 AND 15</code></td></tr>
+        <tr><td><code>IN (…)</code></td><td>是括号里的某一个</td><td><code>kind IN ('工具', '食物')</code></td></tr>
+        <tr><td><code>LIKE</code></td><td>像这个样子；<code>%</code> 是“随便几个字”，<code>_</code> 是“随便一个字”</td><td><code>name LIKE '%镐'</code>：名字以“镐”结尾</td></tr>
+      </table></div>
+      <p>小心 AND 和 OR 放在一起的时候：AND 先算，就像乘法比加法先算。拿不准就加括号。</p>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>《一块一块》第七十三章的小蟒：<code>if hp &lt; 20 and name != '小格':</code>。SQL 的 WHERE 和 Python 的 if 几乎一样，只是“不等于”写成 <code>&lt;&gt;</code>，“等于”只写一个等号（SQL 里没有赋值，不会混）。</p>
+      </div>
+
+      <h3>改名、计算、排序、前几名</h3>
+<pre class="code">SELECT name, hp / 2 AS 心
+FROM players
+ORDER BY hp DESC, name
+LIMIT 3</pre>
+      <ul class="plain">
+        <li><code>hp / 2 AS 心</code>：SELECT 里可以算，<b>AS</b> 给算出来的列起个名字。20 点血就是 10 颗心。</li>
+        <li><b>ORDER BY</b>：按哪一列排。<code>DESC</code> 是从大到小，不写就是从小到大。可以写好几列：先按血量，一样的再按名字。</li>
+        <li><b>LIMIT 3</b>：只要前 3 行。排行榜就是“ORDER BY 分数 DESC LIMIT 10”。</li>
+      </ul>
+      <p>没写 ORDER BY 的时候，结果的顺序是<b>不保证</b>的：数据库怎样方便怎样来。想要顺序，一定要自己写。</p>
+
+      <h3>去掉重复：DISTINCT</h3>
+      <p>上一章说，关系是集合，<code>π<sub>kind</sub>(items)</code> 只有 4 行。可是 SQL 里 <code>SELECT kind FROM items</code> 有 10 行，“材料”出现了 6 次！SQL 默认<b>不去重</b>，要写 <code>SELECT DISTINCT kind</code> 才是 4 行。</p>
+      <div class="fig" id="bagFig">
+        <div class="fig-label">装置 · 第三章 · 一</div>
+        <h4>包还是集合</h4>
+        <p class="how">选一列，看看不去重（包）和去重（集合）各有几行。旁边的数字是每个值出现了几次。</p>
+        <div class="row" data-k="cols"></div>
+        <div class="twocol" data-k="out"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>几张表一起查</h3>
+      <p>“谁有十个以上的什么”要用三张表。在 FROM 后面写三张表，给每张表起个短名字（p、v、i），再在 WHERE 里写清楚怎样对上：</p>
+<pre class="code">SELECT p.name, i.name, v.qty
+FROM players p, inv v, items i
+WHERE p.id = v.player
+  AND v.item = i.id
+  AND v.qty &gt;= 10</pre>
+      <p>前两个条件是“连接”的条件：背包里的编号对上人，对上物品；第三个条件才是真正要筛的。结果有 5 行：小格木头 12、豆子木头 30、舅舅石头 40、舅舅煤 16、阿木沙子 20。忘了写连接条件会怎样？三张表的每一行配每一行：5 × 15 × 10 = 750 行，几乎全是胡说。</p>
+
+      <div class="fig" id="deskFig">
+        <div class="fig-label">装置 · 第三章 · 二</div>
+        <h4>SQL 练习台</h4>
+        <p class="how">一共十道题。读题，在框里写 SQL，点“问一问”。结果和答案一样（行的顺序不算，除非题目要求排序），这道题就亮起来。卡住了可以点“提示”。做完的题会记在这台电脑上。</p>
+        <div class="row" data-k="nav"></div>
+        <p class="q" data-k="q" style="font-weight:600"></p>
+        <textarea class="sql" spellcheck="false" aria-label="写 SQL"></textarea>
+        <div class="row"><button class="btn pri" data-x="run">问一问</button><button class="btn" data-x="hint">提示</button><button class="btn" data-x="ans">看答案</button></div>
+        <div class="say"></div>
+        <div class="sqlout scroll-x"></div>
+      </div>
+      <div class="task" data-id="db-t3a">
+        <div class="th"><b>练习台通关</b></div>
+        <div class="tb"><p>把上面练习台的十道题都做亮。做完以后，自己出一道题考考家里人：先用中文写问题，再写出 SQL，让他们猜结果有几行。</p></div>
+      </div>
+      <div class="pass" data-id="db-q3a">
+        <div class="qq" data-a="1"><p>WHERE 管的是？</p><ol><li>要哪几列</li><li>要哪几行</li><li>从哪张表</li></ol><p class="ex">WHERE 是选择，SELECT 是投影。</p></div>
+        <div class="qq" data-a="0"><p><code>name LIKE '%镐'</code> 能找到？</p><ol><li>名字以“镐”结尾的</li><li>名字是“%镐”的</li><li>名字以“镐”开头的</li></ol><p class="ex">% 是随便几个字。</p></div>
+        <div class="qq" data-in="10"><p><code>SELECT kind FROM items</code> 有几行？（items 有 10 行）</p><p class="ex">SQL 默认不去重。</p></div>
+        <div class="qq" data-a="2"><p>想要“分数从高到低的前 3 局”，要加？</p><ol><li><code>LIMIT 3</code></li><li><code>ORDER BY score LIMIT 3</code></li><li><code>ORDER BY score DESC LIMIT 3</code></li></ol><p class="ex">DESC 是从大到小。</p></div>
+        <div class="qq" data-a="1"><p>没写 ORDER BY，结果的顺序是？</p><ol><li>一定按主键</li><li>不保证</li><li>一定按插入的顺序</li></ol><p class="ex">要顺序就得自己写。</p></div>
+        <div class="qq" data-in="750"><p>三张表 5 行、15 行、10 行，FROM 里写了三张表却忘了连接条件，结果有几行？</p><p class="ex">5 × 15 × 10。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c3-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照 SQL 的单表和多表查询</span><span class="tm">约 40 分钟</span><span class="sum">SELECT 的逻辑执行顺序；SQL 和关系代数逐句对应；包语义和 DISTINCT；LIKE 的转义；空值的比较要用 IS NULL；在 Mac 上用 sqlite3 建库、导入、查询和看执行计划。</span></div>
+    <div class="lyb">
+      <h3>写的顺序和算的顺序</h3>
+      <p>SQL 写的时候 SELECT 在最前面，算的时候却几乎在最后。一条完整的 SELECT 在逻辑上按这个顺序执行（真实的数据库会改变做法，但结果必须和这个顺序一样）：</p>
+      <div class="eq">FROM → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT</div>
+      <p>这解释了很多“为什么不行”：WHERE 里不能用 SELECT 里起的别名（那时还没算出来），ORDER BY 里却可以（那时已经算完了）。GROUP BY 和 HAVING 是下一章的内容。</p>
+      <h3>翻译成关系代数</h3>
+      <p>不带分组的 <code>SELECT A FROM R1, R2 WHERE P</code>，按定义就是</p>
+      <div class="eq">π<sub>A</sub>(σ<sub>P</sub>(R1 × R2))</div>
+      <p>只是 π 不去重。主线第 3 步的分析器会把每条 SQL 打印成这样的式子，和 SQLite 对答案。<code>FROM R1 JOIN R2 ON 条件</code> 是同一件事的另一种写法，把连接条件和筛选条件分开了，更清楚（下一章）。</p>
+      <h3>包语义</h3>
+      <p>SQL 的表和查询结果是<b>包</b>（多重集）：π 不去重，UNION 去重而 UNION ALL 不去重。为什么不总是去重？去重要排序或散列，要额外的时间和内存；有时重复就是信息（每一局一行，数行数就是局数）。所以要去重时显式写 DISTINCT。</p>
+      <div class="pit">易错：<code>WHERE x = NULL</code> 永远选不出行，因为和“不知道”比较的结果还是“不知道”。要写 <code>x IS NULL</code> 或 <code>x IS NOT NULL</code>。下一章细讲三值逻辑。</div>
+      <div class="pit">易错：LIKE 里 <code>_</code> 也是通配符。找名字里真的带下划线的，要写 <code>name LIKE '%\_%' ESCAPE '\'</code>。SQLite 的 LIKE 对 ASCII 字母默认不分大小写，PostgreSQL 区分（它另有 ILIKE）。</div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>用方格岛的表写 SQL：（1）1 月来岛上、血量满 20 的人；（2）得分在 10 到 15 之间的局，按得分从高到低，分数相同的按局号；（3）名字里有“木”字的物品；（4）每一样物品的名字和“谁有它”的名字（不要列出没人有的）；（5）把（1）翻译成关系代数。</p>
+        <details><summary>看解答</summary><div>
+<pre class="code">-- (1) 小格、舅舅
+SELECT name FROM players WHERE joined BETWEEN '2026-01-01' AND '2026-01-31' AND hp = 20;
+-- (2) 15、14、12、11 分的四局
+SELECT id, score FROM games WHERE score BETWEEN 10 AND 15 ORDER BY score DESC, id;
+-- (3) 木头、木棍、木镐
+SELECT name FROM items WHERE name LIKE '%木%';
+-- (4) 15 行
+SELECT i.name, p.name FROM items i, inv v, players p WHERE i.id = v.item AND v.player = p.id;</pre>
+          <p>（5）π<sub>name</sub>(σ<sub>joined ≥ '2026-01-01' ∧ joined ≤ '2026-01-31' ∧ hp = 20</sub>(players))。日期存成 'YYYY-MM-DD' 格式的文字时，按字典序比较正好也是按时间先后，这是 ISO 8601 格式的一个好处。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：sqlite3 命令行</b><span class="tm">20 分钟</span></div>
+        <div class="tb">
+          <p>macOS 自带 <code>sqlite3</code>。下面先手动建一张小表试试。学到第五章、跑过主线第 5 步以后，程序会在 <code>ku_data/</code> 里写好整个方格岛的 SQL 脚本，<code>sqlite3 island.db &lt; ku_data/island.sql</code> 一句就建好全部六张表。</p>
+          <ol class="steps">
+            <li>打开“终端”，建一个库：</li>
+          </ol>
+<pre class="sh">% mkdir -p ~/ku &amp;&amp; cd ~/ku
+% sqlite3 island.db</pre>
+<pre class="code">.mode box
+.headers on
+CREATE TABLE players (id INTEGER PRIMARY KEY, name TEXT, hp INTEGER, joined TEXT);
+INSERT INTO players VALUES (1,'小格',20,'2026-01-03'), (2,'豆子',18,'2026-01-05'),
+  (3,'舅舅',20,'2026-01-03'), (4,'阿木',16,'2026-02-11'), (5,'米粒',20,'2026-02-14');
+SELECT name, hp / 2 AS 心 FROM players ORDER BY hp DESC, name;
+.tables
+.schema players
+EXPLAIN QUERY PLAN SELECT * FROM players WHERE id = 3;
+EXPLAIN QUERY PLAN SELECT * FROM players WHERE hp = 20;
+.quit</pre>
+          <p>最后两句看“执行计划”：按主键找是 <code>SEARCH players USING INTEGER PRIMARY KEY</code>，按血量找是 <code>SCAN players</code>（从头读到尾）。这就是第二部要讲的索引。不同版本的 sqlite3 输出的样子会略有不同。</p>
+          <p>Python 里用法一样：<code>import sqlite3; con = sqlite3.connect('island.db'); print(con.execute('SELECT * FROM players').fetchall())</code>。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“为什么不建议在生产代码里写 SELECT *？”</p>
+        <details><summary>看要点</summary><div><p>（1）多读了不需要的列，多占网络和内存；（2）挡住了“覆盖索引”：如果只要索引里有的列，数据库不用回表（第十一章），SELECT * 就做不到；（3）表加了列以后，依赖列顺序的代码会悄悄出错；（4）可读性差，看不出这段代码依赖哪些列。临时在命令行里看数据时用 SELECT * 完全没问题。</p></div></details>
+      </div>
+      <div class="pass" data-id="db-q3b">
+        <div class="qq" data-a="2"><p>下面哪一个在逻辑执行顺序里最后？</p><ol><li>WHERE</li><li>SELECT</li><li>ORDER BY</li></ol><p class="ex">FROM → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT。</p></div>
+        <div class="qq" data-a="0"><p><code>SELECT hp * 2 AS x FROM players WHERE x &gt; 30</code> 在标准 SQL 里为什么不行？</p><ol><li>WHERE 在 SELECT 之前算，那时还没有 x</li><li>x 是保留字</li><li>不能做乘法</li></ol><p class="ex">ORDER BY 里就可以用 x（有的数据库对 WHERE 也放宽，但别依赖）。</p></div>
+        <div class="qq" data-a="1"><p>找出 joined 是空值的人，应该写？</p><ol><li><code>WHERE joined = NULL</code></li><li><code>WHERE joined IS NULL</code></li><li><code>WHERE joined = ''</code></li></ol><p class="ex">和 NULL 比较得到“不知道”。</p></div>
+        <div class="qq" data-a="1"><p>UNION 和 UNION ALL 的区别？</p><ol><li>UNION ALL 要求列数相同，UNION 不要求</li><li>UNION 去重，UNION ALL 不去重</li><li>没有区别</li></ol><p class="ex">不需要去重时用 UNION ALL 更快。</p></div>
+        <div class="qq" data-in="SCAN"><p>sqlite3 的 EXPLAIN QUERY PLAN 里，表示“从头到尾读整张表”的词是？（大写英文）</p><p class="ex">SCAN；用上索引是 SEARCH。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c3-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">SQL 的来历和 SQLite 的类型</span><span class="tm">约 15 分钟</span><span class="sum">SEQUEL 和 System R；为什么叫 SQL；标准的版本；SQLite 的类型亲和性；字符串比较和排序规则。</span></div>
+    <div class="lyb">
+      <h3>从 SEQUEL 到 SQL</h3>
+      <p>科德在 1970 年提出关系模型时，用的是数学记号。IBM 圣何塞实验室的钱伯林（Donald Chamberlin）和博伊斯（Raymond Boyce）想要一种不懂数学的人也能写的语言，1974 年发表了 SEQUEL（Structured English Query Language），在实验系统 System R 里实现。后来因为 SEQUEL 这个名字已经被别人注册成商标，改名 SQL。第一个商用的 SQL 数据库是 1979 年的 Oracle（当时叫 Relational Software 公司）。1986 年 ANSI 发布第一个 SQL 标准，之后有 SQL-92、SQL:1999（递归查询、触发器）、SQL:2003（窗口函数）……一直更新到今天。</p>
+      <p>SQL 偏离关系理论的地方（包语义、NULL、列有顺序），一部分是为了效率，一部分是历史包袱。科德本人对 SQL 并不满意。</p>
+      <h3>SQLite 的“灵活类型”</h3>
+      <p>大多数数据库的列类型是严格的：往 INTEGER 列里放 'abc' 会报错。SQLite 默认不报错：列的类型只是一个<b>亲和性</b>（affinity），它会尽量把放进来的值转换成这种类型，转换不了就照原样存。所以在 SQLite 里 <code>CREATE TABLE t (x INTEGER); INSERT INTO t VALUES ('abc');</code> 能成功。3.37 版起可以写 <code>CREATE TABLE … STRICT</code> 要求严格类型。主线的岛库选择了严格类型，第一章就会拦下类型不对的行。</p>
+      <p>比较时，SQLite 规定：NULL &lt; 数 &lt; 文字 &lt; 二进制串。所以 <code>SELECT 9 &lt; '10'</code> 是真（数总比文字小），而 <code>SELECT '9' &lt; '10'</code> 是假（文字按字典序，'9' 比 '1' 大）。用文字存数字是常见的 bug 来源。</p>
+      <h3>排序规则</h3>
+      <p>文字怎样比大小，由<b>排序规则</b>（collation）决定。SQLite 默认的 BINARY 规则按 UTF-8 字节比较，中文就是按 Unicode 码位排，不是按拼音。要按拼音或笔画排，需要数据库支持相应的区域规则（比如 PostgreSQL 用 ICU 排序规则），或者在程序里排。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>D. D. Chamberlin, R. F. Boyce, “SEQUEL: A Structured English Query Language”，1974。</li>
+          <li>D. D. Chamberlin, “Early History of SQL”，<i>IEEE Annals of the History of Computing</i>，2012。</li>
+          <li>SQLite 文档：“Datatypes In SQLite”“STRICT Tables”。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q3c">
+        <div class="qq" data-a="0"><p>SQL 最早叫什么？</p><ol><li>SEQUEL</li><li>QUEL</li><li>ALPHA</li></ol><p class="ex">因为商标问题改名。</p></div>
+        <div class="qq" data-a="1"><p>在 SQLite 里 <code>SELECT '9' &lt; '10'</code> 的结果是？</p><ol><li>真</li><li>假</li><li>报错</li></ol><p class="ex">文字按字典序比较，'9' 大于 '1'。</p></div>
+        <div class="qq" data-a="2"><p>想让 SQLite 拒绝类型不对的值，可以？</p><ol><li>什么都不用做</li><li>用 TEXT 类型</li><li>建表时加 STRICT</li></ol><p class="ex">3.37 版起支持。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="3">
+    <div class="mh"><b>主线 · 第 3 步</b><span>读懂 SQL</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>tokenize、递归下降的 Parser、三值逻辑的 ev，和 SQLite 对答案</i></p>
+      <p><code>tokenize</code> 把一句 SQL 切成记号；<code>Parser</code> 一条规则一个函数（表达式按 OR、AND、NOT、比较、加减、乘除一层一层往下）；<code>ev</code> 算表达式，碰到 NULL 就得到“不知道”；<code>run_select3</code> 照定义算：FROM 里的表做积，WHERE 筛，SELECT 投影。每条 SQL 都同时交给 Python 自带的 <code>sqlite3</code>，结果一模一样。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>给 <code>Parser</code> 加上 <code>IN (1, 2, 3)</code> 以外的一种写法（比如 <code>NOT BETWEEN</code> 已经有了，试试 <code>||</code> 拼字符串），用 <code>sqlite3</code> 对拍；写一个随机生成 WHERE 条件的小程序，自动和 SQLite 对拍一千次。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>查询 <span class="en" data-say="query">query</span></b>向数据库提的一个问题。</div>
+    <div data-l="1"><b>选出 <span class="en" data-say="select">SELECT</span></b>要哪几列。</div>
+    <div data-l="1"><b>条件 <span class="en" data-say="where">WHERE</span></b>要哪几行。</div>
+    <div data-l="1"><b>排序 <span class="en" data-say="order by">ORDER BY</span></b>按哪一列排，DESC 从大到小。</div>
+    <div data-l="1"><b>去重 <span class="en" data-say="distinct">DISTINCT</span></b>一样的行只留一个。</div>
+    <div data-l="2"><b>包 <span class="en" data-say="bag">bag</span></b>可以有重复元素的集合。</div>
+    <div data-l="2"><b>执行计划 <span class="en" data-say="query plan">query plan</span></b>数据库打算怎样一步一步算这个查询。</div>
+    <div data-l="3"><b>排序规则 <span class="en" data-say="collation">collation</span></b>文字怎样比大小。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>SELECT 要哪几列，FROM 从哪张表，WHERE 要哪几行；要顺序就写 ORDER BY；几张表一起查别忘了连接条件。</div>
+    <div><i>第二层带走</i>写的顺序 ≠ 算的顺序；SQL 是包，去重要显式写；NULL 只能用 IS 判断。</div>
+    <div><i>第三层带走</i>SQL 生于 System R，是对关系理论的工程妥协；SQLite 的类型是亲和性，比较规则要记清。</div>
+  </div>
+</section>

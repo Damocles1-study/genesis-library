@@ -1,0 +1,165 @@
+<div class="volhead" data-vol="卷二 · 接">
+  <div class="k">VOLUME TWO</div>
+  <h2>卷二 · 接</h2>
+  <p>命令行真正的威力不在单个命令，而在把小命令接起来。四章：管道和重定向、查找和替换、环境变量和 PATH、权限进程和危险命令。</p>
+</div>
+
+<section class="chap" id="c4" data-vol="卷二 · 接 · 管">
+<div class="chead"><div class="cap" data-k="c4">管</div><div class="no">第四章 · 卷二 · 接</div><h2>管道和重定向</h2><div class="sub">每个程序三根管子；&gt; 和 &gt;&gt; 写进文件；2&gt; 收报错；| 把一个程序的输出接到下一个的输入；sort、uniq、cut、tee；/dev/null</div><div class="cmds"><code>&gt;</code><code>&gt;&gt;</code><code>2&gt;</code><code>|</code><code>sort | uniq -c</code><code>cut -d, -f2</code><code>tee</code><span class="tm">约 60 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>一个销售表格，你想知道每种水果一共出现了几次，按次数排好。在表格软件里要做数据透视；在终端里，一行：</p><pre class="sh"><span class="p">%</span> tail -n +2 sales.csv | cut -d, -f2 | sort | uniq -c | sort -nr</pre><p>这一章读完，你能看懂这一行的每一段，也能自己拼出类似的东西。</p></div>
+<div class="col">
+
+<h3>每个程序有三根管子</h3>
+<p>把一个命令想成一台小机器，它身上接着三根管子：</p>
+</div>
+
+<div class="fig">
+<h4><span class="k">图 4.1</span>一个程序的三根管子</h4>
+<svg viewBox="0 0 640 210" role="img" aria-label="标准输入、标准输出、标准错误">
+<defs><marker id="ar4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink-2)"/></marker></defs>
+<rect x="245" y="60" width="150" height="80" rx="12" fill="var(--paper)" stroke="var(--main)" stroke-width="2"/>
+<text x="320" y="96" text-anchor="middle" font-size="16" fill="var(--ink)" font-weight="700">程序</text>
+<text x="320" y="118" text-anchor="middle" font-size="12.5" fill="var(--ink-3)" font-family="JetBrains Mono,monospace">比如 sort</text>
+<g stroke="var(--ink-2)" stroke-width="3" fill="none" marker-end="url(#ar4)">
+<path d="M60 100H240"/><path d="M400 85H585"/><path d="M400 120Q470 120 490 175"/></g>
+<text x="60" y="88" font-size="13" fill="var(--blue)" font-family="JetBrains Mono,monospace">0 stdin</text><text x="60" y="122" font-size="12.5" fill="var(--ink-3)">标准输入：喂进去的</text>
+<text x="420" y="73" font-size="13" fill="var(--ter)" font-family="JetBrains Mono,monospace">1 stdout</text><text x="460" y="104" font-size="12.5" fill="var(--ink-3)">标准输出：结果</text>
+<text x="500" y="182" font-size="13" fill="var(--main)" font-family="JetBrains Mono,monospace">2 stderr</text><text x="500" y="200" font-size="12.5" fill="var(--ink-3)">标准错误：报错</text>
+</svg>
+<p class="note">平时三根管子都接在终端上：输入来自键盘，输出和报错都印到屏幕。重定向和管道做的事，就是把管子改接到别处。0、1、2 是它们的编号，下面会用到。</p>
+</div>
+
+<div class="col">
+<h3>把输出接进文件：&gt; 和 &gt;&gt;</h3>
+<pre class="sh"><span class="p">%</span> ls ~/Downloads > list.txt      <span class="c"># 结果不印到屏幕，写进 list.txt（文件原来有内容就清空重写）</span>
+<span class="p">%</span> date >> log.txt                <span class="c"># 两个箭头：追加到末尾，原来的内容保留</span>
+<span class="p">%</span> echo "第一行" > notes.md         <span class="c"># 最快的“新建一个有内容的文件”</span></pre>
+<div class="warn"><b class="t">一个 &gt; 会先清空文件</b><p><code>&gt;</code> 在命令运行<b>之前</b>就把文件清空了。所以 <code>sort notes.txt > notes.txt</code> 的结果是一个空文件：sort 还没读，文件已经没了。想原地排序，先写到别的文件再改名：<code>sort notes.txt > tmp && mv tmp notes.txt</code>。拿不准用一个还是两个箭头时，用两个更安全。</p></div>
+
+<h3>报错单独收：2&gt;</h3>
+<p>还记得报错走的是另一根管子吗？所以 <code>&gt;</code> 只接走了正常输出，报错照样印在屏幕上。要收报错，用管子的编号：</p>
+<pre class="sh"><span class="p">%</span> ls ~/Downloads ~/nope > out.txt 2> err.txt    <span class="c"># 结果和报错各进各的文件</span>
+<span class="p">%</span> ls ~/Downloads ~/nope > all.txt 2>&1          <span class="c"># 2>&1：把 2 号管子接到 1 号管子现在去的地方</span>
+<span class="p">%</span> ls ~/Downloads ~/nope &> all.txt              <span class="c"># zsh 和 bash 的简写，同上</span>
+<span class="p">%</span> find / -name "*.log" 2> /dev/null            <span class="c"># 报错扔掉</span></pre>
+<p><code>/dev/null</code> 是一个特殊的“文件”：写进去的东西直接消失，读出来永远是空的。大家叫它“黑洞”。<code>2&gt; /dev/null</code> 的意思是“报错我不想看”。在整个硬盘里 <code>find</code> 时，会有很多 <code>Permission denied</code>，这样就清净了。</p>
+<p>反过来，<code>&lt;</code> 把一个文件接到程序的标准输入：<code>sort &lt; names.txt</code>。大多数命令也能直接把文件名当参数，所以 <code>&lt;</code> 用得少些。</p>
+
+<h3>管道：|</h3>
+<p>竖线 <code>|</code> 叫<b>管道</b>（pipe）：把左边程序的标准输出，直接接到右边程序的标准输入，不经过任何文件。</p>
+<pre class="sh"><span class="p">%</span> ls ~/Pictures/trip | wc -l      <span class="c"># 这个文件夹里有几个文件</span>
+<span class="p">%</span> history | grep curl            <span class="c"># 历史里所有带 curl 的命令</span>
+<span class="p">%</span> cat server.log | less          <span class="c"># 输出太长，交给 less 翻页</span></pre>
+<p>这就是 Unix 的老规矩：<b>每个程序只做一件小事，做好；程序之间用文字流连接</b>。<code>sort</code> 只会排序，<code>uniq</code> 只会合并相邻的重复行，<code>wc</code> 只会数，可是接起来，它们能回答“出现最多的十个是什么”这种问题。</p>
+
+<h3>五个最常接进管道的小工具</h3>
+<table class="t">
+<tr><th>命令</th><th>做什么</th><th>例子</th></tr>
+<tr><td><code>sort</code></td><td>排序；<code>-n</code> 按数字，<code>-r</code> 倒过来</td><td><code>sort -nr</code> 数字从大到小</td></tr>
+<tr><td><code>uniq</code></td><td>合并<b>相邻</b>的重复行；<code>-c</code> 顺便数个数</td><td>所以前面几乎总要先 <code>sort</code></td></tr>
+<tr><td><code>cut</code></td><td>每行切出某几列；<code>-d,</code> 用逗号分列，<code>-f2</code> 要第 2 列</td><td><code>cut -d, -f2 sales.csv</code></td></tr>
+<tr><td><code>head</code> / <code>tail</code></td><td>只要前几行 / 后几行；<code>tail -n +2</code> 从第 2 行起（去掉表头）</td><td><code>... | head -n 3</code> 前三名</td></tr>
+<tr><td><code>tee</code></td><td>像水管的三通：输入原样往下传，同时存一份进文件</td><td><code>make 2>&1 | tee build.log</code></td></tr>
+</table>
+</div>
+
+<div class="fig" id="pipeFig">
+<h4><span class="k">装置 4.1</span>拆开一条管道</h4>
+<p class="lead">一条管道里，每一段的输出都流进下一段。在这里可以看到每个接口处流过的是什么。改一改命令，或者从下面挑一条。数据是“下载”里的 <code>sales.csv</code> 和 <code>server.log</code>。</p>
+<input type="text" class="pin mono" style="width:100%;font-size:15px" aria-label="一条管道" value="tail -n +2 sales.csv | cut -d, -f2 | sort | uniq -c | sort -nr">
+<div class="btns pex" style="margin-top:8px"></div>
+<div class="pflow" style="margin-top:12px"></div>
+</div>
+
+<div class="col">
+<h3>拼一条管道的思路</h3>
+<p>老手写管道，从来不是一口气写完的，而是<b>一段一段往后接，每接一段就回车看一眼</b>：</p>
+<ol>
+<li><code>cat sales.csv</code>：先看原料长什么样。</li>
+<li><code>tail -n +2 sales.csv</code>：表头不要。</li>
+<li><code>... | cut -d, -f2</code>：只要第二列（水果名）。</li>
+<li><code>... | sort</code>：排好，一样的挨在一起。</li>
+<li><code>... | uniq -c</code>：合并并计数。</li>
+<li><code>... | sort -nr</code>：按次数从大到小。</li>
+</ol>
+<p>每一步按 <kbd>↑</kbd> 把上一条翻出来，在末尾加一段。这个“小步走、每步看结果”的习惯，到第四部和 AI 一起写代码时会再次出现，而且是最重要的那条规矩。</p>
+</div>
+
+<div class="fig" id="t4Fig">
+<h4><span class="k">装置 4.2</span>练习：回答三个问题</h4>
+<p class="lead">终端站在“下载”里。用管道回答下面的问题。卡住了就点下面的按钮，看一个例子。</p>
+<div class="tbox"></div>
+</div>
+
+<div class="col">
+<div class="vs"><div><h5>点鼠标</h5>在表格软件里：选中 B 列 → 插入数据透视表 → 行放水果，值放计数 → 排序。下周数据更新了，再点一遍。</div><div><h5>敲命令</h5>一行管道。存进一个脚本文件（第七章），下周一条命令重跑。服务器上没有表格软件，也照样能用。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<pre class="sh"><span class="p">%</span> ls /usr/bin | wc -l                       <span class="c"># 系统自带了多少个命令</span>
+<span class="p">%</span> ls /usr/bin | head -n 20
+<span class="p">%</span> history 1 | cut -c 8- | sort | uniq -c | sort -nr | head   <span class="c"># 你最常用的命令</span>
+<span class="p">%</span> echo "hello" > /tmp/a.txt && echo "world" >> /tmp/a.txt && cat /tmp/a.txt
+<span class="p">%</span> ls / /nope 2> /dev/null</pre>
+<p>第三行的 <code>history 1</code> 列出全部历史，<code>cut -c 8-</code> 去掉前面的编号（从第 8 个字符起），后面就是本章的老套路。</p></div>
+
+<details class="deep"><summary>管道里的程序其实是同时在跑的</summary>
+<p>看起来像流水线一站一站做，其实 shell 会把管道里的所有程序<b>同时</b>启动，用操作系统的“管道”把它们连起来：左边写进一点，右边就能读到一点。所以 <code>tail -f server.log | grep ERROR</code> 能一边写日志一边过滤，<code>yes | head -n 3</code>（<code>yes</code> 会无穷无尽地印 y）也会正常结束：head 拿够三行就退出，<code>yes</code> 再往管子里写时会收到一个“管子断了”的信号，跟着停下。</p>
+<p>整条管道的退出码默认是<b>最后一个</b>命令的。中间某段失败了，最后一段成功，<code>$?</code> 照样是 0。写重要脚本时可以加 <code>set -o pipefail</code>，让任何一段失败都算失败。</p>
+<p>管道是道格·麦基尔罗伊在贝尔实验室提议、1973 年左右加进 Unix 的。他的原话大意是：程序应该能像花园水管一样拧在一起。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“<code>cat 文件 | grep 词</code> 是标准写法。”</p><p>能用，但多绕了一道：<code>grep 词 文件</code> 一样，少开一个程序。老手管多余的 cat 叫“无用的 cat”。不过在一段一段拼管道的时候，先 <code>cat</code> 起头也无妨，可读性更要紧。</p><p class="q">“<code>uniq</code> 会去掉所有重复。”</p><p>只合并<b>挨着的</b>重复行。<code>a b a</code> 用 uniq 还是三行，要先 sort。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>AI 编程工具读命令输出时，输出越长越占它的“记忆”（第二十二章的上下文窗口）。好的 AI 会主动接一个 <code>| head -n 50</code> 或 <code>| tail -n 20</code>，只看要紧的部分；你也可以在规矩文件里告诉它这样做（第二十五章）。</p><p>反过来，你也可以把命令输出直接“喂”给命令行 AI：<code>cat server.log | claude -p "找出所有报错的原因"</code>。这是第二十四章的“无界面模式”，用的正是本章的管道。</p></div>
+
+<div class="gate" data-id="g4">
+<div class="gq" data-a="yes"><p class="why">AI 说：“我统计一下日志里每种错误出现的次数。”</p><pre>grep ERROR logs/app.log | cut -c 10- | sort | uniq -c | sort -nr | head -n 10</pre><p class="ex">批准。整条管道都是只读的，最后还用 head 截成十行。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“我把配置更新一下。”</p><pre>echo "DEBUG=true" > config.env</pre><p class="ex">先问清楚：一个 <code>&gt;</code> 会把 <code>config.env</code> 原来的内容全部清空，只剩这一行。它是想追加（应该用 <code>&gt;&gt;</code>），还是真的要重写整个文件？</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“这个安装脚本可以一键配置好环境。”</p><pre>curl -fsSL https://some-site.example/install.sh | sh</pre><p class="ex">别直接批。这是把网上下载的脚本<b>通过管道直接交给 shell 执行</b>，你没看过里面写了什么。官方文档里常见这种写法（Homebrew 的安装就是），可来源必须是你确认过的官网。哪怕是官网，也可以先 <code>curl -fsSL 网址 -o install.sh</code> 下载下来、<code>less install.sh</code> 看一眼再跑。第七章细讲。</p></div>
+</div>
+
+<div class="task" data-id="t4"><b class="t">你最常用的十个命令</b><p>在你的 Mac 上跑上面“试一试”的第三行，看看你最常用的命令是什么。把结果存一份：在末尾接 <code>| tee ~/top-commands.txt</code>。然后 <code>cat ~/top-commands.txt</code> 确认存下来了。</p></div>
+
+<div class="pass" data-id="q4">
+<div class="qq" data-a="1"><p><code>echo hi &gt; a.txt</code> 执行两次之后，a.txt 里有几行 hi？</p><ol><li>两行</li><li>一行</li><li>零行</li><li>报错</li></ol><p class="ex">一个箭头每次都清空重写。两个箭头才是追加。</p></div>
+<div class="qq" data-a="2"><p><code>ls a b &gt; out.txt</code>，b 不存在。报错去了哪里？</p><ol><li>out.txt 里</li><li>消失了</li><li>屏幕上</li><li>err.txt 里</li></ol><p class="ex"><code>&gt;</code> 只接走了 1 号管子（标准输出），报错走 2 号管子，照样印在屏幕上。</p></div>
+<div class="qq" data-in="2>/dev/null|2> /dev/null"><p>想把一条命令的报错扔掉、只看正常结果，在命令后面加什么？</p></div>
+<div class="qq" data-a="0"><p>为什么 <code>uniq -c</code> 前面通常要先 <code>sort</code>？</p><ol><li>uniq 只合并挨在一起的重复行</li><li>uniq 只认排好序的文件，否则报错</li><li>sort 会去掉空行</li><li>没有原因，习惯而已</li></ol></div>
+<div class="qq" data-a="3"><p>想把一条很长的命令的输出既看到、又存进文件，用？</p><ol><li><code>&gt;</code></li><li><code>&gt;&gt;</code></li><li><code>2&gt;&amp;1</code></li><li><code>| tee 文件</code></li></ol></div>
+<div class="qq" data-in="cut -d, -f3|cut -d , -f 3|cut -f3 -d,|cut -d, -f 3|cut -d , -f3"><p>从逗号分隔的 sales.csv 里切出第 3 列（qty），命令是？（写 cut 和它的选项，不用写文件名）</p></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>管道 <span data-say="pipe">pipe</span></dt><dd><code>|</code>，把左边的输出接到右边的输入</dd>
+<dt>重定向 <span data-say="redirect">redirect</span></dt><dd><code>&gt; &gt;&gt; 2&gt; &lt;</code>，把管子改接到文件</dd>
+<dt>标准输入 <span data-say="standard input">stdin</span></dt><dd>0 号管子，程序读进来的东西</dd>
+<dt>追加 <span data-say="append">append</span></dt><dd>接在文件末尾写，<code>&gt;&gt;</code></dd>
+<dt>黑洞 <span data-say="slash dev slash null">/dev/null</span></dt><dd>写进去就消失的特殊文件</dd>
+<dt>过滤器 <span data-say="filter">filter</span></dt><dd>读标准输入、改一改、写标准输出的小程序，比如 sort、cut、grep</dd>
+</dl></div>
+
+<div class="main" data-step="4"><b class="t">主线 · 第 4 步 · 让小车第一次找路</b>
+<p>你的 Mac 自带 Python 3（第一次运行 <code>python3</code> 时，系统可能会提示安装命令行开发工具，点“安装”即可，几分钟）。在项目文件夹里：</p>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> python3 -m carpath plan grid.txt</pre>
+<pre class="out">S * * * # * * * * * * * * * * *
+. # # * # * # # # # # . # # # *
+. # . * * * # . . . # . . . # *
+. # . # # # # . # . # # # . # *
+. . . # . . . . # . . . # . . *
+# # . # . # # # # # # . # # # *
+. . . . . # . . . . # . . . # *
+. # # # . # . # # . # # # . # *
+. . . # . . . # . . . . # . . *
+# # . . . # . . . # # . . . # G
+算法 bfs：路长 28 格，看过 97 个格子</pre>
+<p><code>*</code> 就是找到的路。<code>-m carpath</code> 的意思是“把 carpath 这个文件夹当成一个程序来运行”。现在用本章的东西玩一玩：</p>
+<pre class="sh"><span class="p">%</span> python3 -m carpath plan grid.txt > route.txt     <span class="c"># 结果存进文件</span>
+<span class="p">%</span> grep -o '\*' route.txt | wc -l                  <span class="c"># 数一数路上有几个 *</span>
+<span class="p">%</span> python3 -m carpath plan nope.txt 2> err.txt; cat err.txt; echo $?</pre>
+<p>最后一行：地图不存在时，程序把报错写到标准错误、退出码是 2。好程序都这样分清楚，本书的主线代码也是。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>&gt;</code> 写进（先清空）· <code>&gt;&gt;</code> 追加 · <code>2&gt;</code> 收报错 · <code>&amp;&gt;</code> 都收 · <code>| </code> 接到下一个 · <code>sort | uniq -c | sort -nr | head</code> 数排名 · <code>tee</code> 三通。</div><div><b>记住的道理</b>结果和报错走两根管子。每个小程序只做一件事，用管道拧在一起。管道要一段一段接，每接一段就看一眼结果。</div></div>
+</div>
+</section>

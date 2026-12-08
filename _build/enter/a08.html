@@ -1,0 +1,188 @@
+<section class="chap" id="c7" data-vol="卷二 · 接 · 权">
+<div class="chead"><div class="cap" data-k="c7">权</div><div class="no">第七章 · 卷二 · 接</div><h2>权限、进程和危险命令</h2><div class="sub">rwx 三组九格；chmod +x 和 755、600；写一个脚本；sudo 到底做了什么；进程和 PID；control-C、kill 和信号；后台和 jobs；一张危险命令表</div><div class="cmds"><code>ls -l</code><code>chmod +x</code><code>chmod 600</code><code>#!/bin/zsh</code><code>sudo</code><code>ps</code><code>kill</code><code>⌃C</code><code>&amp;</code><span class="tm">约 70 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>写了一个小脚本 <code>run.sh</code>，运行时却说 <code>permission denied</code>；网上说“加 sudo 就好了”，你隐约觉得不对。另一边，一个程序卡死了，风扇狂转，关窗口也没用。这一章讲清楚三件事：<b>谁能对一个文件做什么</b>、<b>sudo 是什么级别的钥匙</b>、<b>怎样让一个程序停下来</b>。最后是一张危险命令表，这是第一部最要紧的一页。</p></div>
+<div class="col">
+
+<h3>九个格子：rwx</h3>
+<p>第一章看过 <code>ls -l</code> 开头那串 <code>-rw-r--r--</code>。去掉第一个表示类型的字符，剩下九格，三格一组：</p>
+<table class="t">
+<tr><th></th><th>第 1 组</th><th>第 2 组</th><th>第 3 组</th></tr>
+<tr><td>是谁</td><td>主人（user）</td><td>同组的人（group）</td><td>其他所有人（other）</td></tr>
+<tr><td><code>rw-r--r--</code></td><td><code>rw-</code> 读、写</td><td><code>r--</code> 只读</td><td><code>r--</code> 只读</td></tr>
+</table>
+<p>每组三格依次是 <b>r</b>（read，读）、<b>w</b>（write，写）、<b>x</b>（execute，执行）；有这个权限就写字母，没有就写 <code>-</code>。对文件夹来说，<code>r</code> 是能列出里面有什么，<code>w</code> 是能在里面建、删、改名，<code>x</code> 是能 <code>cd</code> 进去。</p>
+
+<h3>改权限：chmod</h3>
+<p>两种写法。<b>字母写法</b>好懂：</p>
+<pre class="sh"><span class="p">%</span> chmod +x run.sh        <span class="c"># 给所有人加上执行权限</span>
+<span class="p">%</span> chmod u+x run.sh       <span class="c"># 只给主人加（u 主人，g 组，o 其他，a 全部）</span>
+<span class="p">%</span> chmod go-w notes.txt   <span class="c"># 组和其他人去掉写权限</span></pre>
+<p><b>数字写法</b>短，老手常用：r 算 4，w 算 2，x 算 1，每组加起来是一个数字，三组三个数字：</p>
+<table class="t">
+<tr><th>数字</th><th>样子</th><th>常用在</th></tr>
+<tr><td><code>644</code></td><td><code>rw-r--r--</code></td><td>普通文件：我能改，别人只能看</td></tr>
+<tr><td><code>755</code></td><td><code>rwxr-xr-x</code></td><td>脚本和文件夹：我能改，大家都能运行或进入</td></tr>
+<tr><td><code>600</code></td><td><code>rw-------</code></td><td>私密文件：只有我能读写。ssh 私钥必须是这个（第十六章）</td></tr>
+<tr><td><code>700</code></td><td><code>rwx------</code></td><td>私密文件夹，比如 <code>~/.ssh</code></td></tr>
+<tr><td><code>777</code></td><td><code>rwxrwxrwx</code></td><td>谁都能改谁都能运行。几乎永远不该用</td></tr>
+</table>
+</div>
+
+<div class="fig" id="permFig">
+<h4><span class="k">装置 7.1</span>九个格子和三个数字</h4>
+<p class="lead">点格子开关权限，或者直接点一个常用的数字。下面会告诉你，这个文件谁能做什么。</p>
+<div class="btns pmpre"></div>
+<div class="pmgrid" style="margin-top:10px"></div>
+<div class="pmout" style="margin-top:8px"></div>
+</div>
+
+<div class="col">
+<h3>写一个脚本，让它能运行</h3>
+<p>把几行命令存进一个文件，它就是一个<b>脚本</b>（script）。第一行写上“用谁来执行我”，叫 <b>shebang</b>（<code>#!</code> 读作 hash-bang）：</p>
+<pre class="code">#!/bin/zsh
+# backup.sh：把“文稿”打个包，文件名带上今天的日期
+day=$(date +%Y-%m-%d)
+tar -czf ~/Desktop/docs-$day.tar.gz -C ~ Documents
+echo "备份好了：~/Desktop/docs-$day.tar.gz"</pre>
+<pre class="sh"><span class="p">%</span> ./backup.sh
+<span class="e">zsh: permission denied: ./backup.sh</span>
+<span class="p">%</span> chmod +x backup.sh
+<span class="p">%</span> ./backup.sh
+备份好了：~/Desktop/docs-2026-12-08.tar.gz</pre>
+<ul class="plain">
+<li><b>为什么要 <code>./</code></b>：当前文件夹不在 PATH 里（这是故意的安全设计，免得有人在你的下载文件夹里放一个叫 <code>ls</code> 的坏程序）。所以要明确说“运行这里的 backup.sh”。</li>
+<li><b>不想 chmod 也行</b>：<code>zsh backup.sh</code> 让 zsh 去读它，这时不需要执行权限。</li>
+<li><b>Python 脚本</b>的 shebang 写 <code>#!/usr/bin/env python3</code>：让 <code>env</code> 沿着 PATH 去找 python3，换一台机器也能用。</li>
+<li><b><code>$( )</code></b> 是命令替换：先运行括号里的命令，用它的输出替换这一段。</li>
+</ul>
+
+<h3>sudo：借用最高权限</h3>
+<p>你的 Mac 上有一个叫 <b>root</b> 的超级用户，系统文件都归它，它做什么都不受权限限制。<code>sudo 命令</code>（superuser do）的意思是：<b>以 root 的身份运行这一条命令</b>。它会要你的开机密码（输入时屏幕上什么也不显示，这是正常的），然后五分钟内再用 sudo 不用重新输。</p>
+<pre class="sh"><span class="p">%</span> whoami
+you
+<span class="p">%</span> sudo whoami
+Password:
+root</pre>
+<p>正因为 root 什么都能做，sudo 只在<b>你确定要改系统</b>的时候用：装系统级的软件、改 <code>/etc</code> 里的配置、到了 Linux 服务器上管理服务（第十八章）。几条规矩：</p>
+<ul class="plain">
+<li><b>遇到 permission denied，先问为什么，而不是先加 sudo</b>。多半是你想往一个不该写的地方写（比如把项目放进了 <code>/usr</code>）。</li>
+<li><b>不用 sudo 装 Python 包、不用 sudo 运行 brew</b>。</li>
+<li><b>别人（或 AI）给的命令里带 sudo，要多看一眼</b>：它会以最高权限执行。</li>
+<li>Mac 还有一层“系统完整性保护”（SIP），连 root 都改不了 <code>/System</code> 里的东西。这是苹果给你上的保险，不要关掉它。</li>
+</ul>
+
+<h3>进程：正在跑的程序</h3>
+<p>硬盘上的程序是菜谱，<b>进程</b>（process）是正在照着菜谱做菜的厨师。同一个程序可以同时开好几个进程（开三个终端窗口，就有三个 zsh 进程）。每个进程有一个编号，叫 <b>PID</b>。</p>
+<pre class="sh"><span class="p">%</span> ps                    <span class="c"># 这个终端里的进程</span>
+  PID TTY           TIME CMD
+  901 ttys000    0:00.04 -zsh
+<span class="p">%</span> ps aux | grep python  <span class="c"># 全系统里名字带 python 的进程</span>
+<span class="p">%</span> top -o cpu           <span class="c"># 像“活动监视器”，按 CPU 排，每秒刷新，q 退出</span></pre>
+
+<h3>让它停下来：control-C、kill 和信号</h3>
+<p>停一个进程，其实是给它发一个<b>信号</b>（signal），像敲门递纸条。不同的纸条，礼貌程度不同：</p>
+<table class="t">
+<tr><th>怎么发</th><th>信号</th><th>意思</th></tr>
+<tr><td><kbd>control</kbd><kbd>C</kbd></td><td>INT（2）</td><td>“请停下”。前台程序最常用的停法</td></tr>
+<tr><td><code>kill PID</code></td><td>TERM（15）</td><td>“请收拾好退出”。程序可以先存盘再走</td></tr>
+<tr><td><code>kill -9 PID</code></td><td>KILL（9）</td><td>“立刻消失”。程序没机会收拾，没存的东西会丢。前两种不管用时才用</td></tr>
+<tr><td><kbd>control</kbd><kbd>Z</kbd></td><td>TSTP</td><td>“先暂停”。用 <code>fg</code> 让它回来接着跑</td></tr>
+<tr><td><kbd>control</kbd><kbd>D</kbd></td><td>（不是信号）</td><td>告诉程序“输入结束了”。在 shell 里等于 exit</td></tr>
+</table>
+<p>图形界面里的对应物：“活动监视器”里选中进程点 ⊗ 就是发 TERM，“强制退出”就是 KILL。</p>
+
+<h3>放到后台：&amp;</h3>
+<p>有的程序会一直跑（比如一个网页服务器），它在前台时这个终端就被占住了。命令末尾加 <code>&amp;</code>，它就去后台跑：</p>
+<pre class="sh"><span class="p">%</span> python3 -m http.server 8000 &
+[1] 4821
+<span class="p">%</span> jobs                <span class="c"># 这个终端里有哪些后台任务</span>
+[1]  + running    python3 -m http.server 8000
+<span class="p">%</span> fg %1               <span class="c"># 拿回前台，然后可以 control-C</span>
+<span class="p">%</span> kill %1             <span class="c"># 或者直接按任务号停掉</span></pre>
+<p>注意：后台任务还是这个终端窗口的孩子，关掉窗口它多半会跟着结束。想让程序在你断开以后还一直跑，第十七章讲 tmux，第十八章讲 systemd。</p>
+</div>
+
+<div class="fig" id="t7Fig">
+<h4><span class="k">装置 7.2</span>练习：一个跑不起来的脚本，和一个停不下来的程序</h4>
+<p class="lead">家目录里有一个刚写好的 <code>hello.sh</code>，还有一个不知道谁开的、一直占着 CPU 的 <code>python3 loop.py</code>。模拟器里 sudo 的密码随便输什么都行。</p>
+<div class="tbox"></div>
+</div>
+
+<div class="real"><b class="t">危险命令表：看到这些，停下来读三遍</b>
+<table class="t">
+<tr><th>样子</th><th>为什么危险</th><th>更安全的做法</th></tr>
+<tr><td><code>rm -rf 路径</code></td><td>连同里面一起、立刻、不问、不进废纸篓。路径多一个空格、变量是空的，后果都很严重</td><td>先 <code>ls 路径</code>；用 <code>trash</code>；删项目里的东西前先 git 存档</td></tr>
+<tr><td><code>sudo ……</code></td><td>后面的命令以最高权限执行，系统的保护对它几乎失效</td><td>先想清楚为什么需要；看懂后面那条命令再给密码</td></tr>
+<tr><td><code>curl … | sh</code><br><code>curl … | bash</code></td><td>把网上下载的脚本不经过你的眼睛直接执行。来源被冒充、网址拼错一个字母，就是在运行别人的程序</td><td>只从你确认过的官网复制；或者先 <code>-o</code> 下载、<code>less</code> 看过再运行</td></tr>
+<tr><td><code>chmod -R 777 …</code></td><td>让所有人能改所有文件，常被当成“解决 permission denied 的万能药”</td><td>找出真正的原因；最多给自己需要的权限</td></tr>
+<tr><td><code>&gt; 重要文件</code></td><td>一个箭头先清空文件</td><td>拿不准时用 <code>&gt;&gt;</code>，或先备份</td></tr>
+<tr><td><code>dd</code>、<code>mkfs</code>、<code>diskutil erase…</code></td><td>直接对整块硬盘读写或格式化，盘号写错就是另一块盘</td><td>除非你在照着可靠的教程做系统盘，否则不碰</td></tr>
+<tr><td>看不懂的一长串符号</td><td>有些恶作剧命令故意写得像乱码（比如会无限复制自己、把电脑拖死的那种）</td><td>看不懂就不运行，这条没有例外</td></tr>
+<tr><td>来自陌生人的“一键修复”</td><td>论坛、群聊、视频评论区里“复制这行到终端就好了”</td><td>问自己：我知道每一段在做什么吗？</td></tr>
+</table>
+<p>第二部还会加几条 git 的（<code>git push --force</code>、<code>git reset --hard</code>），第三部加几条服务器的（关防火墙、开放密码登录）。</p></div>
+
+<div class="col">
+<div class="vs"><div><h5>点鼠标</h5>访达里“显示简介”，最下面“共享与权限”，一个个改下拉菜单；程序卡死时 ⌥⌘⎋ 强制退出。</div><div><h5>敲命令</h5><code>ls -l</code> 一眼看清，<code>chmod 600</code> 一下改好；<code>ps aux | grep 名字</code> 找到它，<code>kill</code> 礼貌地请它走。到了没有图形界面的服务器上，只有这一种办法。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<pre class="sh"><span class="p">%</span> ls -l /etc/hosts ~/.zshrc
+<span class="p">%</span> ls -ld ~/.ssh                 <span class="c"># -d：看文件夹本身，不看里面</span>
+<span class="p">%</span> echo 'echo 你好，我是脚本' > ~/hi.sh && chmod +x ~/hi.sh && ~/hi.sh
+<span class="p">%</span> sleep 100                     <span class="c"># 什么也不做，等 100 秒。按 control-C 打断它</span>
+<span class="p">%</span> sleep 100 &                   <span class="c"># 放到后台</span>
+<span class="p">%</span> jobs; kill %1; jobs</pre></div>
+
+<details class="deep"><summary>为什么 sudo 要五分钟内免密码，以及 Touch ID</summary>
+<p>sudo 记住你刚验证过，五分钟内（这是默认值，可以改）不再问。这是方便和安全之间的折中：连续做几步系统操作不用一遍遍输密码，可走开五分钟以后，别人坐到你电脑前也拿不到这把钥匙。</p>
+<p>在有 Touch ID 的 Mac 上，可以设置让 sudo 用指纹验证（新版 macOS 提供了一个叫 <code>/etc/pam.d/sudo_local</code> 的配置模板）。这属于改系统配置，具体做法以苹果文档为准；不改也完全不影响学习。</p>
+<p>Linux 服务器上，谁能用 sudo 写在 <code>/etc/sudoers</code> 里，改它要用 <code>sudo visudo</code>，它会在你保存前检查语法，免得一个错字把自己锁在外面（第十九章）。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“permission denied 就加 sudo。”</p><p>这是最常见、也最危险的坏习惯。权限报错是系统在提醒你“这不是你该动的地方”。先看你要动的是什么、为什么它不让你动。</p><p class="q">“chmod 777 解决一切。”</p><p>它是把门锁拆了。ssh 甚至会因为私钥权限太宽而<b>拒绝</b>使用它（第十六章）。</p><p class="q">“关掉终端窗口，里面跑的程序就停了。”</p><p>多半会停，但不总是（用 <code>nohup</code> 启动的、或者已经脱离终端的不会）。想确认，<code>ps aux | grep 名字</code>。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>AI 编程工具的“权限模式”就是本章思想的延伸：它想读文件、改文件、运行命令时，你决定哪些自动允许、哪些每次问你、哪些一律不许（第二十四、二十五章）。一条很实用的规矩：<b>让它在项目文件夹里随便读，改文件和运行命令要问你，任何 <code>sudo</code>、<code>rm -rf</code>、<code>curl | sh</code> 一律禁止</b>。</p><p>AI 运行一个不会自己结束的命令（比如开一个服务器、<code>tail -f</code>），它就会一直等下去。好的工具会把它放到后台，或者给它设一个超时；你也可以告诉它“开服务器请放到后台，看完日志就停掉”。</p></div>
+
+<div class="gate" data-id="g7">
+<div class="gq" data-a="yes"><p class="why">AI 说：“脚本没有执行权限，我加上。”</p><pre>chmod +x scripts/run_tests.sh</pre><p class="ex">批准。给项目里自己的脚本加执行权限，正是本章讲的用法。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“端口 8000 被占用了，我把占用它的进程停掉。”</p><pre>lsof -ti :8000 | xargs kill -9</pre><p class="ex">先问清楚：占着 8000 端口的是什么？可能是你另一个窗口里正开着的服务，也可能是别的程序。先让它只跑 <code>lsof -i :8000</code> 看看是谁，再决定；而且先用 <code>kill</code>，不行再 <code>-9</code>。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“权限有问题，这样就能解决。”</p><pre>sudo chmod -R 777 /usr/local</pre><p class="ex">拒绝。sudo 加上 -R 777，等于把一个系统文件夹的锁全拆了，而且多半解决的不是真正的问题。让它说清楚到底是哪个文件、哪个操作被拒绝。</p></div>
+</div>
+
+<div class="task" data-id="t7"><b class="t">写你的第一个有用的脚本</b><p>照着上面的 <code>backup.sh</code> 写一个（可以先用 <code>echo '…' &gt; backup.sh</code> 一行行追加，下一章学了编辑器会更方便）。<code>chmod +x</code>，运行，在桌面上找到那个备份包，双击它能解开。然后 <code>ls -l backup.sh</code> 看看权限变成了什么。</p></div>
+
+<div class="pass" data-id="q7">
+<div class="qq" data-a="2"><p><code>rwxr-x---</code> 对应哪个数字？</p><ol><li>755</li><li>740</li><li>750</li><li>640</li></ol><p class="ex">rwx=4+2+1=7，r-x=4+1=5，---=0。</p></div>
+<div class="qq" data-in="chmod 600|chmod u=rw,go=|chmod go-rwx"><p>让一个私密文件只有自己能读写，用 chmod 加哪个数字？（写出 chmod 和数字）</p></div>
+<div class="qq" data-a="0"><p><code>./run.sh</code> 报 permission denied，最合适的第一步是？</p><ol><li><code>chmod +x run.sh</code></li><li><code>sudo ./run.sh</code></li><li><code>chmod 777 run.sh</code></li><li>重启电脑</li></ol></div>
+<div class="qq" data-a="3"><p>一个程序在前台跑着停不下来，最先试的是？</p><ol><li><code>kill -9</code></li><li>关机</li><li><code>sudo kill</code></li><li><kbd>control</kbd><kbd>C</kbd></li></ol></div>
+<div class="qq" data-a="1"><p>为什么运行当前文件夹里的脚本要写 <code>./</code>？</p><ol><li>这是 Python 的规矩</li><li>当前文件夹不在 PATH 里，要明确说“这里的”</li><li>不写也行，只是习惯</li><li>为了让它在后台运行</li></ol></div>
+<div class="qq" data-a="2"><p><code>curl -fsSL 网址 | sh</code> 的风险在于？</p><ol><li>会下载得很慢</li><li>需要 sudo</li><li>网上的脚本不经过你的检查直接被执行</li><li>只能在 Linux 上用</li></ol></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>权限 <span data-say="permission">permission</span></dt><dd>谁能对文件读、写、执行</dd>
+<dt>可执行 <span data-say="executable">executable</span></dt><dd>有 x 权限、能被运行</dd>
+<dt>超级用户 <span data-say="root">root</span></dt><dd>什么都能做的用户，sudo 借用它的身份</dd>
+<dt>进程 <span data-say="process">process</span></dt><dd>正在运行的程序，有一个 PID</dd>
+<dt>信号 <span data-say="signal">signal</span></dt><dd>发给进程的“纸条”，比如 INT、TERM、KILL</dd>
+<dt>后台 <span data-say="background job">background</span></dt><dd>用 <code>&amp;</code> 放到后面去跑，不占住终端</dd>
+<dt>脚本 <span data-say="script">script</span></dt><dd>存进文件的一串命令，第一行是 shebang</dd>
+</dl></div>
+
+<div class="main" data-step="7"><b class="t">主线 · 第 7 步 · 做一个真正的 carpath 命令</b>
+<p>写一个脚本，放进项目的 <code>bin</code> 文件夹，加上执行权限，再把这个文件夹放进 PATH。以后在任何地方都能直接敲 <code>carpath</code>：</p>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath && mkdir -p bin
+<span class="p">%</span> printf '%s\n' '#!/bin/zsh' '# carpath：在任何文件夹里都能用' 'PYTHONPATH="$HOME/projects/carpath" exec python3 -m carpath "$@"' > bin/carpath
+<span class="p">%</span> cat bin/carpath
+<span class="p">%</span> chmod +x bin/carpath && ls -l bin/carpath
+<span class="p">%</span> echo 'export PATH="$HOME/projects/carpath/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
+<span class="p">%</span> cd ~ && which carpath
+<span class="p">%</span> carpath plan ~/projects/carpath/grid.txt | tail -n 1</pre>
+<p><code>printf '%s\n' 行1 行2 行3</code> 把每个参数印成一行，比好几个 <code>echo &gt;&gt;</code> 简洁。脚本里的 <code>"$@"</code> 是“传给我的所有参数，原样转交”；<code>PYTHONPATH</code> 告诉 Python 去哪儿找 carpath 这个包；<code>exec</code> 让 Python 直接接替这个脚本的进程。</p>
+<p>最后试一试进程：<code>python3 -m http.server 8000 &amp;</code> 在后台开一个小网页服务器，浏览器打开 <code>http://127.0.0.1:8000</code> 能看到项目里的文件；<code>jobs</code> 看看它；<code>kill %1</code> 停掉。第三部的服务器，就是从这里长出来的。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>ls -l</code> 看九格 · <code>chmod +x</code> · <code>chmod 600</code> 私密 · <code>#!/bin/zsh</code> · <code>./脚本</code> · <code>sudo</code> 慎用 · <code>ps aux | grep</code> · <code>⌃C</code> → <code>kill</code> → <code>kill -9</code> · <code>&amp;</code> 和 <code>jobs</code>。</div><div><b>记住的道理</b>权限报错是提醒，不是障碍，先问为什么再考虑 sudo。停程序从礼貌的开始。危险命令表里的东西，回车前停下来读三遍；看不懂的命令，不运行。</div></div>
+</div>
+</section>

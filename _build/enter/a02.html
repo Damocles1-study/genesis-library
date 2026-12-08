@@ -1,0 +1,207 @@
+<div class="volhead" data-vol="卷一 · 走">
+  <div class="k">VOLUME ONE</div>
+  <h2>卷一 · 走</h2>
+  <p>终端里没有窗口可以点，你得知道自己站在哪儿、往哪儿走、怎样把东西搬来搬去。三章：路径、建搬删、看内容和读报错。</p>
+</div>
+
+<section class="chap" id="c1" data-vol="卷一 · 走 · 路">
+<div class="chead"><div class="cap" data-k="c1">路</div><div class="no">第一章 · 卷一 · 走</div><h2>路径和目录</h2><div class="sub">文件夹是一棵树；pwd、ls、cd；绝对路径和相对路径；~、.、..；Tab 补全；隐藏文件</div><div class="cmds"><code>pwd</code><code>ls</code><code>ls -la</code><code>cd</code><code>cd ..</code><code>cd -</code><code>open .</code><span class="tm">约 50 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>AI 告诉你：“先 <code>cd</code> 到项目的根目录，再运行测试。”你知道项目在访达的“文稿”里，可终端里没有“文稿”这两个字，只有一个光标。你得学会在一棵看不见的树上走路。</p></div>
+<div class="col">
+
+<h3>文件夹是一棵倒着长的树</h3>
+<p>访达给你看的是一个个窗口，其实整台 Mac 的文件是一棵树：最顶上是<b>根</b>，写作一个斜杠 <code>/</code>；根下面长出几个大枝：<code>Applications</code>（应用程序）、<code>System</code>（系统）、<code>Users</code>（所有用户）……你的东西都在 <code>Users</code> 下面以你名字命名的那根枝上。</p>
+</div>
+
+<div class="fig">
+<h4><span class="k">图 1.1</span>一台 Mac 的树（只画了一部分）</h4>
+<svg viewBox="0 0 720 300" role="img" aria-label="Mac 文件系统的树">
+<g font-family="JetBrains Mono,monospace" font-size="13">
+<g stroke="var(--rule)" stroke-width="1.5" fill="none">
+<path d="M360 40V62M120 62H600M120 62V80M280 62V80M440 62V80M600 62V80"/>
+<path d="M440 104V126M200 126H680M200 126V144M320 126V144M440 126V144M560 126V144M680 126V144"/>
+<path d="M440 168V200M380 200H560M380 200V214M500 200V214M560 200V214"/>
+</g>
+<rect x="335" y="16" width="50" height="24" rx="5" fill="var(--main)"/><text x="360" y="33" text-anchor="middle" fill="var(--paper)" font-weight="700">/</text>
+<g fill="var(--paper)" stroke="var(--rule)"><rect x="60" y="80" width="120" height="24" rx="5"/><rect x="235" y="80" width="90" height="24" rx="5"/><rect x="400" y="80" width="80" height="24" rx="5" stroke="var(--main)" stroke-width="2"/><rect x="560" y="80" width="80" height="24" rx="5"/></g>
+<text x="120" y="97" text-anchor="middle" fill="var(--ink)">Applications</text><text x="280" y="97" text-anchor="middle" fill="var(--ink)">System</text><text x="440" y="97" text-anchor="middle" fill="var(--main)" font-weight="700">Users</text><text x="600" y="97" text-anchor="middle" fill="var(--ink)">bin …</text>
+<g fill="var(--paper)" stroke="var(--rule)"><rect x="160" y="144" width="80" height="24" rx="5"/><rect x="280" y="144" width="80" height="24" rx="5"/><rect x="405" y="144" width="70" height="24" rx="5" stroke="var(--main)" stroke-width="2"/><rect x="520" y="144" width="80" height="24" rx="5"/><rect x="640" y="144" width="74" height="24" rx="5"/></g>
+<text x="200" y="161" text-anchor="middle" fill="var(--ink-3)">Shared</text><text x="320" y="161" text-anchor="middle" fill="var(--ink-3)">别的用户</text><text x="440" y="161" text-anchor="middle" fill="var(--main)" font-weight="700">you</text><text x="560" y="161" text-anchor="middle" fill="var(--ink-3)">…</text><text x="677" y="161" text-anchor="middle" fill="var(--ink-3)">…</text>
+<g fill="var(--paper)" stroke="var(--rule)"><rect x="330" y="214" width="100" height="24" rx="5"/><rect x="450" y="214" width="100" height="24" rx="5"/><rect x="560" y="214" width="96" height="24" rx="5"/></g>
+<text x="380" y="231" text-anchor="middle" fill="var(--ink)">Desktop</text><text x="500" y="231" text-anchor="middle" fill="var(--ink)">Documents</text><text x="608" y="231" text-anchor="middle" fill="var(--ink)">Downloads</text>
+<text x="380" y="256" text-anchor="middle" font-size="12" fill="var(--ink-3)" font-family="Noto Sans SC,sans-serif">访达叫“桌面”</text><text x="500" y="256" text-anchor="middle" font-size="12" fill="var(--ink-3)" font-family="Noto Sans SC,sans-serif">“文稿”</text><text x="608" y="256" text-anchor="middle" font-size="12" fill="var(--ink-3)" font-family="Noto Sans SC,sans-serif">“下载”</text>
+<text x="40" y="200" font-size="13" fill="var(--ter)" font-family="Noto Sans SC,sans-serif">家目录 ~ = /Users/you</text>
+<path d="M190 196Q300 180 400 160" stroke="var(--ter)" stroke-dasharray="4 3" fill="none"/>
+</g></svg>
+<p class="note">访达为了好看，把 <code>Desktop</code> 显示成“桌面”，<code>Documents</code> 显示成“文稿”。终端里只认真名字。</p>
+</div>
+
+<div class="col">
+<p>每个文件在树上都有一个唯一的地址，叫<b>路径</b>（path）：从根出发，经过哪些枝，用 <code>/</code> 隔开。你“下载”文件夹里的简历，地址是：</p>
+<pre class="out">/Users/you/Downloads/My Resume.pdf</pre>
+<p>读法：根 → Users → you → Downloads → My Resume.pdf。像写信封：国家、省、市、街道、门牌。</p>
+
+<h3>我站在哪儿：pwd</h3>
+<p>终端每时每刻都“站”在树上的某一个文件夹里，叫<b>当前目录</b>（working directory，工作目录）。刚打开终端时，你站在自己的家目录。问它：</p>
+<pre class="sh"><span class="p">%</span> pwd
+/Users/you</pre>
+<p><code>pwd</code> = print working directory，“印出工作目录”。提示符里那个 <code>~</code> 说的也是这件事，只是写得短。</p>
+
+<h3>看看周围：ls</h3>
+<pre class="sh"><span class="p">%</span> ls
+<span class="d">Desktop</span>    <span class="d">Documents</span>    <span class="d">Downloads</span>    <span class="d">Library</span>    <span class="d">Movies</span>    <span class="d">Music</span>    <span class="d">Pictures</span>    <span class="d">Public</span></pre>
+<p><code>ls</code> = list。不加参数就列当前目录，加一个路径就列那里：<code>ls Downloads</code>。最常用的三个选项：</p>
+<table class="t">
+<tr><th>写法</th><th>意思</th></tr>
+<tr><td><code>ls -l</code></td><td>long，一行一个，带上权限、主人、大小、修改时间</td></tr>
+<tr><td><code>ls -a</code></td><td>all，连名字以 <code>.</code> 开头的<b>隐藏文件</b>一起列</td></tr>
+<tr><td><code>ls -lh</code></td><td>大小写成 4.0K、1.2M 这样人看得懂的样子（human）</td></tr>
+<tr><td><code>ls -lt</code></td><td>按修改时间排，最新的在最上面。找“我刚下载的那个文件”很好用</td></tr>
+</table>
+<p>来看看 <code>ls -l</code> 的一行到底在说什么：</p>
+<pre class="out">-rw-r--r--   1 you  staff   1234 Dec  8 10:31 notes.txt
+drwxr-xr-x   5 you  staff    160 Dec  5 14:03 Documents</pre>
+<table class="t">
+<tr><th>这一段</th><th>意思</th></tr>
+<tr><td><code>-</code> 或 <code>d</code></td><td>第一个字符：<code>-</code> 是普通文件，<code>d</code> 是文件夹（directory）</td></tr>
+<tr><td><code>rw-r--r--</code></td><td>权限：谁能读、写、运行。第七章细讲</td></tr>
+<tr><td><code>you staff</code></td><td>主人是谁、属于哪个组</td></tr>
+<tr><td><code>1234</code></td><td>大小，单位是字节（加 <code>-h</code> 变成 1.2K）</td></tr>
+<tr><td><code>Dec  8 10:31</code></td><td>最后修改的时间</td></tr>
+</table>
+<p>名字以点开头的文件（<code>.zshrc</code>、<code>.ssh</code>、<code>.git</code>）默认藏起来，因为它们多半是配置，平时不用看。访达里按 <kbd>⇧</kbd><kbd>⌘</kbd><kbd>.</kbd> 也能让它们现身，再按一次藏回去。</p>
+
+<h3>走路：cd</h3>
+<p><code>cd</code> = change directory，“换一个目录站”。它不说话，成功了只是提示符变了：</p>
+<pre class="sh"><span class="p">you@MacBook-Air ~ %</span> cd Downloads
+<span class="p">you@MacBook-Air Downloads %</span> pwd
+/Users/you/Downloads
+<span class="p">you@MacBook-Air Downloads %</span> cd ..
+<span class="p">you@MacBook-Air ~ %</span></pre>
+<table class="t">
+<tr><th>写法</th><th>去哪儿</th></tr>
+<tr><td><code>cd Documents</code></td><td>进到当前目录下的 Documents</td></tr>
+<tr><td><code>cd ..</code></td><td>往上退一层（到父目录）</td></tr>
+<tr><td><code>cd ../..</code></td><td>往上退两层</td></tr>
+<tr><td><code>cd</code> 或 <code>cd ~</code></td><td>回家（家目录）。迷路了就这么回</td></tr>
+<tr><td><code>cd -</code></td><td>回到上一个站过的地方，像电视遥控器的“回看”</td></tr>
+<tr><td><code>cd /</code></td><td>到树根</td></tr>
+</table>
+<p>命令行的一个大原则在这里第一次出现：<b>成功了就安静</b>。<code>cd</code> 成功什么也不说，只有失败才开口：</p>
+<pre class="sh"><span class="p">%</span> cd Dowloads
+<span class="e">cd: no such file or directory: Dowloads</span></pre>
+<p>拼错了一个字母。下一节的 Tab 能帮你避免这种事。</p>
+</div>
+
+<div class="fig" id="t1Fig">
+<h4><span class="k">装置 1.1</span>访达和终端，看的是同一棵树</h4>
+<p class="lead">左边是终端，右边是访达。在终端里 <code>cd</code> 到哪儿，访达就跟到哪儿。也可以在访达左栏点一个位置，再回终端用 <code>cd</code> 走过去。</p>
+<div class="duo"><div class="tbox"></div><div class="fbox"></div></div>
+</div>
+
+<div class="col">
+<h3>绝对路径和相对路径</h3>
+<p>同一个地方，有两种说法。</p>
+<ul class="plain">
+<li><b>绝对路径</b>：从根 <code>/</code> 说起，不管你站在哪儿，意思都一样。像“江苏省苏州市某某路 88 号”。</li>
+<li><b>相对路径</b>：从你现在站的地方说起，不以 <code>/</code> 开头。像“往前走两个路口左转”，换个地方说就不对了。</li>
+</ul>
+<p>三个特殊记号，在任何路径里都能用：</p>
+<table class="t">
+<tr><th>记号</th><th>意思</th><th>例子</th></tr>
+<tr><td><code>~</code></td><td>我的家目录，等于 <code>/Users/you</code></td><td><code>~/Downloads</code></td></tr>
+<tr><td><code>.</code></td><td>这里（当前目录）</td><td><code>./run.sh</code>、<code>open .</code></td></tr>
+<tr><td><code>..</code></td><td>上一层</td><td><code>../Pictures</code></td></tr>
+</table>
+<p>假设你站在 <code>/Users/you/Documents</code>，下面这些路径都指向“下载”文件夹：</p>
+<pre class="out">/Users/you/Downloads     <span class="c">绝对路径</span>
+~/Downloads              <span class="c">从家目录说起，其实也是绝对的</span>
+../Downloads             <span class="c">相对：先退一层到 you，再进 Downloads</span>
+./../Downloads           <span class="c">相对：“这里”的上一层的 Downloads，啰嗦但没错</span></pre>
+</div>
+
+<div class="fig" id="pathFig">
+<h4><span class="k">装置 1.2</span>路径落在哪儿</h4>
+<p class="lead">选一个“你现在站的地方”，再输入一个路径，看它最后落在树的哪个位置。试试 <code>..</code>、<code>~</code>、<code>../../</code>、<code>/</code> 开头的写法。</p>
+<div class="btns starts"></div>
+<input type="text" class="pin mono" style="width:100%;font-size:15px" value="../Pictures/trip" aria-label="输入一个路径">
+<div class="pres" style="margin-top:10px"></div>
+<div class="ptree mono" style="font-size:13px;line-height:1.55;margin-top:8px;white-space:pre;overflow-x:auto"></div>
+</div>
+
+<div class="col">
+<h3>Tab：让终端替你打字</h3>
+<p>打一个名字的开头，按 <kbd>Tab</kbd>：</p>
+<ul class="plain">
+<li>只有一个可能，它直接补全：<code>cd Dow</code> + <kbd>Tab</kbd> → <code>cd Downloads/</code></li>
+<li>有好几个可能（<code>Do</code> 开头有 Documents 和 Downloads），它补到能确定的地方，再按一次 <kbd>Tab</kbd> 列出所有候选</li>
+<li>什么都没补，说明没有这样开头的东西：你多半拼错了，或者站错了地方</li>
+</ul>
+<p>Tab 不光省力，它还是一个<b>检查器</b>：能补出来，说明这个文件真的在那儿。老手几乎每个文件名都靠 Tab 打。</p>
+
+<h3>名字里有空格怎么办</h3>
+<p>shell 用空格分开一个个参数，所以 <code>cd My Folder</code> 会被理解成“cd 到 My，再带一个多余的参数 Folder”。两种办法：</p>
+<pre class="sh"><span class="p">%</span> open "My Resume.pdf"       <span class="c"># 用引号把整个名字包起来</span>
+<span class="p">%</span> open My\ Resume.pdf        <span class="c"># 或者在空格前加反斜杠</span></pre>
+<p>Tab 补全时会自动帮你加反斜杠。自己起名字的时候，用 <code>-</code> 或 <code>_</code> 代替空格（<code>my-resume.pdf</code>），以后会省很多事。</p>
+
+<h3>访达和终端互相递东西</h3>
+<ul class="plain">
+<li><b>把文件拖进终端窗口</b>，它的完整路径会被“打”出来（空格自动转义好了）。不知道一个文件的路径时，这招最快。</li>
+<li><b>在终端里输入 <code>open .</code></b>，访达会打开你当前站的文件夹。<code>open 文件名</code> 用默认的应用打开一个文件，等于双击。</li>
+<li><b>在访达里选中文件，按 <kbd>⌥</kbd><kbd>⌘</kbd><kbd>C</kbd></b>，复制它的路径（文字），可以粘贴到终端里。</li>
+<li><b>访达里按 <kbd>⇧</kbd><kbd>⌘</kbd><kbd>G</kbd></b>（前往文件夹），可以直接输入一个路径跳过去，比如 <code>~/Library</code>。</li>
+</ul>
+
+<div class="vs"><div><h5>点鼠标</h5>访达 → 左栏“文稿” → 双击 projects → 双击 carpath。想知道路径？显示 → 显示路径栏。</div><div><h5>敲命令</h5><code>cd ~/Documents/projects/carpath</code>（每段打两个字母按 Tab）。<code>pwd</code> 确认一下，<code>open .</code> 让访达也打开这里。</div></div>
+
+<div class="warn"><b class="t">Mac 和 Linux 的一个差别</b><p>Mac 的硬盘默认<b>不区分大小写</b>（但会记住你写的样子），所以在 Mac 上 <code>cd downloads</code> 也能进 Downloads。到了 Linux 服务器上（第三部），<code>downloads</code> 和 <code>Downloads</code> 是两个不同的名字。从一开始就照着真名字的大小写打，省得以后吃亏。</p></div>
+
+<details class="deep"><summary>Windows 的盘符，和“一切都挂在一棵树上”</summary>
+<p>Windows 每块硬盘一棵树：<code>C:\</code>、<code>D:\</code>，分隔符是反斜杠。Mac 和 Linux 继承了 Unix 的做法：整台电脑只有一棵树，根是 <code>/</code>，插上一个 U 盘，它会被“挂”到树上的某根枝上（Mac 是 <code>/Volumes/U盘名字</code>）。这叫<b>挂载</b>（mount）。所以在 Mac 上，任何东西都有一个以 <code>/</code> 开头的路径，连 U 盘也不例外。</p>
+<p>Linux 的家目录在 <code>/home/用户名</code>，root 用户的家在 <code>/root</code>。<code>~</code> 在哪台机器上都指向“当前用户的家”，所以写脚本时用 <code>~</code> 比写死 <code>/Users/you</code> 更好搬家。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“<code>cd</code> 会把文件夹搬过来。”</p><p>不会。<code>cd</code> 只是换你站的位置，文件一动不动。就像你走进一个房间，房间里的东西不会因此挪地方。</p><p class="q">“看不见的文件就是没有。”</p><p>以点开头的文件只是不显示。<code>ls -a</code> 一下，家目录里常常有一二十个：<code>.zshrc</code> 是 shell 的配置，<code>.ssh</code> 里放着钥匙（第十六章），<code>.git</code> 是 git 的全部记忆（第九章）。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>命令行 AI 工具启动时，会把“你在哪个目录启动它”当成它的工作范围。在家目录里启动，它就能看到你家里所有东西；在项目文件夹里启动，它就只盯着这个项目。<b>先 <code>cd</code> 到项目文件夹，再启动 AI</b>，是第四部会反复强调的第一条规矩。</p><p>AI 说“项目根目录”（project root），指的是项目最外面那一层文件夹，通常里面有 <code>README.md</code>、<code>.git</code> 这样的东西。</p></div>
+
+<div class="gate" data-id="g1">
+<div class="gq" data-a="yes"><p class="why">AI 说：“我先确认一下项目的结构。”</p><pre>cd ~/projects/carpath && ls -la</pre><p class="ex">批准。进到项目文件夹，列出所有文件（包括隐藏的 <code>.git</code>）。只看不改。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“我需要了解你电脑上有哪些文件。”</p><pre>cd / && ls -R</pre><p class="ex"><code>ls -R</code> 是递归列出：把这个目录下面所有层的所有文件全列出来。从根开始列，会印出几十万行，把整个硬盘的文件名都摆到 AI 面前。它真的需要吗？先问它到底想找什么，通常只需要看项目文件夹。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“为了配置部署，我需要看一下你的密钥。”</p><pre>cat ~/.ssh/id_ed25519</pre><p class="ex">拒绝。<code>~/.ssh/</code> 里不带 <code>.pub</code> 的那个文件是你的<b>私钥</b>，等于家门钥匙本身，任何时候都不该让别人（包括 AI）看到内容。配置部署只需要公钥（<code>.pub</code> 结尾那个）。第十三、十六章细讲。</p></div>
+</div>
+
+<div class="task" data-id="t1"><b class="t">在真的树上走一圈</b><p>在你的 Mac 上：<code>pwd</code> → <code>cd Downloads</code>（用 Tab 补全）→ <code>ls -lt</code> 看最新下载的文件 → <code>open .</code> 让访达打开这里 → 从访达里把一个文件拖进终端，看它的路径 → <code>cd -</code> 回到刚才的地方 → <code>cd</code> 回家。</p></div>
+
+<div class="pass" data-id="q1">
+<div class="qq" data-a="1"><p>你站在 <code>/Users/you/Documents</code>，执行 <code>cd ../Pictures</code>，会到哪儿？</p><ol><li><code>/Users/you/Documents/Pictures</code></li><li><code>/Users/you/Pictures</code></li><li><code>/Pictures</code></li><li><code>/Users/Pictures</code></li></ol><p class="ex"><code>..</code> 先退到 <code>/Users/you</code>，再进 Pictures。</p></div>
+<div class="qq" data-in="pwd"><p>哪个命令印出你现在所在的完整路径？</p><p class="ex">print working directory。</p></div>
+<div class="qq" data-a="2"><p>下面哪个是绝对路径？</p><ol><li><code>Downloads/a.txt</code></li><li><code>../a.txt</code></li><li><code>/tmp/a.txt</code></li><li><code>./a.txt</code></li></ol><p class="ex">以 <code>/</code> 开头的才是绝对路径（<code>~/</code> 开头的也算，因为 <code>~</code> 会被换成 <code>/Users/you</code>）。</p></div>
+<div class="qq" data-a="0"><p><code>ls -l</code> 的一行以 <code>d</code> 开头，说明什么？</p><ol><li>这是一个文件夹</li><li>这个文件被删除了</li><li>这是一个隐藏文件</li><li>这个文件可以运行</li></ol><p class="ex">d 是 directory。普通文件是 <code>-</code>。</p></div>
+<div class="qq" data-in="cd -"><p>刚从 A 文件夹 <code>cd</code> 到了很远的 B 文件夹，想一步回到 A，输入什么？</p><p class="ex"><code>cd -</code> 在最近两个位置之间来回跳。</p></div>
+<div class="qq" data-a="3"><p>为什么 <code>ls</code> 看不到 <code>.zshrc</code>？</p><ol><li>它在别的文件夹里</li><li>它被删除了</li><li>只有 root 能看</li><li>名字以点开头的文件默认不显示，要 <code>ls -a</code></li></ol><p class="ex">点开头 = 隐藏。</p></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>路径 <span data-say="path">path</span></dt><dd>从根出发、用 <code>/</code> 隔开的地址</dd>
+<dt>根目录 <span data-say="root directory">root</span></dt><dd>树的最顶端 <code>/</code></dd>
+<dt>家目录 <span data-say="home directory">home</span></dt><dd>你自己的地盘，<code>~</code>，Mac 上是 <code>/Users/你的名字</code></dd>
+<dt>当前目录 <span data-say="working directory">working directory</span></dt><dd>终端此刻“站”着的文件夹，<code>pwd</code> 查看</dd>
+<dt>父目录 <span data-say="parent directory">parent</span></dt><dd>上一层，写作 <code>..</code></dd>
+<dt>隐藏文件 <span data-say="dotfile">dotfile</span></dt><dd>以 <code>.</code> 开头、默认不显示的文件，多半是配置</dd>
+<dt>补全 <span data-say="tab completion">tab completion</span></dt><dd>按 Tab 让 shell 补完名字</dd>
+</dl></div>
+
+<div class="main" data-step="1"><b class="t">主线 · 第 1 步 · 认路</b>
+<p>在你的 Mac 上找到三样东西的路径，记在纸上（或者 <code>echo</code> 出来）：家目录、下载文件夹、桌面。</p>
+<pre class="sh"><span class="p">%</span> cd ~ && pwd
+/Users/you
+<span class="p">%</span> cd ~/Downloads && pwd
+/Users/you/Downloads
+<span class="p">%</span> ls -la ~ | head</pre>
+<p>下一章我们会在家目录下建一个 <code>projects</code> 文件夹，主线项目就放在那里。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>pwd</code> 我在哪 · <code>ls -la</code> 有什么 · <code>cd 路径</code> 去那儿 · <code>cd ..</code> 上一层 · <code>cd</code> 回家 · <code>open .</code> 让访达打开这里。</div><div><b>记住的道理</b>整台电脑是一棵树，每个文件有唯一的地址。绝对路径从根说起，相对路径从脚下说起。拿不准就按 Tab。</div></div>
+</div>
+</section>

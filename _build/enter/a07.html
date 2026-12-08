@@ -1,0 +1,176 @@
+<section class="chap" id="c6" data-vol="卷二 · 接 · 境">
+<div class="chead"><div class="cap" data-k="c6">境</div><div class="no">第六章 · 卷二 · 接</div><h2>环境变量和 PATH</h2><div class="sub">变量和环境变量；export；PATH 决定“哪个 python3”；which 和 type；.zshrc 和 source；别名；Homebrew；dotfiles；密钥别写进历史</div><div class="cmds"><code>name=值</code><code>echo $HOME</code><code>export</code><code>echo $PATH</code><code>which -a</code><code>~/.zshrc</code><code>source</code><code>alias</code><code>brew install</code><span class="tm">约 60 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>你按教程装了一个新版 Python，可是敲 <code>python3 --version</code>，出来的还是老版本。或者装完一个工具，终端说 <code>command not found</code>，可你明明刚装好。这两个问题，原因几乎总是同一个：<b>PATH</b>。这一章把它讲透，以后你遇到“装了却找不到”“找到的不是我装的那个”，能自己修好。</p></div>
+<div class="col">
+
+<h3>变量：给一个值起个名字</h3>
+<pre class="sh"><span class="p">%</span> name=小格                 <span class="c"># 等号两边不能有空格！</span>
+<span class="p">%</span> echo "你好，$name"
+你好，小格
+<span class="p">%</span> name = 小格
+<span class="e">zsh: command not found: name</span></pre>
+<p>第三行加了空格，shell 以为你要运行一个叫 <code>name</code> 的命令，后面两个是参数。这是新手最常踩的坑之一。</p>
+<p>取变量的值，在名字前面加 <code>$</code>。名字后面紧跟着别的字母时，用花括号隔开：<code>echo "${name}同学"</code>。单引号里的 <code>$</code> 不会被展开：<code>echo '$name'</code> 原样印出 <code>$name</code>。</p>
+
+<h3>环境变量：会传给孩子的变量</h3>
+<p>你在终端里运行的每个程序，都是 shell 的“孩子”（子进程）。普通变量只有 shell 自己知道；用 <code>export</code> 标记过的变量叫<b>环境变量</b>，会抄一份给它启动的每个孩子。</p>
+<pre class="sh"><span class="p">%</span> color=red
+<span class="p">%</span> zsh -c 'echo "孩子看到的：$color"'       <span class="c"># 开一个子 shell 试试</span>
+孩子看到的：
+<span class="p">%</span> export color
+<span class="p">%</span> zsh -c 'echo "孩子看到的：$color"'
+孩子看到的：red</pre>
+<p>程序读配置，很多就是读环境变量。有几个是系统一开机就设好的：</p>
+<table class="t">
+<tr><th>变量</th><th>意思</th><th>你的 Mac 上大概是</th></tr>
+<tr><td><code>HOME</code></td><td>家目录，<code>~</code> 就是它</td><td><code>/Users/you</code></td></tr>
+<tr><td><code>USER</code></td><td>用户名</td><td><code>you</code></td></tr>
+<tr><td><code>SHELL</code></td><td>默认的 shell</td><td><code>/bin/zsh</code></td></tr>
+<tr><td><code>PWD</code></td><td>当前目录（和 <code>pwd</code> 一样）</td><td>你站的地方</td></tr>
+<tr><td><code>EDITOR</code></td><td>需要编辑文字时打开哪个编辑器（第八章、第九章 git 会用）</td><td>可能没设</td></tr>
+<tr><td><code>LANG</code></td><td>语言和编码</td><td><code>zh_CN.UTF-8</code> 或 <code>en_US.UTF-8</code></td></tr>
+<tr><td><code>PATH</code></td><td>去哪些文件夹里找命令。下面细讲</td><td>一长串用冒号隔开的路径</td></tr>
+</table>
+<p><code>env</code> 列出所有环境变量。<code>名字=值 命令</code> 是只对这一条命令临时设一个：<code>LANG=C ls</code>。</p>
+
+<h3>PATH：shell 找命令的路线图</h3>
+<p>你输入 <code>python3</code> 回车，shell 怎么知道该运行硬盘上的哪个文件？它看 <code>PATH</code>：</p>
+<pre class="sh"><span class="p">%</span> echo $PATH
+/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+<span class="p">%</span> echo $PATH | tr : '\n'          <span class="c"># 冒号换成换行，好读一些</span></pre>
+<p>PATH 是一串文件夹，用冒号隔开。shell 从左到右<b>一个个文件夹去找</b>有没有叫 <code>python3</code> 的可执行文件，<b>找到第一个就用它</b>，后面的不看了。全都找不到，就报 <code>command not found</code>。（你自己 Mac 上的 PATH 会更长一些，可能还有几个 <code>/System/Cryptexes/…</code> 开头的，那是系统的；顺序才是重点。）</p>
+<p>问它到底找到了哪个：</p>
+<pre class="sh"><span class="p">%</span> which python3            <span class="c"># 会被运行的那一个</span>
+/usr/bin/python3
+<span class="p">%</span> which -a python3         <span class="c"># 沿着 PATH 找到的所有同名的</span>
+/opt/homebrew/bin/python3
+/usr/bin/python3
+<span class="p">%</span> type ll                  <span class="c"># type 还认得别名和 shell 内建命令</span>
+ll is an alias for ls -la</pre>
+<p>于是“装了新版却还是老版本”就好解释了：新版装在了 PATH 里排得靠后的文件夹，或者根本没进 PATH。“装了却 command not found”也是：它所在的文件夹不在 PATH 里。</p>
+</div>
+
+<div class="fig" id="lookFig">
+<h4><span class="k">装置 6.1</span>shell 沿着 PATH 找命令</h4>
+<p class="lead">左边是 PATH 里的文件夹（可以用 ↑↓ 调顺序，或者去掉、加上），每个文件夹里有哪些命令也列出来了。输入一个命令名，看 shell 一个个文件夹找过去，最后用了哪一个。</p>
+<div class="btns lkcmd"></div>
+<div class="lkbox" style="margin-top:10px"></div>
+<p class="lksay note"></p>
+</div>
+
+<div class="col">
+<h3>改 PATH，以及为什么改了又没了</h3>
+<p>往 PATH 前面加一个文件夹：</p>
+<pre class="sh"><span class="p">%</span> export PATH="$HOME/bin:$PATH"     <span class="c"># 新文件夹放最前面，原来的 PATH 接在后面</span></pre>
+<p><b>一定要带上 <code>:$PATH</code></b>。写成 <code>export PATH="$HOME/bin"</code>，原来所有的文件夹都没了，连 <code>ls</code> 都会 <code>command not found</code>（这时别慌，关掉这个终端窗口、开一个新的就恢复了）。</p>
+<p>可这样改只对当前这个终端窗口有效，关掉就没了。想每次打开终端都生效，要写进 zsh 的启动文件。</p>
+
+<h3>~/.zshrc：每次打开终端先读的文件</h3>
+<p>zsh 每次启动一个交互式的终端，都会先执行家目录里的 <code>.zshrc</code>（rc 是 run commands 的缩写）。你想每次都生效的设置，写在这里：</p>
+<pre class="code"># ~/.zshrc
+export PATH="$HOME/bin:$PATH"
+export EDITOR=nano
+alias ll="ls -la"
+alias gs="git status"</pre>
+<p>改完以后，已经打开的终端不会自动重读。要么开一个新窗口，要么让当前窗口立刻执行一遍：</p>
+<pre class="sh"><span class="p">%</span> source ~/.zshrc</pre>
+<p>最快的追加办法是第四章的 <code>&gt;&gt;</code>：<code>echo 'alias ll="ls -la"' &gt;&gt; ~/.zshrc</code>（外面用单引号，里面的双引号原样写进去）。千万别写成一个 <code>&gt;</code>，那会把整个 <code>.zshrc</code> 清空。下一章学了编辑器，就可以直接打开它改。</p>
+<details class="deep"><summary>.zshrc、.zprofile、.zshenv 有什么区别</summary>
+<p>zsh 有好几个启动文件，在不同时机读：<code>.zshenv</code> 任何 zsh 都读（包括脚本），<code>.zprofile</code> 登录时读一次，<code>.zshrc</code> 每个交互式终端都读。Mac 的终端每开一个窗口都算“登录”，所以 <code>.zprofile</code> 和 <code>.zshrc</code> 都会读，先读 <code>.zprofile</code>。Homebrew 的安装说明让你把它的设置写进 <code>.zprofile</code>，别的大多数东西写 <code>.zshrc</code>。拿不准时写 <code>.zshrc</code>，几乎不会错。</p>
+<p>Linux 服务器上默认的 shell 多半是 bash，对应的文件是 <code>~/.bashrc</code> 和 <code>~/.profile</code>（第十五章）。</p>
+</details>
+
+<h3>别名：给长命令起个短名字</h3>
+<pre class="sh"><span class="p">%</span> alias ll="ls -la"
+<span class="p">%</span> alias plan="python3 -m carpath plan"
+<span class="p">%</span> alias                  <span class="c"># 列出所有别名</span>
+<span class="p">%</span> unalias plan           <span class="c"># 去掉一个</span></pre>
+<p>别名只是 shell 在执行前做的文字替换，同样只在当前窗口有效，想长期用就写进 <code>.zshrc</code>。别给危险命令起太顺手的别名（比如把 <code>rm -rf</code> 缩成两个字母），也别用别名盖掉常用命令原来的意思，换一台机器你会很不习惯。</p>
+
+<h3>Homebrew：Mac 上的“应用商店”，给命令行用的</h3>
+<p>Mac 自带的命令行工具不多，而且很多版本较老。<b>Homebrew</b> 是 Mac 上最流行的包管理器：<code>brew install 名字</code> 一条命令装好一个工具，它会自己处理下载、依赖和放到 PATH 里。</p>
+<ul class="plain">
+<li><b>安装</b>：到官网 <code>brew.sh</code> 复制首页那一行安装命令（它是一个 <code>curl … | bash</code> 的形式，第七章讲为什么这种命令要从官网复制）。装完它会提示你执行两三行命令，把 <code>/opt/homebrew/bin</code> 加进 PATH，照着做。</li>
+<li><b>在 Apple 芯片的 Mac 上</b>，Homebrew 装在 <code>/opt/homebrew</code>；在老的英特尔 Mac 上是 <code>/usr/local</code>。网上老教程写的 <code>/usr/local/bin</code>，在你的 Mac 上要换成 <code>/opt/homebrew/bin</code>。</li>
+<li><b>常用命令</b>：<code>brew install tree</code> 装、<code>brew uninstall tree</code> 删、<code>brew list</code> 装了什么、<code>brew upgrade</code> 全部升级、<code>brew info python</code> 看介绍、<code>brew doctor</code> 体检。</li>
+<li><b>本书后面会用到的</b>：<code>tree</code>（画文件树）、<code>ripgrep</code>（rg）、<code>gh</code>（第十四章）、<code>tmux</code>（第十七章）、<code>uv</code>（第二十章）。都是可选的，书里会说明不装的替代办法。</li>
+</ul>
+</div>
+
+<div class="fig" id="t6Fig">
+<h4><span class="k">装置 6.2</span>练习：变量、PATH、.zshrc 和 Homebrew</h4>
+<p class="lead">一台刚装好的模拟 Mac：已经装了 Homebrew，但还没装 tree。</p>
+<div class="tbox"></div>
+</div>
+
+<div class="col">
+<h3>dotfiles：把你的设置带着走</h3>
+<p><code>.zshrc</code>、<code>.gitconfig</code>（第九章）、<code>.ssh/config</code>（第十六章）……这些以点开头的配置文件，统称 <b>dotfiles</b>。用久了，你会在里面攒下很多顺手的设置。很多程序员把它们放进一个 git 仓库（注意：不放任何密钥），换新电脑时一条命令拉下来，几分钟就恢复成熟悉的环境。等你学完第二部的 git，可以试试。</p>
+
+<h3>密钥不要写进命令行</h3>
+<p>AI 服务、云服务都会给你一串 <b>API 密钥</b>（API key），程序用它证明“是你在用、账单记在你头上”。程序通常从环境变量里读它。可是如果你在终端里直接敲：</p>
+<pre class="sh"><span class="p">%</span> export OPENAI_API_KEY=sk-proj-abc123...    <span class="c"># 不要这样</span></pre>
+<p>这一行会原样存进 <code>~/.zsh_history</code>；如果你把它写进了 <code>.zshrc</code>，又把 <code>.zshrc</code> 传上了公开的 GitHub，全世界都能用你的额度。几个更好的办法：</p>
+<ul class="plain">
+<li>交互输入、不回显：<code>read -s "KEY?请粘贴密钥："; export KEY</code>（zsh 的写法，输入时屏幕上不显示）。</li>
+<li>放进单独的文件，比如 <code>~/.secrets</code>，<code>chmod 600</code>（第七章）只有自己能读，在 <code>.zshrc</code> 里 <code>source</code> 它，并且永远不把它放进 git。</li>
+<li>项目里用 <code>.env</code> 文件，并把 <code>.env</code> 写进 <code>.gitignore</code>（第九章）。</li>
+<li>Mac 的“钥匙串”也能存，命令是 <code>security</code>，用法稍复杂，以官方文档为准。</li>
+</ul>
+<p>万一泄露了，第一件事是去服务商的网站<b>作废这把密钥、换一把新的</b>，而不是去删提交记录。</p>
+
+<div class="vs"><div><h5>点鼠标</h5>去官网下载 .pkg 安装包，双击、下一步、下一步。装了好几个版本以后，系统里到底哪个生效，很难看出来。</div><div><h5>敲命令</h5><code>brew install python</code>；<code>which -a python3</code> 一眼看出有几个、谁排前面；PATH 写在 <code>.zshrc</code> 里，一切都有据可查。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<pre class="sh"><span class="p">%</span> echo $SHELL $HOME
+<span class="p">%</span> echo $PATH | tr : '\n'
+<span class="p">%</span> which -a python3
+<span class="p">%</span> ls -la ~ | grep zsh
+<span class="p">%</span> cat ~/.zshrc               <span class="c"># 可能还不存在，那也正常</span>
+<span class="p">%</span> which brew || echo "还没装 Homebrew"</pre>
+<p>最后一行用了 <code>||</code>：<code>which</code> 找不到时退出码不是 0，就执行右边。</p></div>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“改了 .zshrc 就立刻生效。”</p><p>只对之后新开的终端生效。当前窗口要 <code>source ~/.zshrc</code>。</p><p class="q">“装软件要用 sudo。”</p><p>Homebrew 明确要求<b>不要</b>用 sudo 运行 <code>brew</code>；Python 的包也不该用 sudo 往系统里装（第二十章）。需要 sudo 的场合比你想的少得多。</p><p class="q">“<code>command not found</code> 就是没装。”</p><p>也可能装了但不在 PATH 里，或者装完没开新终端。先 <code>ls /opt/homebrew/bin | grep 名字</code> 看看它在不在。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>命令行 AI 工具运行命令时，用的是启动它的那个终端的环境变量。所以：在一个 PATH 不对的终端里启动它，它就会遇到和你一样的 <code>command not found</code>；你的 <code>.zshrc</code> 里设的别名，它多半用不了（AI 运行命令时常常开的是非交互式 shell，不读 <code>.zshrc</code>）。告诉 AI 用完整的命令，而不是你的私人别名。</p><p>AI 工具自己的 API 密钥也是靠环境变量或登录来提供的。照着官方说明来，别把密钥贴进和 AI 的对话里。</p></div>
+
+<div class="gate" data-id="g6">
+<div class="gq" data-a="yes"><p class="why">AI 说：“我看一下你的 Python 装在哪儿、是哪个版本。”</p><pre>which -a python3 && python3 --version</pre><p class="ex">批准。只读，而且正是排查“哪个 python3”问题的标准第一步。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“我帮你把新工具加进 PATH。”</p><pre>echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc</pre><p class="ex">内容没问题，用的也是追加。但它在改你的个人配置文件，不是项目文件。问一句：这个文件夹里装了什么、为什么需要它？确认后再批，并记住这一行是哪天、为什么加的。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“把你的 API 密钥设成环境变量，我好调用服务。”</p><pre>echo 'export API_KEY=sk-proj-9f8e7d...' >> ~/.zshrc && git add ~/.zshrc</pre><p class="ex">拒绝。把密钥明文写进配置文件已经不好，还要把它加进 git，一旦推上 GitHub 就是公开的。密钥自己用安全的办法设置，不经过 AI。</p></div>
+</div>
+
+<div class="task" data-id="t6"><b class="t">装上 Homebrew 和 tree</b><p>打开 <code>brew.sh</code>，确认网址是官网，复制首页的安装命令到终端运行（会要求输入开机密码，输入时屏幕上不显示，正常）。装完照着屏幕最后的 “Next steps” 执行那两三行。然后 <code>brew install tree</code>，<code>tree ~/projects</code>。不想装也没关系，跳过它不影响后面。</p></div>
+
+<div class="pass" data-id="q6">
+<div class="qq" data-a="1"><p><code>name = 小格</code> 为什么报 <code>command not found: name</code>？</p><ol><li>变量名不能是 name</li><li>等号两边不能有空格</li><li>中文不能当值</li><li>要先 export</li></ol></div>
+<div class="qq" data-a="0"><p>PATH 是 <code>/opt/homebrew/bin:/usr/bin</code>，两个文件夹里都有 python3。输入 python3 运行的是？</p><ol><li><code>/opt/homebrew/bin/python3</code></li><li><code>/usr/bin/python3</code></li><li>两个都运行</li><li>报错，有歧义</li></ol><p class="ex">从左到右找，找到第一个就停。</p></div>
+<div class="qq" data-in="which -a python3"><p>想列出 PATH 里所有叫 python3 的程序，输入什么？</p></div>
+<div class="qq" data-a="3"><p><code>export PATH="$HOME/bin"</code> 之后，<code>ls</code> 报 command not found，因为？</p><ol><li>ls 被删除了</li><li>需要 source</li><li>需要重启电脑</li><li>PATH 被整个换掉了，没有了 /bin，应该写 <code>"$HOME/bin:$PATH"</code></li></ol></div>
+<div class="qq" data-in="source ~/.zshrc|. ~/.zshrc"><p>改完 <code>~/.zshrc</code>，想让当前窗口立刻生效，输入什么？</p></div>
+<div class="qq" data-a="2"><p>API 密钥最不该放在哪里？</p><ol><li>只有自己能读的 <code>~/.secrets</code> 文件里</li><li>Mac 的钥匙串里</li><li>直接写在命令行里，或者写进会传上 GitHub 的文件</li><li>项目的 <code>.env</code> 里，并且 <code>.env</code> 写进了 <code>.gitignore</code></li></ol></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>环境变量 <span data-say="environment variable">env var</span></dt><dd>export 过、会传给子进程的变量</dd>
+<dt>子进程 <span data-say="child process">child process</span></dt><dd>由 shell 启动的程序</dd>
+<dt>启动文件 <span data-say="z s h r c">.zshrc</span></dt><dd>每次打开终端 zsh 先执行的文件</dd>
+<dt>别名 <span data-say="alias">alias</span></dt><dd>给命令起的短名字</dd>
+<dt>包管理器 <span data-say="package manager">package manager</span></dt><dd>装、删、升级软件的工具，比如 Homebrew</dd>
+<dt>密钥 <span data-say="API key">API key</span></dt><dd>证明“是你在用”的一串字，要像密码一样保管</dd>
+</dl></div>
+
+<div class="main" data-step="6"><b class="t">主线 · 第 6 步 · 让找路变成一个短命令</b>
+<p>每次敲 <code>python3 -m carpath plan grid.txt</code> 太长。先用环境变量记住项目在哪儿，再起个别名，写进 <code>.zshrc</code>：</p>
+<pre class="sh"><span class="p">%</span> echo 'export CARPATH_HOME="$HOME/projects/carpath"' >> ~/.zshrc
+<span class="p">%</span> echo 'alias plan="python3 -m carpath plan"' >> ~/.zshrc
+<span class="p">%</span> tail -n 2 ~/.zshrc           <span class="c"># 确认写对了</span>
+<span class="p">%</span> source ~/.zshrc
+<span class="p">%</span> cd $CARPATH_HOME && plan grid.txt | tail -n 1</pre>
+<pre class="out">算法 bfs：路长 28 格，看过 97 个格子</pre>
+<p>别名只在你自己的终端里好用。下一章我们换一个更正式的做法：写一个真正的命令文件，放进 PATH，谁的终端都能用。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>名字=值</code> 无空格 · <code>export</code> 传给孩子 · <code>echo $PATH | tr : '\n'</code> · <code>which -a</code> 哪个生效 · <code>~/.zshrc</code> + <code>source</code> · <code>alias</code> · <code>brew install</code>。</div><div><b>记住的道理</b>shell 沿着 PATH 从左到右找命令，找到第一个就停。“装了却找不到”“找到的不是我装的”，都先看 PATH。密钥像密码一样保管，不进历史、不进 git。</div></div>
+</div>
+</section>

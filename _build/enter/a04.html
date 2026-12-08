@@ -1,0 +1,147 @@
+<section class="chap" id="c3" data-vol="卷一 · 走 · 读">
+<div class="chead"><div class="cap" data-k="c3">读</div><div class="no">第三章 · 卷一 · 走</div><h2>看文件，也看懂报错</h2><div class="sub">cat、less、head、tail、wc、file；man 和 --help；一条报错的三段；退出码 $?；历史和 control-R</div><div class="cmds"><code>cat</code><code>less</code><code>head -n</code><code>tail -f</code><code>wc -l</code><code>man</code><code>echo $?</code><code>⌃R</code><span class="tm">约 50 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>程序跑挂了，终端里刷出一大片红字。你的第一反应是整段复制给 AI。这一章想让你多一个本事：<b>自己先读三秒</b>。大多数报错的第一行就写着答案，读懂它往往比等 AI 回答更快，而且你会知道 AI 的回答靠不靠谱。</p></div>
+<div class="col">
+
+<h3>看文件的五种办法</h3>
+<table class="t">
+<tr><th>命令</th><th>做什么</th><th>什么时候用</th></tr>
+<tr><td><code>cat 文件</code></td><td>把整个文件一口气印出来</td><td>短文件（几十行以内）</td></tr>
+<tr><td><code>less 文件</code></td><td>一页一页翻：空格下一页，<kbd>b</kbd> 上一页，<kbd>/</kbd> 搜索，<kbd>q</kbd> 退出</td><td>长文件；不想刷屏</td></tr>
+<tr><td><code>head -n 5 文件</code></td><td>只看开头 5 行（不写 <code>-n</code> 默认 10 行）</td><td>看一个表格的表头、一个文件大概长什么样</td></tr>
+<tr><td><code>tail -n 5 文件</code></td><td>只看最后 5 行</td><td>日志：最新的事都在最后</td></tr>
+<tr><td><code>tail -f 文件</code></td><td>一直盯着，有新行就印出来，<kbd>control</kbd><kbd>C</kbd> 停</td><td>一边跑程序一边看日志</td></tr>
+</table>
+<pre class="sh"><span class="p">%</span> head -n 3 ~/Downloads/sales.csv
+date,fruit,qty
+2026-12-01,apple,3
+2026-12-01,pear,1
+<span class="p">%</span> wc -l ~/Downloads/sales.csv
+       9 /Users/you/Downloads/sales.csv</pre>
+<p><code>wc</code> = word count，<code>-l</code> 只数行数，<code>-w</code> 数词，<code>-c</code> 数字节。Mac 的 <code>wc</code> 会在数字前面留一串空格，Linux 的不会，这是两家工具的小差别，不用管。</p>
+
+<h3>它到底是什么文件：file</h3>
+<p>第二章说过，后缀只是名字。<code>file</code> 会读文件开头的几个字节（很多格式都在开头写着自己的“签名”），告诉你内容是什么：</p>
+<pre class="sh"><span class="p">%</span> file photo.zip notes.txt
+photo.zip: Zip archive data, at least v2.0 to extract, compression method=deflate
+notes.txt: Unicode text, UTF-8 text</pre>
+<p>用 <code>cat</code> 去看一个图片或压缩包，会印出一堆乱码，有时还会把终端搞乱（满屏奇怪字符）。这时输入 <code>reset</code> 回车就能恢复。先 <code>file</code> 一下，就不会犯这个错。</p>
+
+<h3>不会用就问它：--help 和 man</h3>
+<p>几乎每个命令都自带说明书，有两种：</p>
+<pre class="sh"><span class="p">%</span> python3 --help     <span class="c"># 短说明，多数现代工具都支持</span>
+<span class="p">%</span> man ls             <span class="c"># 完整手册（manual），用 less 翻，q 退出</span></pre>
+<p>man 手册的结构是固定的：NAME（一句话说它干什么）、SYNOPSIS（怎么写，方括号里的是可选的）、DESCRIPTION（每个选项的解释）、EXAMPLES（例子，有的手册有）。在 man 里按 <kbd>/</kbd> 再输入 <code>-l</code> 回车，能直接跳到 <code>-l</code> 那一条。</p>
+<p>Mac 自带的很多命令（<code>ls</code>、<code>sed</code>、<code>find</code>）来自 BSD，和 Linux 上的 GNU 版本选项略有不同。查网上的教程时，如果选项不认，多半是这个原因；以本机 <code>man</code> 为准。</p>
+</div>
+
+<div class="fig" id="errFig">
+<h4><span class="k">装置 3.1</span>一条报错的三段</h4>
+<p class="lead">大多数 Unix 报错都按“<b style="color:var(--amber)">谁</b>：<b style="color:var(--blue)">对什么</b>：<b style="color:var(--main)">出了什么事</b>”排。选一条，看它拆开以后在说什么、你下一步该做什么。</p>
+<div class="btns eex"></div>
+<div class="eout" style="margin-top:10px"></div>
+</div>
+
+<div class="col">
+<h3>Python 的报错要从下往上读</h3>
+<p>Python 出错时会印一段“回溯”（traceback）：从最外层的调用一层层印到真正出事的那一行。所以<b>最有用的是最后一行</b>，往上一行是出事的位置：</p>
+<pre class="out">Traceback (most recent call last):
+  File "/Users/you/projects/carpath/carpath/__main__.py", line 22, in main
+    grid = GridMap.load(args.map)
+  File "/Users/you/projects/carpath/carpath/gridmap.py", line 18, in load
+    with open(path, encoding="utf-8") as f:
+<span class="e">FileNotFoundError: [Errno 2] No such file or directory: 'gird.txt'</span></pre>
+<p>倒着读：最后一行说“找不到文件 <code>gird.txt</code>”；往上看，是 <code>gridmap.py</code> 第 18 行在打开它。再一看文件名：grid 拼成了 gird。三秒钟的事。</p>
+<p>拿报错去问 AI 时，<b>连同你执行的那条命令、最后十几行报错</b>一起给它，比只给一句“报错了”或者贴满五百行有用得多。</p>
+
+<h3>每条命令都交一张成绩单：退出码</h3>
+<p>命令结束时，除了印在屏幕上的字，还会悄悄交给 shell 一个数字，叫<b>退出码</b>（exit status）：<code>0</code> 表示成功，不是 0 就表示出了问题，不同的数字代表不同的问题。最近一条命令的退出码存在 <code>$?</code> 里：</p>
+<pre class="sh"><span class="p">%</span> ls ~/Downloads > /dev/null
+<span class="p">%</span> echo $?
+0
+<span class="p">%</span> ls ~/Downlods
+<span class="e">ls: /Users/you/Downlods: No such file or directory</span>
+<span class="p">%</span> echo $?
+1</pre>
+<p>人看屏幕上的字，程序看退出码。第一章的 <code>&&</code>（左边成功才做右边）就是看它：<code>mkdir pdf && mv *.pdf pdf/</code>，<code>mkdir</code> 失败了，<code>mv</code> 就不会执行。以后的测试（第二十七章）、自动构建（第十四章）、AI 判断“命令跑通了没有”，靠的都是这个数字。</p>
+
+<h3>翻旧账：历史</h3>
+<table class="t">
+<tr><th>按键或命令</th><th>做什么</th></tr>
+<tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>一条一条翻之前输入过的命令</td></tr>
+<tr><td><kbd>control</kbd><kbd>R</kbd></td><td>倒着搜：输入几个字，它找出最近一条包含这几个字的命令，再按 ⌃R 找更早的，回车执行</td></tr>
+<tr><td><code>history</code></td><td>列出最近的命令（zsh 默认只列最后 16 条，<code>history 1</code> 列全部）</td></tr>
+<tr><td><code>!!</code></td><td>上一条命令。常见用法：<code>sudo !!</code>（上一条忘了加 sudo）</td></tr>
+</table>
+<p>历史存在 <code>~/.zsh_history</code> 里。所以<b>别在命令行里直接写密码或密钥</b>（比如 <code>export API_KEY=sk-...</code>），它们会以明文留在这个文件里。第六章讲更好的办法。</p>
+</div>
+
+<div class="fig" id="t3Fig">
+<h4><span class="k">装置 3.2</span>读一读“下载”里的东西</h4>
+<p class="lead">终端站在“下载”里。这里有一个服务器日志 <code>server.log</code>、一个表格 <code>sales.csv</code>、一个压缩包。</p>
+<div class="tbox"></div>
+</div>
+
+<div class="col">
+<div class="vs"><div><h5>点鼠标</h5>双击 server.log，它在“控制台”或文本编辑里打开，十万行的日志会卡住；想看最后几行要拖到最底下。</div><div><h5>敲命令</h5><code>tail -n 20 server.log</code> 一瞬间；<code>tail -f</code> 还能一直盯着。文件再大也一样快，因为它只读末尾。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<pre class="sh"><span class="p">%</span> head -n 5 /etc/shells
+<span class="p">%</span> wc -l /usr/share/dict/words
+<span class="p">%</span> file /bin/ls
+<span class="p">%</span> man ls
+<span class="p">%</span> ls /nope; echo $?</pre>
+<p><code>/usr/share/dict/words</code> 是 Mac 自带的英文词表，二十多万行。<code>file /bin/ls</code> 会告诉你它是一个 Mach-O 可执行文件，而且里面同时装着给英特尔芯片的 x86_64 和给苹果芯片的 arm64e 几份（苹果叫它“通用二进制”，universal binary，具体有几份随系统版本变）。在 man 里试试 <kbd>/</kbd> 搜索，<kbd>q</kbd> 退出。</p></div>
+
+<details class="deep"><summary>标准错误：为什么报错和正常输出是分开的</summary>
+<p>每个程序有两个往外说话的口子：<b>标准输出</b>（stdout）放正常结果，<b>标准错误</b>（stderr）放报错和提示。在终端里它们都印到同一块屏幕上，看不出区别；可一旦你把输出存进文件或交给下一个命令（第四章），报错还会留在屏幕上，不会混进结果里。这是 Unix 很聪明的一个设计：结果是给程序吃的，报错是给人看的。</p>
+<p>退出码只有 0 到 255。常见约定：1 是一般错误，2 是用法写错了，126 是没有运行权限，127 是找不到命令，130 是被 control-C 打断（128 + 信号 2，第七章讲信号）。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“红字越多，问题越大。”</p><p>不一定。一个文件名拼错，Python 可能印出二十行回溯；一个真正的大问题有时只有一行 <code>Killed</code>。看的是内容，不是长度。</p><p class="q">“没报错就是成功了。”</p><p>大多数时候是，但有些程序出了错也一声不吭。<code>echo $?</code> 看一眼退出码更可靠。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>AI 编程工具执行命令后，读的正是你在这一章学的东西：输出、报错、退出码。它看到 <code>exit code 1</code> 和最后几行报错，就去改代码再跑一次（第二十三章画了这个循环）。</p><p>所以当它说“测试通过了”，你可以自己看一眼：是不是真的跑了测试、退出码是不是 0、输出里有没有 <code>FAILED</code>。第二十七章细讲怎样验证 AI 的话。</p></div>
+
+<div class="gate" data-id="g3">
+<div class="gq" data-a="yes"><p class="why">AI 说：“我先看看日志最后发生了什么。”</p><pre>tail -n 50 logs/server.log</pre><p class="ex">批准。只读，而且只读最后 50 行，不会把一个巨大的文件整个塞进它的上下文（第二十二章：上下文是有限的）。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“我需要看一下完整的日志来定位问题。”</p><pre>cat logs/server.log</pre><p class="ex">先问一句：这个文件多大？<code>wc -l logs/server.log</code>。如果是几十万行，整个 <code>cat</code> 出来会塞满 AI 的上下文，它反而会“忘掉”前面的对话。让它先 <code>tail</code> 或者 <code>grep ERROR</code>（第五章）。另外，日志里有时有用户的手机号、密码这类敏感信息。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“我把环境配置发给你确认一下。”</p><pre>cat .env</pre><p class="ex">拒绝（或者至少先想清楚）。<code>.env</code> 文件通常放着密码和 API 密钥，内容一旦进了 AI 的对话就离开了你的电脑。真要它知道有哪些配置项，让它看 <code>.env.example</code>（只有名字没有值的样板）。第二十五章讲怎样在权限设置里直接禁止它读这类文件。</p></div>
+</div>
+
+<div class="task" data-id="t3"><b class="t">读一次自己 Mac 上的东西</b><p><code>head -n 3 ~/.zsh_history</code>（看看你以前敲过什么，如果是空的说明你还没怎么用过终端）→ <code>wc -l ~/.zsh_history</code> → <code>man wc</code> 找到 <code>-c</code> 的意思，<kbd>q</kbd> 退出 → 故意打错一个路径，<code>echo $?</code> → 按 <kbd>control</kbd><kbd>R</kbd>，输入 <code>man</code>，找回刚才那条命令。</p></div>
+
+<div class="pass" data-id="q3">
+<div class="qq" data-a="1"><p>想看一个几十万行的日志最后发生了什么，最合适的是？</p><ol><li><code>cat server.log</code></li><li><code>tail -n 30 server.log</code></li><li><code>head server.log</code></li><li>双击打开</li></ol></div>
+<div class="qq" data-a="2"><p><code>cp: notes.md: No such file or directory</code> 这条报错里，“出了什么事”是哪部分？</p><ol><li>cp</li><li>notes.md</li><li>No such file or directory</li><li>整句都是</li></ol></div>
+<div class="qq" data-in="echo $?"><p>想看上一条命令的退出码，输入什么？</p></div>
+<div class="qq" data-a="0"><p>退出码 0 表示？</p><ol><li>成功</li><li>失败</li><li>没有输出</li><li>被打断</li></ol></div>
+<div class="qq" data-a="3"><p>Python 的回溯（traceback）应该先看哪里？</p><ol><li>第一行 Traceback</li><li>中间的文件名</li><li>行数最多的那一段</li><li>最后一行，然后往上一行</li></ol></div>
+<div class="qq" data-in="q"><p>在 less 或 man 里，按哪个键退出？</p></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>手册 <span data-say="manual page">man page</span></dt><dd>命令自带的完整说明书</dd>
+<dt>退出码 <span data-say="exit status">exit status</span></dt><dd>命令结束时交给 shell 的数字，0 是成功</dd>
+<dt>标准输出 <span data-say="standard output">stdout</span></dt><dd>放正常结果的口子</dd>
+<dt>标准错误 <span data-say="standard error">stderr</span></dt><dd>放报错的口子</dd>
+<dt>回溯 <span data-say="traceback">traceback</span></dt><dd>Python 出错时印出的调用链，从下往上读</dd>
+<dt>日志 <span data-say="log">log</span></dt><dd>程序边跑边写下的流水账</dd>
+</dl></div>
+
+<div class="main" data-step="3"><b class="t">主线 · 第 3 步 · 把地图和第一版代码拿下来</b>
+<p><code>curl</code> 是终端里的下载工具（Mac 自带）。把地图和第一版代码下载到项目文件夹，然后用这一章的命令读一读：</p>
+<pre class="sh"><span class="p">%</span> cd ~/projects
+<span class="p">%</span> curl -fLO https://damocles1-study.github.io/genesis-library/enter/main/carpath-v1.tar.gz
+<span class="p">%</span> file carpath-v1.tar.gz
+<span class="p">%</span> tar -xzf carpath-v1.tar.gz        <span class="c"># 解压，会覆盖第 2 步建的同名空文件</span>
+<span class="p">%</span> cd carpath && ls -R
+<span class="p">%</span> cat grid.txt
+<span class="p">%</span> wc -l carpath/*.py
+<span class="p">%</span> head -n 20 carpath/plan.py</pre>
+<p><code>-f</code>：服务器说出错（比如 404）时别把错误网页存成文件；<code>-L</code>：跟着跳转走；<code>-O</code>：用网址最后一段当文件名。<code>tar -xzf</code>：x 解开（extract），z 用 gzip 解压，f 后面跟文件名。</p>
+<p><code>grid.txt</code> 是一张 10 行 16 列的地图：<code>.</code> 空地，<code>#</code> 墙，<code>S</code> 起点，<code>G</code> 终点。下一章让程序在上面找路。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>cat</code> 短的 · <code>less</code> 长的 · <code>head</code>/<code>tail -n</code> 开头结尾 · <code>tail -f</code> 盯着 · <code>file</code> 真身 · <code>man</code> 说明书 · <code>echo $?</code> 成绩单 · <kbd>⌃R</kbd> 搜历史。</div><div><b>记住的道理</b>报错是写给你看的：谁、对什么、出了什么事。先自己读三秒，再带着命令和最后十几行去问 AI。程序看的是退出码，0 才算成功。</div></div>
+</div>
+</section>

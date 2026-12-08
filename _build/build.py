@@ -23,6 +23,7 @@
     python3 _build/build.py math1 math2 math3 math4       # 一层一层系列 ·《算筹》四部
     python3 _build/build.py lang1 lang2 lang3 lang4       # 一层一层系列 ·《翻译》四部
     python3 _build/build.py db1 db2 db3 db4               # 一层一层系列 ·《表》四部
+    python3 _build/build.py enter1 enter2 enter3 enter4   # 《回车》四部（壳 / 史 / 远 / 智）
 """
 import os, re, sys
 
@@ -127,6 +128,11 @@ BOOKS = {
     'db2': ('db', 'db/two.html', ['top2.html', 'css.html', 'bar.html'] + ['b%02d.html' % i for i in range(9)]),
     'db3': ('db', 'db/three.html', ['top3.html', 'css.html', 'bar.html'] + ['c%02d.html' % i for i in range(8)]),
     'db4': ('db', 'db/four.html', ['top4.html', 'css.html', 'bar.html'] + ['d%02d.html' % i for i in range(9)]),
+    # 《回车》：终端、git、远程和 AI 工作流（壳 / 史 / 远 / 智），脚本拆在 _build/enter/js/*.js，主线代码在 _build/enter/main/
+    'enter1': ('enter', 'enter/index.html', ['top1.html', 'css.html', 'bar.html'] + ['a%02d.html' % i for i in range(10)]),
+    'enter2': ('enter', 'enter/two.html', ['top2.html', 'css.html', 'bar.html'] + ['b%02d.html' % i for i in range(9)]),
+    'enter3': ('enter', 'enter/three.html', ['top3.html', 'css.html', 'bar.html'] + ['c%02d.html' % i for i in range(9)]),
+    'enter4': ('enter', 'enter/four.html', ['top4.html', 'css.html', 'bar.html'] + ['d%02d.html' % i for i in range(10)]),
 }
 DRAFT = '--draft' in sys.argv  # 写到一半时跳过缺失段落和锚点检查
 

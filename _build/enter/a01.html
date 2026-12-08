@@ -1,0 +1,183 @@
+<section class="chap" id="c0" data-vol="序 · 回车">
+<div class="chead"><div class="cap" data-k="c0">⏎</div><div class="no">序章</div><h2>终端是什么</h2><div class="sub">点菜和跟厨师说话；终端、shell、命令行；打开终端；第一条命令；提示符怎样读</div><div class="cmds"><code>whoami</code><code>date</code><code>echo</code><code>say</code><code>clear</code><code>sw_vers</code><span class="tm">约 40 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>你问 AI 怎么装一个工具，它回你：“请打开终端，运行 <code>brew install tree</code>。”你找到了终端，一个黑（或白）底的窗口，光标一闪一闪。你不知道该在哪儿输入，也不知道这行字会对电脑做什么。</p><p>这一章只做一件事：让这个窗口不再陌生。</p></div>
+<div class="col">
+
+<h3>点菜，和跟厨师说话</h3>
+<p>想象两家餐馆。第一家有一本带图片的菜单，你指着图说“这个”，服务员就端上来。第二家没有菜单，厨师站在你面前，你得开口说：“一碗牛肉面，少放葱，面硬一点，再来一份，打包。”</p>
+<p>平时用的窗口、图标、按钮，就是第一家：<b>图形界面</b>（GUI）。你不用记任何东西，看见什么点什么。终端是第二家：<b>命令行界面</b>（CLI）。没有图片，你得用字说清楚要什么。</p>
+<p>听起来第二家更难。可它有几样第一家给不了的好处：</p>
+<ul class="plain">
+<li><b>说得准。</b>“把下载文件夹里所有 2025 年的 PDF 挪到一个新文件夹”，用鼠标要一个个挑，用一行字说完就完了。</li>
+<li><b>能拼起来。</b>“先找出所有报错的行，再数一数有几种，再按次数排好”，三个小命令首尾相接就是一个新工具。</li>
+<li><b>能重来。</b>一行字可以存下来、发给别人、明天再跑一遍，结果一模一样。鼠标点过的路没法保存。</li>
+<li><b>能隔空做。</b>机房里的服务器没有屏幕，也没人去点它。全世界的服务器，几乎都是隔着网络敲命令管起来的（第三部）。</li>
+<li><b>AI 也用它。</b>你在终端里用的那些 AI 工具（第四部），本身就是靠敲命令干活的：读文件、跑测试、提交代码。它们说的就是这门“话”。你听得懂，才管得住它。</li>
+</ul>
+<p>图形界面也没有错。挑一张照片、调一下亮度，用鼠标最快。会用两家馆子，挑合适的那家，才是这本书的目标。</p>
+
+<div class="vs"><div><h5>点鼠标</h5>打开访达 → 点“下载” → 按住 <kbd>⌘</kbd> 一个个点选 PDF → 右键“用所选项目新建文件夹” → 改名。三十个文件就点三十下。</div><div><h5>敲命令</h5><code>mkdir ~/Downloads/pdf && mv ~/Downloads/*.pdf ~/Downloads/pdf/</code><br>一行。三十个、三千个都一样。这行字怎么读，第二章讲完你就懂。</div></div>
+
+<h3>四个容易混的词</h3>
+<p>你会听到人说“终端”“命令行”“shell”“控制台”，好像是一回事。其实它们是一条链上的几环。</p>
+</div>
+
+<div class="fig">
+<h4><span class="k">图 0.1</span>你敲下一行字以后，它经过谁</h4>
+<svg viewBox="0 0 720 210" role="img" aria-label="你、终端、shell、程序、系统内核的关系">
+<defs><marker id="ar0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink-3)"/></marker></defs>
+<g font-family="Noto Sans SC,sans-serif">
+<rect x="10" y="60" width="100" height="70" rx="10" fill="var(--paper)" stroke="var(--rule)"/><text x="60" y="92" text-anchor="middle" font-size="22">🙂</text><text x="60" y="118" text-anchor="middle" font-size="14" fill="var(--ink)">你</text>
+<rect x="150" y="50" width="130" height="90" rx="10" fill="var(--term-bg)"/><circle cx="164" cy="62" r="4" fill="var(--tl-r)"/><circle cx="176" cy="62" r="4" fill="var(--tl-y)"/><circle cx="188" cy="62" r="4" fill="var(--tl-g)"/><text x="215" y="98" text-anchor="middle" font-size="15" fill="#e9e3d4" font-weight="700">终端</text><text x="215" y="120" text-anchor="middle" font-size="11.5" fill="#9c9483">Terminal · 窗口和键盘</text>
+<rect x="320" y="50" width="130" height="90" rx="10" fill="var(--paper)" stroke="var(--main)" stroke-width="2"/><text x="385" y="92" text-anchor="middle" font-size="15" fill="var(--main)" font-weight="700">shell（zsh）</text><text x="385" y="114" text-anchor="middle" font-size="11.5" fill="var(--ink-3)">听懂你的话、找人干活</text>
+<rect x="490" y="20" width="110" height="44" rx="8" fill="var(--paper)" stroke="var(--rule)"/><text x="545" y="47" text-anchor="middle" font-size="13" fill="var(--ink)" font-family="JetBrains Mono,monospace">ls</text>
+<rect x="490" y="74" width="110" height="44" rx="8" fill="var(--paper)" stroke="var(--rule)"/><text x="545" y="101" text-anchor="middle" font-size="13" fill="var(--ink)" font-family="JetBrains Mono,monospace">git</text>
+<rect x="490" y="128" width="110" height="44" rx="8" fill="var(--paper)" stroke="var(--rule)"/><text x="545" y="155" text-anchor="middle" font-size="13" fill="var(--ink)" font-family="JetBrains Mono,monospace">python3</text>
+<rect x="630" y="40" width="80" height="110" rx="10" fill="var(--paper-2)" stroke="var(--rule)"/><text x="670" y="90" text-anchor="middle" font-size="13" fill="var(--ink)">系统</text><text x="670" y="108" text-anchor="middle" font-size="11" fill="var(--ink-3)">内核</text>
+<path d="M112 95H146M282 95H316M452 80L486 44M452 95H486M452 110L486 148M602 42L628 70M602 96H628M602 150L628 124" stroke="var(--ink-3)" stroke-width="1.6" fill="none" marker-end="url(#ar0)"/>
+<text x="130" y="188" font-size="12" fill="var(--ink-3)">打字 →</text><text x="300" y="188" font-size="12" fill="var(--ink-3)">一行字 →</text><text x="455" y="200" font-size="12" fill="var(--ink-3)">启动程序 →</text><text x="610" y="188" font-size="12" fill="var(--ink-3)">读写硬盘、网络</text>
+</g></svg>
+<p class="note">程序的输出原路返回：程序 → shell → 终端 → 你的眼睛。</p>
+</div>
+
+<div class="col">
+<ul class="plain">
+<li><b>终端</b>（terminal）是那个窗口程序，Mac 上就叫“终端”。它只管两件事：把你按的键传进去，把回来的字画出来。像电话听筒。</li>
+<li><b>shell</b> 是听筒那头接电话的人。它读懂你那一行字，找到对应的程序去干活，再把结果交回来。Mac 现在默认的 shell 叫 <b>zsh</b>（读作 Z shell），2019 年以前是 bash。服务器上多半是 bash。两者九成的用法一样。</li>
+<li><b>命令行</b>（command line）说的是这种“打一行字、回车、看结果”的用法，也指你正在打的那一行。</li>
+<li><b>控制台</b>（console）原来指机房里接在主机上的那块屏幕和键盘，现在常和“终端”混着说。浏览器里按 <kbd>⌥</kbd><kbd>⌘</kbd><kbd>I</kbd> 打开的“控制台”是另一样东西，跑的是 JavaScript。</li>
+</ul>
+<p>为什么要分这么细？因为以后会碰到：同一个终端窗口，可以接一个本机的 zsh，也可以接一台远方服务器上的 bash（第十六章）；同一个 zsh，可以开在“终端”里，也可以开在 VS Code 底下那块面板里。听筒和接线员是可以换的。</p>
+
+<div class="try"><b class="t">在你的 Mac 上试 · 打开终端</b>
+<ol>
+<li>按 <kbd>⌘</kbd> + <kbd>空格</kbd>，屏幕中间出现聚焦搜索的输入框。</li>
+<li>输入 <code>终端</code>（或者 <code>terminal</code>），看到黑色小方块图标的“终端.app”时按回车。</li>
+<li>也可以从访达进去：应用程序 → 实用工具 → 终端。</li>
+<li>以后常用的话，在程序坞里右键它的图标 → 选项 → 在程序坞中保留。</li>
+</ol>
+<p>别的终端程序还有 iTerm2、Ghostty、Warp，VS Code 和 Cursor 里也自带一个（菜单“终端 → 新建终端”）。它们都是“听筒”，里面接的还是同一个 zsh，这本书的命令在哪个里面都一样。</p></div>
+
+<h3>读懂那一行提示符</h3>
+<p>打开终端，你会看到类似这样一行，后面跟着一个闪烁的光标：</p>
+<pre class="out"><span class="p">you@MacBook-Air ~ %</span> █</pre>
+<p>这叫<b>提示符</b>（prompt），意思是“我准备好了，请说”。拆开读：</p>
+<table class="t"><tr><th>这一段</th><th>意思</th></tr>
+<tr><td><code>you</code></td><td>你现在以哪个用户的身份在操作（你的 Mac 账户名）</td></tr>
+<tr><td><code>@MacBook-Air</code></td><td>在哪台电脑上（电脑的名字，在“系统设置 → 通用 → 共享”里能改）</td></tr>
+<tr><td><code>~</code></td><td>你现在“站在”哪个文件夹。<code>~</code> 是你的家目录，下一章细讲</td></tr>
+<tr><td><code>%</code></td><td>zsh 在等你输入。如果变成 <code>#</code>，说明你现在是最高权限的 root，要小心（第七章）。bash 用 <code>$</code></td></tr>
+</table>
+<p>这本书的黑框里，以 <code>%</code> 开头的行就是“你要输入的”（不包括 <code>%</code> 本身），没有 <code>%</code> 的行是电脑回给你的。</p>
+
+<h3>第一条命令</h3>
+<p>输入下面这个词，然后按回车（键盘上的 <kbd>return</kbd> 键，书名“回车”就是它）：</p>
+<pre class="sh"><span class="p">%</span> whoami
+you</pre>
+<p>电脑回了你的用户名。再试几个：</p>
+<pre class="sh"><span class="p">%</span> date
+Mon Dec  8 10:31:07 CST 2026
+<span class="p">%</span> echo 你好，终端
+你好，终端
+<span class="p">%</span> say 你好
+<span class="c">（Mac 会把这两个字念出来）</span>
+<span class="p">%</span> clear
+<span class="c">（屏幕被清空，提示符回到最上面）</span></pre>
+<p><code>echo</code> 是“回声”：你说什么，它原样念回来。看起来没用，后面会发现它到处都在用：往文件里写一句话、看一个变量是什么（第四、六章）。</p>
+<p>注意三件事：</p>
+<ol class="plain">
+<li><b>回车之前什么都不会发生。</b>你可以慢慢打、打错了用退格删，按回车才会执行。</li>
+<li><b>大小写有区别。</b><code>whoami</code> 能用，<code>WhoAmI</code> 会说 <code>command not found</code>（找不到这个命令）。</li>
+<li><b>空格有意义。</b><code>echo 你好</code> 是“echo 这个命令，后面跟一个词”；<code>echo你好</code> 被当成一个叫“echo你好”的命令，当然找不到。</li>
+</ol>
+
+<h3>一条命令的三段</h3>
+<p>几乎所有命令都长这个样子：</p>
+<pre class="out"><span class="y">ls</span> <span class="m">-l</span> <span class="d">Downloads</span>
+<span class="y">动词</span> <span class="m">怎么做</span> <span class="d">对谁做</span></pre>
+<ul class="plain">
+<li><b>命令名</b>：要干什么。<code>ls</code> 是 list，列出文件。</li>
+<li><b>选项</b>（option，也叫 flag、开关）：以 <code>-</code> 开头，改变干法。<code>-l</code> 是 long，列得详细一点。短选项一个减号一个字母，可以并在一起：<code>-l -a</code> 写成 <code>-la</code>。长选项两个减号一个单词：<code>--help</code>。</li>
+<li><b>参数</b>（argument）：对谁做。<code>Downloads</code> 是“下载”文件夹。</li>
+</ul>
+<p>就像说话：“列出（ls）详细地（-l）下载文件夹（Downloads）”。中文把状语放前面，命令行也一样。</p>
+</div>
+
+<div class="fig" id="partsFig">
+<h4><span class="k">装置 0.1</span>拆一条命令</h4>
+<p class="lead">在框里打一条命令（或者点下面的例子），看它被拆成哪几段。这是 shell 读你那行字时做的第一件事。</p>
+<div class="btns ex"></div>
+<input type="text" class="cmdin mono" style="width:100%;font-size:15px" value="ls -la ~/Downloads" aria-label="输入一条命令">
+<div class="split" style="margin-top:10px"></div>
+</div>
+
+<div class="fig" id="t0Fig">
+<h4><span class="k">装置 0.2</span>你的第一个终端</h4>
+<p class="lead">点黑框，开始打字。完成下面的小任务（会自动打勾）。打不出来就点底下的按钮，把命令填进去再回车。</p>
+<div class="tbox"></div>
+</div>
+
+<div class="col">
+<h3>几个救命的键</h3>
+<table class="t">
+<tr><th>按键</th><th>作用</th></tr>
+<tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>翻出刚才输过的命令，改一改再用。比重新打快得多</td></tr>
+<tr><td><kbd>Tab</kbd></td><td>自动补全：打几个字母按 Tab，它帮你补完命令名或文件名（下一章天天用）</td></tr>
+<tr><td><kbd>control</kbd> + <kbd>C</kbd></td><td>“停！”打断正在运行的命令，或者放弃正在打的这一行。注意是 control 不是 ⌘</td></tr>
+<tr><td><kbd>control</kbd> + <kbd>L</kbd> 或 <code>clear</code></td><td>清屏（只是把屏幕擦干净，之前的东西都没丢）</td></tr>
+<tr><td><kbd>control</kbd> + <kbd>A</kbd> / <kbd>E</kbd></td><td>光标跳到行首 / 行尾</td></tr>
+<tr><td><kbd>⌘</kbd> + <kbd>C</kbd> / <kbd>V</kbd></td><td>在终端里仍然是复制 / 粘贴。<kbd>⌘</kbd><kbd>K</kbd> 也能清屏</td></tr>
+<tr><td><kbd>⌘</kbd> + <kbd>T</kbd> / <kbd>N</kbd></td><td>新标签页 / 新窗口，各自是一个独立的 shell</td></tr>
+</table>
+<p>Windows 和 Linux 的终端里，<kbd>Ctrl</kbd><kbd>C</kbd> 一键两用：选中了字就是复制，没选中就是打断。Mac 把两件事分给了 <kbd>⌘</kbd> 和 <kbd>control</kbd>，反而不容易按错。</p>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“终端是黑客用的，乱敲会把电脑弄坏。”</p><p>你在终端里的权限，和你在访达里的权限一模一样：访达里删不掉的系统文件，终端里一样删不掉（除非你主动用 <code>sudo</code>，第七章）。大部分命令只是“看”：列文件、看内容、查版本。真正危险的命令不多，而且长得很好认，第七章会列一张清单。</p><p class="q">“终端是旧时代的东西，迟早被淘汰。”</p><p>恰恰相反。云服务器、程序员的工具链、现在的 AI 编程工具，都长在命令行里。原因很朴素：文字最容易被记录、被复制、被程序生成，也最容易被 AI 读写。</p></div>
+
+<details class="deep"><summary>为什么叫“终端”，为什么叫“回车”</summary>
+<p>上世纪六七十年代，一台计算机有一个房间那么大，很多人共用。每个人面前有一台“电传打字机”（teletype，缩写 TTY）：一个带键盘的打字机，你敲的字通过电线送进主机，主机的回答再用打字机印在纸卷上。它在整条线路的末端，所以叫<b>终端</b>（terminal，“末端的”）。后来纸换成了屏幕，比如 1978 年的 VT100，屏幕是 80 列 24 行。</p>
+<p>今天的“终端”是在你屏幕上<b>模拟</b>这样一台机器的程序（终端模拟器）。所以终端窗口的标题里常常写着 <code>80×24</code>，命令 <code>tty</code> 会告诉你当前窗口的设备名，比如 <code>/dev/ttys000</code>，这三个字母就是电传打字机留下来的。</p>
+<p>“回车”也来自打字机：打完一行，要把装纸的托架（carriage）推回最左边（return），再往上卷一行。键盘上的 <kbd>return</kbd> 和那个 ⏎ 符号，画的就是“回到行首再换行”。</p>
+</details>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>你在网页里问 AI，它常常会给你一段以 <code>$</code> 或 <code>%</code> 开头的命令。<b>开头那个符号不要复制</b>，它只是提示符，表示“在终端里输入后面这些”。</p><p>到了第四部，AI 会直接住进你的终端：它自己打命令、自己看结果。每打一条，它会停下来问你“可以跑这条吗”。所以从这一章起，每章末尾都有一组蓝框“批不批”，练的就是这一瞬间的判断。</p></div>
+
+<div class="gate" data-id="g0">
+<div class="gq" data-a="yes"><p class="why">AI 说：“我先看看你现在在哪个文件夹、里面有什么。”</p><pre>pwd && ls</pre><p class="ex">批准。<code>pwd</code> 显示当前位置，<code>ls</code> 列出文件，都是只看不改。下一章会细讲。</p></div>
+<div class="gq" data-a="yes"><p class="why">AI 说：“我需要知道你的 macOS 版本和芯片类型。”</p><pre>sw_vers && uname -m</pre><p class="ex">批准。<code>sw_vers</code> 印出系统版本，<code>uname -m</code> 印出芯片架构（Apple 芯片是 <code>arm64</code>，老的英特尔 Mac 是 <code>x86_64</code>）。只读信息，没有风险。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“请运行这个，安装命令行开发工具。”</p><pre>xcode-select --install</pre><p class="ex">你现在还不认识它，所以最好的反应是“先问清楚”：让 AI 解释这条命令做什么、为什么需要。答案是：这是苹果官方的命令，会弹出一个窗口，安装 git、编译器等开发工具，很多教程第一步都是它，可以放心批。但“不认识就先问”这个习惯，比记住这一条更重要。</p></div>
+</div>
+
+<div class="task" data-id="t0"><b class="t">打开你的终端</b><p>在真的 Mac 上打开终端，依次输入 <code>whoami</code>、<code>date</code>、<code>echo 我会用终端了</code>、<code>say 回车</code>，最后用 <kbd>↑</kbd> 翻回第一条命令再执行一遍。</p></div>
+
+<div class="pass" data-id="q0">
+<div class="qq" data-a="2"><p>提示符 <code>you@MacBook-Air ~ %</code> 里，<code>~</code> 表示什么？</p><ol><li>命令出错了</li><li>电脑的名字</li><li>你现在所在的文件夹是家目录</li><li>可以开始输入了</li></ol><p class="ex"><code>~</code> 是家目录的简写。最后的 <code>%</code> 才是“可以输入了”。</p></div>
+<div class="qq" data-a="1"><p>终端和 shell 的关系，哪个比喻最贴切？</p><ol><li>终端是厨师，shell 是菜单</li><li>终端是电话听筒，shell 是接电话的人</li><li>两个是同一个东西的不同叫法</li><li>shell 是窗口，终端是里面的程序</li></ol><p class="ex">终端只管显示和按键；真正读懂你那一行字、去找程序干活的是 shell（Mac 上是 zsh）。</p></div>
+<div class="qq" data-a="3"><p>想打断一条一直在跑、停不下来的命令，按什么？</p><ol><li><kbd>⌘</kbd> + <kbd>Q</kbd></li><li><kbd>⌘</kbd> + <kbd>C</kbd></li><li><kbd>Esc</kbd></li><li><kbd>control</kbd> + <kbd>C</kbd></li></ol><p class="ex"><kbd>control</kbd><kbd>C</kbd> 给正在跑的程序发一个“中断”信号。<kbd>⌘</kbd><kbd>C</kbd> 在终端里是复制，<kbd>⌘</kbd><kbd>Q</kbd> 会把整个终端程序关掉。</p></div>
+<div class="qq" data-in="-a"><p>命令 <code>ls -l -a</code> 可以把两个短选项并起来写成 <code>ls -la</code>。那 <code>ls -la</code> 里除了 <code>-l</code> 之外的另一个选项是什么？（带减号写）</p><p class="ex"><code>-la</code> 就是 <code>-l</code> 加 <code>-a</code>。<code>-a</code> 是 all，连隐藏文件一起列出来（下一章）。</p></div>
+<div class="qq" data-a="0"><p>在命令 <code>ls -l Downloads</code> 里，<code>Downloads</code> 是什么？</p><ol><li>参数：对谁做</li><li>选项：怎么做</li><li>命令名：做什么</li><li>提示符</li></ol><p class="ex">命令名 <code>ls</code>，选项 <code>-l</code>，参数 <code>Downloads</code>。</p></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>终端 <span data-say="terminal">terminal</span></dt><dd>显示文字、接收按键的窗口程序</dd>
+<dt>shell <span data-say="shell">shell</span></dt><dd>读懂命令、启动程序的那个“接线员”；Mac 上是 zsh，服务器上多是 bash</dd>
+<dt>命令行 <span data-say="command line">CLI</span></dt><dd>打字、回车、看结果的用法；图形界面叫 GUI</dd>
+<dt>提示符 <span data-say="prompt">prompt</span></dt><dd><code>you@MacBook-Air ~ %</code>，表示可以输入了</dd>
+<dt>选项 <span data-say="option">option / flag</span></dt><dd>以 <code>-</code> 或 <code>--</code> 开头，改变命令的干法</dd>
+<dt>参数 <span data-say="argument">argument</span></dt><dd>命令要作用的对象，通常是文件名或一段文字</dd>
+</dl></div>
+
+<div class="main" data-step="0"><b class="t">主线 · 第 0 步 · 认识你的工作台</b>
+<p>全书有一条主线：做一个叫“小车找路”的小程序（读一张字符画地图，找出从起点到终点的路，再让一辆会转弯的小车沿路开），用 git 管起来，放到 Linux 服务器上跑，最后交给 AI 一起改。今天先认识你的工作台：</p>
+<pre class="sh"><span class="p">%</span> echo $SHELL
+/bin/zsh
+<span class="p">%</span> uname -m
+arm64
+<span class="p">%</span> sw_vers
+ProductName:		macOS
+ProductVersion:		15.6
+BuildVersion:		24G84</pre>
+<p>看到 <code>arm64</code> 就是 Apple 芯片（M1、M2……），这本书就是照它写的。版本号和你的不一样没关系。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>whoami</code> <code>date</code> <code>echo</code> <code>clear</code>，和 <kbd>↑</kbd> <kbd>Tab</kbd> <kbd>control</kbd><kbd>C</kbd> 三个键。</div><div><b>记住的道理</b>图形界面是看着菜单点，命令行是开口说。说得准、能拼、能重来、能隔空，AI 也说这门话。</div></div>
+</div>
+</section>

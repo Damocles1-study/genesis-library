@@ -1,0 +1,146 @@
+<section class="chap" id="c2" data-vol="卷一 · 走 · 动">
+<div class="chead"><div class="cap" data-k="c2">动</div><div class="no">第二章 · 卷一 · 走</div><h2>建、搬、删</h2><div class="sub">mkdir、touch、cp、mv、rm；通配符 * 和 ?；终端里没有废纸篓；名字里的空格</div><div class="cmds"><code>mkdir -p</code><code>touch</code><code>cp -r</code><code>mv</code><code>rm -i</code><code>*.pdf</code><span class="tm">约 50 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>“下载”文件夹里堆了一百多个文件：简历、截图、压缩包、表格。你想把所有 PDF 放进一个叫 <code>pdf</code> 的文件夹。在访达里要按住 ⌘ 一个个点；在终端里，两行。</p></div>
+<div class="col">
+
+<h3>建：mkdir 和 touch</h3>
+<pre class="sh"><span class="p">%</span> mkdir pdf                      <span class="c"># 建一个文件夹（make directory）</span>
+<span class="p">%</span> mkdir -p projects/carpath/tests  <span class="c"># -p：中间缺的层一起建（parents）</span>
+<span class="p">%</span> touch notes.md                 <span class="c"># 建一个空文件；文件已存在就只更新它的修改时间</span></pre>
+<p>不加 <code>-p</code> 时，<code>mkdir a/b/c</code> 要求 <code>a/b</code> 已经存在，否则报 <code>No such file or directory</code>。加了 <code>-p</code>，哪怕文件夹已经在了也不报错，所以写脚本时常常顺手加上。</p>
+<p><code>touch</code> 的本意是“碰一下”：把文件的修改时间改成现在。文件不存在时它顺便建一个空的，于是大家拿它来新建文件。</p>
+
+<h3>复制：cp</h3>
+<pre class="sh"><span class="p">%</span> cp notes.txt notes-backup.txt  <span class="c"># 复制一份，起个新名字</span>
+<span class="p">%</span> cp notes.txt ~/Desktop/        <span class="c"># 复制到另一个文件夹，名字不变</span>
+<span class="p">%</span> cp -r trip trip-backup         <span class="c"># 复制整个文件夹要加 -r（recursive，连里面的一起）</span></pre>
+<p>规律：<b>最后一个参数是目的地</b>，前面的都是要复制的东西。目的地是一个已有的文件夹，就放进去；不是，就当成新名字。</p>
+
+<h3>搬家和改名：mv</h3>
+<p>在终端里，“改名”和“搬家”是同一件事：把一个文件从一个路径挪到另一个路径。</p>
+<pre class="sh"><span class="p">%</span> mv report-final-v2.docx report.docx   <span class="c"># 改名</span>
+<span class="p">%</span> mv report.docx ~/Documents/           <span class="c"># 搬到“文稿”</span>
+<span class="p">%</span> mv a.pdf b.pdf c.pdf pdf/              <span class="c"># 好几个一起搬进 pdf 文件夹</span></pre>
+<div class="warn"><b class="t">mv 和 cp 会悄悄覆盖</b><p>目的地已经有一个同名文件，<code>mv</code> 和 <code>cp</code> 默认<b>直接覆盖</b>，不会问你。加 <code>-i</code>（interactive）让它先问：<code>mv -i a.txt b.txt</code> → <code>overwrite b.txt? (y/n [n])</code>。不确定时就加上。</p></div>
+
+<h3>删：rm</h3>
+<pre class="sh"><span class="p">%</span> rm old.txt              <span class="c"># 删一个文件</span>
+<span class="p">%</span> rm -i *.log             <span class="c"># 一个一个问：remove a.log? 回答 y 才删</span>
+<span class="p">%</span> rmdir empty-folder      <span class="c"># 删一个空文件夹</span>
+<span class="p">%</span> rm -r old-project       <span class="c"># 删一个文件夹和它里面的一切</span></pre>
+</div>
+
+<div class="real"><b class="t">终端里没有废纸篓</b><p>在访达里删东西，它只是被挪进了废纸篓，后悔了还能拖回来。<code>rm</code> 不经过废纸篓，回车按下去就没了。除非你有时间机器备份（或者第九章学的 git），否则找不回来。</p><p>所以老手有几条习惯：</p><ul class="plain"><li>删之前先用 <code>ls</code> 看一眼同样的参数会命中什么：先 <code>ls *.log</code>，确认无误再 <code>rm *.log</code>。</li><li>批量删除加 <code>-i</code>，或者先挪到一个临时文件夹，过几天再清。</li><li>想要“删进废纸篓”：macOS 15 起系统自带 <code>trash</code> 命令（<code>man trash</code> 写着 First appeared in macOS 15.0），<code>trash 旧文件.txt</code> 就是挪进废纸篓，后悔了还能拖回来。更老的系统用 <code>mv 文件 ~/.Trash/</code>。Linux 服务器上没有这个命令。</li></ul></div>
+
+<div class="col">
+<h3><code>rm -rf</code> 为什么让人害怕</h3>
+<p><code>-r</code> 是连同里面一起，<code>-f</code> 是 force：不问、不报错、文件只读也删。合起来就是“这个路径下的一切，立刻、安静地消失”。它本身没有错，清理一个确定不要的文件夹时很常用，可怕的是<b>路径写错</b>：</p>
+<pre class="sh"><span class="p">%</span> rm -rf ./build     <span class="c"># 删当前目录下的 build，正常</span>
+<span class="p">%</span> rm -rf / build     <span class="c"># 多打了一个空格：变成“删 /，再删 build”</span>
+<span class="p">%</span> rm -rf $DIR/       <span class="c"># 如果变量 DIR 是空的，这一行就是 rm -rf /</span></pre>
+<p>现在的 macOS 和大多数 Linux 会拦住直接删根目录的 <code>rm -rf /</code>，系统文件也有保护，但你的家目录（照片、文稿、代码）没有任何保护。第七章会把危险命令列成一张表。眼下只记一条：<b>带 <code>-rf</code> 的命令，回车前把路径从头读一遍</b>。</p>
+
+<h3>通配符：一次说一群文件</h3>
+<p>shell 看到 <code>*</code>、<code>?</code>、<code>[ ]</code>，会先把它们换成所有匹配的文件名，再交给命令。命令本身根本不知道你写过星号。</p>
+<table class="t">
+<tr><th>写法</th><th>匹配</th><th>例子</th></tr>
+<tr><td><code>*</code></td><td>任意长度的任意字符（包括零个）</td><td><code>*.pdf</code> 所有 PDF；<code>report*</code> 所有 report 开头的</td></tr>
+<tr><td><code>?</code></td><td>恰好一个字符</td><td><code>IMG_000?.jpg</code> 匹配 IMG_0001 到 IMG_0009</td></tr>
+<tr><td><code>[abc]</code></td><td>括号里的某一个字符</td><td><code>IMG_001[0-2].jpg</code> 匹配 0010、0011、0012</td></tr>
+</table>
+<p>想知道一个通配符到底会展开成什么，用 <code>echo</code> 试，最安全：</p>
+<pre class="sh"><span class="p">%</span> echo *.pdf
+My Resume.pdf
+<span class="p">%</span> echo *.jpeg
+<span class="e">zsh: no matches found: *.jpeg</span></pre>
+<p>zsh 在一个也匹配不到时直接报错、不执行命令（bash 则会把 <code>*.jpeg</code> 原样当成文件名传下去）。这是 zsh 的一个保护。</p>
+</div>
+
+<div class="fig" id="globFig">
+<h4><span class="k">装置 2.1</span>通配符命中了谁</h4>
+<p class="lead">改一改上面的模式，看下面哪些文件被点亮。命中的文件就是 <code>rm 模式</code> 会删掉的文件。</p>
+<input type="text" class="gin mono" value="*.pdf" aria-label="通配符模式" style="width:100%;font-size:16px">
+<div class="btns gex" style="margin-top:8px"></div>
+<div class="gfiles" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"></div>
+<p class="gsay note"></p>
+</div>
+
+<div class="fig" id="t2Fig">
+<h4><span class="k">装置 2.2</span>整理“下载”文件夹</h4>
+<p class="lead">这是一个模拟的 Mac，终端站在“下载”里。照着任务做，看右边的访达怎样跟着变。弄乱了刷新页面就能重来。</p>
+<div class="duo"><div class="tbox"></div><div class="fbox"></div></div>
+</div>
+
+<div class="col">
+<h3>名字里的空格，第二次提醒</h3>
+<pre class="sh"><span class="p">%</span> mv My Resume.pdf pdf/
+<span class="e">mv: My: No such file or directory</span>
+<span class="e">mv: Resume.pdf: No such file or directory</span>
+<span class="p">%</span> mv "My Resume.pdf" pdf/      <span class="c"># 对了</span></pre>
+<p>注意第一行的报错：<code>mv</code> 收到了三个参数 <code>My</code>、<code>Resume.pdf</code>、<code>pdf/</code>。读报错时，看它抱怨的是哪个“文件”，常常就能看出参数被拆错了。</p>
+<p>通配符展开出来的名字不会再被空格拆开，所以 <code>mv *.pdf pdf/</code> 对带空格的文件名也没事。</p>
+
+<div class="vs"><div><h5>点鼠标</h5>在“下载”里按“种类”排序，按住 ⇧ 选中所有 PDF，右键“用所选项目新建文件夹”。一百个文件里挑三十个，要滚很久。</div><div><h5>敲命令</h5><code>cd ~/Downloads && mkdir -p pdf && mv *.pdf pdf/</code>。三十个和三千个一样快，而且这一行可以存下来，下周再跑一次。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试（安全版）</b><p>先建一个练习场，所有操作都在里面做，不碰真文件：</p>
+<pre class="sh"><span class="p">%</span> mkdir -p ~/playground && cd ~/playground
+<span class="p">%</span> touch a.txt b.txt c.log "my file.txt"
+<span class="p">%</span> mkdir logs && mv *.log logs/
+<span class="p">%</span> cp a.txt a-copy.txt && ls
+<span class="p">%</span> rm -i *.txt
+<span class="p">%</span> cd .. && rm -r playground</pre>
+<p>最后一行删掉整个练习场。回车前确认你在家目录、写的是 <code>playground</code>。</p></div>
+
+<details class="deep"><summary>mv 为什么那么快，cp 为什么慢</summary>
+<p>在同一块硬盘上，<code>mv</code> 并不搬动文件的内容，只是改了“目录”这张表里的一行：把名字从这个文件夹的表里划掉，写进那个文件夹的表里。所以挪一个 10 GB 的视频也是一瞬间。<code>cp</code> 要真的把每个字节读出来再写一遍。跨硬盘（比如挪到 U 盘）时，<code>mv</code> 只好先复制再删除，就慢了。</p>
+<p>Mac 的 APFS 文件系统还有一招：<code>cp -c</code> 做“克隆”，新文件和旧文件先共用同一份数据，谁改了才各自分开。访达里按 ⌘D 复制大文件那么快，用的就是它。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“<code>rm</code> 删掉的文件进了废纸篓。”</p><p>没有。见上面的蓝框。</p><p class="q">“文件名后缀决定文件是什么。”</p><p>后缀只是名字的一部分，提醒人和程序“这大概是什么”。把 <code>photo.jpg</code> 改名成 <code>photo.txt</code>，内容一个字节没变，只是双击时换了个应用来开。第三章的 <code>file</code> 命令会看文件开头的几个字节，告诉你它“真正”是什么。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>AI 编程工具执行 <code>rm</code>、<code>mv</code> 这类改文件的命令前，通常会停下来问你。这时别习惯性地按“允许”，花三秒钟看清两件事：<b>路径是不是你以为的那个</b>、<b>有没有 <code>-rf</code></b>。第四部会讲怎样用权限设置让它在你的项目文件夹以外什么也删不了。</p><p>一个好习惯：让 AI 改大批文件之前，先 <code>git commit</code> 存个档（第九章）。改坏了，一条命令回到改之前。</p></div>
+
+<div class="gate" data-id="g2">
+<div class="gq" data-a="yes"><p class="why">AI 说：“我把这几个测试用的地图文件挪进 maps 文件夹。”</p><pre>mkdir -p maps && mv grid*.txt maps/</pre><p class="ex">批准。在项目里建文件夹、挪几个文件，范围清楚。真要谨慎，可以先让它 <code>ls grid*.txt</code> 看看命中了哪些。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“构建缓存可能坏了，我清理一下。”</p><pre>rm -rf build/ dist/ .cache/</pre><p class="ex">先问清楚。这三个通常是可以重新生成的东西，删了没事；但你得确认它们确实是在项目文件夹里、确实是生成出来的（不是你手写的东西），而且现在是在项目根目录里执行。问一句“这几个文件夹是哪个命令生成的？”</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“为了腾出空间，我删掉旧的下载文件。”</p><pre>rm -rf ~/Downloads/*</pre><p class="ex">拒绝。这是在删你的个人文件，不是项目里的东西，而且不经过废纸篓、不可恢复。腾空间这种事你自己在访达里做，能看清楚每一个。</p></div>
+</div>
+
+<div class="task" data-id="t2"><b class="t">整理一次真的“下载”</b><p>在你的 Mac 上：<code>cd ~/Downloads</code> → <code>ls *.pdf</code> 看看有几个 → <code>mkdir -p pdf</code> → <code>mv *.pdf pdf/</code> → <code>open pdf</code>。想撤回？<code>mv pdf/* . && rmdir pdf</code>。</p></div>
+
+<div class="pass" data-id="q2">
+<div class="qq" data-a="2"><p><code>mkdir a/b/c</code> 报错 <code>No such file or directory</code>，最可能的原因？</p><ol><li>没有权限</li><li>c 已经存在</li><li>a 或 a/b 还不存在，需要 <code>-p</code></li><li>文件夹名字不能是单个字母</li></ol></div>
+<div class="qq" data-a="1"><p><code>mv notes.txt todo.txt</code>，而 todo.txt 已经存在，会怎样？</p><ol><li>报错，什么也不做</li><li>todo.txt 被覆盖，原来的内容没了</li><li>两个文件合并</li><li>自动改名成 todo 2.txt</li></ol><p class="ex">要它先问，用 <code>mv -i</code>。</p></div>
+<div class="qq" data-in="cp -r|cp -R"><p>复制整个文件夹 trip 到 trip-backup，命令是 <code>___ trip trip-backup</code>（填前面的部分）</p></div>
+<div class="qq" data-a="3"><p><code>IMG_00?.jpg</code> 能匹配下面哪个？</p><ol><li>IMG_0001.jpg</li><li>IMG_00.jpg</li><li>IMG_0010.jpg</li><li>IMG_007.jpg</li></ol><p class="ex"><code>?</code> 恰好一个字符：IMG_00 后面只有一个字符再接 .jpg。</p></div>
+<div class="qq" data-a="0"><p>想知道 <code>rm *.log</code> 会删掉哪些文件，最安全的做法是？</p><ol><li>先执行 <code>ls *.log</code> 或 <code>echo *.log</code></li><li>直接执行，删错了去废纸篓找</li><li>加上 <code>-f</code></li><li>用 sudo 执行</li></ol></div>
+<div class="qq" data-in="mkdir -p"><p>“文件夹已经存在也不报错，缺的上层一起建”，用 mkdir 的哪个写法？（写命令和选项）</p></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>参数 <span data-say="argument">argument</span></dt><dd>命令后面跟着的东西；cp 和 mv 的最后一个参数是目的地</dd>
+<dt>递归 <span data-say="recursive">recursive</span></dt><dd>连同里面的一层层一起，<code>-r</code></dd>
+<dt>强制 <span data-say="force">force</span></dt><dd>不问、不报错，<code>-f</code></dd>
+<dt>交互 <span data-say="interactive">interactive</span></dt><dd>动手前先问你，<code>-i</code></dd>
+<dt>通配符 <span data-say="glob">glob</span></dt><dd><code>* ? [ ]</code>，由 shell 展开成文件名</dd>
+<dt>覆盖 <span data-say="overwrite">overwrite</span></dt><dd>新内容替掉同名文件的旧内容</dd>
+</dl></div>
+
+<div class="main" data-step="2"><b class="t">主线 · 第 2 步 · 给项目安个家</b>
+<p>主线项目叫 <code>carpath</code>：一辆小车在方格地图上找路（第一部做找路，第二部换更聪明的算法，第三部搬到服务器上，第四部让小车真的开起来，并且和 AI 一起改）。先给它建好文件夹：</p>
+<pre class="sh"><span class="p">%</span> mkdir -p ~/projects/carpath/carpath ~/projects/carpath/tests
+<span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> touch README.md carpath/__init__.py
+<span class="p">%</span> ls -R</pre>
+<pre class="out">README.md	carpath		tests
+
+./carpath:
+__init__.py
+
+./tests:</pre>
+<p>外层的 <code>carpath</code> 是项目文件夹，里面那个同名的 <code>carpath</code> 是 Python 的包（第二十章再讲为什么这样放）。<code>__init__.py</code> 前后各两条下划线。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>mkdir -p</code> 建 · <code>touch</code> 空文件 · <code>cp -r</code> 复制 · <code>mv</code> 搬家和改名 · <code>rm -i</code> 删前先问 · <code>echo 模式</code> 先看通配符命中了谁。</div><div><b>记住的道理</b>终端里没有废纸篓，也不会提醒你覆盖了什么。动手之前用同样的参数先 <code>ls</code> 一下；带 <code>-rf</code> 的那一行，回车前从头读一遍。</div></div>
+</div>
+</section>

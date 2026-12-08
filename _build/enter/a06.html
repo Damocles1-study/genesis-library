@@ -1,0 +1,165 @@
+<section class="chap" id="c5" data-vol="卷二 · 接 · 找">
+<div class="chead"><div class="cap" data-k="c5">找</div><div class="no">第五章 · 卷二 · 接</div><h2>查找和替换</h2><div class="sub">grep 在内容里找；正则表达式的八个记号；find 按名字找；xargs 把清单变成参数；sed 替换；for 循环批量改名；rg</div><div class="cmds"><code>grep -rn</code><code>grep -v</code><code>^ $ . * [ ]</code><code>find -name</code><code>xargs</code><code>sed 's/a/b/g'</code><code>for … do … done</code><span class="tm">约 70 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>接手一个项目，几百个文件，你想知道“哪里用到了 <code>max_turn</code> 这个变量”。访达的搜索只认文件名；编辑器能搜，但要先打开项目。在终端里，<code>grep -rn max_turn .</code>，一秒钟把每个文件的每一行列出来。AI 编程工具认识一个新项目时，做的第一件事也正是这个。</p></div>
+<div class="col">
+
+<h3>grep：在内容里找一行</h3>
+<p><code>grep 词 文件</code> 把文件里包含这个词的每一行印出来。名字来自老编辑器的一条命令 <code>g/re/p</code>：全局（global）找正则（regular expression），印出（print）。</p>
+<pre class="sh"><span class="p">%</span> grep ERROR server.log
+09:03:02 <span class="e">ERROR</span> map file not found: grid2.txt
+09:05:11 <span class="e">ERROR</span> plan failed: no path from (0,0) to (9,9)
+09:09:59 <span class="e">ERROR</span> map file not found: grid3.txt</pre>
+<table class="t">
+<tr><th>选项</th><th>意思</th><th>例子</th></tr>
+<tr><td><code>-n</code></td><td>带上行号</td><td><code>grep -n def plan.py</code></td></tr>
+<tr><td><code>-i</code></td><td>不分大小写</td><td><code>grep -i error</code> 也找到 Error、ERROR</td></tr>
+<tr><td><code>-v</code></td><td>反过来：印<b>不</b>包含的行</td><td><code>grep -v INFO</code> 去掉所有 INFO</td></tr>
+<tr><td><code>-c</code></td><td>只数有几行</td><td><code>grep -c ERROR server.log</code> → 3</td></tr>
+<tr><td><code>-r</code></td><td>钻进文件夹，把下面所有文件都找一遍</td><td><code>grep -rn TODO .</code></td></tr>
+<tr><td><code>-l</code></td><td>只列出包含它的文件名</td><td><code>grep -rl import .</code></td></tr>
+<tr><td><code>-o</code></td><td>只印出匹配上的那一小段</td><td><code>grep -o 'grid[0-9].txt'</code></td></tr>
+<tr><td><code>-w</code></td><td>整词匹配：找 <code>plan</code> 不会命中 <code>planner</code></td><td><code>grep -w plan</code></td></tr>
+</table>
+<p>选项可以合在一起写：<code>-rn</code> 就是 <code>-r -n</code>。grep 找到东西退出码是 0，找不到是 1，所以它也常用来做判断：<code>grep -q TODO notes.md && echo 还有没做完的</code>（<code>-q</code> 安静，只交退出码）。</p>
+
+<h3>正则表达式：描述“长什么样”的小语言</h3>
+<p>搜一个固定的词很简单。可要是想找“所有时间在 09:05 到 09:09 之间的行”“所有 grid 后面跟一个数字的文件名”呢？这就要用<b>正则表达式</b>（regular expression，简称 regex）：一种描述文字形状的小语言。只要记住八个记号，就够应付大多数情况：</p>
+<table class="t">
+<tr><th>记号</th><th>意思</th><th>例子</th></tr>
+<tr><td><code>.</code></td><td>任意一个字符</td><td><code>gr.d</code> 匹配 grid、grad</td></tr>
+<tr><td><code>*</code></td><td>前一个东西重复 0 次或多次</td><td><code>ab*c</code> 匹配 ac、abc、abbbc</td></tr>
+<tr><td><code>+</code></td><td>重复 1 次或多次（要 <code>grep -E</code>）</td><td><code>[0-9]+</code> 一串数字</td></tr>
+<tr><td><code>?</code></td><td>有或没有（要 <code>grep -E</code>）</td><td><code>colou?r</code></td></tr>
+<tr><td><code>[ ]</code></td><td>括号里的某一个字符；<code>[0-9]</code> 一个数字，<code>[^ ]</code> 不是空格的字符</td><td><code>grid[0-9]</code></td></tr>
+<tr><td><code>^</code></td><td>行首</td><td><code>^#</code> 以 # 开头的行（注释）</td></tr>
+<tr><td><code>$</code></td><td>行尾</td><td><code>\.txt$</code> 以 .txt 结尾</td></tr>
+<tr><td><code>\</code></td><td>把后面的特殊记号变回普通字符</td><td><code>\.</code> 真的句点</td></tr>
+</table>
+<div class="warn"><b class="t">通配符和正则长得像，意思不一样</b><p>第二章的通配符 <code>*</code> 是“任意一串字符”，由 shell 用来匹配<b>文件名</b>；正则里的 <code>*</code> 是“前一个东西重复几次”，由 grep 用来匹配<b>内容</b>。正则里的“任意一串”要写成 <code>.*</code>。所以给 grep 的正则<b>要用单引号包起来</b>：<code>grep 'grid.*txt' server.log</code>，免得 shell 先把它当通配符展开了。</p></div>
+</div>
+
+<div class="fig" id="regexFig">
+<h4><span class="k">装置 5.1</span>正则试验台</h4>
+<p class="lead">上面写正则，下面是服务器日志，匹配上的部分标红，匹配的行打勾。点下面的按钮试几个，再自己改。</p>
+<input type="text" class="rin mono" style="width:100%;font-size:16px" value="ERROR" aria-label="正则表达式">
+<label style="font-size:13px;margin-left:2px"><input type="checkbox" class="rci"> 不分大小写（-i）</label>　<label style="font-size:13px"><input type="checkbox" class="rv"> 反过来（-v）</label>
+<div class="btns rex" style="margin-top:6px"></div>
+<div class="rout stream" style="max-height:none;white-space:pre-wrap;margin-top:10px"></div>
+<p class="rsay note"></p>
+</div>
+
+<div class="col">
+<h3>find：按名字、类型、时间找文件</h3>
+<p>grep 找内容，<code>find</code> 找文件本身。写法是“从哪儿找 + 条件”：</p>
+<pre class="sh"><span class="p">%</span> find ~/Downloads -name "*.pdf"            <span class="c"># 名字是 *.pdf 的（引号别忘）</span>
+<span class="p">%</span> find . -iname "readme*"                   <span class="c"># -iname 不分大小写</span>
+<span class="p">%</span> find ~/projects -type d -name tests       <span class="c"># 只要文件夹（d），名字叫 tests</span>
+<span class="p">%</span> find ~/Downloads -type f -mtime -7        <span class="c"># 7 天内改过的文件</span>
+<span class="p">%</span> find ~ -size +500M 2> /dev/null           <span class="c"># 家里大于 500 MB 的东西（报错扔掉）</span></pre>
+<p>这里 <code>-name</code> 后面用的是通配符（不是正则），所以要加引号，让 find 自己去匹配，而不是被 shell 抢先展开。</p>
+<p>find 还能对找到的每个东西执行命令：<code>-delete</code> 删掉、<code>-exec 命令 {} \;</code> 对每个执行一次。这两个都很有力，也很危险：<b>先不加，看一遍清单，确认无误再加上</b>。</p>
+
+<h3>xargs：把清单变成参数</h3>
+<p>管道传的是一行行文字，可很多命令（<code>rm</code>、<code>mv</code>、<code>wc</code>）要的是参数，不读标准输入。<code>xargs</code> 是中间的翻译：把读到的每一行，接到后面那个命令的参数里。</p>
+<pre class="sh"><span class="p">%</span> find . -name "*.py" | xargs wc -l          <span class="c"># 每个 Python 文件多少行，最后有总数</span>
+<span class="p">%</span> grep -rl "old_name" . | xargs sed -i '' 's/old_name/new_name/g'   <span class="c"># 批量替换，先别急，见下文</span></pre>
+<p>文件名里有空格时，xargs 会把它拆开。稳妥的写法是 <code>find ... -print0 | xargs -0 ...</code>（用一个看不见的空字符分隔）。</p>
+
+<h3>sed：流水线上的替换工</h3>
+<p><code>sed</code> 读进一行，按你的规则改一改，写出去。最常用的规则只有一种：</p>
+<pre class="sh"><span class="p">%</span> sed 's/apple/苹果/' sales.csv       <span class="c"># 每行第一个 apple 换成 苹果，结果印出来，原文件不动</span>
+<span class="p">%</span> sed 's/apple/苹果/g' sales.csv      <span class="c"># g：一行里所有的都换</span>
+<span class="p">%</span> sed -n '3,5p' server.log           <span class="c"># 只印第 3 到 5 行</span>
+<span class="p">%</span> sed '/INFO/d' server.log           <span class="c"># 删掉含 INFO 的行（印出来的结果里删）</span></pre>
+<p><code>s/旧/新/g</code> 读作 substitute，三个斜杠把它隔成三段。默认 sed 只印结果、不改原文件，很安全。加 <code>-i</code> 才是原地修改：</p>
+<div class="warn"><b class="t">Mac 的 sed -i 和 Linux 不一样</b><p>Mac 自带的是 BSD 版 sed，<code>-i</code> 后面<b>必须</b>跟一个备份文件的后缀，不要备份就给一个空字符串：<code>sed -i '' 's/a/b/g' 文件</code>。Linux 的 GNU sed 写 <code>sed -i 's/a/b/g' 文件</code> 就行。网上抄来的 <code>sed -i 's/a/b/g' 文件</code> 在 Mac 上会报 <code>invalid command code</code> 或 <code>undefined label</code> 这类莫名其妙的错（它把 <code>'s/a/b/g'</code> 当成了备份后缀，把文件名当成了规则），就是这个原因。更稳妥：<code>sed -i.bak ...</code> 两边都认，还顺手留了个 <code>.bak</code> 备份。</p></div>
+
+<h3>for 循环：一次改一百个名字</h3>
+<p>sed 改内容，改名字要靠循环。shell 本身就是一门小小的编程语言，最常用的就是 for：</p>
+<pre class="sh"><span class="p">%</span> for f in IMG_*.jpg; do echo "$f"; done                  <span class="c"># 先只 echo，看清单</span>
+<span class="p">%</span> for f in IMG_*.jpg; do echo mv "$f" "trip-${f#IMG_}"; done   <span class="c"># 再 echo 出要执行的命令</span>
+<span class="p">%</span> for f in IMG_*.jpg; do mv "$f" "trip-${f#IMG_}"; done        <span class="c"># 确认无误，去掉 echo</span></pre>
+<p>读法：对每一个匹配 <code>IMG_*.jpg</code> 的文件，把它的名字放进变量 <code>f</code>，执行 <code>do</code> 和 <code>done</code> 之间的命令。<code>"$f"</code> 是取变量的值（双引号让带空格的名字不被拆开）。<code>${f#IMG_}</code> 是“f 的值去掉开头的 IMG_”，<code>${f%.jpg}</code> 是“去掉结尾的 .jpg”。</p>
+<p>第一行和第二行是<b>彩排</b>：在 <code>mv</code> 前面放一个 <code>echo</code>，循环只会把要执行的命令印出来，不真的执行。批量操作前先彩排，是比任何工具都可靠的保险。</p>
+</div>
+
+<div class="fig" id="renFig">
+<h4><span class="k">装置 5.2</span>批量改名彩排</h4>
+<p class="lead">选一种改名规则，看左边的旧名字会变成什么，以及要执行的那一行 for 循环。有冲突（两个文件改成同一个名字）会标红：真执行的话，后一个会把前一个覆盖掉。</p>
+<div class="btns rnb"></div>
+<div class="rnout" style="margin-top:10px"></div>
+</div>
+
+<div class="fig" id="t5Fig">
+<h4><span class="k">装置 5.3</span>练习：在一台模拟 Mac 上找东西</h4>
+<p class="lead">终端站在家目录。这台 Mac 上有“下载”里的日志和表格，还有“图片/trip”里十二张照片。</p>
+<div class="tbox"></div>
+</div>
+
+<div class="col">
+<h3>更快的新工具：rg 和 fd</h3>
+<p><code>grep</code> 和 <code>find</code> 有五十年历史，到处都有，必须会。日常在自己的 Mac 上，很多人会再装两个更快、更好用的替代品（第六章讲怎样用 Homebrew 装）：</p>
+<ul class="plain">
+<li><code>rg</code>（ripgrep）：<code>rg max_turn</code> 等于 <code>grep -rn max_turn .</code>，自动跳过 <code>.git</code> 和 <code>.gitignore</code> 里列出的文件，快很多。不少 AI 编程工具内部搜代码用的就是它。</li>
+<li><code>fd</code>：<code>fd '\.py$'</code> 等于 <code>find . -name "*.py"</code>，默认用正则，同样跳过被忽略的文件。</li>
+</ul>
+
+<div class="vs"><div><h5>点鼠标</h5>访达搜索框输入 IMG，选中十二张照片，右键“给 12 个项目重新命名”，选“替换文本”。macOS 自带的这个功能其实不错，但只能做简单的替换，也不能存下来下次再用。</div><div><h5>敲命令</h5>一行 for 循环，先 echo 彩排，再执行。规则可以任意复杂（加日期、补零、按文件内容改名），而且整行可以存进脚本。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<pre class="sh"><span class="p">%</span> grep -c '' /usr/share/dict/words              <span class="c"># 数行数的另一种写法</span>
+<span class="p">%</span> grep '^zy' /usr/share/dict/words              <span class="c"># zy 开头的英文单词</span>
+<span class="p">%</span> grep -E '^.{20,}$' /usr/share/dict/words      <span class="c"># 20 个字母以上的单词</span>
+<span class="p">%</span> find ~/Downloads -type f -mtime -3            <span class="c"># 三天内下载的文件</span>
+<span class="p">%</span> find ~ -maxdepth 2 -name "*.pdf" 2> /dev/null | head</pre>
+<p><code>.{20,}</code> 是“任意字符至少 20 个”，花括号也要 <code>-E</code>（扩展正则）。</p></div>
+
+<details class="deep"><summary>正则表达式从哪儿来，为什么各家写法略有不同</summary>
+<p>正则表达式最早是数学家斯蒂芬·克莱尼在 1950 年代描述“正则集合”的记号。1968 年，肯·汤普森把它做进了文本编辑器，后来又有了 grep（1973 年左右）。各种工具各自扩展，于是有了“基本正则”（grep 默认，<code>+ ? | ( )</code> 前要加反斜杠）、“扩展正则”（<code>grep -E</code>，不用加）、以及 Perl 风格的正则（Python、JavaScript 用的，多了 <code>\d</code> 数字、<code>\w</code> 字母数字、<code>\s</code> 空白这类简写）。日常记住：命令行里 <code>grep -E</code>，写代码时看那门语言的文档。</p>
+<p>正则是出了名的“写的时候自己懂，过三天谁也看不懂”。复杂的正则让 AI 写很合适，但一定要放进像装置 5.1 这样的试验台，用几行真数据检验。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“<code>find / -name x</code> 卡住了。”</p><p>没卡，它在一个一个翻整个硬盘，几十万个文件夹要花不少时间，还会印一堆 Permission denied。缩小范围（从 <code>~</code> 或项目文件夹找），或者 Mac 上用 <code>mdfind 名字</code>，它查的是聚焦搜索建好的索引，一瞬间。</p><p class="q">“sed 会把文件改坏。”</p><p>不加 <code>-i</code> 的 sed 只印结果，原文件一个字节都不动。先不加 <code>-i</code> 看结果，满意了再加，和 for 循环的彩排是同一个道理。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>AI 编程工具进入一个新项目时，会先用 grep 或 rg 搜关键词、用 find 或 glob 列文件，搞清楚东西在哪儿，再动手改。很多工具把它们做成了专门的“搜索工具”，你在它的执行记录里会看到 <code>Grep</code>、<code>Glob</code> 字样。</p><p>你给 AI 下任务时，如果能顺手说出关键的文件名或函数名（“改 <code>plan.py</code> 里的 <code>astar</code>”），它就少搜几轮，又快又省。</p><p>AI 很擅长写正则和 sed 命令，也很擅长写错。批量替换之前，让它先不加 <code>-i</code> 跑一遍给你看，或者先 <code>git commit</code>（第九章），改坏了一条命令撤回。</p></div>
+
+<div class="gate" data-id="g5">
+<div class="gq" data-a="yes"><p class="why">AI 说：“我先找一找项目里哪些地方调用了 astar。”</p><pre>rg -n "astar\(" --type py</pre><p class="ex">批准。只读搜索，而且限定在 Python 文件里。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“我把整个项目里的 old_name 都改成 new_name。”</p><pre>grep -rl old_name . | xargs sed -i '' 's/old_name/new_name/g'</pre><p class="ex">先问清楚：<code>.</code> 是整个项目，包括 <code>.git</code> 文件夹（git 的内部数据，改了会坏）、第三方库、数据文件。让它先只列出会改的文件（<code>grep -rl old_name . --exclude-dir=.git</code>），确认范围；改之前先 <code>git commit</code>，改完看 <code>git diff</code>（第十章）。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“清理一下临时文件。”</p><pre>find ~ -name "*.tmp" -delete</pre><p class="ex">拒绝。范围是整个家目录，<code>-delete</code> 直接删、不进废纸篓、不问。真要清理，范围限定在项目里，先去掉 <code>-delete</code> 看一遍清单。</p></div>
+</div>
+
+<div class="task" data-id="t5"><b class="t">给真照片彩排一次改名</b><p>找一个有几张照片的文件夹（或者先建一个练习场：<code>mkdir -p ~/playground && cd ~/playground && touch IMG_{0001..0012}.jpg</code>，花括号会展开成十二个名字）。写一行 for 循环，前面加 echo 彩排，把它们改成 <code>trip-0001.jpg</code> 这样；确认无误再去掉 echo 执行，<code>ls</code> 检查。</p></div>
+
+<div class="pass" data-id="q5">
+<div class="qq" data-a="2"><p>想在当前文件夹下所有文件里找 TODO，并显示行号，用？</p><ol><li><code>find . -name TODO</code></li><li><code>grep TODO</code></li><li><code>grep -rn TODO .</code></li><li><code>ls | grep TODO</code></li></ol></div>
+<div class="qq" data-a="0"><p>正则 <code>^#</code> 匹配什么？</p><ol><li>以 # 开头的行</li><li>以 # 结尾的行</li><li>包含 # 的行</li><li>不包含 # 的行</li></ol></div>
+<div class="qq" data-a="3"><p>正则里“任意一串字符”怎么写？</p><ol><li><code>*</code></li><li><code>?</code></li><li><code>[*]</code></li><li><code>.*</code></li></ol></div>
+<div class="qq" data-in="grep -v info|grep -v INFO"><p>去掉日志里所有包含 INFO 的行，只看剩下的，用 grep 的哪个写法？（写 grep、选项和要排除的词）</p></div>
+<div class="qq" data-a="1"><p>在 Mac 上原地把文件里的 a 全换成 b，正确的是？</p><ol><li><code>sed -i 's/a/b/g' f</code></li><li><code>sed -i '' 's/a/b/g' f</code></li><li><code>sed 's/a/b/' f</code></li><li><code>sed -g 's/a/b' f</code></li></ol><p class="ex">Mac 的 BSD sed，<code>-i</code> 后面要给备份后缀，不要备份就给空字符串 <code>''</code>。</p></div>
+<div class="qq" data-a="2"><p>批量改名之前，在 for 循环里先把 <code>mv</code> 换成 <code>echo mv</code>，是为了？</p><ol><li>让它跑得更快</li><li>让 mv 不覆盖文件</li><li>只印出将要执行的命令，确认无误再真执行</li><li>把结果存进历史</li></ol></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>正则表达式 <span data-say="regular expression">regex</span></dt><dd>描述文字形状的小语言</dd>
+<dt>匹配 <span data-say="match">match</span></dt><dd>一段文字符合某个模式</dd>
+<dt>递归搜索 <span data-say="recursive search">recursive</span></dt><dd><code>grep -r</code>，钻进每一层文件夹</dd>
+<dt>替换 <span data-say="substitute">substitute</span></dt><dd>sed 的 <code>s/旧/新/</code></dd>
+<dt>循环 <span data-say="loop">loop</span></dt><dd><code>for … do … done</code>，对一串东西每个做一遍</dd>
+<dt>彩排 <span data-say="dry run">dry run</span></dt><dd>只印出将要做什么，不真的做</dd>
+</dl></div>
+
+<div class="main" data-step="5"><b class="t">主线 · 第 5 步 · 认识一个项目</b>
+<p>假装 <code>carpath</code> 是别人写的，你刚接手。不打开任何编辑器，只用本章的命令把它摸清楚：</p>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> find . -name "*.py"                       <span class="c"># 有哪些代码文件</span>
+<span class="p">%</span> find . -name "*.py" | xargs wc -l         <span class="c"># 各多少行</span>
+<span class="p">%</span> grep -n "^def \|^class " carpath/*.py     <span class="c"># 每个文件定义了哪些函数和类</span>
+<span class="p">%</span> grep -rn "bfs" .                         <span class="c"># bfs 在哪儿定义、在哪儿被用</span>
+<span class="p">%</span> sed 's/#/█/g' grid.txt                   <span class="c"># 把墙画得醒目一点看看（不改原文件）</span></pre>
+<p>你会看到：<code>gridmap.py</code> 负责读地图，<code>plan.py</code> 里有一个 <code>bfs</code>，<code>__main__.py</code> 把它们接到命令行上。第二部我们会在 <code>plan.py</code> 里加第二个找路算法。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>grep -rn 词 .</code> 找内容 · <code>grep -v</code> 反选 · <code>find . -name "*.py"</code> 找文件 · <code>| xargs 命令</code> 清单变参数 · <code>sed 's/旧/新/g'</code> 替换 · <code>for f in *; do echo …; done</code> 先彩排。</div><div><b>记住的道理</b>正则描述内容的形状，通配符描述文件名的形状，别混。所有批量操作都先彩排：先不加 <code>-i</code>、先不加 <code>-delete</code>、先 echo，看清单再动手。</div></div>
+</div>
+</section>

@@ -1,0 +1,245 @@
+<section class="chap" id="c13" data-vol="卷三 · 记 · 仓">
+<div class="chead"><div class="cap" data-k="c13">仓</div><div class="no">第十三章 · 卷三 · 记</div><h2>放到网上：GitHub</h2><div class="sub">远程仓库和 origin；用 gh 登录、建仓库、推上去；clone、fetch、pull、push；推不上去时怎么办；钥匙绝不上传</div><div class="cmds"><code>git remote</code><code>git push</code><code>git pull</code><code>git fetch</code><code>git clone</code><code>gh auth login</code><code>gh repo create</code><span class="tm">约 70 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>项目只在这台 Mac 上，硬盘坏了就全没了。你想让它在别处也有一份；想在另一台电脑上接着写；想给别人看，或者几个人一起改。git 本身就能做到：把仓库复制一份放到<b>另一台机器</b>上，两边互相同步。最常用的“另一台机器”是 GitHub。</p></div>
+<div class="col">
+
+<h3>远程仓库：另一台机器上的同一个仓库</h3>
+<p>到现在为止，仓库就是你项目文件夹里那个 <code>.git</code>。<b>远程仓库</b>（remote）是放在别的机器上的另一份，里面是同样的提交，号码也一样。两份之间用三个动作同步：</p>
+<table class="t">
+<tr><th>命令</th><th>方向</th><th>做什么</th></tr>
+<tr><td><code>git push</code></td><td>本机 → 远程</td><td>把你新做的提交送上去</td></tr>
+<tr><td><code>git fetch</code></td><td>远程 → 本机</td><td>把远程的新提交取回来，<b>先不动</b>你的分支和文件</td></tr>
+<tr><td><code>git pull</code></td><td>远程 → 本机</td><td>fetch，再把取回来的合进当前分支（= fetch + merge）</td></tr>
+<tr><td><code>git clone 地址</code></td><td>远程 → 本机</td><td>第一次：把整个仓库连同全部历史复制下来</td></tr>
+</table>
+<p>远程仓库也要有个名字。习惯上第一个（通常也是唯一一个）叫 <code>origin</code>（来源）。它没有任何特殊之处，只是个约定。</p>
+<figure class="pic">
+<svg viewBox="0 0 640 200" role="img" aria-label="本机仓库和 GitHub 上的远程仓库，push、fetch、pull 的方向">
+<rect x="20" y="30" width="250" height="140" rx="12" fill="var(--card)" stroke="var(--main)" stroke-width="2"/>
+<text x="145" y="56" text-anchor="middle" font-size="14" fill="var(--ink)" font-weight="700">你的 Mac</text>
+<text x="40" y="88" font-size="12.5" fill="var(--ink-2)" font-family="JetBrains Mono,monospace">main</text><text x="110" y="88" font-size="12" fill="var(--ink-3)">你的分支</text>
+<text x="40" y="116" font-size="12.5" fill="var(--ink-2)" font-family="JetBrains Mono,monospace">origin/main</text><text x="140" y="116" font-size="12" fill="var(--ink-3)">上次看到的远程</text>
+<text x="40" y="148" font-size="12" fill="var(--ink-3)">工作区、暂存区</text>
+<rect x="370" y="30" width="250" height="140" rx="12" fill="var(--card)" stroke="var(--ter)" stroke-width="2"/>
+<text x="495" y="56" text-anchor="middle" font-size="14" fill="var(--ink)" font-weight="700">GitHub（origin）</text>
+<text x="390" y="88" font-size="12.5" fill="var(--ink-2)" font-family="JetBrains Mono,monospace">main</text><text x="440" y="88" font-size="12" fill="var(--ink-3)">远程的分支</text>
+<text x="390" y="118" font-size="12" fill="var(--ink-3)">只有提交，没有工作区</text>
+<defs><marker id="ar13" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--ink-2)"/></marker></defs>
+<line x1="275" y1="76" x2="362" y2="76" stroke="var(--ink-2)" stroke-width="2" marker-end="url(#ar13)"/><text x="318" y="68" text-anchor="middle" font-size="12.5" fill="var(--ink)" font-family="JetBrains Mono,monospace">push</text>
+<line x1="365" y1="112" x2="278" y2="112" stroke="var(--ink-2)" stroke-width="2" marker-end="url(#ar13)"/><text x="318" y="104" text-anchor="middle" font-size="12.5" fill="var(--ink)" font-family="JetBrains Mono,monospace">fetch</text>
+<text x="318" y="140" text-anchor="middle" font-size="11.5" fill="var(--ink-3)">pull = fetch + merge</text>
+</svg>
+<figcaption>图 13.1　push 往上送，fetch 往下取；<code>origin/main</code> 是“上一次看到的远程 main 在哪”</figcaption>
+</figure>
+<p>注意本机那边有一个 <code>origin/main</code>：它叫<b>远程跟踪分支</b>，是你本机记的“上一次跟 GitHub 同步时，那边的 main 在哪儿”。它只在 fetch、pull、push 的时候更新。所以 <code>git status</code> 说的 <code>Your branch is up to date with 'origin/main'</code> 意思是“和<b>上次看到的</b>远程一样”，不代表此刻 GitHub 上没有新东西。</p>
+
+<h3>GitHub 是什么，不是什么</h3>
+<p>git 是工具，装在你电脑上，不联网也能用。GitHub 是一家公司（2018 年被微软收购）提供的网站，帮你存放远程仓库，外加一堆协作功能：网页上看代码、问题（issue）、拉取请求（PR，下一章）、自动测试（CI，下一章）。同类的还有 GitLab、Bitbucket、Gitee，以及自己在服务器上搭的。本书用 GitHub，换成别家命令几乎一样。</p>
+<p>注册账号要你自己去 <code>github.com</code> 完成（邮箱、密码、验证码）。仓库可以选<b>私有</b>（private，只有你和你邀请的人能看）或<b>公开</b>（public，全世界都能看）。私有仓库是免费的。<b>拿不准就先选私有</b>，以后随时可以改成公开，反过来就晚了：公开过的东西可能已经被别人复制走了。</p>
+
+<h3>登录：不能用密码了</h3>
+<p>以前 <code>git push</code> 时输入 GitHub 的用户名和密码就行。2021 年 8 月起，GitHub 不再接受用账号密码推送代码，必须用<b>令牌</b>（token，一串很长的随机字符，相当于一把专门给程序用的钥匙）或者 <b>SSH 钥匙</b>（下面讲）。手动生成令牌、复制粘贴很麻烦，最省事的办法是装 GitHub 官方的命令行工具 <code>gh</code>，让它替你登录、替你保管令牌：</p>
+<pre class="sh"><span class="p">%</span> brew install gh
+<span class="p">%</span> gh auth login
+? Where do you use GitHub? GitHub.com
+? What is your preferred protocol for Git operations on this host? HTTPS
+? Authenticate Git with your GitHub credentials? Yes
+? How would you like to authenticate GitHub CLI? Login with a web browser
+
+! First copy your one-time code: XXXX-XXXX
+Press Enter to open https://github.com/login/device in your browser...</pre>
+<p>用方向键选、回车确认，四个问题都选第一项就行。最后它给你一个一次性的八位码，按回车会打开浏览器，在 GitHub 的页面上（确认网址是 <code>github.com</code>）登录、粘贴这个码、点授权。回到终端会看到 <code>✓ Logged in as 你的用户名</code>。令牌存在 Mac 的“钥匙串”里，不是明文放在某个文件里。以后 <code>git push</code> 不会再问你密码。</p>
+<p><code>gh auth status</code> 随时查看登录了哪个账号。<code>gh</code> 的版本更新很快，问题的措辞可能和这里略有不同，意思一样（截至 2026 年 12 月，本书核对的是 gh 2.96）。</p>
+
+<h3>把项目放上去</h3>
+<p>在项目文件夹里，一条命令：在 GitHub 上建一个私有仓库、把它设成 origin、把提交推上去。</p>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> gh repo create carpath --private --source=. --push
+✓ Created repository 你的用户名/carpath on GitHub
+  https://github.com/你的用户名/carpath
+✓ Added remote https://github.com/你的用户名/carpath.git
+✓ Pushed commits to https://github.com/你的用户名/carpath.git
+<span class="p">%</span> git remote -v
+origin	https://github.com/你的用户名/carpath.git (fetch)
+origin	https://github.com/你的用户名/carpath.git (push)
+<span class="p">%</span> gh repo view --web                <span class="c"># 在浏览器里打开它</span></pre>
+<p>不用 gh 的话，就先在 GitHub 网页上点 New repository 建一个空仓库（<b>别勾</b>“Add a README”，否则两边各有一个第一次提交，推不上去），然后：</p>
+<pre class="sh"><span class="p">%</span> git remote add origin https://github.com/你的用户名/carpath.git
+<span class="p">%</span> git push -u origin main
+To https://github.com/你的用户名/carpath.git
+ * [new branch]      main -&gt; main
+branch 'main' set up to track 'origin/main'.</pre>
+<p><code>-u</code>（<code>--set-upstream</code>）的意思是“记住本机的 main 对应 origin 的 main”。只要第一次加，以后直接 <code>git push</code>、<code>git pull</code> 就知道往哪儿推、从哪儿拉。</p>
+<div class="warn"><b class="t">推之前，再看一眼 .gitignore</b><p>推上去的东西，就算之后删掉，也还躺在历史里。第一次推之前 <code>git ls-files</code> 列一下 git 管着的所有文件，确认里面没有 <code>.env</code>、密钥、数据库文件、几百兆的大文件。</p></div>
+
+<h3>在另一台电脑上：clone</h3>
+<pre class="sh"><span class="p">%</span> cd ~/projects
+<span class="p">%</span> git clone https://github.com/你的用户名/carpath.git
+Cloning into 'carpath'...</pre>
+<p>clone 一次就有了全部历史，origin 自动设好，main 也自动跟踪 origin/main。私有仓库需要那台电脑也登录过（<code>gh auth login</code>），或者用 <code>gh repo clone carpath</code>。</p>
+
+<h3>每天的节奏：先 pull，再干活，再 push</h3>
+<pre class="sh"><span class="p">%</span> git pull                 <span class="c"># 开工前：把别处的新提交拿过来</span>
+<span class="p">%</span> ……改、git add、git commit……
+<span class="p">%</span> git push                 <span class="c"># 收工前：送上去</span></pre>
+
+<h3>推不上去：rejected</h3>
+<p>你在 Mac 上提交了一次，正要推，另一台电脑（或者同事）已经先推了一个新提交上去。这时：</p>
+<pre class="sh"><span class="p">%</span> git push
+To https://github.com/你的用户名/carpath.git
+ ! [rejected]        main -&gt; main (fetch first)
+error: failed to push some refs to 'https://github.com/你的用户名/carpath.git'
+hint: Updates were rejected because the remote contains work that you do
+hint: not have locally. This is usually caused by another repository pushing
+hint: to the same ref. You may want to first integrate the remote changes
+hint: (e.g., 'git pull ...') before pushing again.
+hint: See the 'Note about fast-forwards' in 'git push --help' for details.</pre>
+<p>别慌，什么都没坏。git 拒绝是因为：如果让你推，远程的 main 就会被挪到你的提交上，同事那次提交就从 main 上“掉”下去了。所以它要你先把远程的新东西合进来。这和上一章“两条线分叉了”是同一件事，只不过另一条线在 GitHub 上。</p>
+<p>照它说的 <code>git pull</code>。第一次这样做，git 2.27 以后的版本会先问你一个问题：</p>
+<pre class="sh"><span class="p">%</span> git pull
+hint: You have divergent branches and need to specify how to reconcile them.
+hint: You can do so by running one of the following commands sometime before
+hint: your next pull:
+hint:
+hint:   git config pull.rebase false  # merge
+hint:   git config pull.rebase true   # rebase
+hint:   git config pull.ff only       # fast-forward only
+……
+fatal: Need to specify how to reconcile divergent branches.</pre>
+<p>它在问：两边分叉了，你想用 merge 还是 rebase 合起来？初学者选 merge，设一次以后就不再问：</p>
+<pre class="sh"><span class="p">%</span> git config --global pull.rebase false
+<span class="p">%</span> git pull
+Merge made by the 'ort' strategy.
+ README.md | 1 +
+ 1 file changed, 1 insertion(+)
+<span class="p">%</span> git push</pre>
+<p>真终端里 <code>git pull</code> 合并时可能会打开编辑器让你确认合并说明，直接保存退出（第八章）。如果两边改了同一处，就是上一章的冲突，解决方法一样。</p>
+
+<h3>fetch：先看看，再决定</h3>
+<p><code>git pull</code> 一步到位，但你没机会先看看别人改了什么。谨慎一点的做法是分两步：</p>
+<pre class="sh"><span class="p">%</span> git fetch
+<span class="p">%</span> git log --oneline main..origin/main     <span class="c"># 远程有、我没有的提交</span>
+<span class="p">%</span> git diff main origin/main               <span class="c"># 具体改了什么</span>
+<span class="p">%</span> git merge origin/main                   <span class="c"># 看完了，再合</span></pre>
+
+<h3>已经推出去的提交，别改写</h3>
+<p>第十一章的 <code>commit --amend</code>、<code>reset</code>，上一章的 <code>rebase</code>，都会让提交变成新号码。只在自己电脑上没关系；一旦推出去，别人手里的还是旧号码，你再推改写过的历史，git 会拒绝（同样是 rejected）。这时网上会有人教你加 <code>--force</code> 强推：</p>
+<div class="real"><b class="t">强推会把别人的提交冲掉</b><p><code>git push --force</code> 的意思是“不管远程有什么，用我的覆盖”。如果这期间别人推过东西，他的提交就从远程消失了。规矩：<b>共享的分支（main）永远不强推</b>；确实需要改写自己的分支时，用 <code>git push --force-with-lease</code>，它会先检查远程是不是还是你上次看到的样子，不是就拒绝。很多团队在 GitHub 上把 main 设成“受保护的分支”，直接禁止强推。</p></div>
+</div>
+
+<div class="fig" id="remoteFig">
+<h4><span class="k">装置 13.1</span>推上去，被拒，拉下来，再推</h4>
+<p class="lead">主线项目已经走到第 12 步。装上 gh、登录、建一个私有仓库推上去；右下角是“GitHub 网页”。然后点“队友推了一次”，自己也提交一次再推，看 git 怎样拒绝你，再把它解决掉。（模拟器不联网：登录和 GitHub 都是假的。）</p>
+<div class="btns mate"><button class="btn" data-m="1">队友推了一次</button></div>
+<div class="tbox"></div>
+</div>
+
+<div class="col">
+<h3>SSH 钥匙：另一种登录方式</h3>
+<p>除了 gh 替你管令牌（HTTPS），还可以用 <b>SSH 钥匙</b>登录 GitHub。它是一对文件：<b>私钥</b>（<code>id_ed25519</code>）留在你的电脑上，像家门钥匙；<b>公钥</b>（<code>id_ed25519.pub</code>）交给 GitHub，像锁。GitHub 用锁验证你手里的钥匙对不对，钥匙本身从不离开你的电脑。</p>
+<pre class="sh"><span class="p">%</span> ssh-keygen -t ed25519 -C "你的邮箱"
+Generating public/private ed25519 key pair.
+Enter file in which to save the key (/Users/you/.ssh/id_ed25519):     <span class="c"># 直接回车</span>
+Enter passphrase (empty for no passphrase):                           <span class="c"># 给钥匙再加一道密码，建议设</span>
+Enter same passphrase again:
+Your identification has been saved in /Users/you/.ssh/id_ed25519
+Your public key has been saved in /Users/you/.ssh/id_ed25519.pub
+<span class="p">%</span> gh ssh-key add ~/.ssh/id_ed25519.pub --title "我的 MacBook"
+<span class="p">%</span> ssh -T git@github.com
+Hi 你的用户名! You've successfully authenticated, but GitHub does not provide shell access.</pre>
+<p>第一次 <code>ssh -T</code> 会问你认不认识 github.com 这台机器，并给出一串“指纹”。把它和 GitHub 帮助文档里公布的指纹对一下，一样再输入 <code>yes</code>。钥匙、锁、指纹的道理，第十六章 ssh 一章会细讲，那时我们还要用同样的钥匙登录 Linux 服务器。</p>
+<p>用 SSH 的仓库地址长这样：<code>git@github.com:你的用户名/carpath.git</code>。已有的仓库可以换过去：<code>git remote set-url origin git@github.com:你的用户名/carpath.git</code>。两种方式选一种就行；已经用 gh 登录了 HTTPS，就不必再弄 SSH。</p>
+
+<div class="warn"><b class="t">私钥绝不离开你的电脑</b><p>不上传 GitHub（哪怕是私有仓库），不发给别人，不贴进聊天框，不贴给 AI。<code>.pub</code> 结尾的公钥随便给；不带 <code>.pub</code> 的那个是私钥。云服务器给你下载的 <code>.pem</code> 文件也是私钥，同样对待。私钥文件的权限应该是只有你能读（<code>-rw-------</code>，第七章的 <code>chmod 600</code>）。万一泄露了：在 GitHub 的设置里删掉对应的公钥，重新生成一对。</p></div>
+</div>
+
+<div class="fig" id="keyFig">
+<h4><span class="k">装置 13.2</span>哪些可以推上去</h4>
+<p class="lead">十个文件。每个点“可以”或“绝不”，看理由。</p>
+<div class="kgrid"></div>
+<p class="ksay" style="min-height:1.6em"></p>
+</div>
+
+<div class="col">
+<h3>不小心把密钥推上去了怎么办</h3>
+<ol class="steps">
+<li><b>第一步永远是作废那把钥匙</b>：去发钥匙的地方（OpenAI、云服务商、GitHub 设置……）把它吊销，换一把新的。这一步最重要，也最急：公开仓库里的密钥可能几分钟内就被自动扫描的程序找到。</li>
+<li>再从代码里删掉它，改成从环境变量或者 <code>.env</code> 读取（第六章），把 <code>.env</code> 写进 <code>.gitignore</code>。</li>
+<li>只做第二步不够：新提交删掉了，旧提交里还在，任何人都能翻历史看到。要彻底从历史里抹掉得用 <code>git filter-repo</code> 之类的工具改写历史，还要强推，比较麻烦，所以第一步才最要紧。</li>
+</ol>
+<p>GitHub 有“推送保护”（push protection），会在你推送时拦下一部分常见格式的密钥（截至 2026 年，对公开仓库默认开启，以 GitHub 文档为准）。它是一张安全网，不能指望它一定拦得住。</p>
+</div>
+
+<div class="col">
+<div class="vs"><div><h5>点鼠标</h5>把项目文件夹放进网盘同步。两台电脑同时改了同一个文件，网盘会留下“carpath (冲突的副本 2).py”，你得自己对照着合；改坏了，只能看网盘有没有存旧版本。</div><div><h5>敲命令</h5><code>git push</code> / <code>git pull</code>：只传新提交，每次同步都有说明、有号码。同时改了同一处，git 精确地指出是哪几行，其余的自动合好。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<p>先在 <code>github.com</code> 注册好账号，然后：</p>
+<pre class="sh"><span class="p">%</span> brew install gh
+<span class="p">%</span> gh auth login
+<span class="p">%</span> gh auth status
+<span class="p">%</span> cd ~/branchtest                  <span class="c"># 上一章的练习仓库</span>
+<span class="p">%</span> gh repo create branchtest --private --source=. --push
+<span class="p">%</span> gh repo view --web
+<span class="p">%</span> cd /tmp &amp;&amp; git clone https://github.com/你的用户名/branchtest.git bt2
+<span class="p">%</span> cd bt2 &amp;&amp; echo "西瓜" &gt;&gt; fruit.txt &amp;&amp; git commit -am "加西瓜" &amp;&amp; git push
+<span class="p">%</span> cd ~/branchtest &amp;&amp; git pull &amp;&amp; cat fruit.txt</pre>
+<p>用 <code>/tmp</code> 里的第二份假装“另一台电脑”。练完可以在网页上把 branchtest 仓库删掉（Settings 最下面的 Danger Zone），或者 <code>gh repo delete branchtest</code>（它会让你再输一遍仓库名确认；需要先 <code>gh auth refresh -s delete_repo</code> 给 gh 加上删仓库的权限）。</p></div>
+
+<details class="deep"><summary>git 是“分布式”的：每一份都是完整的</summary>
+<p>早期的版本控制工具（CVS、Subversion）是“集中式”的：历史只存在服务器上，你电脑上只有最新的文件，看历史、提交都要联网。git 是<b>分布式</b>的：每一个 clone 都是完整的仓库，包含全部历史。GitHub 上的那份和你电脑上的那份地位平等，只是大家约定以它为准。所以 GitHub 宕机时你照样能提交、看历史、开分支，只是推不上去；如果 GitHub 上的仓库真没了，任何一个人电脑上的 clone 都能把它原样恢复。</p>
+<p>origin、main 这些名字都只是约定。一个仓库可以有好几个远程，比如 <code>origin</code> 指向你自己的、<code>upstream</code> 指向原作者的（下一章“分叉”时会用到）。<code>git remote add 名字 地址</code> 加，<code>git remote remove 名字</code> 删，<code>git remote rename</code> 改名。</p>
+<p>GitHub 的默认分支 2020 年 10 月起从 master 改成了 main，老项目很多还叫 master，第九章讲过。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“git 就是 GitHub。”</p><p>git 是装在你电脑上的工具，GitHub 是存放仓库的网站。不用 GitHub 照样能用 git；换成 GitLab 或者自己的服务器，命令都一样。</p><p class="q">“私有仓库就可以放密钥了。”</p><p>不行。私有仓库会被邀请进来的人看到，会被 clone 到各种电脑上，哪天改成公开、或者账号被盗，钥匙就跟着出去了。密钥永远不进 git。</p><p class="q">“push 被拒绝了，加个 --force 就好。”</p><p>被拒绝通常是因为别人推了新东西。强推会把它冲掉。先 pull，再 push。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>让 AI 帮你干活时，<b>推送这一步最好留给自己</b>：本机的提交随时可以撤，推上去以后别人就可能拿到了。可以在 AI 工具的规则文件里写明“不要 git push，做完告诉我”（第二十五章），或者在权限设置里把 <code>git push</code> 设成每次都要你批准（第二十四章）。</p><p>AI 问你要 GitHub 令牌、API 密钥时要警惕：正规的命令行 AI 工具会直接用你本机已经登录好的 gh 和 git，不需要你把令牌贴给它。确实要给某个程序用的密钥，放进环境变量或 <code>.env</code>，告诉 AI“密钥在环境变量 XXX 里”，而不是把值本身贴进对话。</p></div>
+
+<div class="gate" data-id="g13">
+<div class="gq" data-a="yes"><p class="why">AI 说：“开始之前，我先把远程的新提交取下来看看。”</p><pre>git fetch &amp;&amp; git log --oneline main..origin/main</pre><p class="ex">批准。fetch 只取回来，不动你的分支和文件；后面那条只是列出来看。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“改好了，测试也过了，我推上去。”</p><pre>git push</pre><p class="ex">先问。推之前自己 <code>git log --oneline origin/main..main</code> 看看要推的是哪几次提交、<code>git diff origin/main --stat</code> 看看改了哪些文件，确认没有不该出去的东西（尤其是 .env、密钥、大文件）。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“推送被拒绝了，我加个参数强制推上去。”</p><pre>git push --force origin main</pre><p class="ex">拒绝。被拒绝多半是因为远程有别人（或你另一台电脑）的新提交，强推会把它们从 main 上冲掉。让它先 <code>git pull</code>，有冲突就解决，再正常 push。</p></div>
+</div>
+
+<div class="task" data-id="t13"><b class="t">两台“电脑”，一个仓库</b><p>照“在你的 Mac 上试”做完以后，故意制造一次 rejected：在 <code>/tmp/bt2</code> 里改一下提交、推上去；回到 <code>~/branchtest</code>，<b>不先 pull</b>，改另一个文件、提交、<code>git push</code>，读它的报错；然后 <code>git pull</code>（第一次会让你设 <code>pull.rebase</code>），再 <code>git push</code>。最后在 GitHub 网页上点 Insights → Network（或者 <code>git log --oneline --graph</code>），看分叉又合上的那一段。</p></div>
+
+<div class="pass" data-id="q13">
+<div class="qq" data-a="1"><p><code>git pull</code> 相当于哪两步？</p><ol><li>git add + git commit</li><li>git fetch + git merge</li><li>git push + git fetch</li><li>git clone + git checkout</li></ol></div>
+<div class="qq" data-in="git push -u origin main|git push --set-upstream origin main"><p>第一次把本机的 main 推到 origin，并记住两者的对应关系，输入什么？</p></div>
+<div class="qq" data-a="2"><p><code>git push</code> 报 <code>! [rejected] main -&gt; main (fetch first)</code>，最合适的下一步是？</p><ol><li><code>git push --force</code></li><li>删掉本地仓库重新 clone</li><li><code>git pull</code>，必要时解决冲突，再 push</li><li><code>git reset --hard origin/main</code></li></ol></div>
+<div class="qq" data-a="0"><p>下面哪个文件可以放心交给别人？</p><ol><li><code>~/.ssh/id_ed25519.pub</code></li><li><code>~/.ssh/id_ed25519</code></li><li>云服务器下载的 <code>.pem</code> 文件</li><li>写着 API 密钥的 <code>.env</code></li></ol></div>
+<div class="qq" data-a="3"><p>你发现一个 API 密钥被推到了公开仓库，<b>第一件</b>该做的事是？</p><ol><li>新提交一次把它删掉</li><li>把仓库改成私有</li><li>用 filter-repo 改写历史</li><li>去发密钥的网站把它作废、换一把新的</li></ol></div>
+<div class="qq" data-in="git fetch"><p>想把远程的新提交取回来、但暂时不合进自己的分支，输入什么？</p></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>远程仓库 <span data-say="remote">remote</span></dt><dd>放在另一台机器上的同一个仓库</dd>
+<dt><span data-say="origin">origin</span></dt><dd>第一个远程仓库的习惯名字</dd>
+<dt>推送 <span data-say="push">push</span></dt><dd>把本机的新提交送到远程</dd>
+<dt>拉取 <span data-say="pull">pull</span></dt><dd>取回远程的新提交并合进当前分支</dd>
+<dt>取回 <span data-say="fetch">fetch</span></dt><dd>只取回来，不合并</dd>
+<dt>克隆 <span data-say="clone">clone</span></dt><dd>把整个远程仓库连同历史复制到本机</dd>
+<dt>上游 <span data-say="upstream">upstream</span></dt><dd>本机分支对应的远程分支，用 -u 设定</dd>
+<dt>令牌 <span data-say="token">token</span></dt><dd>给程序用的一串钥匙字符，代替密码</dd>
+<dt>公钥 / 私钥 <span data-say="public key, private key">public key / private key</span></dt><dd>锁和钥匙：锁给别人，钥匙自己留着</dd>
+</dl></div>
+
+<div class="main" data-step="13"><b class="t">主线 · 第 13 步 · 放到 GitHub</b>
+<p>把主线项目推到你自己的 GitHub 私有仓库。这一步需要你先注册好 GitHub 账号。</p>
+<pre class="sh"><span class="p">%</span> brew install gh
+<span class="p">%</span> gh auth login
+<span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> git status                         <span class="c"># 干净</span>
+<span class="p">%</span> git ls-files                       <span class="c"># 看看要推上去的都有什么</span>
+<span class="p">%</span> gh repo create carpath --private --source=. --push
+<span class="p">%</span> git remote -v
+<span class="p">%</span> git log --oneline -3               <span class="c"># 最上面一行多了 origin/main</span>
+<span class="p">%</span> gh repo view --web
+<span class="p">%</span> git config --global pull.rebase false</pre>
+<p>浏览器里应该能看到你的 README 显示在文件列表下面，右上角写着 Private。<code>git ls-files</code> 的清单里不应该有 <code>__pycache__</code>，<code>bin/carpath</code> 在里面是对的（它只是个三行的启动脚本，没有密钥）。最后一行先把 pull 的方式设好，下次遇到分叉时就不会卡住。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>gh auth login</code> 登录 · <code>gh repo create … --private --source=. --push</code> 放上去 · <code>git clone</code> 拿下来 · <code>git pull</code> 开工前 · <code>git push</code> 收工前 · <code>git fetch</code> 先看看 · <code>git remote -v</code> 远程在哪。</div><div><b>记住的道理</b>远程仓库只是另一台机器上的同一个仓库。推不上去是因为别人推过了：先 pull 再 push，不强推。拿不准就私有。私钥和密钥绝不进 git；泄露了先作废，再收拾。</div></div>
+</div>
+</section>

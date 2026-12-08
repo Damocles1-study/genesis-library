@@ -1,0 +1,166 @@
+<section class="chap" id="c8" data-vol="卷三 · 记 · 编">
+<div class="chead"><div class="cap" data-k="c8">编</div><div class="no">第八章 · 卷三 · 记</div><h2>在终端里改文件</h2><div class="sub">nano（Mac 上其实是 pico）；vim 的三种模式和活下去的几个键；在终端里打开图形编辑器；git 会叫哪个编辑器</div><div class="cmds"><code>nano</code><code>^O ^X</code><code>vim</code><code>i esc :wq :q!</code><code>open -e</code><code>code .</code><span class="tm">约 45 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>AI 让你“把 <code>~/.zshrc</code> 里第三行改成这样”；或者你 ssh 到一台服务器上（第十六章），那里没有屏幕、没有访达、没有文本编辑。又或者你敲了一句 <code>git commit</code>，屏幕突然变成一个全是波浪线的奇怪界面，怎么按都出不去。这一章让你在终端里改得了文件，也出得来。</p></div>
+<div class="col">
+
+<h3>为什么要在终端里改文件</h3>
+<p>平时改文件，你会双击它，用“文本编辑”或者别的编辑器打开。这当然可以，而且写长代码时图形编辑器更舒服。可是有三种情况，你需要一个<b>就在终端里</b>的编辑器：</p>
+<ul>
+<li><b>远程机器</b>：服务器上只有一个终端窗口，没有图形界面。</li>
+<li><b>别的程序叫你写几行字</b>：<code>git commit</code> 不写说明时、<code>crontab -e</code>（定时任务）这类命令，会自动打开一个终端编辑器让你写，写完关掉，它再接着干活。</li>
+<li><b>顺手改一行</b>：已经在终端里了，改一个配置文件的一行，比切到访达再找到文件快。</li>
+</ul>
+<p>终端编辑器有很多，你只需要会两个：<b>nano</b>（简单，屏幕下方印着快捷键，适合新手）和 <b>vim</b>（几乎每台 Unix 机器上都有，第一次用会被困住，所以要专门学怎样出来）。</p>
+
+<h3>nano：屏幕底下就是说明书</h3>
+<pre class="sh"><span class="p">%</span> nano TODO.md</pre>
+<p>终端会变成一个编辑界面：最上面一行是标题，中间是文件内容，最下面两行是快捷键。直接打字就是在写，方向键移动光标，删除键删字。</p>
+<p>快捷键前面的 <code>^</code> 表示按住 <kbd>control</kbd>。最常用的只有两个：</p>
+<table class="t">
+<tr><th>按键</th><th>英文</th><th>做什么</th></tr>
+<tr><td><kbd>control</kbd><kbd>O</kbd></td><td>WriteOut</td><td>保存。它会在底下问文件名（File Name to write），直接回车就是原来的名字</td></tr>
+<tr><td><kbd>control</kbd><kbd>X</kbd></td><td>Exit</td><td>退出。有没存的改动时它先问 <code>Save modified buffer?</code>，按 <kbd>Y</kbd> 存、<kbd>N</kbd> 不存，再回车确认文件名</td></tr>
+<tr><td><kbd>control</kbd><kbd>K</kbd> / <kbd>control</kbd><kbd>U</kbd></td><td>Cut / UnCut</td><td>剪下光标所在的一整行 / 贴回来（剪几次再贴，能搬动几行）</td></tr>
+<tr><td><kbd>control</kbd><kbd>W</kbd></td><td>Where is</td><td>找字</td></tr>
+</table>
+<div class="real"><b class="t">Mac 上的 nano 其实是 pico</b><p>在近几年的 macOS 上，<code>/usr/bin/nano</code> 是一个指向 <code>pico</code> 的链接，打开后标题栏写的是 <code>UW PICO 5.09</code>。pico 是 nano 的“前辈”（nano 当年就是照着它做的自由软件替代品），常用的几个键完全一样。Linux 上的 nano 是 GNU nano，功能多一些，底部的字略有不同，<kbd>control</kbd><kbd>O</kbd> 和 <kbd>control</kbd><kbd>X</kbd> 照样用。想在 Mac 上用 GNU nano：<code>brew install nano</code>。</p></div>
+</div>
+
+<div class="fig" id="nanoFig">
+<h4><span class="k">装置 8.1</span>用 nano 写一张待办清单</h4>
+<p class="lead">终端站在主线项目文件夹 <code>~/projects/carpath</code> 里。输入 <code>nano TODO.md</code> 回车，写三行待办（比如 <code>- [ ] 加 A* 找路</code>），然后按 <kbd>control</kbd><kbd>X</kbd>、<kbd>Y</kbd>、回车。手机上可以点编辑器底部的按钮。</p>
+<div class="tbox"></div>
+<p class="note">编辑器盖在终端上面。在网页里点一下编辑器区域再打字；中文输入法也能用。</p>
+</div>
+
+<div class="col">
+<h3>vim：一个有“模式”的编辑器</h3>
+<p>vim 难用，不是因为它的键多，而是因为它有<b>模式</b>：同一个键，在不同模式下做不同的事。刚打开 vim 时你在<b>普通模式</b>（Normal），这时按键不是在打字，而是在下命令：<kbd>x</kbd> 删一个字，<kbd>d</kbd><kbd>d</kbd> 删一整行，<kbd>u</kbd> 撤销。新手照常打字，就会发现文字被删得乱七八糟，于是慌了。</p>
+
+<figure class="pic">
+<svg viewBox="0 0 640 230" role="img" aria-label="vim 的三种模式和切换的键">
+<defs><marker id="vmA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink-2)"/></marker></defs>
+<rect x="230" y="78" width="180" height="74" rx="14" fill="var(--card)" stroke="var(--main)" stroke-width="2.5"/>
+<text x="320" y="108" text-anchor="middle" font-size="16" font-weight="700" fill="var(--ink)">普通模式</text>
+<text x="320" y="130" text-anchor="middle" font-size="12" fill="var(--ink-2)">打开时在这里 · 按键是命令</text>
+<rect x="20" y="78" width="150" height="74" rx="14" fill="var(--card)" stroke="var(--ter)" stroke-width="2.5"/>
+<text x="95" y="108" text-anchor="middle" font-size="16" font-weight="700" fill="var(--ink)">插入模式</text>
+<text x="95" y="130" text-anchor="middle" font-size="12" fill="var(--ink-2)">像普通编辑器一样打字</text>
+<rect x="470" y="78" width="150" height="74" rx="14" fill="var(--card)" stroke="var(--blue)" stroke-width="2.5"/>
+<text x="545" y="108" text-anchor="middle" font-size="16" font-weight="700" fill="var(--ink)">命令行模式</text>
+<text x="545" y="130" text-anchor="middle" font-size="12" fill="var(--ink-2)">左下角出现冒号</text>
+<path d="M228 96 C200 70 190 70 172 92" fill="none" stroke="var(--ink-2)" stroke-width="2" marker-end="url(#vmA)"/>
+<text x="200" y="62" text-anchor="middle" font-size="13" fill="var(--ter)" font-family="JetBrains Mono,monospace">i a o</text>
+<path d="M172 138 C190 162 200 162 228 136" fill="none" stroke="var(--ink-2)" stroke-width="2" marker-end="url(#vmA)"/>
+<text x="200" y="182" text-anchor="middle" font-size="13" fill="var(--main)" font-family="JetBrains Mono,monospace">esc</text>
+<path d="M412 96 C440 70 450 70 468 92" fill="none" stroke="var(--ink-2)" stroke-width="2" marker-end="url(#vmA)"/>
+<text x="440" y="62" text-anchor="middle" font-size="13" fill="var(--blue)" font-family="JetBrains Mono,monospace">:</text>
+<path d="M468 138 C450 162 440 162 412 136" fill="none" stroke="var(--ink-2)" stroke-width="2" marker-end="url(#vmA)"/>
+<text x="440" y="182" text-anchor="middle" font-size="12.5" fill="var(--main)" font-family="JetBrains Mono,monospace">回车 / esc</text>
+<text x="545" y="205" text-anchor="middle" font-size="12" fill="var(--ink-2)" font-family="JetBrains Mono,monospace">:w 存 · :q 走 · :wq · :q!</text>
+<text x="95" y="205" text-anchor="middle" font-size="12" fill="var(--ink-2)">左下角写着 -- INSERT --</text>
+</svg>
+<figcaption>图 8.1　vim 的三种模式。迷路了就按几下 <kbd>esc</kbd>：不管在哪儿，都会回到中间的普通模式。</figcaption>
+</figure>
+
+<p>记住这一张表，就能在 vim 里活下来：</p>
+<table class="t">
+<tr><th>你想</th><th>按</th></tr>
+<tr><td>开始打字</td><td><kbd>i</kbd>（insert，在光标前插入；左下角出现 <code>-- INSERT --</code>）</td></tr>
+<tr><td>停止打字</td><td><kbd>esc</kbd></td></tr>
+<tr><td>保存并退出</td><td><kbd>esc</kbd> 然后 <code>:wq</code> 回车（write + quit）</td></tr>
+<tr><td>不保存，直接走</td><td><kbd>esc</kbd> 然后 <code>:q!</code> 回车（感叹号表示“我知道，别拦我”）</td></tr>
+<tr><td>只是看看，没改，退出</td><td><code>:q</code> 回车。如果改过，它会拒绝：<code>E37: No write since last change (add ! to override)</code></td></tr>
+<tr><td>后悔刚才那一下</td><td><kbd>esc</kbd> 然后 <kbd>u</kbd>（undo）</td></tr>
+</table>
+<p>普通模式下还有几个顺手的：<kbd>h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd> 是左下上右（方向键也行），<kbd>x</kbd> 删一个字，<kbd>d</kbd><kbd>d</kbd> 删一行，<kbd>p</kbd> 把刚删的行贴到下面，<kbd>o</kbd> 在下面开一个新行并进入插入模式，<code>:数字</code> 跳到第几行，<kbd>G</kbd> 跳到最后。</p>
+<p>“怎样退出 vim”是程序员圈子里最有名的玩笑之一：2012 年有人在问答网站 Stack Overflow 上问了这个问题，浏览量早已过百万。所以被困住不丢人，记住 <kbd>esc</kbd> <code>:q!</code> 就行。</p>
+</div>
+
+<div class="fig" id="vimFig">
+<h4><span class="k">装置 8.2</span>vim 生存训练</h4>
+<p class="lead">四个小任务，从“出得来”到“改一行再存”。被困住时看左下角：写着 <code>-- INSERT --</code> 就先按 <kbd>esc</kbd>。在手机上，编辑器底部有 esc、i、: 这些按钮。</p>
+<div class="tbox"></div>
+</div>
+
+<div class="col">
+<h3>想用图形编辑器？从终端里叫它</h3>
+<p>不必非得在终端里写字。站在终端里，一样能把文件交给图形编辑器：</p>
+<pre class="sh"><span class="p">%</span> open -e TODO.md                  <span class="c"># 用“文本编辑”打开（e = TextEdit）</span>
+<span class="p">%</span> open -t TODO.md                  <span class="c"># 用你设定的默认文本编辑器打开</span>
+<span class="p">%</span> open -a "Visual Studio Code" .   <span class="c"># 用指定的应用打开整个文件夹</span>
+<span class="p">%</span> code .                           <span class="c"># 装了 VS Code 并装好 code 命令以后</span></pre>
+<p>VS Code 的 <code>code</code> 命令要自己装一次：在 VS Code 里按 <kbd>⌘</kbd><kbd>⇧</kbd><kbd>P</kbd> 打开命令面板，输入 <code>shell command</code>，选 “Install 'code' command in PATH”。它做的事就是第六章讲的：在 PATH 里的某个文件夹放一个叫 <code>code</code> 的小程序。</p>
+<div class="warn"><b class="t">别用“文本编辑”改代码和配置</b><p>“文本编辑”默认会把直引号 <code>"</code> 自动换成弯引号 <code>“ ”</code>，把两个减号换成破折号，还可能把文件存成富文本（.rtf）。这些对写信是好事，对代码和配置文件是灾难：一个弯引号就能让 <code>.zshrc</code> 报错。真要用它，先在菜单“格式”里选“制作纯文本”，并在“编辑 → 替换”里关掉“智能引号”。更省心的办法是装一个给程序员用的编辑器（比如 VS Code），或者就在终端里用 nano。</p></div>
+
+<h3>git 会叫哪个编辑器</h3>
+<p>下一章的 <code>git commit</code> 如果你不写 <code>-m "说明"</code>，git 会打开一个编辑器让你写。用哪一个，git 按这个顺序找：环境变量 <code>GIT_EDITOR</code> → git 配置 <code>core.editor</code> → 环境变量 <code>VISUAL</code> → <code>EDITOR</code> → 都没有就用 <code>vi</code>。Mac 上 <code>vi</code> 就是 vim，所以很多人第一次 <code>git commit</code> 就被困在 vim 里。</p>
+<p>如果你更喜欢 nano，告诉 git 一声：</p>
+<pre class="sh"><span class="p">%</span> git config --global core.editor nano</pre>
+<p>想用 VS Code 写提交说明，写成 <code>"code --wait"</code>：<code>--wait</code> 让命令等你关掉那个标签页再返回，不然 git 以为你写完了，拿到的是一个空说明。</p>
+</div>
+
+<div class="col">
+<div class="vs"><div><h5>点鼠标</h5>在访达里按 <kbd>⌘</kbd><kbd>⇧</kbd><kbd>.</kbd> 显示隐藏文件，找到家目录里的 <code>.zshrc</code>，右键“打开方式”，选一个编辑器，改完 <kbd>⌘</kbd><kbd>S</kbd>。</div><div><h5>敲命令</h5><code>nano ~/.zshrc</code>，改，<kbd>control</kbd><kbd>X</kbd> <kbd>Y</kbd> 回车。到了一台没有屏幕的服务器上，也是这几下。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> nano TODO.md
+<span class="p">%</span> cat TODO.md
+<span class="p">%</span> vim TODO.md
+<span class="p">%</span> vimtutor</pre>
+<p>在 nano 里写几行，<kbd>control</kbd><kbd>X</kbd>、<kbd>Y</kbd>、回车，<code>cat</code> 看看真存上了。再用 vim 打开同一个文件，按 <kbd>i</kbd> 加一个字，<kbd>esc</kbd>，先试 <code>:q</code>（会被拒绝），再 <code>:q!</code>。最后一行的 <code>vimtutor</code> 是 vim 自带的练习课，跟着做大约半小时，随时 <code>:q!</code> 能走（课本是英文的）。</p></div>
+
+<details class="deep"><summary>vi 和 vim 从哪儿来；为什么还有人爱用</summary>
+<p>vi 是 1976 年前后比尔·乔伊（Bill Joy）在加州大学伯克利分校写的。那时的终端是一台通过很慢的线连到主机的打字机屏幕，没有鼠标，有的键盘连方向键都没有，所以 vi 用 h j k l 移动、用字母键下命令。vim 是“Vi IMproved”，荷兰程序员布拉姆·莫勒纳尔（Bram Moolenaar）1991 年发布，维护了三十多年，直到他 2023 年去世，之后由社区接着维护。</p>
+<p>模式看起来别扭，好处是手不用离开字母区，命令还能像句子一样组合：<code>d</code>（删）+ <code>w</code>（一个词）= 删一个词，<code>3dd</code> 删三行，<code>ci"</code> 改掉引号里的内容。练熟的人改代码非常快，很多图形编辑器（包括 VS Code）都有“vim 模式”插件。你不必成为其中一员，会进会出就够用。</p>
+<p>另外一个常用的终端编辑器是 Emacs，也有一大批忠实用户。两边的口水战从上世纪八十年代吵到现在，叫“编辑器战争”。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“按 control-C 就能退出 vim。”</p><p>不能。vim 会在底下提示你输入 <code>:qa!</code> 退出。真关掉整个终端窗口当然也能逃出去，但文件旁边可能留下一个 <code>.swp</code> 交换文件，下次打开时 vim 会问你要不要恢复。</p><p class="q">“nano 是给新手的，高手都用 vim。”</p><p>用什么编辑器只是习惯。很多老手在服务器上也用 nano 改配置，不丢人。要紧的是改完的东西对不对。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>命令行里的 AI 工具（第二十四章）改文件时<b>不用</b> nano 或 vim：它们有自己的“编辑文件”工具，直接把改动写进去，再给你看改了哪几行。所以你在这一章学的，主要是给你自己用的：看 AI 改过的文件、顺手修一行、在服务器上改配置。</p><p>要小心的是那些会打开交互式编辑器的命令，比如 <code>git rebase -i</code>、<code>crontab -e</code>、不带 <code>-m</code> 的 <code>git commit</code>。AI 工具跑这类命令时没人帮它按 <kbd>esc</kbd> <code>:wq</code>，命令会一直卡着。看到它这样卡住，可以让它改用不需要编辑器的写法（比如 <code>git commit -m "…"</code>）。</p></div>
+
+<div class="gate" data-id="g8">
+<div class="gq" data-a="no"><p class="why">AI 说：“我把你的 zsh 配置改成下面这样。”</p><pre>echo 'export PATH="$HOME/bin:$PATH"' > ~/.zshrc</pre><p class="ex">拒绝。注意那是一个 <code>&gt;</code>，不是 <code>&gt;&gt;</code>（第四章）：它会把整个 <code>.zshrc</code> 清空，只剩这一行，你以前加的别名、PATH、Homebrew 的设置全没了。要么让它用 <code>&gt;&gt;</code> 追加，要么让它先 <code>cp ~/.zshrc ~/.zshrc.bak</code> 备份，再用编辑工具只改需要的那一行。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“为了让测试域名生效，我需要改一下 hosts 文件。”</p><pre>sudo nano /etc/hosts</pre><p class="ex">先问清楚要加哪一行、为什么。<code>/etc/hosts</code> 决定了一些网址指向哪台机器，改它需要管理员权限（<code>sudo</code>，第七章）。而且它会打开一个交互式编辑器，AI 自己没法在里面按键。更好的做法：它把要加的那一行告诉你，你自己 <code>sudo nano /etc/hosts</code> 加上，改之前先备份一份。</p></div>
+<div class="gq" data-a="yes"><p class="why">AI 说：“我看一下 TODO 里还剩哪些没做。”</p><pre>cat TODO.md</pre><p class="ex">批准。只读，文件也小。</p></div>
+</div>
+
+<div class="task" data-id="t8"><b class="t">在真 Mac 上改一次自己的配置</b><p>先备份：<code>cp ~/.zshrc ~/.zshrc.bak</code> → <code>nano ~/.zshrc</code>，在最后加一行 <code>alias gs="git status"</code>，存好退出 → <code>source ~/.zshrc</code> → 输入 <code>gs</code>（还不在 git 仓库里时它会报 <code>fatal: not a git repository</code>，这正说明别名生效了）→ 再用 <code>vim ~/.zshrc</code> 打开，<kbd>G</kbd> 跳到最后看一眼，<code>:q</code> 退出。</p></div>
+
+<div class="pass" data-id="q8">
+<div class="qq" data-a="1"><p>nano 底部写着 <code>^X Exit</code>，<code>^</code> 是什么键？</p><ol><li>shift</li><li>control</li><li>command（⌘）</li><li>option</li></ol></div>
+<div class="qq" data-a="2"><p>刚打开 vim，直接打字，结果文字被删掉了一些。为什么？</p><ol><li>文件是只读的</li><li>中文输入法冲突</li><li>你在普通模式，按键被当成了命令</li><li>vim 坏了</li></ol></div>
+<div class="qq" data-in=":q!|:qa!"><p>在 vim 里改乱了，不想保存，直接退出：按了 esc 以后输入什么再回车？</p></div>
+<div class="qq" data-in=":wq|:x|ZZ"><p>在 vim 里保存并退出，输入什么？</p></div>
+<div class="qq" data-a="3"><p>Mac 上 <code>git commit</code> 不写 <code>-m</code>，又没有配置过编辑器，会打开哪一个？</p><ol><li>文本编辑</li><li>nano</li><li>VS Code</li><li>vi（也就是 vim）</li></ol></div>
+<div class="qq" data-a="0"><p>为什么不建议用 Mac 的“文本编辑”改代码？</p><ol><li>它会把直引号自动换成弯引号，还可能存成富文本</li><li>它打不开 .py 文件</li><li>它会自动上传文件</li><li>它不能保存</li></ol></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>编辑器 <span data-say="editor">editor</span></dt><dd>改文本文件的程序</dd>
+<dt>模式 <span data-say="mode">mode</span></dt><dd>vim 里同一个键在不同状态下做不同的事：普通、插入、命令行</dd>
+<dt>插入 <span data-say="insert">insert</span></dt><dd>vim 里“开始打字”的模式，按 i 进入</dd>
+<dt>缓冲区 <span data-say="buffer">buffer</span></dt><dd>编辑器里正在改的那一份内容，存了才写回文件</dd>
+<dt>纯文本 <span data-say="plain text">plain text</span></dt><dd>只有字符、没有字体和格式的文件，代码和配置都是</dd>
+<dt>交换文件 <span data-say="swap file">.swp</span></dt><dd>vim 边改边写的备份，意外退出后可以用来恢复</dd>
+</dl></div>
+
+<div class="main" data-step="8"><b class="t">主线 · 第 8 步 · 写一张待办清单</b>
+<p>回到主线项目，用 nano 写下第二部要做的三件事。这个文件下一章会成为第一次存档的一部分。</p>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> nano TODO.md</pre>
+<p>写进去：</p>
+<pre class="code"># 要做的事
+- [ ] 加 A* 找路
+- [ ] 写测试
+- [ ] 放到 GitHub</pre>
+<pre class="sh"><span class="p">%</span> cat TODO.md
+<span class="p">%</span> git config --global core.editor nano     <span class="c"># 可选：以后 git 要你写字时用 nano，不用 vim</span></pre>
+<p>第二行可做可不做。不做的话，下一章遇到 vim 时，记得 <kbd>i</kbd> 写字、<kbd>esc</kbd> <code>:wq</code> 存了走。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>nano 文件</code> 改 · <kbd>⌃O</kbd> 存 · <kbd>⌃X</kbd> 走 · <code>vim 文件</code> · <kbd>i</kbd> 写 · <kbd>esc</kbd> 停 · <code>:wq</code> 存了走 · <code>:q!</code> 不存走 · <code>open -e</code> / <code>code .</code> 交给图形编辑器。</div><div><b>记住的道理</b>vim 难，难在模式：迷路就按 esc。改配置之前先备份一份，<code>&gt;</code> 和 <code>&gt;&gt;</code> 差一个字符，差的是整个文件。</div></div>
+</div>
+</section>

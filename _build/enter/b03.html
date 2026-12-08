@@ -1,0 +1,155 @@
+<section class="chap" id="c10" data-vol="卷三 · 记 · 差">
+<div class="chead"><div class="cap" data-k="c10">差</div><div class="no">第十章 · 卷三 · 记</div><h2>读懂 diff</h2><div class="sub">一段 diff 的每一行；git diff、--staged、show、log -p；先看 --stat；只存一部分 add -p；.gitignore 的写法</div><div class="cmds"><code>git diff</code><code>git diff --staged</code><code>git show</code><code>git log -p</code><code>--stat</code><code>git add -p</code><span class="tm">约 50 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>AI 说“改好了”。它到底改了什么？是只动了你让它动的那一处，还是顺手把别的地方也“优化”了？删没删掉什么重要的东西？答案就在 <b>diff</b> 里。会读 diff，是和 AI 一起写代码最值钱的一项本事，第二十七章还会再回来。</p></div>
+<div class="col">
+
+<h3>一段 diff 长什么样</h3>
+<p>把主线项目 README 第三行改一下，然后问 git：“和存档比，我改了什么？”</p>
+<pre class="sh"><span class="p">%</span> git diff
+<span class="y">diff --git a/README.md b/README.md</span>
+<span class="y">index 74ad0d4..b918308 100644</span>
+<span class="y">--- a/README.md</span>
+<span class="y">+++ b/README.md</span>
+<span class="d">@@ -1,6 +1,6 @@</span>
+ # carpath
+
+<span class="r">-小车在方格地图上找路。</span>
+<span class="a">+小车在方格地图上找路。我的第一个 git 项目。</span>
+
+     python3 -m carpath plan grid.txt
+ </pre>
+<p>从上往下读：</p>
+<table class="t">
+<tr><th>这一行</th><th>意思</th></tr>
+<tr><td><code>diff --git a/README.md b/README.md</code></td><td>下面比较的是 README.md。<code>a/</code> 是旧的一边，<code>b/</code> 是新的一边</td></tr>
+<tr><td><code>index 74ad0d4..b918308 100644</code></td><td>旧内容和新内容的号码（前七位），<code>100644</code> 是普通文件（<code>100755</code> 是可执行文件）。平时不用看</td></tr>
+<tr><td><code>--- a/…</code> <code>+++ b/…</code></td><td>约定：下面以 <code>-</code> 开头的行属于旧的一边，<code>+</code> 开头的属于新的一边</td></tr>
+<tr><td><code>@@ -1,6 +1,6 @@</code></td><td>一块改动（hunk）的位置：旧文件从第 1 行起的 6 行，对应新文件从第 1 行起的 6 行</td></tr>
+<tr><td>开头是空格的行</td><td>没变的上下文，帮你认出位置（默认前后各 3 行）</td></tr>
+<tr><td><span style="color:var(--red)">- 开头</span></td><td>这一行在旧的里有、新的里没有：被删掉了</td></tr>
+<tr><td><span style="color:var(--grn)">+ 开头</span></td><td>这一行是新加的</td></tr>
+</table>
+<p>diff 只认“行”：改了一行里的几个字，在 diff 里也是删掉一整行、再加一整行。所以“改”= 一行红的紧跟一行绿的。</p>
+</div>
+
+<div class="fig" id="diffFig">
+<h4><span class="k">装置 10.1</span>diff 阅读器</h4>
+<p class="lead">几段真实的 diff（都来自主线项目）。点任意一行，看它在说什么。最后两段是 AI 改代码时常见的“顺手”。</p>
+<div class="btns dpick"></div>
+<div class="dview"></div>
+<div class="dsay" style="min-height:3em;margin-top:6px"></div>
+</div>
+
+<div class="col">
+<h3>和谁比：三种 diff</h3>
+<p>还记得上一章的三个地方吗？<code>git diff</code> 不加参数比的是<b>工作区和暂存区</b>，也就是“改了、还没 add 的”。所以一旦 <code>git add</code>，再敲 <code>git diff</code> 就什么都不显示了，新手常以为改动丢了。没丢，只是换了个地方：</p>
+<table class="t">
+<tr><th>命令</th><th>比较的是</th><th>回答的问题</th></tr>
+<tr><td><code>git diff</code></td><td>工作区 ↔ 暂存区</td><td>我改了什么还没 add？</td></tr>
+<tr><td><code>git diff --staged</code></td><td>暂存区 ↔ 最新提交</td><td>这次提交会带上什么？（提交前看一眼）</td></tr>
+<tr><td><code>git diff HEAD</code></td><td>工作区 ↔ 最新提交</td><td>从上次存档到现在，一共改了什么？</td></tr>
+<tr><td><code>git diff 号码1 号码2</code></td><td>任意两次提交</td><td>这两个版本差在哪儿？</td></tr>
+<tr><td><code>git show 号码</code></td><td>某次提交 ↔ 它的上一次</td><td>那一次提交改了什么？（不写号码就是最新那次）</td></tr>
+<tr><td><code>git log -p</code></td><td>每次提交都显示改动</td><td>按时间顺序翻改动史</td></tr>
+</table>
+<p><code>--staged</code> 还有个老名字 <code>--cached</code>，意思一样。</p>
+
+<h3>改动太多时：先看清单</h3>
+<p>AI 一次改了七个文件、几百行，直接 <code>git diff</code> 会刷好几屏。先看一张清单：</p>
+<pre class="sh"><span class="p">%</span> git diff --stat
+ .gitignore          |  4 <span class="a">++++</span>
+ carpath/__init__.py |  2 <span class="a">+</span><span class="r">-</span>
+ carpath/__main__.py |  2 <span class="a">+</span><span class="r">-</span>
+ carpath/plan.py     | 32 <span class="a">++++++++++++++++++++++++++++++</span><span class="r">--</span>
+ 4 files changed, 36 insertions(+), 4 deletions(-)</pre>
+<p>每行是一个文件，数字是改了多少行，加号减号的条形是比例。读清单时问自己：<b>这些文件是不是都该动？</b>你让它改找路算法，它却动了 <code>.gitignore</code> 和版本号，就值得问一句为什么。然后一个文件一个文件看：<code>git diff carpath/plan.py</code>。</p>
+<p>两个顺手的参数：<code>git diff -w</code> 忽略空格和缩进的变化（有人把整个文件的缩进从 tab 换成空格，diff 会满屏红绿，加了 <code>-w</code> 就只剩真改动）；<code>git diff --word-diff</code> 按词显示，适合改文章。</p>
+
+<h3>只存一部分：git add -p</h3>
+<p>一个文件里改了两件不相干的事，想分两次提交？用 <code>-p</code>（patch）：</p>
+<pre class="sh"><span class="p">%</span> git add -p carpath/plan.py</pre>
+<p>git 会一块一块地给你看，每块问一句 <code>Stage this hunk [y,n,q,a,d,s,e,?]?</code>：<kbd>y</kbd> 放进暂存区，<kbd>n</kbd> 这块先不要，<kbd>s</kbd> 把这块切得更小，<kbd>q</kbd> 结束。挑完以后 <code>git diff --staged</code> 看看取景框里是不是正好是你要的。这个功能也是“提交前把每一块改动都过一遍眼”的好办法。</p>
+
+<h3>.gitignore 再多说几句</h3>
+<table class="t">
+<tr><th>写法</th><th>意思</th></tr>
+<tr><td><code>*.log</code></td><td>所有以 .log 结尾的文件，不管在哪一层（第二章的通配符）</td></tr>
+<tr><td><code>build/</code></td><td>叫 build 的文件夹，不管在哪一层</td></tr>
+<tr><td><code>/build/</code></td><td>只忽略根目录下的 build 文件夹</td></tr>
+<tr><td><code>!important.log</code></td><td>感叹号：前面的规则把它忽略了，这一个例外，要管</td></tr>
+<tr><td><code># 注释</code></td><td>井号开头是注释</td></tr>
+</table>
+<p>要注意：<b><code>.gitignore</code> 只对“还没被跟踪”的文件有效</b>。一个文件已经提交过了，再把它写进 <code>.gitignore</code>，git 照样会管它。要让 git 不再管它（但文件留在硬盘上）：<code>git rm --cached 文件名</code>，然后提交。拿不准某个文件为什么没出现在 <code>git status</code> 里，问 <code>git check-ignore -v 文件名</code>，它会告诉你是哪一条规则忽略了它。</p>
+</div>
+
+<div class="fig" id="t10Fig">
+<h4><span class="k">装置 10.2</span>三种 diff 各看到什么</h4>
+<p class="lead">主线项目已经有一次存档。改一点东西，在 add 之前、之后各敲一次 <code>git diff</code> 和 <code>git diff --staged</code>，看它们分别显示什么。</p>
+<div class="tbox"></div>
+</div>
+
+<div class="col">
+<div class="vs"><div><h5>点鼠标</h5>把新旧两个文件并排打开，眼睛来回扫，猜哪里不一样。几百行的文件根本扫不过来，删掉的一行最容易漏看。</div><div><h5>敲命令</h5><code>git diff --stat</code> 先看动了哪些文件，再一个个 <code>git diff 文件</code>。红的是删的，绿的是加的，一行都漏不掉。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> nano README.md                 <span class="c"># 随便改一行</span>
+<span class="p">%</span> git diff
+<span class="p">%</span> git add README.md
+<span class="p">%</span> git diff                       <span class="c"># 空了</span>
+<span class="p">%</span> git diff --staged              <span class="c"># 在这里</span>
+<span class="p">%</span> git restore --staged README.md <span class="c"># 从取景框里拿出来（下一章讲）</span>
+<span class="p">%</span> git restore README.md          <span class="c"># 撤销这次改动，回到存档的样子</span></pre>
+<p>在真终端里 diff 是彩色的（红删绿加）。如果长度超过一屏，git 会自动用 less 翻页，<kbd>q</kbd> 退出。</p></div>
+
+<details class="deep"><summary>diff 是怎样算出来的；补丁文件</summary>
+<p>找出两份文本差在哪里，本质上是找它们的“最长公共子序列”：两边都有、顺序也一样的那些行保留，剩下的就是删掉和加上的。git 默认用的是 1986 年尤金·迈尔斯（Eugene Myers）发表的算法，它会尽量让删掉和加上的行最少。同一处改动有时可以有好几种等价的画法，所以偶尔你会看到 git 把一个函数的结尾“错”算到下一个函数里；<code>git diff --patience</code> 或 <code>--histogram</code> 换一种算法，常常更符合人的直觉。</p>
+<p>diff 的这种格式叫“统一格式”（unified diff），是 Unix 的老传统。把它存成文件就是<b>补丁</b>（patch）：<code>git diff &gt; fix.patch</code>，别人拿到以后 <code>git apply fix.patch</code> 就能把同样的改动打到自己的代码上。在 GitHub 出现之前，很多开源项目（包括 Linux 内核，到今天也还是）就是靠邮件互相发补丁协作的。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“git diff 什么都没显示，说明我什么都没改。”</p><p>不一定。可能你已经 <code>git add</code> 过了（看 <code>git diff --staged</code>），也可能改的是新文件（还没跟踪的文件 <code>git diff</code> 不显示，看 <code>git status</code>）。</p><p class="q">“绿色的行越多越好，说明干活多。”</p><p>行数不代表质量。一个好的修改常常只有几行；AI 有时会为了解决一个小问题改出几百行，越大越要仔细看。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>每次 AI 说“改好了”，花一分钟做这三步：<b>① <code>git status</code></b>：有没有多出来的文件（临时脚本、日志、备份）？<b>② <code>git diff --stat</code></b>：动的文件是不是都在你要它改的范围里？<b>③ <code>git diff</code></b>：逐块看，尤其留意红色的行，删掉的东西最容易被忽视（被删的检查、被注释掉的测试、被改松的条件）。</p><p>你也可以把 diff 交给另一个 AI 对话“审一遍”：<code>git diff | pbcopy</code> 把它复制到剪贴板（<code>pbcopy</code> 是 Mac 自带的命令），粘过去问“这些改动有没有问题”。但最后拍板的是你。</p></div>
+
+<div class="gate" data-id="g10">
+<div class="gq" data-a="yes"><p class="why">AI 说：“提交之前，我先把这次的改动列给你看。”</p><pre>git diff --stat &amp;&amp; git diff</pre><p class="ex">批准。只读，而且正是你希望它做的事。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“发现 .env 被提交过了，我把它从仓库里拿掉。”</p><pre>git rm --cached .env &amp;&amp; echo ".env" &gt;&gt; .gitignore</pre><p class="ex">可以做，但要问清楚后面的事。这两步只能让<b>以后</b>不再提交它；之前那次提交里，<code>.env</code> 的内容还在历史里，谁拿到仓库都能翻出来。如果仓库已经推到网上（第十三章），里面的密码和密钥要<b>当作已经泄露</b>：到对应的网站把它们作废、换新的。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“提交时有个检查一直报错，我跳过它先提交。”</p><pre>git commit --no-verify -m "update"</pre><p class="ex">拒绝。<code>--no-verify</code> 会跳过项目设好的提交前检查（钩子，第二十五章），那些检查往往就是用来拦住格式错误、密钥泄露、没过的测试的。先让它说清楚检查报的是什么错、为什么修不好。</p></div>
+</div>
+
+<div class="task" data-id="t10"><b class="t">审一次自己的改动</b><p>在主线项目里，用 nano 改两处不相干的地方（比如 README 加一句话，TODO 勾掉一项）→ <code>git diff --stat</code> → <code>git add -p</code>，只把 README 那一块放进暂存区（另一块按 <kbd>n</kbd>）→ <code>git diff --staged</code> 确认 → 提交 → 再把剩下的那一处单独提交 → <code>git log --oneline</code> 看两条说明。</p></div>
+
+<div class="pass" data-id="q10">
+<div class="qq" data-a="2"><p>diff 里以 <code>-</code> 开头的行表示？</p><ol><li>新加的行</li><li>没变的行</li><li>旧版本里有、新版本里删掉的行</li><li>注释</li></ol></div>
+<div class="qq" data-a="1"><p>改了 README，<code>git add README.md</code> 之后再 <code>git diff</code>，什么都没显示。改动去哪了？</p><ol><li>丢了</li><li>在暂存区，<code>git diff --staged</code> 能看到</li><li>已经提交了</li><li>git 出错了</li></ol></div>
+<div class="qq" data-in="git diff --stat|git diff --staged --stat|git diff HEAD --stat"><p>AI 改了很多文件，想先看一张“改了哪些文件、各多少行”的清单，输入什么？</p></div>
+<div class="qq" data-a="0"><p><code>@@ -10,4 +10,6 @@</code> 说明这一块改动……</p><ol><li>旧文件第 10 行起 4 行，变成新文件第 10 行起 6 行</li><li>删了 10 行加了 4 行</li><li>第 4 行到第 6 行</li><li>出错了 10 次</li></ol></div>
+<div class="qq" data-a="3"><p><code>config.json</code> 早就提交过了，现在把它写进 <code>.gitignore</code>，会怎样？</p><ol><li>它立刻从仓库里消失</li><li>硬盘上的文件被删掉</li><li>git 报错</li><li>git 照样管它；要 <code>git rm --cached</code> 才行</li></ol></div>
+<div class="qq" data-in="git show"><p>想看最近一次提交改了什么，输入什么（三个字母以上的那个命令）？</p></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>差异 <span data-say="diff">diff</span></dt><dd>两份文本差在哪里，逐行列出删掉的和加上的</dd>
+<dt>块 <span data-say="hunk">hunk</span></dt><dd>diff 里一段连在一起的改动，以 @@ 开头</dd>
+<dt>上下文 <span data-say="context">context</span></dt><dd>diff 里没变、用来定位的那几行</dd>
+<dt>补丁 <span data-say="patch">patch</span></dt><dd>存成文件的 diff，可以打到别的代码上</dd>
+<dt>暂存 <span data-say="stage">stage</span></dt><dd>放进暂存区（git add 做的事）</dd>
+<dt>忽略 <span data-say="ignore">ignore</span></dt><dd>写进 .gitignore，git 当它不存在</dd>
+</dl></div>
+
+<div class="main" data-step="10"><b class="t">主线 · 第 10 步 · 改一行，读一段 diff</b>
+<p>给 README 加一句话，用三种 diff 看它，再提交。</p>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> nano README.md       <span class="c"># 第三行改成：小车在方格地图上找路。我的第一个 git 项目。</span>
+<span class="p">%</span> git diff
+<span class="p">%</span> git add README.md
+<span class="p">%</span> git diff --staged
+<span class="p">%</span> git commit -m "README：说一句这是谁的项目"
+<span class="p">%</span> git show --stat
+<span class="p">%</span> git log --oneline</pre>
+<p><code>git show --stat</code> 的最后一行应该是 <code>1 file changed, 1 insertion(+), 1 deletion(-)</code>：改一行，就是删一行加一行。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>git diff</code> 没 add 的 · <code>--staged</code> 要提交的 · <code>git diff HEAD</code> 全部 · <code>git show</code> 某一次 · <code>--stat</code> 先看清单 · <code>-w</code> 不管空格 · <code>git add -p</code> 一块一块挑。</div><div><b>记住的道理</b>diff 只认行：红是删，绿是加，改是红绿一对。AI 说改好了，先看清单再看细节，删掉的那几行最要紧。</div></div>
+</div>
+</section>

@@ -4,13 +4,13 @@
    term(box, opt)   在页面上画一个能输入的终端
    SH.cmds[name] = function(args, ctx) → 退出码    以后的章可以往里加命令（git、ssh、tmux……）
    只是教学用的模拟：常用参数都认，冷门参数会说“模拟器不认识”。 */
-const SH = {cmds: {}, man: {}, builtin: new Set(['cd', 'pwd', 'echo', 'export', 'unset', 'alias', 'unalias', 'history', 'which', 'type', 'exit', 'clear', 'source', 'jobs', 'fg', 'bg', 'kill', 'true', 'false', 'help'])};
+const SH = {cmds: {}, man: {}, builtin: new Set(['cd', 'pwd', 'echo', 'export', 'unset', 'alias', 'unalias', 'history', 'which', 'type', 'exit', 'clear', 'source', 'jobs', 'fg', 'bg', 'kill', 'true', 'false', 'help', 'exec'])};
 const FDATE = ['Dec  1 09:12', 'Dec  3 21:40', 'Dec  5 14:03', 'Dec  6 08:55', 'Dec  7 23:18', 'Dec  8 10:31'];
 function fnode(s, o){ o = o || {}; return {t: 'f', s: s || '', mode: o.mode || 'rw-r--r--', owner: o.owner || null, mt: o.mt || FDATE[(s || '').length % 6]}; }
 function dnode(c, o){ o = o || {}; return {t: 'd', c: c || {}, mode: o.mode || 'rwxr-xr-x', owner: o.owner || null, mt: o.mt || FDATE[2]}; }
 const BINS = {
   '/bin': 'ls cat cp mv rm mkdir rmdir pwd echo chmod ps kill sleep date zsh bash sh',
-  '/usr/bin': 'tee trash sudo sw_vers tty cal grep find head tail wc sort uniq sed xargs less more man which touch open whoami hostname uname env tr cut git ssh scp python3 vim nano curl tar say clear du file tree top history diff',
+  '/usr/bin': 'printf tee trash sudo sw_vers tty cal grep find head tail wc sort uniq sed xargs less more man which touch open whoami hostname uname env tr cut git ssh scp python3 vim nano curl tar say clear du file tree top history diff',
   '/usr/sbin': 'chown',
   '/opt/homebrew/bin': 'brew'
 };
@@ -68,7 +68,7 @@ class Shell {
   constructor(world, host){
     this.w = world; this.hostKey = host || 'mac'; this.h = world.hosts[this.hostKey];
     this.user = this.h.user; this.root = this.h.root; this.home = this.h.home; this.cwd = this.home;
-    this.env = {HOME: this.home, USER: this.user, SHELL: this.h.style === 'mac' ? '/bin/zsh' : '/bin/bash', PATH: this.h.style === 'mac' ? '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin' : '/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'zh_CN.UTF-8', EDITOR: 'nano', TERM: 'xterm-256color'};
+    this.env = {HOME: this.home, USER: this.user, SHELL: this.h.style === 'mac' ? '/bin/zsh' : '/bin/bash', PATH: this.h.style === 'mac' ? '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin' : '/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'zh_CN.UTF-8', TERM: 'xterm-256color'};
     this.alias = {}; this.vars = {}; this.hist = []; this.status = 0; this.root_ = false; this.jobs = []; this.pending = null;
     if (this.h.style === 'mac') this.alias.ll = 'ls -la';
   }
@@ -220,7 +220,7 @@ class Shell {
     const lines = n.s.split('\n').filter(l => l.trim() && !l.trim().startsWith('#'));
     const sub = Object.create(this); sub.env = Object.assign({}, this.env); sub.vars = {}; sub.alias = {}; sub.hist = []; sub.pending = null;
     let code = 0;
-    for (const l of lines) { sub._run(l.replace(/\$(\d)/g, '${$1}').replace(/\$\{(\d)\}/g, (m, d) => args[+d] || ''), (s, c) => c === 'er' ? ctx.err(s) : ctx.out(s, c)); code = sub.status; }
+    for (const l of lines) { sub._run(l.replace(/"\$@"|\$@/g, () => args.slice(1).map(v => "'" + v.replace(/'/g, "'\\''") + "'").join(' ')).replace(/\$(\d)/g, '${$1}').replace(/\$\{(\d)\}/g, (m, d) => args[+d] || ''), (s, c) => c === 'er' ? ctx.err(s) : ctx.out(s, c)); code = sub.status; }
     return code;
   }
   exec(args, ctx){
@@ -349,6 +349,7 @@ C.cat = (a, x) => {
   });
   return code;
 };
+C.printf = (a, x) => { if (!a.length) { x.err('usage: printf format [arguments ...]\n'); return 1; } const unesc = t => t.replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\\\/g, '\\'); let fmt = unesc(a[0]), args = a.slice(1), outS = ''; const one = () => { let used = 0; const r = fmt.replace(/%([sd%])/g, (m, k) => { if (k === '%') return '%'; const v = args[used++]; return v === undefined ? (k === 'd' ? '0' : '') : v; }); outS += r; args = args.slice(used); return used; }; if (!/%[sd]/.test(fmt)) outS = fmt.replace(/%%/g, '%'); else { do { if (!one()) break; } while (args.length); } x.out(outS); return 0; };
 C.echo = (a, x) => { let n = false; if (a[0] === '-n') { n = true; a = a.slice(1); } x.out(a.join(' ') + (n ? '' : '\n')); return 0; };
 function readIn(sh, x, files, cmd){ if (!files.length) return {s: x.stdin || ''}; const n = sh.node(sh.abs(files[0])); if (!n) { x.err(cmd + ': ' + files[0] + ': No such file or directory\n'); return null; } if (n.t === 'd') { x.err(cmd + ': ' + files[0] + ': Is a directory\n'); return null; } return {s: n.s}; }
 function numOpt(a, def){ let n = def; const rest = []; for (let i = 0; i < a.length; i++) { if (a[i] === '-n') { n = +a[++i]; } else if (/^-\d+$/.test(a[i])) n = +a[i].slice(1); else if (/^-n\d+$/.test(a[i])) n = +a[i].slice(2); else rest.push(a[i]); } return {n, rest}; }
@@ -495,6 +496,7 @@ C.sed = (a, x) => {
   return code;
 };
 C.less = C.more = (a, x) => { const r = C.cat(a, x); if (x.tty) x.out('（真终端里 less 会占满屏幕一页一页翻：空格下一页，b 上一页，/ 搜索，q 退出。模拟器直接全印出来了）\n', 'dm'); return r; };
+C.exec = (a, x) => a.length ? x.sh.exec(a, x) : 0;
 C.which = (a, x) => { let code = 0; a.forEach(n => { if (x.sh.alias[n]) x.out(n + ': aliased to ' + x.sh.alias[n] + '\n'); else if (SH.builtin.has(n)) x.out(n + ': shell built-in command\n'); else { const h = x.sh.lookup(n); if (h) x.out(h.path + '\n'); else { x.out(n + ' not found\n'); code = 1; } } }); return code; };
 C.type = (a, x) => { a.forEach(n => { if (x.sh.alias[n]) x.out(n + ' is an alias for ' + x.sh.alias[n] + '\n'); else if (SH.builtin.has(n)) x.out(n + ' is a shell builtin\n'); else { const h = x.sh.lookup(n); x.out(h ? n + ' is ' + h.path + '\n' : n + ' not found\n'); } }); return 0; };
 C.export = (a, x) => { if (!a.length) { Object.keys(x.sh.env).sort().forEach(k => x.out(k + '=' + x.sh.env[k] + '\n')); return 0; } a.forEach(s => { const k = s.indexOf('='); if (k > 0) { x.sh.env[s.slice(0, k)] = s.slice(k + 1); delete x.sh.vars[s.slice(0, k)]; } else if (x.sh.vars[s] !== undefined) { x.sh.env[s] = x.sh.vars[s]; delete x.sh.vars[s]; } }); x.sh.w.emit('env', {sh: x.sh}); return 0; };
@@ -561,7 +563,7 @@ C.zsh = C.bash = C.sh = (a, x) => { if (a[0] && a[0] !== '-c') { const n = x.sh.
 C.python3 = (a, x) => { x.out('（这个模拟器不会跑 Python。请在真终端里试：python3 文件名.py）\n', 'dm'); return 0; };
 C.brew = (a, x) => {
   const sh = x.sh, sub = a[0], pk = a[1];
-  const known = {python: 'Homebrew 的 Python（命令叫 python3）', tree: '一个把文件夹画成树的小工具', tmux: '终端复用器（第十七章）', git: '更新版本的 git', gh: 'GitHub 的命令行工具（第十四章）', wget: '下载文件', ripgrep: '很快的 grep，命令叫 rg', fd: '很快的 find', jq: '处理 JSON', tldr: '命令的简明例子', node: 'JavaScript 运行环境', uv: 'Python 的包管理工具（第二十章）', htop: '好看一点的 top'};
+  const known = {python: 'Homebrew 的 Python（命令叫 python3）', tree: '一个把文件夹画成树的小工具', tmux: '终端复用器（第十七章）', git: '更新版本的 git', gh: 'GitHub 的命令行工具（第十三章）', wget: '下载文件', ripgrep: '很快的 grep，命令叫 rg', fd: '很快的 find', jq: '处理 JSON', tldr: '命令的简明例子', node: 'JavaScript 运行环境', uv: 'Python 的包管理工具（第二十章）', htop: '好看一点的 top'};
   sh.brewed = sh.brewed || {};
   if (sub === 'install') { if (!pk) { x.err('Error: Invalid usage: This command requires at least 1 formula or cask argument.\n'); return 1; } if (!known[pk]) { x.err('Error: No available formula with the name "' + pk + '".（模拟器只收了几个：' + Object.keys(known).join(' ') + '）\n'); return 1; } x.out('==> Fetching downloads for: ' + pk + '\n==> Pouring ' + pk + '--x.y.z.arm64_sequoia.bottle.tar.gz\n🍺  /opt/homebrew/Cellar/' + pk + '/x.y.z: 9 files, 1.2MB\n'); sh.brewed[pk] = 1; const bin = sh.node('/opt/homebrew/bin'); const cmd = pk === 'ripgrep' ? 'rg' : pk === 'python' ? 'python3' : pk; if (bin) bin.c[cmd] = fnode('', {mode: 'rwxr-xr-x'}); return 0; }
   if (sub === 'list') { x.out(Object.keys(sh.brewed).join('\n') + (Object.keys(sh.brewed).length ? '\n' : '')); return 0; }
@@ -585,6 +587,7 @@ function term(box, opt){
   let sh = opt.shell || new Shell(world, opt.host || 'mac');
   if (opt.cwd) sh.cwd = opt.cwd;
   const stack = [];
+  const api = {get sh(){ return sh; }, world, run: c => submit(c), focus: () => inp && inp.focus(), editor: null};
   box.innerHTML = '<div class="win dark"><div class="wbar"><i></i><i></i><i></i><span></span></div><div class="term ' + (opt.cls || '') + '" tabindex="-1"></div>' + (opt.ex ? '<div class="termbar"></div>' : '') + '</div>' + (opt.tasks ? '<ul class="tasks"></ul>' : '');
   const scr = $('.term', box), title = $('.wbar span', box), bar = $('.termbar', box), tl = $('.tasks', box);
   const setTitle = () => { title.textContent = opt.title || (sh.user + ' — ' + (sh.h.style === 'mac' ? '-zsh' : 'ssh ' + sh.h.name) + ' — 80×24'); };
@@ -626,6 +629,11 @@ function term(box, opt){
     sh.run(cmd, print);
     if (sh._push) { stack.push(sh); const nsh = sh._push; sh._push = null; sh = nsh; setTitle(); world.emit('host', {sh}); }
     if (line && !line.textContent && !line.querySelector('span')) { line.remove(); line = scr.lastElementChild; }
+    if (sh._edit && typeof openEditor === 'function') {
+      const ed = sh._edit; sh._edit = null; outBuf = '';
+      api.editor = openEditor($('.win', box), ed, text => { api.editor = null; newLine(); ed.done(text, print); if (line && !line.textContent && !line.querySelector('span')) { line.remove(); line = scr.lastElementChild; } world.emit('edited', {sh, path: ed.path, text, ed}); if (opt.onRun) opt.onRun(sh, cmd, outBuf); checkTasks(cmd, outBuf, before); showPrompt(); inp.focus({preventScroll: true}); });
+      return;
+    }
     if (opt.onRun) opt.onRun(sh, cmd, outBuf);
     checkTasks(cmd, outBuf, before);
     hpos = -1;
@@ -658,5 +666,5 @@ function term(box, opt){
   else { newLine(); out2('Last login: Mon Dec  8 10:31:07 on ttys000', 'dm'); }
   showPrompt();
   if (bar) { bar.innerHTML = opt.ex.map((e, i) => '<button data-i="' + i + '" title="把这条命令填进去">' + esc(e[0]) + '</button>').join(''); bar.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b || !inp) return; inp.value = opt.ex[+b.dataset.i][1]; inp.focus({preventScroll: true}); }); }
-  return {get sh(){ return sh; }, world, run: c => submit(c), focus: () => inp && inp.focus()};
+  return api;
 }

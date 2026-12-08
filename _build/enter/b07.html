@@ -1,0 +1,182 @@
+<section class="chap" id="c14" data-vol="卷三 · 记 · 协">
+<div class="chead"><div class="cap" data-k="c14">协</div><div class="no">第十四章 · 卷三 · 记</div><h2>和别人一起改</h2><div class="sub">issue 记事；拉取请求（PR）是“请你看看再合”；代码评审看什么；持续集成（CI）自动跑测试；三种合并按钮；GitHub Pages 发布网页</div><div class="cmds"><code>gh issue</code><code>gh pr create</code><code>gh pr checks</code><code>gh pr checkout</code><code>gh pr merge</code><code>.github/workflows</code><span class="tm">约 70 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>现在你能把代码推到 GitHub 了。可如果有两三个人一起写（或者一个人加一个 AI），谁都直接往 main 上推，迟早有一天 main 上的程序跑不起来，还不知道是谁哪一次弄坏的。你想要一个“先给别人看看、自动跑一遍测试、没问题再合进去”的流程。这一章就是这个流程：<b>分支 → 拉取请求 → 评审 + 自动测试 → 合并</b>。今天几乎所有软件团队都这样干活，让 AI 改代码时也一样。</p></div>
+<div class="col">
+
+<h3>issue：先把要做的事记下来</h3>
+<p>GitHub 上每个仓库都有一个 <b>Issues</b> 页面，可以理解成这个项目的待办清单兼留言板：发现了 bug、想加一个功能、有个问题想讨论，就开一个 issue。每个 issue 有一个编号，比如 <code>#1</code>。</p>
+<pre class="sh"><span class="p">%</span> gh issue create --title "每次推送自动跑测试" --body "现在测试只在我电脑上跑，容易忘。"
+<span class="p">%</span> gh issue list
+<span class="p">%</span> gh issue close 1</pre>
+<p>第十二章的 TODO.md 是你一个人的清单；issue 是大家都能看、都能评论的清单。一个人的项目，用哪个都行。</p>
+
+<h3>拉取请求：请你看看再合</h3>
+<p>第十二章在自己电脑上开分支、合分支。几个人一起时，换成在 GitHub 上合：你把分支推上去，然后开一个<b>拉取请求</b>（pull request，简称 <b>PR</b>；GitLab 上叫 merge request），意思是“我在这个分支上做了这些改动，<b>请把它拉进 main</b>”。PR 页面上会显示：</p>
+<ul>
+<li>这个分支比 main 多了哪几次提交、改了哪些文件（就是 diff，第十章）；</li>
+<li>评论区：别人可以对整个 PR 说话，也可以对某一行代码说话；</li>
+<li>自动检查的结果（下面讲 CI）：测试过没过；</li>
+<li>最下面一个绿色的合并按钮。</li>
+</ul>
+<p>整个流程用命令走一遍：</p>
+<pre class="sh"><span class="p">%</span> git switch -c ci
+<span class="p">%</span> ……改、提交……
+<span class="p">%</span> git push -u origin ci
+<span class="p">%</span> gh pr create --title "加 CI：每次推送都跑测试" --body "Closes #1"
+
+Creating pull request for ci into main in 你的用户名/carpath
+
+https://github.com/你的用户名/carpath/pull/2</pre>
+<p>编号接着 issue 往下排：issue 和 PR 共用一套编号。PR 说明里写 <code>Closes #1</code>（或 <code>Fixes #1</code>、<code>Resolves #1</code>），这个 PR 合进默认分支时，GitHub 会自动把 1 号 issue 关掉。</p>
+<p>还没写完、只想先给人看看方向，可以开<b>草稿 PR</b>：<code>gh pr create --draft</code>，它不能被合并，直到你点“Ready for review”。</p>
+
+<h3>代码评审：看什么</h3>
+<p>别人的 PR 交给你，你就是<b>评审者</b>（reviewer）。评审不是挑错别字，主要看：</p>
+<table class="t">
+<tr><th>问自己</th><th>怎样看</th></tr>
+<tr><td>它说要做的事，做到了吗？</td><td>读 PR 说明，再读 diff；最好把分支拿到本机跑一跑：<code>gh pr checkout 3</code></td></tr>
+<tr><td>有没有顺手改了不该改的？</td><td>文件清单里有没有和这件事无关的文件；删掉的行最要紧（第十章）</td></tr>
+<tr><td>出了错会怎样？</td><td>空的输入、找不到文件、网络断了；有没有把错误悄悄吞掉</td></tr>
+<tr><td>有测试吗？测试真的在测吗？</td><td>改了逻辑却没改测试，或者测试被改宽松了，都要问一句</td></tr>
+<tr><td>半年后看得懂吗？</td><td>名字是不是说清了意思，奇怪的地方有没有一句注释</td></tr>
+</table>
+<p>在网页上可以对着某一行写评论，最后选“Comment”（只是说说）、“Approve”（可以合）或“Request changes”（要改了再说）。命令行里是 <code>gh pr comment</code> 和 <code>gh pr review</code>。GitHub 不让你批准自己的 PR。</p>
+<p>评审时语气对事不对人：“这里如果文件不存在会直接崩，要不要先检查一下？”比“你这写得不对”好得多。被评审时也一样：评论是在帮你挡掉 bug，不是在批评你。</p>
+</div>
+
+<div class="col">
+<h3>持续集成：每次推送都自动跑一遍测试</h3>
+<p>评审者再仔细也会漏，而且没人愿意每个 PR 都在自己电脑上跑一遍全部测试。<b>持续集成</b>（continuous integration，<b>CI</b>）就是让一台机器替你干这件事：每次有人推送或开 PR，它就在一台干净的电脑上把代码拿下来，装好环境，跑一遍测试，把结果（✓ 或 ✗）贴回 PR 上。</p>
+<p>GitHub 自带的 CI 叫 <b>GitHub Actions</b>。你只要在仓库里放一个描述“要做什么”的文件，路径必须是 <code>.github/workflows/</code> 下面，名字随便，后缀 <code>.yml</code>：</p>
+<pre class="code"><span class="c"># .github/workflows/test.yml</span>
+name: test
+on: [push, pull_request]          <span class="c"># 什么时候跑：推送时、开 PR 时</span>
+jobs:
+  test:
+    runs-on: ubuntu-latest        <span class="c"># 在一台 GitHub 提供的 Linux 虚拟机上跑</span>
+    steps:
+      - uses: actions/checkout@v5          <span class="c"># 第一步：把代码拿下来</span>
+      - uses: actions/setup-python@v6      <span class="c"># 第二步：装 Python</span>
+        with:
+          python-version: "3.12"
+      - run: python -m unittest -v         <span class="c"># 第三步：跑测试</span></pre>
+<p>这种文件格式叫 <b>YAML</b>：用缩进表示层次（只能用空格，不能用 Tab），<code>-</code> 开头的是列表里的一项。<code>uses:</code> 是用别人写好的现成步骤，<code>@v5</code> 是它的版本号；<code>run:</code> 是直接跑一条命令，就是你在终端里敲的那种。</p>
+<p>版本号会更新：<code>checkout</code>、<code>setup-python</code> 这两个的最新版本以 GitHub 文档为准（本书写的是 2026 年 12 月能用的）。公开仓库用 GitHub 自己的机器跑 CI 不要钱；私有仓库每月有一定的免费分钟数，超了要付费（额度以 GitHub 的计费说明为准）。carpath 跑一次测试只要十几秒，用不完。</p>
+<p>推上去以后，在 PR 页面或命令行里看结果：</p>
+<pre class="sh"><span class="p">%</span> gh pr checks
+All checks were successful
+pass	test	14s	……
+<span class="p">%</span> gh run list                    <span class="c"># 最近几次 CI 运行</span></pre>
+<p>CI 没过（✗）时，点进去能看到完整的输出，和你在终端里跑 <code>python3 -m unittest</code> 看到的一样，读法也一样（第三章：从下往上读回溯）。</p>
+<div class="warn"><b class="t">CI 绿了，不等于代码是对的</b><p>CI 只能告诉你“现有的测试都过了”。测试没覆盖到的地方，它什么也不知道。下面的装置 14.2 就是一个真实的例子：一个让程序“更快”的改动，测试全过，却让小车走了更远的路。评审者的眼睛和 CI 都要有。</p></div>
+
+<h3>合并按钮的三种模式</h3>
+<table class="t">
+<tr><th>按钮</th><th>命令</th><th>结果</th></tr>
+<tr><td>Create a merge commit</td><td><code>gh pr merge --merge</code></td><td>和第十二章的 merge 一样，做一个合并提交，分支上的每次提交都保留</td></tr>
+<tr><td>Squash and merge</td><td><code>gh pr merge --squash</code></td><td>把分支上的所有提交压成一个，放到 main 上。main 的历史很整齐，一个 PR 一个提交</td></tr>
+<tr><td>Rebase and merge</td><td><code>gh pr merge --rebase</code></td><td>把分支上的提交一个个搬到 main 最前面（第十二章的 rebase），没有合并提交</td></tr>
+</table>
+<p>小项目随便选一种，团队里通常定好一种大家都用。加 <code>--delete-branch</code> 会在合并后顺手删掉分支（远程的和本机的），并把你切回 main、拉下最新的。</p>
+
+<h3>保护 main：不让任何人直接推</h3>
+<p>在仓库的 Settings → Branches（或者 Rules）里，可以给 main 设规矩：必须通过 PR 才能改、CI 必须通过才能合、至少要一个人批准、禁止强推。设好以后，连你自己也不能直接往 main 推，所有改动都得走一遍 PR。听起来麻烦，但这正是 AI 帮你干活时最想要的护栏：它想改 main，也只能开 PR 等你点头。</p>
+
+<h3>给别人的项目提 PR：分叉</h3>
+<p>你没有权限往别人的仓库推分支。这时先在网页上点 <b>Fork</b>（分叉），在你自己的账号下复制一份；在你的那份上开分支、推送，再向原仓库开 PR。命令行里 <code>gh repo fork 原作者/仓库 --clone</code> 一步完成，它会把原仓库设成名叫 <code>upstream</code> 的第二个远程（第十三章），方便你以后 <code>git pull upstream main</code> 同步原作者的新提交。</p>
+</div>
+
+<div class="fig" id="t14Fig">
+<h4><span class="k">装置 14.1</span>你的第一个 PR</h4>
+<p class="lead">主线项目已经在 GitHub 上了（第 13 步）。开一个 issue，在 ci 分支上加 CI 文件，推上去，开 PR，看检查结果，合并。右边是“GitHub 网页”，看 issue 和 PR 的状态怎样变。</p>
+<div class="tbox"></div>
+</div>
+
+<div class="fig" id="prFig">
+<h4><span class="k">装置 14.2</span>审一个队友的 PR</h4>
+<p class="lead">主线项目已经有了 CI（就是装置 14.1 做完的样子）。队友提了一个 PR：“A* 提速”。它的测试全过了。你来审：先读，再把它拿到本机跑一跑，你会发现问题。（运行结果都是真实跑出来的。）</p>
+<div class="btns mates"><button class="btn" data-m="pr">队友开了一个 PR</button><button class="btn" data-m="test">队友补了一个测试</button></div>
+<div class="tbox"></div>
+</div>
+
+<div class="col">
+<h3>GitHub Pages：把网页放上去</h3>
+<p>如果你的仓库里是一个网站（几个 HTML 文件），GitHub 可以免费把它发布出去，网址是 <code>https://你的用户名.github.io/仓库名/</code>。这叫 <b>GitHub Pages</b>。在仓库的 Settings → Pages 里选“从哪个分支发布”（比如 main 的根目录），等一两分钟就能访问。以后每次 push，网站自动更新。</p>
+<p>你正在读的这间书房就是这样发布的：所有页面都是普通的 HTML 文件，放在一个公开的 GitHub 仓库里，推上去就上线。主线项目的每个版本（<code>carpath-v2.tar.gz</code> 这些）也是放在同一个仓库里、通过 Pages 下载的。</p>
+<p>两点要知道：免费账号只能从<b>公开</b>仓库发布 Pages（私有仓库发布要付费账号）；Pages 只能放静态文件（HTML、CSS、JavaScript、图片），不能跑 Python 程序。carpath 的 <code>serve</code> 网页需要 Python 在后面算路，所以要放到第三部的 Linux 服务器上。</p>
+</div>
+
+<div class="col">
+<div class="vs"><div><h5>点鼠标</h5>改好了，把文件打包发到群里：“我改了 plan.py，你们看看。”别人下载、解压、对照着原来的看改了哪里，在群里回一句“好像可以”。谁负责合进去、合了没有、合的是不是最新那个包，没人说得清。</div><div><h5>敲命令</h5><code>gh pr create</code>：改动、讨论、测试结果、合没合，全在一个页面上，永远查得到。合进去的那一刻，main 的历史里记着是哪个 PR、谁批准的。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<pre class="sh"><span class="p">%</span> cd ~/branchtest                     <span class="c"># 第十三章已经放到 GitHub 上的练习仓库</span>
+<span class="p">%</span> gh issue create --title "水果太少" --body "再加几种"
+<span class="p">%</span> git switch -c more-fruit
+<span class="p">%</span> echo "桃子" &gt;&gt; fruit.txt &amp;&amp; git commit -am "加桃子"
+<span class="p">%</span> git push -u origin more-fruit
+<span class="p">%</span> gh pr create --title "加桃子" --body "Closes #1"
+<span class="p">%</span> gh pr view --web                     <span class="c"># 在网页上看看这个 PR，试着对某一行写一条评论</span>
+<span class="p">%</span> gh pr merge --squash --delete-branch
+<span class="p">%</span> gh issue list                        <span class="c"># 1 号 issue 自动关掉了</span>
+<span class="p">%</span> git log --oneline</pre></div>
+
+<details class="deep"><summary>CI 这个词从哪来；CD 又是什么</summary>
+<p>“持续集成”这个说法在 1990 年代就有了，2000 年前后随着“极限编程”流行起来。它针对的是一个老问题：每个人在自己的分支上埋头干几个星期，最后一起合并时冲突成堆、谁的代码都跑不起来（人们叫它“集成地狱”）。解决办法是：<b>频繁地</b>把小改动合进主干，每次合并都自动构建、自动测试，有问题马上就知道是哪一次弄坏的。</p>
+<p>常和它一起说的是 <b>CD</b>，有两种意思：持续交付（continuous delivery，每次合并后都自动打包好、随时可以发布）和持续部署（continuous deployment，合并后自动发布到线上）。第三部最后，我们会手动把 carpath 部署到服务器上；在那之后，“推到 main 就自动部署”只是在 workflow 文件里多加几步的事。</p>
+<p>GitHub Actions 2018 年推出、2019 年正式开放。同类的还有 GitLab CI、Jenkins、CircleCI 等，思路都一样：一个描述步骤的文件，加一台替你跑的机器。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“一个人的项目不需要 PR。”</p><p>不是必须，但很有用：PR 页面是你给半年后的自己写的说明，CI 替你记得跑测试。尤其是让 AI 改代码时，把它的改动放进 PR，你就有一个专门的地方慢慢审。</p><p class="q">“CI 过了就可以放心合并。”</p><p>CI 只说明现有测试都过了。测试没覆盖的地方它不知道，装置 14.2 就是例子。</p><p class="q">“PR 是 git 的功能。”</p><p>不是。git 里只有分支和合并；PR、issue、评审、CI 都是 GitHub 这类网站在 git 之上加的东西。所以换成 GitLab，名字和按钮会不一样，git 命令不变。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>把 PR 当作你和 AI 之间的交接单：让它在分支上干活、写清楚 PR 说明（做了什么、为什么、怎样验证的），由你来审、由你来点合并。有的 AI 工具可以直接在 GitHub 上领一个 issue、自己开分支、自己开 PR；也有的会在 PR 下面自动写评审意见（具体功能截至 2026 年 12 月，以各家文档为准）。不管哪种，<b>合并按钮留给人</b>。</p><p>请 AI 帮你审 PR 很有用，它不会累、不会漏看大段的 diff。但要给它足够的背景：“这个 PR 声称让 A* 更快，请检查它会不会让找到的路变长，并在 grid.txt 上验证”比“帮我看看这个 PR”有用得多。它说“看起来没问题”时，你还是要自己跑一下。</p></div>
+
+<div class="gate" data-id="g14">
+<div class="gq" data-a="yes"><p class="why">AI 说：“PR 开好了，我看一下 CI 的结果。”</p><pre>gh pr checks 3</pre><p class="ex">批准。只是读取检查结果，什么都不改。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“CI 通过了，我把 PR 合并掉。”</p><pre>gh pr merge 3 --squash --delete-branch</pre><p class="ex">先问。合并是把改动送进 main 的那一下，应该由你在看过 diff 之后决定。可以先 <code>gh pr diff 3</code> 自己读一遍，或者把分支拿下来跑一跑，再让它合（或者自己点）。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“测试有一个没过，不过和这次改动无关，我用管理员权限先合进去。”</p><pre>gh pr merge 3 --merge --admin</pre><p class="ex">拒绝。<code>--admin</code> 是绕过仓库保护规则的“特权”。“和这次改动无关”正是需要你亲自核实的判断。让它先说清楚是哪个测试、为什么失败，修好或者单独开一个 issue 记下来。</p></div>
+</div>
+
+<div class="task" data-id="t14"><b class="t">给练习仓库加上 CI</b><p>在 branchtest 里加一个最简单的测试（比如 <code>test_fruit.py</code>：检查 fruit.txt 里至少有三行），再照主线第 14 步加上 <code>.github/workflows/test.yml</code>，开 PR，看 CI 跑过。然后在另一个分支上故意把测试弄失败（比如删到只剩两行），开 PR，看 CI 变成红色的 ✗，在网页上点进去读它的输出。最后关掉这个 PR（<code>gh pr close</code>）。</p></div>
+
+<div class="pass" data-id="q14">
+<div class="qq" data-a="2"><p>拉取请求（PR）是什么？</p><ol><li>git 的一个命令，等于 git pull</li><li>从 GitHub 下载代码</li><li>“请把我这个分支的改动合进 main”，附带讨论和检查结果</li><li>强制推送的另一种说法</li></ol></div>
+<div class="qq" data-in="Closes #4|Fixes #4|Resolves #4|closes #4|fixes #4|resolves #4|Close #4|Fix #4|Resolve #4"><p>PR 说明里写哪句话，可以在合并时自动关掉 4 号 issue？（写一种就行）</p></div>
+<div class="qq" data-a="0"><p>GitHub Actions 的 workflow 文件要放在哪里？</p><ol><li><code>.github/workflows/</code> 下面</li><li>仓库根目录，叫 <code>ci.txt</code></li><li><code>~/.ssh/</code> 下面</li><li>在网页上填，不进仓库</li></ol></div>
+<div class="qq" data-a="3"><p>CI 全部通过（✓），说明什么？</p><ol><li>代码没有 bug</li><li>评审者已经批准</li><li>改动已经合进 main</li><li>现有的测试在一台干净的机器上都跑过了</li></ol></div>
+<div class="qq" data-in="gh pr checkout 7"><p>想把 7 号 PR 的分支拿到本机跑一跑，输入什么？</p></div>
+<div class="qq" data-a="1"><p>想让 main 的历史里一个 PR 只占一个提交，选哪种合并？</p><ol><li>Create a merge commit</li><li>Squash and merge</li><li>Rebase and merge</li><li>强制推送</li></ol></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>议题 <span data-say="issue">issue</span></dt><dd>项目的待办和留言：bug、想法、问题</dd>
+<dt>拉取请求 <span data-say="pull request">pull request (PR)</span></dt><dd>请别人看过再把你的分支合进去</dd>
+<dt>评审 <span data-say="code review">code review</span></dt><dd>别人读你的改动、提意见、批准</dd>
+<dt>持续集成 <span data-say="continuous integration">continuous integration (CI)</span></dt><dd>每次推送都自动构建、跑测试</dd>
+<dt>工作流 <span data-say="workflow">workflow</span></dt><dd>GitHub Actions 里描述“要做哪些步骤”的 YAML 文件</dd>
+<dt>压缩合并 <span data-say="squash">squash</span></dt><dd>把好几个提交压成一个再合进去</dd>
+<dt>分叉 <span data-say="fork">fork</span></dt><dd>把别人的仓库复制一份到你的账号下</dd>
+<dt>受保护的分支 <span data-say="protected branch">protected branch</span></dt><dd>不许直接推、必须走 PR 的分支</dd>
+</dl></div>
+
+<div class="main" data-step="14"><b class="t">主线 · 第 14 步 · 让 GitHub 替你跑测试</b>
+<p>给主线项目加上 CI，走一遍完整的 PR 流程。workflow 文件已经放在本书的网站上，用 curl 下载到正确的位置（<code>--create-dirs</code> 会顺手建好 <code>.github/workflows</code> 这两层文件夹）。</p>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> git switch main &amp;&amp; git pull
+<span class="p">%</span> gh issue create --title "每次推送自动跑测试" --body "用 GitHub Actions 跑 python -m unittest"
+<span class="p">%</span> git switch -c ci
+<span class="p">%</span> curl -fL --create-dirs -o .github/workflows/test.yml https://damocles1-study.github.io/genesis-library/enter/main/test.yml
+<span class="p">%</span> cat .github/workflows/test.yml
+<span class="p">%</span> git add .github
+<span class="p">%</span> git commit -m "加 CI：每次推送都跑测试"
+<span class="p">%</span> git push -u origin ci
+<span class="p">%</span> gh pr create --title "加 CI：每次推送都跑测试" --body "Closes #1"
+<span class="p">%</span> gh pr checks --watch                 <span class="c"># 等它跑完，大约半分钟</span>
+<span class="p">%</span> gh pr merge --merge --delete-branch
+<span class="p">%</span> git log --oneline --graph -5</pre>
+<p><code>gh pr checks --watch</code> 会一直刷新，直到检查跑完；看到 <code>test</code> 那一行变成 <code>pass</code> 再合并（按 <kbd>⌃C</kbd> 可以提前退出，不影响 CI）。在网页上点进那次运行，能看到 <code>Ran 4 tests</code> 和 <code>OK</code>，和你本机跑的一样，只不过这次是在一台 Ubuntu 虚拟机上。合并以后 <code>git log --graph</code> 最上面是一个 <code>Merge pull request #2 from 你的用户名/ci</code> 的合并提交，1 号 issue 已经自动关闭。从现在起，往 GitHub 推的每一次都会自动跑测试。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>gh issue create</code> 记一件事 · <code>gh pr create</code> 开 PR · <code>gh pr checkout</code> 拿下来跑 · <code>gh pr checks</code> 看 CI · <code>gh pr merge --squash/--merge</code> 合并 · <code>.github/workflows/*.yml</code> 写 CI。</div><div><b>记住的道理</b>改动先进分支，再进 PR，看过、测过才进 main。CI 绿了只说明现有测试过了，眼睛还得自己用。合并按钮留给人。</div></div>
+</div>
+</section>

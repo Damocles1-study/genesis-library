@@ -1,0 +1,274 @@
+<section class="chap" id="c12" data-vol="卷三 · 记 · 枝">
+<div class="chead"><div class="cap" data-k="c12">枝</div><div class="no">第十二章 · 卷三 · 记</div><h2>分支：另开一条时间线</h2><div class="sub">分支是一张会往前挪的便签；switch、merge、快进和合并提交；冲突长什么样、怎样解决；rebase 是什么，什么时候别用</div><div class="cmds"><code>git branch</code><code>git switch -c</code><code>git merge</code><code>git branch -d</code><code>git merge --abort</code><code>git rebase</code><span class="tm">约 60 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>程序现在能跑。你想试一个大改动（换一种找路算法），或者想让 AI 大刀阔斧地重构一下，但又怕改坏了回不去，更怕改到一半时有人说“先把那个小 bug 修一下”。你希望有一个“平行世界”：在那边随便折腾，这边的能跑的版本一点不受影响；折腾成功了，再把两边合起来。git 的<b>分支</b>就是这个。</p></div>
+<div class="col">
+
+<h3>分支其实只是一张便签</h3>
+<p>上一章说过，每次提交都有一个号码，提交一个接一个连成一串。<b>分支</b>（branch）就是贴在某次提交上的一张<b>便签</b>，上面写着名字，比如 <code>main</code>。你每提交一次，当前这张便签就自动往前挪到新的提交上。</p>
+<p>另外还有一张特殊的便签叫 <code>HEAD</code>，意思是“你现在站在哪儿”。它平时不直接贴在提交上，而是贴在某张分支便签上：<code>HEAD -&gt; main</code> 就是“我现在在 main 这条线上”。</p>
+<figure class="pic">
+<svg viewBox="0 0 640 170" role="img" aria-label="分支是贴在提交上的便签，HEAD 指向当前分支">
+<line x1="60" y1="110" x2="420" y2="110" stroke="var(--ink-3)" stroke-width="2"/>
+<line x1="300" y1="110" x2="540" y2="60" stroke="var(--ink-3)" stroke-width="2" stroke-dasharray="5 4"/>
+<g font-family="JetBrains Mono,monospace" font-size="11" fill="var(--ink-2)" text-anchor="middle">
+<circle cx="60" cy="110" r="11" fill="var(--card)" stroke="var(--main)" stroke-width="2.5"/><text x="60" y="140">d15b441</text>
+<circle cx="180" cy="110" r="11" fill="var(--card)" stroke="var(--main)" stroke-width="2.5"/><text x="180" y="140">cf70deb</text>
+<circle cx="300" cy="110" r="11" fill="var(--card)" stroke="var(--main)" stroke-width="2.5"/><text x="300" y="140">a74140e</text>
+<circle cx="420" cy="110" r="11" fill="var(--card)" stroke="var(--ink-3)" stroke-width="2" stroke-dasharray="3 3"/><text x="420" y="140">下一次提交</text>
+<circle cx="540" cy="60" r="11" fill="var(--card)" stroke="var(--ter)" stroke-width="2.5"/><text x="540" y="90">astar 上的提交</text>
+</g>
+<rect x="262" y="20" width="76" height="26" rx="5" fill="var(--amber)" opacity=".9"/><text x="300" y="38" text-anchor="middle" font-size="13" fill="#2a1a00" font-family="JetBrains Mono,monospace">main</text>
+<line x1="300" y1="46" x2="300" y2="96" stroke="var(--amber)" stroke-width="2"/>
+<rect x="160" y="20" width="76" height="26" rx="5" fill="var(--main)"/><text x="198" y="38" text-anchor="middle" font-size="13" fill="#fff" font-family="JetBrains Mono,monospace">HEAD</text>
+<line x1="236" y1="33" x2="262" y2="33" stroke="var(--main)" stroke-width="2" marker-end="url(#ar12)"/>
+<defs><marker id="ar12" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--main)"/></marker></defs>
+<text x="430" y="30" font-size="12.5" fill="var(--ink-2)">提交以后，main 这张便签</text><text x="430" y="48" font-size="12.5" fill="var(--ink-2)">会自动挪到新圆点上</text>
+</svg>
+<figcaption>图 12.1　分支 = 一张会往前挪的便签。HEAD = 你站在哪张便签上</figcaption>
+</figure>
+<p>所以新建一个分支便宜得惊人：git 不复制任何文件，只是多写一张便签。在 <code>.git</code> 里，它真的就是一个文件，里面一行 40 位的号码：</p>
+<pre class="sh"><span class="p">%</span> cat .git/HEAD
+ref: refs/heads/astar
+<span class="p">%</span> cat .git/refs/heads/astar
+a74140ee17f24ff1017fafa91a426bb0f00c0829</pre>
+
+<h3>新建、切换、看看在哪儿</h3>
+<table class="t">
+<tr><th>命令</th><th>做什么</th></tr>
+<tr><td><code>git branch</code></td><td>列出所有分支，前面带 <code>*</code> 的是你现在所在的</td></tr>
+<tr><td><code>git switch -c astar</code></td><td>在当前位置新建分支 astar，并切过去（<code>-c</code> = create）</td></tr>
+<tr><td><code>git switch main</code></td><td>切回 main</td></tr>
+<tr><td><code>git switch -</code></td><td>切回上一个分支（和 <code>cd -</code> 一个意思）</td></tr>
+<tr><td><code>git log --oneline --graph --all</code></td><td>画出所有分支的提交图</td></tr>
+</table>
+<pre class="sh"><span class="p">%</span> git branch
+* main
+<span class="p">%</span> git switch -c astar
+Switched to a new branch 'astar'
+<span class="p">%</span> git branch
+* astar
+  main</pre>
+<p><b>切换分支时，工作区里的文件会真的变</b>。在 astar 上新建的 <code>tests/</code> 文件夹，切回 main 以后会从访达里消失，切回 astar 又出现。文件没丢，它们存在 <code>.git</code> 里，git 按你站的位置把对应的样子摆出来。这是第一次用分支时最让人吃惊的地方，下面的装置 12.1 里可以一边敲命令一边看访达。</p>
+<div class="warn"><b class="t">切换之前先提交（或者 stash）</b><p>工作区里有没提交的改动时切换分支，git 会尽量把改动“带过去”；如果带过去会和那边的文件打架，它会拒绝切换，提示你先提交或者 stash（第十一章）。养成习惯：<b>切分支之前 <code>git status</code> 看一眼，干净了再切</b>。</p></div>
+
+<h3>合并：快进</h3>
+<p>在 astar 上提交了几次，确认没问题，就回到 main，把 astar 合进来：</p>
+<pre class="sh"><span class="p">%</span> git switch main
+<span class="p">%</span> git merge astar
+Updating a74140e..714d4d5
+Fast-forward
+ .gitignore          |  4 ++++
+ carpath/__init__.py |  2 +-
+ carpath/__main__.py |  2 +-
+ carpath/plan.py     | 32 ++++++++++++++++++++++++++++++--
+ tests/__init__.py   |  0
+ tests/test_plan.py  | 37 +++++++++++++++++++++++++++++++++++++
+ 6 files changed, 73 insertions(+), 4 deletions(-)
+ create mode 100644 tests/__init__.py
+ create mode 100644 tests/test_plan.py</pre>
+<p>注意 <code>Fast-forward</code>（快进）。因为你在 astar 上干活的时候 main 一步都没动，astar 只是 main 的“往前延长”，git 什么都不用算，直接把 main 这张便签挪到 astar 的位置就完了。合完以后 astar 这张便签就没用了，可以删掉：</p>
+<pre class="sh"><span class="p">%</span> git branch -d astar
+Deleted branch astar (was 714d4d5).</pre>
+<p>删的只是便签，提交还在 main 上。</p>
+
+<h3>合并：两边都动过</h3>
+<p>更常见的情况是：你在分支上干活的这段时间，main 上也有了新提交（你自己修了个急事，或者同事推了东西）。这时两条线已经分叉，便签没法简单地往前挪，git 会做一个<b>合并提交</b>（merge commit）：它有两个“父亲”，把两条线的改动合在一起。</p>
+<figure class="pic">
+<svg viewBox="0 0 640 250" role="img" aria-label="快进合并、合并提交和变基三种结果对比">
+<g font-size="12.5" fill="var(--ink-2)"><text x="10" y="24">分叉以后</text><text x="10" y="104">merge：做一个合并提交</text><text x="10" y="184">rebase：把分支上的提交搬到最前面重做一遍</text></g>
+<g stroke-width="2" fill="none">
+<path d="M40 60 H220" stroke="var(--ink-3)"/><path d="M160 60 L220 40 H280" stroke="var(--ter)"/><path d="M220 60 H300" stroke="var(--ink-3)"/>
+<path d="M40 140 H360" stroke="var(--ink-3)"/><path d="M160 140 L220 120 H280 L360 140" stroke="var(--ter)"/>
+<path d="M40 220 H420" stroke="var(--ink-3)"/>
+</g>
+<g stroke-width="2.5" fill="var(--card)">
+<circle cx="40" cy="60" r="8" stroke="var(--main)"/><circle cx="100" cy="60" r="8" stroke="var(--main)"/><circle cx="160" cy="60" r="8" stroke="var(--main)"/><circle cx="240" cy="60" r="8" stroke="var(--main)"/><circle cx="300" cy="60" r="8" stroke="var(--main)"/>
+<circle cx="220" cy="40" r="8" stroke="var(--ter)"/><circle cx="280" cy="40" r="8" stroke="var(--ter)"/>
+<circle cx="40" cy="140" r="8" stroke="var(--main)"/><circle cx="100" cy="140" r="8" stroke="var(--main)"/><circle cx="160" cy="140" r="8" stroke="var(--main)"/><circle cx="240" cy="140" r="8" stroke="var(--main)"/><circle cx="300" cy="140" r="8" stroke="var(--main)"/>
+<circle cx="220" cy="120" r="8" stroke="var(--ter)"/><circle cx="280" cy="120" r="8" stroke="var(--ter)"/><circle cx="360" cy="140" r="10" stroke="var(--amber)" stroke-width="3"/>
+<circle cx="40" cy="220" r="8" stroke="var(--main)"/><circle cx="100" cy="220" r="8" stroke="var(--main)"/><circle cx="160" cy="220" r="8" stroke="var(--main)"/><circle cx="240" cy="220" r="8" stroke="var(--main)"/><circle cx="300" cy="220" r="8" stroke="var(--main)"/>
+<circle cx="360" cy="220" r="8" stroke="var(--ter)" stroke-dasharray="3 2"/><circle cx="420" cy="220" r="8" stroke="var(--ter)" stroke-dasharray="3 2"/>
+</g>
+<g font-size="11.5" fill="var(--ink-2)" font-family="JetBrains Mono,monospace"><text x="300" y="84">main</text><text x="276" y="26">try</text><text x="352" y="164">合并提交（两个父亲）</text><text x="380" y="244">D′ E′（号码变了）</text></g>
+<g font-size="11.5" fill="var(--ink-3)"><text x="440" y="56">两条线各自往前走了</text><text x="440" y="136">历史如实保留了分叉</text><text x="460" y="216">历史变成一条直线</text></g>
+</svg>
+<figcaption>图 12.2　同一个分叉，merge 和 rebase 的两种结果</figcaption>
+</figure>
+<p><code>git merge try</code> 默认会打开编辑器让你确认合并提交的说明（第八章：<code>:wq</code> 或 <kbd>⌃X</kbd>），说明默认是 <code>Merge branch 'try'</code>。如果两边改的是不同的文件，或者同一个文件里离得很远的地方，git 自己就能合好，你什么都不用管。</p>
+
+<h3>冲突：两边改了同一处</h3>
+<p>如果两边改的是<b>同一个文件的同一几行</b>，git 不知道该听谁的，就会停下来请你决定。这叫<b>冲突</b>（conflict）。它不是错误，也不是谁做错了，只是 git 不替你拿主意：</p>
+<pre class="sh"><span class="p">%</span> git merge try
+Auto-merging README.md
+CONFLICT (content): Merge conflict in README.md
+Automatic merge failed; fix conflicts and then commit the result.
+<span class="p">%</span> git status
+On branch main
+You have unmerged paths.
+  (fix conflicts and run "git commit")
+  (use "git merge --abort" to abort the merge)
+
+Unmerged paths:
+  (use "git add &lt;file&gt;..." to mark resolution)
+	both modified:   README.md</pre>
+<p>打开 README.md，git 在打架的地方插了三行记号：</p>
+<pre class="out">地图 grid.txt：`.` 空地，`#` 墙，`S` 起点，`G` 终点，格子之间用空格隔开。
+<b>&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD</b>
+主线：地图里没有起点要报错
+<b>=======</b>
+试验：换一张更大的地图
+<b>&gt;&gt;&gt;&gt;&gt;&gt;&gt; try</b></pre>
+<table class="t">
+<tr><th>记号</th><th>意思</th></tr>
+<tr><td><code>&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD</code></td><td>从这里开始是<b>你现在所在的分支</b>（main）的写法，常叫“我们的”（ours）</td></tr>
+<tr><td><code>=======</code></td><td>分隔线</td></tr>
+<tr><td><code>&gt;&gt;&gt;&gt;&gt;&gt;&gt; try</code></td><td>到这里为止是<b>合进来的分支</b>（try）的写法，常叫“他们的”（theirs）</td></tr>
+</table>
+<p>解决冲突就三步：</p>
+<ol class="steps">
+<li><b>改文件</b>：决定留哪一边、两边都留，还是重新写一句；然后<b>把三行记号删干净</b>。</li>
+<li><b><code>git add README.md</code></b>：告诉 git“这个文件我解决好了”。</li>
+<li><b><code>git commit</code></b>：完成合并。说明 git 已经替你写好了，在编辑器里直接保存退出。</li>
+</ol>
+<pre class="sh"><span class="p">%</span> nano README.md                <span class="c"># 删掉三行记号，两句都留</span>
+<span class="p">%</span> git add README.md
+<span class="p">%</span> git commit
+[main 205d786] Merge branch 'try'
+<span class="p">%</span> git log --oneline --graph
+*   205d786 (HEAD -&gt; main) Merge branch 'try'
+|\
+| * 38ecf78 (try) 试验：README 写上大地图
+* | 20a68ab 主线：README 写上起点检查
+|/
+* 714d4d5 加 A* 和测试</pre>
+<p>不想合了？冲突解决到一半随时可以 <code>git merge --abort</code>，一切回到 merge 之前的样子。</p>
+<div class="warn"><b class="t">别把记号提交上去</b><p>最常见的事故：只删了一部分记号，或者忘了删，就 add、commit 了，程序里留着一行 <code>=======</code>，Python 直接报语法错误。提交前 <code>git diff --staged</code> 扫一眼，或者搜一下 <code>grep -rn '&lt;&lt;&lt;&lt;&lt;&lt;&lt;' .</code>。</p></div>
+
+</div>
+
+<div class="fig" id="brFig">
+<h4><span class="k">装置 12.1</span>在分支上干活，访达跟着变</h4>
+<p class="lead">主线项目在 main 上已经有四次提交（第九到十一章）。在新分支 astar 上放进第二版代码，看访达里多出 <code>tests/</code>；切回 main，它消失；合并以后，它留下来。</p>
+<div class="duo"><div class="tbox"></div><div class="fbox"></div></div>
+</div>
+
+<div class="fig" id="conflictFig">
+<h4><span class="k">装置 12.2</span>解决一个冲突</h4>
+<p class="lead">三个真实会遇到的冲突。读两边的写法，选一种解决办法，看最后的文件；再点“如果提交上去”看看忘了删记号会怎样。</p>
+<div class="btns cpick"></div>
+<div class="mfile cview"></div>
+<div class="btns cact"></div>
+<p class="csay" style="min-height:1.6em"></p>
+</div>
+
+<div class="col">
+<h3>同一个冲突，几种解法</h3>
+<p>解决冲突没有标准答案，要看两边各自想做什么：</p>
+<ul>
+<li><b>留我们的</b>：对方的改动不要了。整个文件都这样可以 <code>git checkout --ours 文件</code>。</li>
+<li><b>留他们的</b>：自己这边的不要了，<code>git checkout --theirs 文件</code>。</li>
+<li><b>两边都要</b>：常见于两边各加了一行不同的东西（比如都往列表末尾加了一项）。</li>
+<li><b>重新写</b>：两边改的是同一个数字、同一个判断，谁都不完全对，自己写一个合在一起的版本。代码冲突多半是这一种。</li>
+</ul>
+<p>判断不了的时候，先看两边各自的提交说明：<code>git log --oneline main..try</code> 列出 try 上有、main 上没有的提交，<code>git show 号码</code> 看那一次改了什么、为什么。</p>
+
+<h3>rebase：把分支“搬”到最前面</h3>
+<p>还有一种把分叉合起来的办法，叫<b>变基</b>（rebase）。站在 try 上敲 <code>git rebase main</code>，git 会把 try 上的那几次提交一个一个拿下来，接到 main 的最前面<b>重新做一遍</b>（图 12.2 的第三行）。结果历史是一条直线，看起来好像你是在 main 的最新版本上才开始干活的。</p>
+<p>它的好处是历史干净；代价是那几次提交都会<b>变成新号码</b>。如果那些提交只在你自己电脑上，没问题；如果已经推到网上、别人已经拉下来了，你一改号码，别人那边就会乱成一团。所以有一条几乎所有团队都遵守的规矩：</p>
+<div class="real"><b class="t">变基的黄金规则</b><p><b>不要 rebase 已经推出去、别人可能用着的提交。</b>只在自己的、还没分享的分支上用。</p></div>
+<p>rebase 中途也会遇到冲突，处理方式和 merge 一样：改文件、删记号、<code>git add</code>，然后 <code>git rebase --continue</code>；不想要了就 <code>git rebase --abort</code>。初学阶段<b>只用 merge 完全够用</b>，看到别人用 rebase 知道它在干什么就行。</p>
+
+<h3>游离的 HEAD</h3>
+<p>如果你用 <code>git checkout 某个号码</code> 跳到一次旧提交上去看看，git 会印出一大段话，开头是 <code>You are in 'detached HEAD' state</code>：HEAD 这张便签没有贴在任何分支上，而是直接贴在了一次提交上（<b>游离 HEAD</b>）。在这里看看、跑一跑都没问题；但如果在这里提交，新提交不属于任何分支，切走以后就只能靠 reflog 找了。想在这儿接着干，按它的提示 <code>git switch -c 新分支名</code>；想回去，<code>git switch main</code> 或者 <code>git switch -</code>。</p>
+
+<h3>给分支起名字</h3>
+<p>名字随便起，但团队里常用一个前缀说明它是干嘛的：<code>feature/astar</code>（新功能）、<code>fix/start-check</code>（修 bug）、<code>try/big-map</code>（试试看）。不要用空格；中文能用，但在有些工具里显示不好，最好用英文小写加连字符。让 AI 干活时，可以约定它的分支都以 <code>ai/</code> 开头，一眼就知道哪些是它的。</p>
+</div>
+
+<div class="fig" id="t12Fig">
+<h4><span class="k">装置 12.3</span>亲手制造一个冲突，再解决它</h4>
+<p class="lead">从主线项目分出一个 try 分支，两边往 README 末尾各加一句不同的话，合并时它们就会撞上。用 nano 删掉记号（<kbd>⌃K</kbd> 剪一整行），再完成合并。</p>
+<div class="tbox"></div>
+</div>
+
+<div class="col">
+<div class="vs"><div><h5>点鼠标</h5>想试一个大改动，先把整个文件夹复制一份叫“carpath 副本”，在副本里改。改好了，再一个文件一个文件对照着抄回去；中间原版也改过的话，抄的时候很容易把别人的改动覆盖掉。</div><div><h5>敲命令</h5><code>git switch -c try</code> 一秒钟开一条平行线，不占额外空间。改好了 <code>git merge try</code>，git 自动把两边合起来，只有真打架的那几行才请你决定。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<pre class="sh"><span class="p">%</span> mkdir ~/branchtest &amp;&amp; cd ~/branchtest &amp;&amp; git init
+<span class="p">%</span> printf '苹果\n香蕉\n' &gt; fruit.txt &amp;&amp; git add . &amp;&amp; git commit -m "两种水果"
+<span class="p">%</span> git switch -c sour
+<span class="p">%</span> printf '苹果\n柠檬\n' &gt; fruit.txt &amp;&amp; git commit -am "把香蕉换成柠檬"
+<span class="p">%</span> git switch main
+<span class="p">%</span> printf '苹果\n葡萄\n' &gt; fruit.txt &amp;&amp; git commit -am "把香蕉换成葡萄"
+<span class="p">%</span> git merge sour                    <span class="c"># CONFLICT</span>
+<span class="p">%</span> cat fruit.txt
+<span class="p">%</span> nano fruit.txt                    <span class="c"># 改成你想要的，删掉记号</span>
+<span class="p">%</span> git add fruit.txt &amp;&amp; git commit
+<span class="p">%</span> git log --oneline --graph --all</pre>
+<p>练完可以把整个文件夹扔进废纸篓：<code>trash ~/branchtest</code>（第二章）。</p></div>
+
+<details class="deep"><summary>git 是怎样合并的：三方合并</summary>
+<p>合并两条线时，git 不是只拿两边的文件比。它先找到两条线<b>最近的共同祖先</b>（分叉的那一次提交，叫合并基础，merge base，可以用 <code>git merge-base main try</code> 看号码），然后拿三个版本比：基础、我们的、他们的。某一处只有一边改了，就用改了的那边；两边都没改，就不动；<b>两边都改了而且改得不一样</b>，才算冲突。这叫三方合并（three-way merge）。</p>
+<p>这也解释了为什么“两边都往文件末尾加了一行”会冲突：在基础版本里，那个位置是同一个地方，两边往同一个地方塞了不同的东西，git 不知道谁该在前。</p>
+<p>git 2.34（2021 年）起默认的合并策略叫 ort（Ostensibly Recursive's Twin），替换了原来的 recursive，所以你会在输出里看到 <code>Merge made by the 'ort' strategy.</code>。结果和以前基本一样，只是更快。</p>
+<p>还可以让 git 在冲突里多显示一段“基础版本的写法”：<code>git config --global merge.conflictStyle diff3</code>（2.35 起还有更紧凑的 <code>zdiff3</code>）。这样记号变成四段，多出来的 <code>|||||||</code> 那段是分叉之前的样子，常常一看就知道两边各改了什么。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“开一个分支就是把整个项目复制一份，很占地方。”</p><p>不是。分支只是一张写着号码的便签，几十个字节。切换分支时 git 才改动工作区里不一样的那几个文件。</p><p class="q">“出现冲突说明我操作错了。”</p><p>没有错。只要两个人（或者你和 AI）同时改了同一处，就一定会有冲突。它是 git 在说：“这里我不敢替你决定。”</p><p class="q">“rebase 比 merge 高级，应该都用 rebase。”</p><p>两者各有用处。merge 如实记录分叉，安全；rebase 历史好看，但改写号码，不能用在分享出去的提交上。很多团队两种都用，各有各的规矩。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>让 AI 做大改动之前，<b>先开一个分支</b>：</p><pre class="sh"><span class="p">%</span> git switch -c ai/refactor-plan</pre><p>它在这个分支上随便改、随便提交。结果满意，<code>git switch main</code> 再 <code>git merge ai/refactor-plan</code>；不满意，<code>git switch main</code> 再 <code>git branch -D ai/refactor-plan</code>，就像什么都没发生过。</p><p>遇到冲突时，可以把冲突的文件交给 AI：“这是合并 try 时 README.md 的冲突，两边分别想做的是……请给出合在一起的版本，删掉所有冲突记号。”<b>但它改完以后你要自己看一遍 diff</b>：AI 解决冲突时最常见的问题，是不知道两边的来龙去脉，悄悄丢掉了其中一边的改动。</p><p>第四部会讲 <code>git worktree</code>：让同一个仓库同时摆出好几个分支、放在不同文件夹里，几个 AI 可以各在一个分支上同时干活，互不打扰。</p></div>
+
+<div class="gate" data-id="g12">
+<div class="gq" data-a="yes"><p class="why">AI 说：“这次改动比较大，我先开一个分支再动手。”</p><pre>git switch -c ai/astar-heuristic</pre><p class="ex">批准，这正是你希望它养成的习惯。改坏了整个分支删掉就行，main 一点不受影响。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“旧的试验分支没用了，我删掉。”</p><pre>git branch -D try-old</pre><p class="ex">先问。大写 <code>-D</code> 是强制删除：分支上还没合并进 main 的提交会变成“没人要的”，只能靠 reflog 找回。先让它用小写 <code>-d</code> 试一下，如果 git 说 <code>not fully merged</code>，就要看看那些提交还要不要（<code>git log main..try-old</code>）。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“合并有冲突，我统一用对方的版本解决了，已经提交。”</p><pre>git checkout --theirs . &amp;&amp; git add . &amp;&amp; git commit --no-edit</pre><p class="ex">拒绝（如果已经做了，用 <code>git reset --hard HEAD~1</code> 撤回这次合并提交，再重新 merge）。它把所有冲突文件里<b>你这边的改动全扔了</b>，而且没给你看。冲突要一个文件一个文件地看，至少让它先列出每个冲突两边各是什么。</p></div>
+</div>
+
+<div class="task" data-id="t12"><b class="t">一次快进，一次冲突</b><p>在“在你的 Mac 上试”那个练习仓库里：① 开分支 <code>more</code>，往 fruit.txt 末尾加一行，提交；切回 main，<code>git merge more</code>，看到 <code>Fast-forward</code>。② 再开分支 <code>x</code>，改第一行，提交；切回 main 也改第一行（改得不一样），提交；<code>git merge x</code>，解决冲突。③ <code>git log --oneline --graph --all</code>，找出快进和合并提交在图上的区别。④ 两个分支都 <code>git branch -d</code> 删掉。</p></div>
+
+<div class="pass" data-id="q12">
+<div class="qq" data-a="2"><p>新建一个分支时，git 实际做了什么？</p><ol><li>把整个项目复制一份到新文件夹</li><li>把所有提交复制一份</li><li>写一张记着某次提交号码的“便签”</li><li>上传到 GitHub</li></ol></div>
+<div class="qq" data-in="git switch -c try|git checkout -b try"><p>新建一个叫 try 的分支并切过去，输入什么？</p></div>
+<div class="qq" data-a="1"><p><code>git merge astar</code> 输出了 <code>Fast-forward</code>，说明什么？</p><ol><li>出现了冲突</li><li>main 在这期间没动过，git 只是把 main 挪到了 astar 的位置</li><li>git 做了一个有两个父亲的合并提交</li><li>astar 被删掉了</li></ol></div>
+<div class="qq" data-a="3"><p>冲突文件里 <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD</code> 和 <code>=======</code> 之间的是？</p><ol><li>合进来的分支的写法</li><li>两边共同祖先的写法</li><li>git 自动合好的写法</li><li>你当前所在分支的写法</li></ol></div>
+<div class="qq" data-in="git merge --abort"><p>合并到一半出了一堆冲突，想全部放弃、回到 merge 之前，输入什么？</p></div>
+<div class="qq" data-a="0"><p>下面哪种情况<b>不该</b>用 rebase？</p><ol><li>分支已经推到 GitHub，同事也在上面提交了</li><li>分支只在自己电脑上，想让历史好看一点</li><li>还没推出去的几个零碎提交</li><li>只是在别人的仓库里看看 rebase 的说明</li></ol></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>分支 <span data-say="branch">branch</span></dt><dd>贴在某次提交上的一张便签，提交时自动往前挪</dd>
+<dt><span data-say="HEAD">HEAD</span></dt><dd>“你现在站在哪儿”，通常指向当前分支</dd>
+<dt>切换 <span data-say="switch">switch</span></dt><dd>换到另一个分支，工作区跟着变</dd>
+<dt>合并 <span data-say="merge">merge</span></dt><dd>把另一个分支的改动合进当前分支</dd>
+<dt>快进 <span data-say="fast-forward">fast-forward</span></dt><dd>当前分支没动过，直接把便签往前挪</dd>
+<dt>冲突 <span data-say="conflict">conflict</span></dt><dd>两边改了同一处，git 请你决定</dd>
+<dt>变基 <span data-say="rebase">rebase</span></dt><dd>把分支上的提交搬到另一处重新做一遍，号码会变</dd>
+<dt>游离 HEAD <span data-say="detached HEAD">detached HEAD</span></dt><dd>HEAD 直接指着一次提交，不在任何分支上</dd>
+</dl></div>
+
+<div class="main" data-step="12"><b class="t">主线 · 第 12 步 · 在分支上加 A*</b>
+<p>第二版代码加了 A* 找路和测试。在分支上放进来，测试通过了再合回 main。下载的第二版里也有一个 README，但你的 README 第十章改过，所以解压时跳过它。</p>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> git status                         <span class="c"># 先确认是干净的</span>
+<span class="p">%</span> git switch -c astar
+<span class="p">%</span> cd ..
+<span class="p">%</span> curl -fLO https://damocles1-study.github.io/genesis-library/enter/main/carpath-v2.tar.gz
+<span class="p">%</span> tar -xzf carpath-v2.tar.gz --exclude carpath/README.md
+<span class="p">%</span> cd carpath
+<span class="p">%</span> git status
+<span class="p">%</span> git diff --stat
+<span class="p">%</span> python3 -m unittest
+<span class="p">%</span> carpath plan grid.txt --algo astar
+<span class="p">%</span> git add .
+<span class="p">%</span> git commit -m "加 A* 和测试"
+<span class="p">%</span> git switch main                    <span class="c"># 访达里 tests/ 不见了</span>
+<span class="p">%</span> git merge astar                    <span class="c"># Fast-forward</span>
+<span class="p">%</span> git branch -d astar
+<span class="p">%</span> git log --oneline</pre>
+<p><code>git status</code> 应该列出四个改过的文件（<code>.gitignore</code> 和 <code>carpath/</code> 下三个）和一个新文件夹 <code>tests/</code>。<code>.gitignore</code> 被第二版换成了更全的一份，多了 <code>*.pyc</code>、<code>.venv/</code>、<code>*.log</code>、<code>.env</code> 四行，用 <code>git diff .gitignore</code> 看看。测试那一步最后应该是 <code>Ran 4 tests</code> 和 <code>OK</code>；A* 找到的路和广度优先一样长（28 格），但只看了 84 个格子（广度优先看了 97 个）。顺手把 TODO.md 里前两项打上勾（<code>- [x]</code>），再提交一次。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>git branch</code> 看 · <code>git switch -c</code> 开 · <code>git switch</code> 切 · <code>git merge</code> 合 · <code>git merge --abort</code> 不合了 · <code>git branch -d</code> 删 · <code>git log --oneline --graph --all</code> 画图。</div><div><b>记住的道理</b>分支只是便签，开一个几乎不花钱。冲突不是错，是 git 不替你拿主意；解决冲突就是改文件、删记号、add、commit。分享出去的提交不 rebase。大改动先开分支，AI 也一样。</div></div>
+</div>
+</section>

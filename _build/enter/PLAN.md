@@ -24,8 +24,15 @@
 - `00core.js`：TOC、PARTS、READY、目录抽屉、闯关、任务、复制、念英文、批不批 `.gate`。
 - `01sh.js`：虚构文件系统 + zsh 解释器 `makeWorld()` / `Shell`，`term(box, opt)` 能输入的终端。
 - `02mac.js`：虚构 Mac 桌面（菜单栏、程序坞、访达窗口跟着终端走）。
-- `03git.js`：git 模型和提交图（第二部）。
-- `04agent.js`：agent 循环演示（第四部）。
+- `03cover.js` 第一部封面装置；`19cover2.js` 第二部封面装置。
+- `04git.js`：git 模型（对象、暂存区、分支、合并、冲突、reflog、stash）、`git` 命令和提交图 `gitGraph()`。
+- `05edit.js`：网页里的 nano 和 vim。
+- `06gh.js`：假 GitHub（远程仓库、`gh`、issue、PR、CI，`ghCI.rules` 可加检查规则）。
+- `07proj.js` / `08proj.js`：主线项目文件和 `cpWorld({git, gh})`，按进度造出 carpath 的仓库状态。
+- `09gitui.js`：提交图和 diff 的界面件。
+- 章节脚本：第一部 `10c0`…`17c7` + `18end1`；第二部 `20c8`…`26c14` + `27end2`；第三部用 `30c15`…；第四部用 `40c22`…。
+- `zz_end.js` 只有收尾。主线下载包由 `python3 _build/enter/main/snap.py` 生成；`main/mkproj.py` 辅助造项目文件。
+- 第四部的 agent 循环演示待写。
 
 ## 目录（c0—c29）
 见 `js/00core.js` 的 TOC。

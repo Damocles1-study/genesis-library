@@ -1,0 +1,223 @@
+<section class="chap" id="c9" data-vol="卷三 · 记 · 存">
+<div class="chead"><div class="cap" data-k="c9">存</div><div class="no">第九章 · 卷三 · 记</div><h2>git：给文件夹存档</h2><div class="sub">版本控制是什么；工作区、暂存区、仓库；init、status、add、commit、log；.gitignore；提交信息怎样写</div><div class="cmds"><code>git init</code><code>git status</code><code>git add</code><code>git commit -m</code><code>git log</code><code>.gitignore</code><span class="tm">约 60 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>你让 AI 给项目加一个功能。它改了十几个文件，跑起来却报错，而你已经记不清原来是什么样了。要是动手之前能“存个档”就好了：坏了就回到存档的那一刻，好了再存一个新档。这一章教你存第一个档。</p></div>
+<div class="col">
+
+<h3>从“最终版_真的最终”说起</h3>
+<p>没有工具的时候，人是这样管版本的：复制一份，改个名字。几天以后文件夹里有七个版本，谁也说不清它们差在哪儿，哪个才是现在用的。<b>版本控制</b>（version control）就是把这件事交给程序：你每到一个满意的时刻，就让它记一笔；它记住整个文件夹在那一刻的样子、是谁记的、什么时候、为什么。以后可以随时翻看、对比、回去。</p>
+<p>git 是现在最常用的版本控制工具。2005 年，Linux 内核的开发者们原来用的一个商业工具不能再免费用了，林纳斯·托瓦兹（Linus Torvalds，Linux 的作者）花了大约两周写出 git 的第一版，后来交给滨野纯（Junio Hamano）维护至今。它免费、开源，几乎每台程序员的电脑上都有。</p>
+
+<h3>一次“提交”是什么</h3>
+<p>git 把一次存档叫做<b>提交</b>（commit）。一次提交里有：</p>
+<ul>
+<li><b>整个项目在那一刻的快照</b>：不是“改了哪几行”，而是所有被管着的文件当时的完整内容（没变的文件 git 会聪明地复用，不占双份地方）。</li>
+<li><b>作者和时间</b>。</li>
+<li><b>一句说明</b>：为什么要存这一档，你自己写。</li>
+<li><b>上一次提交是谁</b>：所以提交一个接一个，连成一条历史。</li>
+</ul>
+<p>git 把这些内容放进一个数学函数（SHA-1 散列），算出一串 40 位的十六进制数，比如 <code>0130a51a51c471f59b6ed2ee0a71bb116de1e669</code>，这就是这次提交的“身份证号”。内容差一个字，号码就完全不同。平时只用写前七位 <code>0130a51</code>，不重复就行。</p>
+
+<h3>三个地方：工作区、暂存区、仓库</h3>
+<p>这是 git 最需要想明白的一件事。你的文件会待在三个地方之一：</p>
+<figure class="pic">
+<svg viewBox="0 0 660 250" role="img" aria-label="工作区、暂存区、仓库之间用 add、commit、restore 移动">
+<defs><marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink-2)"/></marker></defs>
+<rect x="14" y="40" width="180" height="120" rx="12" fill="var(--card)" stroke="var(--amber)" stroke-width="2.5"/>
+<text x="104" y="68" text-anchor="middle" font-size="16" font-weight="700" fill="var(--ink)">工作区</text>
+<text x="104" y="90" text-anchor="middle" font-size="12" fill="var(--ink-2)">working tree</text>
+<text x="104" y="116" text-anchor="middle" font-size="12" fill="var(--ink-2)">访达里看到的文件</text>
+<text x="104" y="136" text-anchor="middle" font-size="12" fill="var(--ink-2)">你和 AI 在这里改</text>
+<rect x="240" y="40" width="180" height="120" rx="12" fill="var(--card)" stroke="var(--ter)" stroke-width="2.5"/>
+<text x="330" y="68" text-anchor="middle" font-size="16" font-weight="700" fill="var(--ink)">暂存区</text>
+<text x="330" y="90" text-anchor="middle" font-size="12" fill="var(--ink-2)">staging area / index</text>
+<text x="330" y="116" text-anchor="middle" font-size="12" fill="var(--ink-2)">“下一张存档”的草稿</text>
+<text x="330" y="136" text-anchor="middle" font-size="12" fill="var(--ink-2)">挑好要存哪些改动</text>
+<rect x="466" y="40" width="180" height="120" rx="12" fill="var(--card)" stroke="var(--main)" stroke-width="2.5"/>
+<text x="556" y="68" text-anchor="middle" font-size="16" font-weight="700" fill="var(--ink)">仓库</text>
+<text x="556" y="90" text-anchor="middle" font-size="12" fill="var(--ink-2)">repository（.git 文件夹）</text>
+<text x="556" y="116" text-anchor="middle" font-size="12" fill="var(--ink-2)">一张一张存好的档</text>
+<text x="556" y="136" text-anchor="middle" font-size="12" fill="var(--ink-2)">存进去就很难丢</text>
+<path d="M196 76 L236 76" stroke="var(--ink-2)" stroke-width="2" marker-end="url(#arA)"/>
+<text x="216" y="30" text-anchor="middle" font-size="13" fill="var(--ter)" font-family="JetBrains Mono,monospace">git add</text>
+<path d="M422 76 L462 76" stroke="var(--ink-2)" stroke-width="2" marker-end="url(#arA)"/>
+<text x="442" y="30" text-anchor="middle" font-size="13" fill="var(--main)" font-family="JetBrains Mono,monospace">git commit</text>
+<path d="M236 128 L198 128" stroke="var(--ink-3)" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arA)"/>
+<text x="216" y="186" text-anchor="middle" font-size="12" fill="var(--ink-3)" font-family="JetBrains Mono,monospace">restore</text>
+<path d="M462 128 L424 128" stroke="var(--ink-3)" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arA)"/>
+<text x="442" y="186" text-anchor="middle" font-size="12" fill="var(--ink-3)" font-family="JetBrains Mono,monospace">restore --staged</text>
+<text x="330" y="230" text-anchor="middle" font-size="13" fill="var(--ink-2)">git status：告诉你这三处现在哪里不一样</text>
+</svg>
+<figcaption>图 9.1　三个地方。实线是往前存，虚线是往回退（第十一章细讲）。</figcaption>
+</figure>
+<p>打个比方：<b>工作区</b>是拍合影的现场，人走来走去；<b>暂存区</b>是取景框，你喊“这几个人站进来”（<code>git add</code>）；<b>提交</b>是按下快门（<code>git commit</code>），取景框里的样子被定格成一张照片，放进<b>仓库</b>这本相册。</p>
+<p>为什么要多一个取景框，不直接拍？因为你常常同时改了几件不相干的事：修了一个错，顺手调了一下格式，还写了一半新功能。暂存区让你一件一件地存：先只 add 修错那两个文件，提交“修好找不到地图时的报错”；再 add 别的。每张存档只讲一件事，以后翻历史、找问题、回退都清楚得多。</p>
+
+<h3>第一次用之前：三行配置</h3>
+<p>Mac 自带 git，但第一次在终端输入 <code>git</code> 时，系统可能弹窗说需要安装“命令行开发者工具”（Command Line Tools）。点“安装”，等几分钟就好；它顺带装上了 <code>clang</code>、<code>make</code> 这些以后用得到的工具。</p>
+<pre class="sh"><span class="p">%</span> git --version
+git version 2.39.5 (Apple Git-154)
+<span class="p">%</span> git config --global user.name "你的名字"
+<span class="p">%</span> git config --global user.email "you@example.com"
+<span class="p">%</span> git config --global init.defaultBranch main</pre>
+<p>名字和邮箱会写进你以后的每一次提交里。注意：代码一旦公开到 GitHub，提交里的邮箱任何人都看得到。不想公开真邮箱，GitHub 在设置里给每个人一个专用的“不回复”地址（形如 <code>编号+用户名@users.noreply.github.com</code>），可以填那个。</p>
+<p>第三行是给“主分支”起名字（第十二章讲分支）。Mac 自带的 git 已经默认叫 <code>main</code>（苹果在系统的 git 配置里写好了）；很多 Linux 上的 git 2.x 默认还叫 <code>master</code>，所以写上这一行，到哪台机器上都一样。这些设置存在 <code>~/.gitconfig</code> 里，<code>git config --global --list</code> 能看到。</p>
+
+<h3>存第一个档</h3>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> git init
+Initialized empty Git repository in /Users/you/projects/carpath/.git/</pre>
+<p><code>git init</code> 只做了一件事：在当前文件夹里建了一个隐藏的 <code>.git</code> 文件夹。整个仓库（所有存档、所有历史）都在这个文件夹里。<b>删掉 <code>.git</code>，历史就全没了</b>，项目文件本身还在。</p>
+<pre class="sh"><span class="p">%</span> git status
+On branch main
+
+No commits yet
+
+Untracked files:
+  (use "git add &lt;file&gt;..." to include in what will be committed)
+	<span class="e">README.md</span>
+	<span class="e">TODO.md</span>
+	<span class="e">bin/</span>
+	<span class="e">carpath/</span>
+	<span class="e">grid.txt</span>
+
+nothing added to commit but untracked files present (use "git add" to track)</pre>
+<p><code>git status</code> 是你用得最多的 git 命令，几乎每做一步都可以敲一次。它说：在 <code>main</code> 分支上，还没有提交，下面这些文件“未跟踪”（untracked）：git 看见了它们，但还没开始管。它还顺手告诉你下一步该敲什么。<b>git 的提示很啰嗦，但几乎总是对的，值得读。</b></p>
+
+<h3>先告诉它哪些不要管：.gitignore</h3>
+<p>第一部跑过 <code>python3 -m carpath</code>，Python 在 <code>carpath/</code> 里偷偷生成了一个 <code>__pycache__</code> 文件夹（编译好的缓存，随时能重新生成）。这种东西不该存档。Mac 的访达还会到处留下 <code>.DS_Store</code>（记着图标怎样摆）。在项目根目录建一个叫 <code>.gitignore</code> 的文件，一行写一个要忽略的名字：</p>
+<pre class="sh"><span class="p">%</span> printf '__pycache__/\n.DS_Store\n' > .gitignore
+<span class="p">%</span> cat .gitignore
+__pycache__/
+.DS_Store</pre>
+<p>以后 git 就当这些东西不存在。哪些东西应该写进 <code>.gitignore</code>：能重新生成的（缓存、编译产物、下载的依赖包 <code>node_modules/</code>、虚拟环境 <code>.venv/</code>）、只跟你这台电脑有关的（编辑器的设置文件夹、<code>.DS_Store</code>）、<b>以及所有密码和密钥</b>（<code>.env</code>、<code>*.pem</code>、<code>*.key</code>）。最后这一类第十三章还要再讲。</p>
+
+<h3>add，然后 commit</h3>
+<pre class="sh"><span class="p">%</span> git add .
+<span class="p">%</span> git status
+On branch main
+
+No commits yet
+
+Changes to be committed:
+  (use "git rm --cached &lt;file&gt;..." to unstage)
+	<span class="a">new file:   .gitignore</span>
+	<span class="a">new file:   README.md</span>
+	<span class="a">new file:   TODO.md</span>
+	<span class="a">new file:   bin/carpath</span>
+	<span class="a">new file:   carpath/__init__.py</span>
+	<span class="a">new file:   carpath/__main__.py</span>
+	<span class="a">new file:   carpath/gridmap.py</span>
+	<span class="a">new file:   carpath/plan.py</span>
+	<span class="a">new file:   grid.txt</span>
+<span class="p">%</span> git commit -m "小车找路：第一版，广度优先"
+[main (root-commit) 0130a51] 小车找路：第一版，广度优先
+ 9 files changed, 142 insertions(+)
+ create mode 100644 .gitignore
+ …</pre>
+<p><code>git add .</code> 里的点是“当前文件夹”（第一章），意思是把这里所有的改动都放进暂存区。注意列表里没有 <code>__pycache__</code>：被忽略了。绿色的 <code>new file</code> 表示“已经在取景框里，下次提交会带上”。<code>git commit -m "…"</code> 按下快门，<code>-m</code> 后面是说明（message）。第一行输出里的 <code>root-commit</code> 是说：这是第一张，没有“上一张”；后面的 <code>0130a51</code> 是这次提交的号码，你的会不一样（作者和时间不同，算出来的号码就不同）。</p>
+<pre class="sh"><span class="p">%</span> git log
+commit 0130a51a51c471f59b6ed2ee0a71bb116de1e669 (HEAD -&gt; main)
+Author: You &lt;you@example.com&gt;
+Date:   Tue Dec 8 22:38:19 2026 +0800
+
+    小车找路：第一版，广度优先
+<span class="p">%</span> git log --oneline
+0130a51 (HEAD -&gt; main) 小车找路：第一版，广度优先</pre>
+<p><code>git log</code> 从新到旧列出历史（长了会用 less 翻，按 <kbd>q</kbd> 退出）。<code>HEAD -&gt; main</code> 表示“你现在站在 main 分支的最新一张上”，第十二章细说。</p>
+</div>
+
+<div class="fig" id="areaFig">
+<h4><span class="k">装置 9.1</span>看着三个地方存档</h4>
+<p class="lead">终端站在主线项目里，还不是 git 仓库。每敲一条命令，看下面三栏和提交图怎样变：黄色是“和右边一栏不一样”，绿色是“新的”。</p>
+<div class="tbox"></div>
+</div>
+
+<div class="col">
+<h3>说明怎样写</h3>
+<p>半年以后翻历史的人（多半是你自己，或者是要读历史的 AI）只看得到这一句话。好的提交说明：</p>
+<ul>
+<li><b>第一行说清楚做了什么</b>，短一点（常见的建议是 50 个英文字符左右，中文二三十个字以内）；</li>
+<li>需要的话空一行，再写几行<b>为什么</b>这样改、有什么要注意的；</li>
+<li>一次提交只做一件事。说明里出现“和”“顺便”，往往说明该拆成两次。</li>
+</ul>
+<p>不好的说明：<code>update</code>、<code>修改</code>、<code>fix bug</code>、<code>asdf</code>、<code>周五的改动</code>。好的说明：<code>地图文件不存在时给出清楚的报错</code>、<code>A* 改用曼哈顿距离做估计</code>。英文项目常用祈使句（<code>Add A* search</code>），很多团队还在开头加类型：<code>feat:</code> 新功能、<code>fix:</code> 修错、<code>docs:</code> 文档（这种写法叫 Conventional Commits）。</p>
+</div>
+
+<div class="fig" id="msgFig">
+<h4><span class="k">装置 9.2</span>哪一句说明更好</h4>
+<p class="lead">每一题两句提交说明，点你觉得更好的那一句。</p>
+<div class="mq"></div>
+</div>
+
+<div class="col">
+<div class="vs"><div><h5>点鼠标</h5>复制整个文件夹，改名 <code>carpath_备份_1208</code>。一周后有五份，不知道哪份改了什么；想“只撤回昨天改的那一个文件”做不到。</div><div><h5>敲命令</h5><code>git add . &amp;&amp; git commit -m "说明"</code>。每一份都有说明、时间、作者，可以对比任意两份，可以只撤回一个文件，占的地方很少。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<pre class="sh"><span class="p">%</span> git --version
+<span class="p">%</span> git config --global user.name "你的名字"
+<span class="p">%</span> git config --global user.email "你的邮箱"
+<span class="p">%</span> git config --global --list
+<span class="p">%</span> mkdir ~/gittest &amp;&amp; cd ~/gittest
+<span class="p">%</span> git init
+<span class="p">%</span> echo "第一行" &gt; a.txt
+<span class="p">%</span> git status
+<span class="p">%</span> git add a.txt &amp;&amp; git commit -m "第一次提交"
+<span class="p">%</span> git log --oneline
+<span class="p">%</span> ls -a</pre>
+<p>最后一行能看到 <code>.git</code>。好奇的话 <code>ls .git</code> 看看里面（别手动改它）。练完可以 <code>cd ~ &amp;&amp; rm -rf ~/gittest</code> 删掉整个练习文件夹，历史也一起没了。</p></div>
+
+<details class="deep"><summary>.git 里面装着什么；git 为什么用快照而不是差异</summary>
+<p><code>.git/objects/</code> 里存着所有东西，每样东西都按内容算出散列号当名字：文件内容叫 blob，文件夹的清单叫 tree，提交叫 commit（指向一个 tree、指向上一个 commit、写着作者和说明）。内容一样的文件只存一份，所以一个文件一百次提交都没改，也只占一份地方。<code>.git/HEAD</code> 写着你现在在哪个分支，<code>.git/refs/heads/main</code> 写着 main 最新一张的号码。分支只是一个写着号码的小文件，所以开分支几乎不花时间（第十二章）。</p>
+<p>老一些的版本控制工具（比如 CVS、Subversion）存的是“每个文件改了哪几行”，要回到某一刻得一路算回去。git 存的是每一刻的完整快照（再在打包时压缩），所以切换版本、比较任意两个版本都很快。git 默认用 SHA-1 算号码；SHA-1 后来被发现可以人为造出碰撞，git 加了检测，也支持用 SHA-256 新建仓库，不过多数托管网站还没全面支持。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“git 和 GitHub 是一回事。”</p><p>不是。git 是装在你电脑上的程序，完全可以不联网、不注册任何账号用一辈子。GitHub 是一个网站，帮你在网上放一份 git 仓库、和别人协作（第十三章）。类似的网站还有 GitLab、Gitee 等。</p><p class="q">“存档太勤会占很多地方。”</p><p>不会。没改的文件不会重复存。勤提交、小提交是好习惯，尤其是在让 AI 改代码之前。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>让 AI 改项目之前，先确认三件事：<b>这是一个 git 仓库；<code>git status</code> 是干净的</b>（<code>nothing to commit, working tree clean</code>）；<b>最近一次提交就是你想回去的那个样子</b>。这样它改完，你用下一章的 <code>git diff</code> 一眼看清它动了什么；改坏了，用第十一章的办法一条命令回去。</p><p>很多命令行 AI 工具会帮你写提交说明，甚至自己提交。它写的说明通常不错，但要看一眼：它有时会把“试了三种办法都失败、最后关掉了一个检查”写成“修复了问题”。</p></div>
+
+<div class="gate" data-id="g9">
+<div class="gq" data-a="yes"><p class="why">AI 说：“动手之前我先看看仓库的状态。”</p><pre>git status</pre><p class="ex">批准。只读，而且是动手前的好习惯。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“改好了，我来提交。”</p><pre>git add -A &amp;&amp; git commit -m "fix"</pre><p class="ex">先问一句，或者先自己 <code>git status</code> 看看。<code>-A</code> 会把所有改动（包括新文件）都加进去：有没有它顺手生成的临时文件、日志、甚至 <code>.env</code>？说明只写 <code>fix</code> 也太含糊，让它写清楚修了什么。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“这里还不是仓库，我先初始化一下。”</p><pre>cd ~ &amp;&amp; git init</pre><p class="ex">拒绝。它要在<b>家目录</b>里建仓库：你的整个家目录（下载、文稿、照片……）都会变成一个 git 仓库，之后每个子文件夹里 <code>git status</code> 都会把家里所有东西列成“未跟踪”，一个 <code>git add .</code> 就可能把私人文件放进存档。仓库应该建在项目自己的文件夹里。</p></div>
+</div>
+
+<div class="task" data-id="t9"><b class="t">给一个你自己的文件夹存档</b><p>找一个你常改的纯文本文件夹（笔记、配置、小脚本都行，<b>不要</b>选整个家目录或“文稿”）→ <code>cd</code> 进去 → <code>git init</code> → 写一个 <code>.gitignore</code>（至少有 <code>.DS_Store</code>）→ <code>git status</code> 看看有哪些文件 → <code>git add .</code> → 再 <code>git status</code>，确认没有不该存的东西 → <code>git commit -m "第一次存档"</code> → <code>git log</code>。</p></div>
+
+<div class="pass" data-id="q9">
+<div class="qq" data-a="1"><p><code>git add</code> 把改动放到哪里？</p><ol><li>仓库</li><li>暂存区</li><li>GitHub</li><li>废纸篓</li></ol></div>
+<div class="qq" data-a="2"><p>删掉项目里的 <code>.git</code> 文件夹会怎样？</p><ol><li>项目文件全没了</li><li>什么也不会发生</li><li>文件还在，但所有存档历史都没了</li><li>git 会自动重建</li></ol></div>
+<div class="qq" data-in="git status"><p>想知道现在工作区、暂存区和最近一次存档哪里不一样，输入什么？</p></div>
+<div class="qq" data-a="3"><p>下面哪个<b>不该</b>写进 <code>.gitignore</code>？</p><ol><li><code>__pycache__/</code></li><li><code>.env</code></li><li><code>.DS_Store</code></li><li><code>README.md</code></li></ol></div>
+<div class="qq" data-a="0"><p>哪一句提交说明最好？</p><ol><li>找路：地图里没有起点时给出清楚的报错</li><li>update</li><li>改了一些东西，顺便修了 bug，还加了新功能</li><li>周五的改动</li></ol></div>
+<div class="qq" data-a="2"><p>git 和 GitHub 的关系是？</p><ol><li>同一个东西的两个名字</li><li>git 必须注册 GitHub 才能用</li><li>git 是本机的程序，GitHub 是放 git 仓库的网站</li><li>GitHub 是 git 的新版本</li></ol></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>版本控制 <span data-say="version control">version control</span></dt><dd>让程序记住文件每一刻的样子，可以翻看、对比、回去</dd>
+<dt>仓库 <span data-say="repository">repository / repo</span></dt><dd>被 git 管着的项目，历史存在 .git 里</dd>
+<dt>提交 <span data-say="commit">commit</span></dt><dd>一次存档：快照 + 作者 + 时间 + 说明 + 上一次是谁</dd>
+<dt>暂存区 <span data-say="staging area">staging area / index</span></dt><dd>下一次提交的草稿</dd>
+<dt>工作区 <span data-say="working tree">working tree</span></dt><dd>你在访达里看到、正在改的那些文件</dd>
+<dt>未跟踪 <span data-say="untracked">untracked</span></dt><dd>git 看见了但还没开始管的文件</dd>
+<dt>散列 <span data-say="hash">hash</span></dt><dd>按内容算出来的一串号码，提交的身份证号</dd>
+</dl></div>
+
+<div class="main" data-step="9"><b class="t">主线 · 第 9 步 · 第一次存档</b>
+<p>把主线项目交给 git 管。之后每一章的改动都会是一张新的存档。</p>
+<pre class="sh"><span class="p">%</span> git config --global user.name "你的名字"
+<span class="p">%</span> git config --global user.email "你的邮箱"
+<span class="p">%</span> git config --global init.defaultBranch main
+<span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> git init
+<span class="p">%</span> printf '__pycache__/\n.DS_Store\n' &gt; .gitignore
+<span class="p">%</span> git status
+<span class="p">%</span> git add .
+<span class="p">%</span> git status
+<span class="p">%</span> git commit -m "小车找路：第一版，广度优先"
+<span class="p">%</span> git log</pre>
+<p>第二个 <code>git status</code> 里应该有 <code>.gitignore</code>、<code>README.md</code>、<code>TODO.md</code>、<code>bin/carpath</code>、<code>carpath/</code> 下的四个 .py 和 <code>grid.txt</code>，<b>没有</b> <code>__pycache__</code>。提交那一行里 <code>bin/carpath</code> 的模式是 <code>100755</code>，别的都是 <code>100644</code>：git 记住了它是一个能执行的脚本（第七章的 <code>chmod +x</code>）。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>git init</code> 开仓库 · <code>git status</code> 随时看 · <code>git add 文件</code> 放进取景框 · <code>git commit -m "说明"</code> 按快门 · <code>git log --oneline</code> 翻相册 · <code>.gitignore</code> 不要管的。</div><div><b>记住的道理</b>文件待在三个地方：工作区、暂存区、仓库。一次提交只讲一件事，说明写给半年后的自己。让 AI 动手之前，先存一个干净的档。</div></div>
+</div>
+</section>

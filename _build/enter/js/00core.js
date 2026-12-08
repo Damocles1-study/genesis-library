@@ -21,7 +21,7 @@ const pad = (s, n, c) => { s = String(s); while (s.length < n) s = (c || '0') + 
 /* ---------- 全书目录（四个网页共用） ---------- */
 const PFILE = ['index', 'two', 'three', 'four'];
 const PAGE = (() => { const m = location.pathname.match(/\/(two|three|four)\.html/); return m ? PFILE.indexOf(m[1]) + 1 : 1; })();
-const READY = 1; // 已经写好的部数
+const READY = 2; // 已经写好的部数
 const PURL = {}; PFILE.forEach((f, i) => PURL[i + 1] = i ? f + '.html' : './');
 const PARTS = [
   {k: '壳', s: '终端、路径、文件、管道、查找、环境变量、权限和进程 · 八章'},

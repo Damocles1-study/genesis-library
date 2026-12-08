@@ -3049,7 +3049,7 @@ const grp = (s, k) => s.replace(new RegExp('(.{' + (k || 4) + '})(?=.)', 'g'), '
 const BOOK = 'db';   // 系列共用的本机记录里，id 前缀是 db-
 const PFILE = ['index', 'two', 'three', 'four'];
 const PAGE = (() => { const m = location.pathname.match(/\/(two|three|four)\.html/); return m ? PFILE.indexOf(m[1]) + 1 : 1; })();
-const READY = 2; // 已经写好的部数
+const READY = 3; // 已经写好的部数
 const PURL = {}; PFILE.forEach((f, i) => PURL[i + 1] = i ? f + '.html' : './');
 const PARTS = [
   {k: '问', s: '关系模型、关系代数、SQL、分组和子查询、约束和视图、ER 图、范式 · 八章'},
@@ -3812,6 +3812,103 @@ dev('#storeFig', box => {
   slider('storeN', v => { N = Math.pow(10, v); return (v < 8 ? N.toLocaleString() : ['一亿', '十亿', '一百亿'][v - 8]) + ' 行'; }, () => draw());
 });
 
+/* ---------- 第三部封面 · 一句 SQL 的旅程 ---------- */
+dev('#tripFig', box => {
+  const SQL = "SELECT p.name, g.day, d.x, d.y\n  FROM players p, games g, digs d\n WHERE p.id = g.player AND g.id = d.game\n   AND d.item = 3 AND p.name = '豆子' AND g.day <= 5";
+  const ST = [
+    ['分析', '记号和语法树',
+`SELECT 后面：4 列  p.name  g.day  d.x  d.y
+FROM 后面：3 张表  players 叫 p   games 叫 g   digs 叫 d
+WHERE 后面：5 个用 AND 连起来的条件
+  p.id = g.player      ← 连两张表
+  g.id = d.game        ← 连两张表
+  d.item = 3           ← 只管一张表
+  p.name = '豆子'       ← 只管一张表
+  g.day <= 5           ← 只管一张表
+查系统目录：三张表都在，列名都对，类型能比`,
+     '第一站和第一部第三章、《翻译》第一部一样：把一串字切成记号、搭成语法树，再查系统目录（第十章）确认表和列都在。到这里，数据库只知道“要什么”。'],
+    ['照着定义翻译', '最笨的那棵树',
+`π p.name, g.day, d.x, d.y
+  σ 五个条件全都成立
+    ×
+      ×
+        players p      5 行
+        games g        3000 行
+      digs d           6000 行
+
+最下面的积：5 × 3000 × 6000 = 90,000,000 行`,
+     'SQL 的定义就是“先做积、再筛、再挑列”。照着做，结果一定对，可是要先造出九千万行再一行一行地扔掉。第十八章：这棵树只是起点。'],
+    ['改写', '等价变换以后',
+`π p.name, g.day, d.x, d.y                     10
+  ⋈ g.id = d.game                             10
+    ⋈ p.id = g.player                         56
+      π p.id, p.name                           1
+        σ p.name = '豆子'                     1
+          players p                            5
+      π g.id, g.player, g.day                250
+        σ g.day <= 5                         250
+          games g                           3000
+    π d.game, d.x, d.y                       773
+      σ d.item = 3                           773
+        digs d                              6000
+
+右边是每个结点真正出来的行数，加起来 11,129 行`,
+     '四条规矩：把筛选往下推到表上；“积 + 等号条件”合成连接；只留用得着的列；结果不会变（第十八章证明）。中间结果从九千万行降到一万一千行，还是同一个答案。'],
+    ['估算', '统计信息和连接顺序',
+`系统目录里的统计信息（第十九章）：
+  players 5 行，name 有 5 种值       → σ name='豆子' 估 5/5 = 1 行
+  games 3000 行，day 是 1—60        → σ day<=5 估 3000×5/60 = 250 行
+  digs 6000 行，item 有 5 种值       → σ item=3 估 6000/5 = 1200 行（实际 773）
+连接：|R⋈S| ≈ |R|·|S| / max(V(R,a), V(S,a))
+  p ⋈ g   估 1×250/5 = 50          （实际 56）
+  再 ⋈ d  估 50×1200/3000 = 20     （实际 10）
+先连 p 和 g（都很小），最后再碰 digs`,
+     '优化器不能每种做法都试一遍，只能用统计信息去猜每一步有多少行。猜得不准没关系，只要能分出谁大谁小。三张以上的表，连接顺序用动态规划挑（第十九章）。'],
+    ['选算法', '执行计划',
+`散列连接 g.id = d.game        建表：上一步的 56 行
+  散列连接 p.id = g.player    建表：players 的 1 行
+    筛选 name = '豆子'
+      扫描 players
+    筛选 day <= 5
+      扫描 games              （day 没有索引，只能扫）
+  筛选 item = 3
+    扫描 digs`,
+     '同一个“连接”有五种做法（第十六章），同一个“找”有扫全表和走索引两种（第二十章）。小的一边建散列表、大的一边来探，是这里最便宜的。数据库用 EXPLAIN 把这张计划给你看。'],
+    ['执行', '一层叫一层',
+`最上面的算子说“给我一行”，它向孩子要，孩子再向孩子要……
+（第十七章的火山模型：每个算子只会 open、next、close）
+
+p.name  g.day  d.x  d.y
+豆子      1     4    3
+豆子      1     7    9
+豆子      1     9    9
+豆子      1    10    3
+豆子      1    12    8
+豆子      2     3    9
+豆子      3     0    7
+豆子      3    15    5
+豆子      5     1    2
+豆子      5    13    7
+10 行，和 SQLite 一样`,
+     '最后一站才真正读页、算东西。前面五站都在“想”，想的时间通常不到一毫秒，换来的是少读几百倍的页。这一部就沿着这六站讲：先讲干活的算法（卷五），再讲怎样挑（卷六）。'],
+  ];
+  let i = -1;
+  $('[data-k="sql"]', box).textContent = SQL;
+  const draw = () => {
+    $('[data-k="stops"]', box).innerHTML = ST.map((s, k) => '<span class="' + (k === i ? 'on' : k < i ? 'hit' : 'dim') + '" data-i="' + k + '">' + (k + 1) + ' ' + s[0] + '</span>').join('');
+    $('[data-k="pos"]', box).textContent = i < 0 ? '还没出发' : '第 ' + (i + 1) + ' 站 / 共 ' + ST.length + ' 站：' + ST[i][1];
+    $('[data-k="out"]', box).textContent = i < 0 ? '（点“下一站”）' : ST[i][2];
+    $('.say', box).innerHTML = i < 0 ? '一句 SQL 只说了要什么。数据库要先想清楚怎么做，再动手。' : ST[i][3];
+  };
+  box.addEventListener('click', e => {
+    const b = e.target.closest('[data-x]'), s = e.target.closest('[data-i]');
+    if (b) i = b.dataset.x === 'next' ? Math.min(ST.length - 1, i + 1) : Math.max(-1, i - 1);
+    else if (s) i = +s.dataset.i; else return;
+    draw();
+  });
+  draw();
+});
+
 /* ---------- 主线：岛库，给方格岛造一个数据库，一章一步 ----------
    每章末尾的 <div class="main" data-step="N"> 由 _build/db/main/boxes.py 插入；
    分步代码由 _build/db/main/make.py 生成到 db/main/：sNN.py（第 0—N 步的完整文件）、dNN.py（第 N 步新写的）、oNN.txt（运行结果）。
@@ -3822,7 +3919,7 @@ const MAIN_PART = ['文本存档的四个麻烦', '表和键', '关系代数', '
   '外部排序', '连接算法', '迭代器', '查询改写', '代价和连接顺序', '执行计划',
   '冲突可串行化', '两段锁', '多版本', '日志和恢复', '复制', '分片和两阶段提交', '存档服务器'];
 const MAIN_SKIP = [];                 // 小学生可以先跳过的章（写到时再填）
-const MAIN_ADULT = [4, 7, 11, 13];            // 第一层要大人陪着多一点的章
+const MAIN_ADULT = [4, 7, 11, 13, 16, 19];            // 第一层要大人陪着多一点的章
 const MAIN_RAMP = [];                 // 第二层开头有“入门版”的章（这本书没有）
 const mainDone = n => !!G.d.flag['db-m' + n];
 const mPad = n => (n < 10 ? '0' : '') + n;
@@ -5202,7 +5299,7 @@ dev('#bloomFig', box => {
     const todo = MANY.filter(w => !words.includes(w)).slice(0, 5);
     if (!todo.length) { msg = '这几个词都放过了。'; return draw(); }
     hi = []; todo.forEach(w => { hi = hi.concat(add(w)); });
-    msg = '放进了 ' + todo.join('、') + '。现在问几个没放过的词试试，比如“天空”“月亮”“雨”。'; draw();
+    msg = '放进了 ' + todo.join('、') + '。现在问几个没放过的词试试，比如“天空”“月亮”“竹子”“地图”。'; draw();
   };
   $('[data-x="reset"]', box).onclick = () => { reset(); draw(); };
   reset(); draw();
@@ -5277,12 +5374,13 @@ dev('#rowcolFig', box => {
 
 dev('#encFig', box => {
   const R = rng(14);
+  const BIG = [10001, 20017, 30042, 40005, 50300];
   const PRE = [
-    ['局号', Array.from({length: 24}, (_, i) => 1001 + i)],
-    ['天（排好序）', [1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 5, 5, 5, 5, 6, 6]],
-    ['玩家', [1, 2, 1, 3, 2, 4, 1, 3, 5, 2, 1, 4, 1, 1, 2, 3, 3, 1, 2, 1]],
-    ['得分（乱的）', Array.from({length: 20}, () => Math.floor(R() * 101))],
-    ['全一样', new Array(12).fill(5)]
+    ['局号（200 个）', Array.from({length: 200}, (_, i) => 1001 + i)],
+    ['天（排好序，300 个）', Array.from({length: 300}, (_, i) => 1 + Math.floor(i / 50))],
+    ['玩家（号码很大，300 个）', Array.from({length: 300}, () => BIG[Math.floor(R() * 5)])],
+    ['得分（乱的，300 个）', Array.from({length: 300}, () => Math.floor(R() * 101))],
+    ['全一样（50 个）', new Array(50).fill(5)]
   ];
   const bitsFor = n => Math.max(1, n.toString(2).length);
   const rle = v => { const o = []; v.forEach(x => { if (o.length && o[o.length - 1][0] === x) o[o.length - 1][1]++; else o.push([x, 1]); }); return o; };
@@ -5312,6 +5410,589 @@ dev('#encFig', box => {
   $('[data-k="vals"]', box).addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   $('[data-k="vals"]', box).value = PRE[0][1].join(' ');
   go();
+});
+
+/* ---------- 第十五章 · 外部排序 ---------- */
+dev('#runsFig', box => {
+  const NP = 12, PER = 2, BS = [3, 4, 6, 12];
+  let B = 3, data, passes, step, R = rng(15);
+  const fresh = () => { data = []; for (let i = 0; i < NP * PER; i++) data.push(1 + Math.floor(R() * 99)); };
+  const pages = arr => { const out = []; for (let i = 0; i < arr.length; i += PER) out.push(arr.slice(i, i + PER)); return out; };
+  const plan = () => {           // passes[0] = 原表（每页一个“段”），passes[1] = 第 0 趟的顺串，以后是归并
+    passes = [{runs: pages(data).map(p => [p]), note: '原来的表：12 页，乱的'}];
+    let runs = [];
+    for (let i = 0; i < NP; i += B) runs.push(data.slice(i * PER, (i + B) * PER).sort((a, b) => a - b));
+    passes.push({runs: runs.map(pages), note: '第 0 趟：每次读 ' + B + ' 页，在书桌上排好写回去 → ' + runs.length + ' 个顺串', groups: null});
+    let k = 1;
+    while (runs.length > 1) {
+      const nx = [], groups = [];
+      for (let i = 0; i < runs.length; i += B - 1) { const g = runs.slice(i, i + B - 1); groups.push(g.length); nx.push([].concat(...g).sort((a, b) => a - b)); }
+      passes.push({runs: nx.map(pages), note: '第 ' + k + ' 趟：' + (B - 1) + ' 页当输入、1 页当输出，' + (B - 1) + ' 路合并 → ' + nx.length + ' 个顺串（这一趟每组合了 ' + groups.join('、') + ' 个）'});
+      runs = nx; k++;
+    }
+  };
+  const draw = () => {
+    const P = passes[step];
+    $('[data-k="view"]', box).innerHTML = P.runs.map((run, i) => '<div class="chipline"><span class="dim">' + (step ? '顺串 ' + (i + 1) : '第 ' + (i + 1) + ' 页') + '</span>' + run.map(p => '<span' + (step ? ' class="hit"' : '') + '>' + p.join(' ') + '</span>').join('') + '</div>').join('');
+    const io = step ? step * NP * 2 : 0;
+    kv($('[data-k="kv"]', box), [['已经做了几趟', step], ['读了几页', step * NP], ['写了几页', step * NP], ['读写一共', io]]);
+    const done = step === passes.length - 1;
+    $('.say', box).innerHTML = P.note + (done ? '。<b>排完了</b>：一共 ' + step + ' 趟，每趟读 12 页、写 12 页，共 ' + io + ' 页。书桌换大一点再试试。' : '');
+  };
+  btnRow($('[data-k="b"]', box), BS.map(x => x + ' 页'), 0, i => { B = BS[i]; plan(); step = 0; draw(); });
+  box.addEventListener('click', e => {
+    const b = e.target.closest('[data-x]'); if (!b) return;
+    const x = b.dataset.x;
+    if (x === 'next') step = Math.min(passes.length - 1, step + 1);
+    if (x === 'reset') step = 0;
+    if (x === 'shuffle') { fresh(); plan(); step = 0; }
+    draw();
+  });
+  fresh(); plan(); step = 0; draw();
+});
+
+dev('#passFig', box => {
+  const NS = [10, 20, 30, 50, 100, 200, 334, 500, 1000, 2000, 3000, 5000, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6, 2e6, 5e6, 1e7];
+  const BSZ = [3, 4, 5, 6, 8, 10, 12, 16, 20, 30, 50, 64, 100, 128, 200, 256, 335, 500, 1000, 4000];
+  let N = 334, B = 12;
+  const fmt = v => v >= 1e4 ? (v / 1e4).toLocaleString() + ' 万' : v.toLocaleString();
+  const draw = () => {
+    if (!box.dataset.ok) return;
+    let r = Math.ceil(N / B); const chain = [r];
+    while (r > 1) { r = Math.ceil(r / (B - 1)); chain.push(r); }
+    const ps = chain.length, io = 2 * N * ps;
+    let two = 3; while (Math.ceil(N / two) > two - 1) two++;
+    $('[data-k="chain"]', box).innerHTML = chain.map((c, i) => '<span class="' + (i === chain.length - 1 ? 'hit' : '') + '">' + (i ? '第 ' + i + ' 趟后 ' : '第 0 趟 ') + c.toLocaleString() + ' 个</span>').join('');
+    kv($('[data-k="kv"]', box), [['一共几趟', ps], ['读写页数 2N × 趟数', io.toLocaleString()], ['相当于把表读写了', ps + ' 遍'], ['两趟排完至少要', fmt(two) + ' 页书桌']]);
+    $('.say', box).innerHTML = N <= B ? '书桌放得下整张表：读进来排好写回去，一趟就完。' :
+      ps === 2 ? '两趟：书桌大约有表的平方根那么大（' + fmt(Math.ceil(Math.sqrt(N))) + ' 页左右）就够了。再加内存也只能省到一趟，要把整张表都放进来。' :
+      '要 ' + ps + ' 趟。每多一趟就多读写一遍整张表；书桌加到 ' + fmt(two) + ' 页，就只要 2 趟。';
+  };
+  slider('psN', v => { N = NS[v]; return fmt(N) + ' 页'; }, draw);
+  slider('psB', v => { B = BSZ[v]; return B + ' 页'; }, draw);
+  box.dataset.ok = 1; draw();
+});
+
+dev('#replFig', box => {
+  const M = 3;
+  const INS = [
+    ['第二层的例题', [12, 5, 30, 8, 22, 3, 17, 40, 9, 25, 1, 33, 14, 6, 28]],
+    ['本来就排好', [2, 5, 7, 11, 13, 18, 20, 24, 29, 31, 36, 40]],
+    ['完全倒过来', [40, 36, 31, 29, 24, 20, 18, 13, 11, 7, 5, 2]],
+    ['随便来 18 个', null],
+  ];
+  let kind = 0, inp, pos, heap, runs, last, msg, R = rng(150);
+  const reset = () => {
+    inp = INS[kind][1] || Array.from({length: 18}, () => 1 + Math.floor(R() * 60));
+    pos = M; heap = inp.slice(0, M).map(v => ({v, nx: false})); runs = [[]]; last = null; msg = '先读进 ' + M + ' 个数。';
+  };
+  const done = () => !heap.length;
+  const step = () => {
+    if (done()) return;
+    const cur = heap.filter(h => !h.nx);
+    if (!cur.length) {
+      heap.forEach(h => h.nx = false); runs.push([]); last = null;
+      msg = '书桌上剩下的都打了“下一段”的记号：当前顺串结束，用它们开始新的一段。';
+      return;
+    }
+    const m = cur.reduce((a, b) => b.v < a.v ? b : a);
+    heap.splice(heap.indexOf(m), 1);
+    runs[runs.length - 1].push(m.v); last = m.v;
+    msg = '弹出最小的 ' + m.v + '，写进顺串 ' + runs.length + '。';
+    if (pos < inp.length) {
+      const v = inp[pos++], nx = v < last;
+      heap.push({v, nx});
+      msg += ' 读进 ' + v + (nx ? '：比 ' + last + ' 小，进不了这一段，打上“下一段”。' : '：不比 ' + last + ' 小，还能进这一段。');
+    } else msg += ' 输入读完了。';
+  };
+  const draw = () => {
+    $('[data-k="kind"]', box).textContent = '输入：' + INS[kind][0];
+    $('[data-k="view"]', box).innerHTML =
+      '<div class="chipline"><span class="dim">还没读</span>' + (inp.slice(pos).map(v => '<span>' + v + '</span>').join('') || '<span class="dim">（读完了）</span>') + '</div>' +
+      '<div class="chipline"><span class="dim">书桌（堆）</span>' + (heap.slice().sort((a, b) => a.nx - b.nx || a.v - b.v).map(h => '<span class="' + (h.nx ? 'miss' : 'on') + '">' + h.v + (h.nx ? ' 下' : '') + '</span>').join('') || '<span class="dim">（空）</span>') + '</div>' +
+      runs.filter(r => r.length).map((r, i) => '<div class="chipline"><span class="dim">顺串 ' + (i + 1) + '</span>' + r.map(v => '<span class="hit">' + v + '</span>').join('') + '</div>').join('');
+    const rr = runs.filter(r => r.length);
+    $('.say', box).innerHTML = msg + (done() ? ' <b>完了</b>：' + rr.length + ' 个顺串，平均 ' + (inp.length / rr.length).toFixed(1) + ' 个数；普通办法每次读 3 个排好，要 ' + Math.ceil(inp.length / M) + ' 个。' : '');
+  };
+  box.addEventListener('click', e => {
+    const b = e.target.closest('[data-x]'); if (!b) return;
+    const x = b.dataset.x;
+    if (x === 'next') step();
+    if (x === 'all') { let g = 0; while (!done() && g++ < 200) step(); }
+    if (x === 'reset') reset();
+    if (x === 'kind') { kind = (kind + 1) % INS.length; reset(); }
+    draw();
+  });
+  reset(); draw();
+});
+
+/* ---------- 第十六章 · 连接算法 ---------- */
+dev('#zipFig', box => {
+  const L = [1, 2, 4, 5, 7, 8], Rr = [1, 1, 3, 4, 4, 4, 7, 9];
+  let i, j, pairs, moves, msg;
+  const reset = () => { i = 0; j = 0; pairs = []; moves = [0, 0]; msg = '两根手指都放在最上面。'; };
+  const done = () => i >= L.length || j >= Rr.length;
+  const step = () => {
+    if (done()) return;
+    if (L[i] < Rr[j]) { msg = '左边 ' + L[i] + ' 比右边 ' + Rr[j] + ' 小：左手指往下走。'; i++; moves[0]++; }
+    else if (L[i] > Rr[j]) { msg = '右边 ' + Rr[j] + ' 比左边 ' + L[i] + ' 小：右手指往下走。'; j++; moves[1]++; }
+    else { pairs.push([L[i], j]); msg = '一样都是 ' + L[i] + '：配成一对！右手指往下走（下面也许还有第 ' + L[i] + ' 局的记录）。'; j++; moves[1]++; }
+    if (done()) msg += ' 有一边走到头了，后面不可能再配上，结束。';
+  };
+  const col = (title, arr, p, side) => '<div><h5>' + title + '</h5><div class="chipline" style="flex-direction:column;align-items:flex-start">' +
+    arr.map((v, k) => '<span class="' + (k === p ? 'on' : k < p ? 'dim' : '') + (side && pairs.some(x => x[1] === k) ? ' hit' : '') + '">' + (k === p ? '→ ' : '') + (side ? '记录 · 第 ' + v + ' 局' : '第 ' + v + ' 局') + '</span>').join('') + '</div></div>';
+  const draw = () => {
+    $('[data-k="view"]', box).innerHTML = col('games（按局号排好）', L, i, false) + col('digs（按局号排好）', Rr, j, true);
+    kv($('[data-k="kv"]', box), [['左手指走了', moves[0] + ' 步'], ['右手指走了', moves[1] + ' 步'], ['配上了', pairs.length + ' 对'], ['嵌套循环要比', L.length * Rr.length + ' 次']]);
+    $('.say', box).innerHTML = msg;
+  };
+  box.addEventListener('click', e => {
+    const b = e.target.closest('[data-x]'); if (!b) return;
+    if (b.dataset.x === 'next') step();
+    if (b.dataset.x === 'all') while (!done()) step();
+    if (b.dataset.x === 'reset') reset();
+    draw();
+  });
+  reset(); draw();
+});
+
+dev('#hjFig', box => {
+  const G = [3, 8, 5, 12, 6, 9], D = [5, 12, 7, 3, 3, 10, 8, 1, 9, 12], K = 4;
+  let t, buckets, cmp, pairs, msg, cur;
+  const reset = () => { t = 0; buckets = [[], [], [], []]; cmp = 0; pairs = []; msg = '先建：games 的 6 局一局一局放进抽屉。'; cur = -1; };
+  const total = G.length + D.length;
+  const step = () => {
+    if (t >= total) return;
+    if (t < G.length) {
+      const g = G[t]; buckets[g % K].push(g); cur = -1;
+      msg = '建：第 ' + g + ' 局，' + g + ' ÷ 4 余 ' + (g % K) + '，放进 ' + (g % K) + ' 号抽屉。' + (t === G.length - 1 ? ' 建好了，下面开始探。' : '');
+    } else {
+      const k = t - G.length, d = D[k], b = buckets[d % K]; cur = k;
+      cmp += b.length;
+      const hit = b.filter(x => x === d);
+      hit.forEach(() => pairs.push([d, k]));
+      msg = '探：这条记录是第 ' + d + ' 局的，' + d + ' ÷ 4 余 ' + (d % K) + '，只翻 ' + (d % K) + ' 号抽屉（' + (b.length ? b.join('、') : '空的') + '），比了 ' + b.length + ' 次，' + (hit.length ? '<b>配上了</b>。' : '没有这一局。');
+    }
+    t++;
+  };
+  const draw = () => {
+    $('[data-k="view"]', box).innerHTML =
+      '<div class="chipline"><span class="dim">games</span>' + G.map((g, k) => '<span class="' + (k < t ? 'dim' : '') + '">第 ' + g + ' 局</span>').join('') + '</div>' +
+      buckets.map((b, k) => '<div class="chipline"><span class="dim">' + k + ' 号抽屉</span>' + (b.map(g => '<span class="on">' + g + '</span>').join('') || '<span class="dim">空</span>') + '</div>').join('') +
+      '<div class="chipline"><span class="dim">digs 来探</span>' + D.map((d, k) => '<span class="' + (k === cur ? 'on' : pairs.some(p => p[1] === k) ? 'hit' : k < cur ? 'miss' : '') + '">' + d + '</span>').join('') + '</div>';
+    kv($('[data-k="kv"]', box), [['已经比了', cmp + ' 次'], ['配上了', pairs.length + ' 对'], ['嵌套循环要比', G.length * D.length + ' 次']]);
+    $('.say', box).innerHTML = msg + (t >= total ? ' <b>做完了</b>：散列连接只比了 ' + cmp + ' 次；嵌套循环要把 6 局和 10 条两两都比一遍，60 次。' : '');
+  };
+  box.addEventListener('click', e => {
+    const b = e.target.closest('[data-x]'); if (!b) return;
+    if (b.dataset.x === 'next') step();
+    if (b.dataset.x === 'all') while (t < total) step();
+    if (b.dataset.x === 'reset') reset();
+    draw();
+  });
+  reset(); draw();
+});
+
+dev('#joinCostFig', box => {
+  const MS = [10, 20, 50, 100, 200, 334, 500, 667, 1000, 2000, 5000, 1e4, 2e4, 5e4, 1e5];
+  const BS = [3, 5, 8, 12, 16, 24, 32, 50, 64, 100, 200, 500, 1000];
+  let M = 334, N = 667, B = 12;
+  const short = v => v >= 1e8 ? (v / 1e8).toFixed(1) + ' 亿' : v >= 1e4 ? (v / 1e4).toFixed(v >= 1e5 ? 0 : 1) + ' 万' : String(Math.round(v));
+  const sortCost = n => { let r = Math.ceil(n / B), p = 1; while (r > 1) { r = Math.ceil(r / (B - 1)); p++; } return 2 * n * p; };
+  const draw = () => {
+    if (!box.dataset.ok) return;
+    const small = Math.min(M, N);
+    let k = 0, part = small; while (part > B - 2 && k < 8) { part /= (B - 1); k++; }
+    const rows = [
+      ['按页嵌套循环', M + M * N, ''],
+      ['块嵌套循环', M <= B - 2 ? M + N : M + Math.ceil(M / (B - 2)) * N, ''],
+      ['索引嵌套循环', M + 27 * M + 9 * N, 't'],
+      ['排序归并', sortCost(M) + sortCost(N) + M + N, 'g'],
+      [k ? '散列（分 ' + k + ' 次）' : '散列（内存里）', 2 * (M + N) * k + M + N, 't'],
+    ];
+    const mx = Math.max(...rows.map(r => r[1]));
+    $('[data-k="bars"]', box).innerHTML = rows.map(r => '<div><span>' + r[0] + '</span><i class="' + r[2] + '" style="width:' + Math.max(0.5, Math.log10(r[1] + 1) / Math.log10(mx + 1) * 100) + '%"></i><b>' + short(r[1]) + '</b></div>').join('');
+    const best = rows.reduce((a, b) => b[1] < a[1] ? b : a);
+    $('.say', box).innerHTML = '最省的是<b>' + best[0] + '</b>。' + (k === 0 ? '较小的表放得进书桌，散列连接每张表只读一遍。' : k === 1 ? '书桌大约有较小表的平方根那么大，散列分一次就够。' : '书桌太小，散列要分好几次才放得下。') +
+      ' 索引嵌套循环按每页 9 行、树高 3、内表的行散在各处算，外表越大越吃亏；外表很小时它最好。';
+  };
+  slider('jcM', v => { M = MS[v]; return MS[v].toLocaleString() + ' 页'; }, draw);
+  slider('jcN', v => { N = MS[v]; return MS[v].toLocaleString() + ' 页'; }, draw);
+  slider('jcB', v => { B = BS[v]; return BS[v] + ' 页'; }, draw);
+  box.dataset.ok = 1; draw();
+});
+
+/* ---------- 第十七章 · 执行模型 ---------- */
+dev('#volcanoFig', box => {
+  const ROWS = ISLE_GAMES;                 // [局号, 玩家, 天, 得分, 步数]
+  const show = r => r === null ? '没了' : '局 ' + r[0] + '（' + r[3] + ' 分）';
+  const Q = ['筛选（得分 ≥ 15）', '筛选 + LIMIT 2', '排序 + LIMIT 2'];
+  let qi = 0, ev, at, ops;
+  const build = () => {
+    ev = []; ops = [];
+    const op = (label, kids, impl, open) => {
+      const o = {label, kids, calls: 0, last: undefined, depth: 0};
+      o.open = () => { kids.forEach(k => k.open()); if (open) open.call(o); };
+      o.next = () => { ev.push({t: 'call', o}); const r = impl.call(o); ev.push({t: 'ret', o, r}); return r; };
+      return o;
+    };
+    const scan = op('扫描 games', [], function(){ return this.i < ROWS.length ? ROWS[this.i++] : null; }, function(){ this.i = 0; });
+    const filt = op('筛选 得分 ≥ 15', [scan], function(){ for (;;) { const r = scan.next(); if (r === null || r[3] >= 15) return r; } });
+    let root;
+    if (qi === 0) root = op('投影 局号, 得分', [filt], function(){ return filt.next(); });
+    else if (qi === 1) root = op('只要 2 行', [filt], function(){ if (this.k >= 2) return null; this.k++; return filt.next(); }, function(){ this.k = 0; });
+    else {
+      const sort = op('排序 得分从高到低', [filt], function(){ return this.j < this.buf.length ? this.buf[this.j++] : null; },
+        function(){ this.buf = []; ev.push({t: 'open', o: this}); for (;;) { const r = filt.next(); if (r === null) break; this.buf.push(r); } this.buf.sort((a, b) => b[3] - a[3]); this.j = 0; });
+      root = op('只要 2 行', [sort], function(){ if (this.k >= 2) return null; this.k++; return sort.next(); }, function(){ this.k = 0; });
+    }
+    const walk = (o, d) => { o.depth = d; ops.push(o); o.kids.forEach(k => walk(k, d + 1)); };
+    walk(root, 0);
+    root.open();
+    for (let g = 0; g < 200; g++) { if (root.next() === null) break; }
+    ops.root = root;
+    at = 0;
+  };
+  const draw = () => {
+    ops.forEach(o => { o.calls = 0; o.last = undefined; });
+    const out = [];
+    for (let k = 0; k < at; k++) {
+      const e = ev[k];
+      if (e.t === 'call') e.o.calls++;
+      if (e.t === 'ret') { e.o.last = e.r; if (e.o === ops.root && e.r !== null) out.push(e.r); }
+    }
+    const cur = at > 0 ? ev[at - 1] : null;
+    $('[data-k="tree"]', box).innerHTML = ops.map(o => '<div class="chipline" style="margin-left:' + (o.depth * 1.4) + 'em"><span class="' + (cur && cur.o === o ? 'on' : '') + '">' + o.label + '</span><span class="dim">叫了 ' + o.calls + ' 次</span>' +
+      (cur && cur.o === o ? '<span class="' + (cur.t === 'ret' ? (cur.r === null ? 'miss' : 'hit') : '') + '">' + (cur.t === 'call' ? '↓ 给我下一行' : cur.t === 'open' ? '开始：先把下面的全要来' : '↑ ' + show(cur.r)) + '</span>' : (o.last !== undefined ? '<span class="dim">上次交 ' + show(o.last) + '</span>' : '')) + '</div>').join('');
+    $('[data-k="outrows"]', box).innerHTML = '<span class="dim">最上面交出的</span>' + (out.map(r => '<span class="hit">' + show(r) + '</span>').join('') || '<span class="dim">（还没有）</span>');
+    const tot = ops.reduce((s, o) => s + o.calls, 0);
+    kv($('[data-k="kv"]', box), [['一共调了', tot + ' 次 next'], ['扫描被叫了', ops[ops.length - 1].calls + ' 次'], ['第几步', at + ' / ' + ev.length]]);
+    const fin = at >= ev.length;
+    $('.say', box).innerHTML = !at ? '点“下一步”：最上面的小工先喊“给我下一行”。' :
+      fin ? ['跑完了：扫描把 12 局都拿了一遍，最后一次说“没了”，一层一层传上去，整个查询结束。',
+             '跑完了：拿够 2 行，最上面的小工就直接说“没了”，扫描只被叫了 4 次，后面 8 局根本没碰。',
+             '跑完了：同样只要 2 行，可排序的小工一开始就把符合条件的全要来了，扫描被叫了 13 次。'][qi] :
+      cur.t === 'call' ? cur.o.label + '：向下要一行。' : cur.t === 'open' ? cur.o.label + '：不全看完不知道谁最大，所以先把下面的全要来。' : cur.o.label + '：交上去 ' + show(cur.r) + '。';
+  };
+  btnRow($('[data-k="q"]', box), Q, 0, i => { qi = i; build(); draw(); });
+  box.addEventListener('click', e => {
+    const b = e.target.closest('[data-x]'); if (!b) return;
+    const x = b.dataset.x;
+    if (x === 'next') at = Math.min(ev.length, at + 1);
+    if (x === 'row') { while (at < ev.length) { const e2 = ev[at++]; if (e2.t === 'ret' && e2.o === ops.root) break; } }
+    if (x === 'all') at = ev.length;
+    if (x === 'reset') at = 0;
+    draw();
+  });
+  build(); draw();
+});
+
+dev('#batchFig', box => {
+  const NS = [100000, 300000, 1000000];
+  let n = NS[1], data = null, dataN = 0;
+  const lo = 10, hi = 30;
+  const make = () => {
+    const R = rng(17); const rows = new Array(n), day = new Int32Array(n), score = new Int32Array(n);
+    for (let i = 0; i < n; i++) { const d = 1 + Math.floor(R() * 60), s = Math.floor(R() * 101); rows[i] = [i + 1, 1 + (i % 5), d, s, 10 + Math.floor(R() * 180)]; day[i] = d; score[i] = s; }
+    data = {rows, day, score}; dataN = n;
+  };
+  class VScan { constructor(rows){ this.rows = rows; this.i = 0; } next(){ return this.i < this.rows.length ? this.rows[this.i++] : null; } }
+  class Between { constructor(col, a, b){ this.col = col; this.a = a; this.b = b; } eval(r){ const v = r[this.col]; return v >= this.a && v <= this.b; } }
+  class VFilter { constructor(c, e){ this.c = c; this.e = e; } next(){ for (;;) { const r = this.c.next(); if (r === null || this.e.eval(r)) return r; } } }
+  class VProject { constructor(c, col){ this.c = c; this.col = col; } next(){ const r = this.c.next(); return r === null ? null : [r[this.col]]; } }
+  const volcano = () => { const p = new VProject(new VFilter(new VScan(data.rows), new Between(2, lo, hi)), 3); let t = 0, r; while ((r = p.next()) !== null) t += r[0]; return t; };
+  const vector = () => {
+    const {day, score} = data, sel = new Int32Array(1024); let t = 0;
+    for (let s = 0; s < n; s += 1024) {
+      const e = Math.min(n, s + 1024); let k = 0;
+      for (let i = s; i < e; i++) { const d = day[i]; if (d >= lo && d <= hi) sel[k++] = i; }
+      for (let j = 0; j < k; j++) t += score[sel[j]];
+    }
+    return t;
+  };
+  const src = 'let total = 0;\nfor (let i = 0; i < rows.length; i++) {\n  const r = rows[i];\n  if (r[2] >= ' + lo + ' && r[2] <= ' + hi + ') total += r[3];\n}\nreturn total;';
+  const compiled = new Function('rows', src);
+  const timeIt = f => { let best = 1e9, v; for (let k = 0; k < 3; k++) { const t0 = performance.now(); v = f(); best = Math.min(best, performance.now() - t0); } return [best, v]; };
+  const run = () => {
+    if (dataN !== n) make();
+    const res = [['一次一行（火山）', volcano, ''], ['一次一批（每批 1024）', vector, 't'], ['写成代码', () => compiled(data.rows), 'g']].map(([name, f, c]) => { const [ms, v] = timeIt(f); return [name, ms, v, c]; });
+    const mx = Math.max(...res.map(r => r[1]));
+    $('[data-k="bars"]', box).innerHTML = res.map(r => '<div><span>' + r[0] + '</span><i class="' + r[3] + '" style="width:' + Math.max(1, r[1] / mx * 100) + '%"></i><b>' + r[1].toFixed(1) + ' ms</b></div>').join('');
+    const same = res.every(r => r[2] === res[0][2]);
+    $('.say', box).innerHTML = n.toLocaleString() + ' 局，SUM(score) WHERE day BETWEEN 10 AND 30 = ' + res[0][2].toLocaleString() + (same ? '，三种做法算出来一样。' : '，三种做法不一样？请告诉作者。') +
+      ' 每种跑三遍取最快的一遍。浏览器自己也会做即时编译，把“一次一行”里的小函数优化掉一部分，所以差距通常比主线里的 Python 小；每次点的结果也会跳动。';
+  };
+  btnRow($('[data-k="n"]', box), NS.map(x => (x / 10000) + ' 万'), 1, i => { n = NS[i]; });
+  $('[data-k="code"]', box).textContent = '“写成代码”这一种，是网页现场拼出来再交给浏览器的代码：\n\n' + src;
+  box.addEventListener('click', e => { if (e.target.closest('[data-x="run"]')) run(); });
+  $('.say', box).textContent = '还没跑。点“跑一下”。';
+});
+
+/* ---------- 第十八章 · 等价变换 ---------- */
+dev('#pushFig', box => {
+  const R = ['照着定义', '① 拆开', '② 往下推', '③ 变连接', '④ 少拿列'];
+  const T = [
+`π p.name, g.day, d.x, d.y                          10
+  σ 五个条件用 AND 连着                          10
+    ×                                    90,000,000
+      ×                                      15,000
+        players p                                 5
+        games g                               3,000
+      digs d                                  6,000`,
+`π p.name, g.day, d.x, d.y                          10
+  σ g.day <= 5                                   10
+    σ p.name = '豆子'                          180
+      σ d.item = 3                              773
+        σ g.id = d.game                       6,000
+          σ p.id = g.player              18,000,000
+            ×                            90,000,000
+              ×                              15,000
+                players p                         5
+                games g                       3,000
+              digs d                          6,000`,
+`π p.name, g.day, d.x, d.y                          10
+  σ p.id = g.player AND g.id = d.game            10
+    ×                                       193,250
+      ×                                         250
+        σ p.name = '豆子'                       1
+          players p                               5
+        σ g.day <= 5                            250
+          games g                             3,000
+      σ d.item = 3                              773
+        digs d                                6,000`,
+`π p.name, g.day, d.x, d.y                          10
+  ⋈ g.id = d.game                                10
+    ⋈ p.id = g.player                            56
+      σ p.name = '豆子'                         1
+        players p                                 5
+      σ g.day <= 5                              250
+        games g                               3,000
+    σ d.item = 3                                773
+      digs d                                  6,000`,
+`π p.name, g.day, d.x, d.y                          10
+  ⋈ g.id = d.game                                10
+    ⋈ p.id = g.player                            56
+      π p.id, p.name                              1
+        σ p.name = '豆子'                       1
+          players p                               5
+      π g.id, g.player, g.day                   250
+        σ g.day <= 5                            250
+          games g                             3,000
+    π d.game, d.x, d.y                          773
+      σ d.item = 3                              773
+        digs d                                6,000`];
+  const ROWS = [90024025, 108030978, 203549, 10105, 11129];
+  const CELLS = [180020, 180020, 7369, 5623, 3351];
+  const SAY = [
+    '照着 SQL 的定义：先做积，九千万行，再一行一行筛。右边的数是每个结点真正出来的行数。',
+    '把 AND 连着的五个条件拆成五个σ，一个叠一个。中间行数反而变多了（每个σ都要交出一批），可现在它们能分开挪了。',
+    '只管一张表的三个条件挪到各自的表上。积的两边变成 1 行和 250 行，再乘 773 行，中间一共二十万行。',
+    '积上面的 p.id = g.player 和积合成一个连接，g.id = d.game 也是。不再造积：1 行的豆子配上 56 局，再配上 10 条挖矿记录。',
+    '每张表的正上方只留上面用得着的列。行数不变（π结点自己也交出几行，所以总数多了一点），可是交给连接的数据从 5623 格降到 3351 格（行数 × 列数）。主线第 18 步做的就是这四条，结果和 SQLite 一样。'];
+  let k = 0;
+  const draw = () => {
+    $('[data-k="tree"]', box).textContent = T[k];
+    kv($('[data-k="kv"]', box), [['中间一共产生', ROWS[k].toLocaleString() + ' 行'], ['交给积或连接的数据', CELLS[k].toLocaleString() + ' 格'], ['结果', '10 行']]);
+    $('.say', box).innerHTML = SAY[k];
+  };
+  btnRow($('[data-k="r"]', box), R, 0, i => { k = i; draw(); });
+  draw();
+});
+
+dev('#eqFig', box => {
+  const Q = [
+    ['σ<sub>a=1 ∧ b=2</sub>(R)', 'σ<sub>a=1</sub>(σ<sub>b=2</sub>(R))', 1, '一行要两个条件都满足；先筛一个再筛另一个，留下的是同样的行。'],
+    ['R ⋈ S', 'S ⋈ R', 1, '配对不分先后，只是列的顺序不同。'],
+    ['σ<sub>R.x=1</sub>(R ⋈ S)', 'σ<sub>R.x=1</sub>(R) ⋈ S', 1, '条件只管 R，先筛 R 再配对，答案一样：这就是选择下推。'],
+    ['π<sub>name</sub>(σ<sub>day≤5</sub>(R))', 'σ<sub>day≤5</sub>(π<sub>name</sub>(R))', 0, '右边先只留 name，day 已经没了，没法再筛。'],
+    ['σ<sub>a=1</sub>(R × S)，a 是 R 的列', 'σ<sub>a=1</sub>(R) × S', 1, '积也一样，只管一边的条件可以推到那一边。'],
+    ['σ<sub>c</sub>(R ∪ S)', 'σ<sub>c</sub>(R) ∪ σ<sub>c</sub>(S)', 1, '并起来再筛，等于各自筛完再并。'],
+    ['σ<sub>c</sub>(R − S)', 'σ<sub>c</sub>(R) − S', 1, 'S 里的行反正要被减掉，筛不筛 S 都一样。'],
+    ['π<sub>A</sub>(R − S)', 'π<sub>A</sub>(R) − π<sub>A</sub>(S)', 0, '反例：R = {(1, a)}，S = {(1, b)}，左边是 {1}，右边是空的。'],
+    ['σ<sub>S.y=1</sub>(R ⟕ S)', 'R ⟕ σ<sub>S.y=1</sub>(S)', 0, '左边会扔掉 S 那边补了 NULL 的行；右边会保留 R 的每一行。'],
+    ['(R ⋈ S) ⋈ T', 'R ⋈ (S ⋈ T)', 1, '内连接可以结合，这是能换连接顺序的依据（条件要放在用得着的那一层）。'],
+  ];
+  const ans = {};
+  const draw = () => {
+    $('[data-k="qs"]', box).innerHTML = Q.map((q, i) => {
+      const a = ans[i];
+      return '<div class="chipline" style="align-items:center"><span class="dim">' + (i + 1) + (i >= 5 ? ' · 二' : '') + '</span><span>' + q[0] + '</span><span class="dim">和</span><span>' + q[1] + '</span>' +
+        '<button class="btn' + (a === 1 ? ' on' : '') + '" data-q="' + i + '" data-v="1">一样</button><button class="btn' + (a === 0 ? ' on' : '') + '" data-q="' + i + '" data-v="0">不一样</button>' +
+        (a === undefined ? '' : '<span class="' + (a === q[2] ? 'hit' : 'miss') + '">' + (a === q[2] ? '对' : '不对') + '：' + q[3] + '</span>') + '</div>';
+    }).join('');
+    const done = Object.keys(ans).length, ok = Object.entries(ans).filter(([i, v]) => Q[i][2] === v).length;
+    kv($('[data-k="kv"]', box), [['做了', done + ' / ' + Q.length], ['做对', ok]]);
+  };
+  box.addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (!b) return; ans[+b.dataset.q] = +b.dataset.v; draw(); });
+  draw();
+});
+
+/* ---------- 第十九章 · 代价和连接顺序 ---------- */
+const GAME_SCORES = [27, 25, 26, 33, 26, 32, 16, 32, 30, 27, 41, 34, 29, 39, 26, 32, 36, 34, 29, 25, 26, 28, 21, 28, 32, 29, 31, 31, 27, 32, 26, 31, 30, 19, 32, 25, 30, 34, 27, 22, 22, 29, 40, 32, 36, 39, 33, 37, 41, 28, 29, 31, 27, 31, 31, 25, 22, 28, 34, 24, 34, 31, 24, 32, 29, 23, 25, 35, 26, 29, 29, 30, 40, 38, 26, 25, 28, 27, 29, 38, 18, 22, 23, 32, 38, 24, 37, 25, 26, 29, 32, 33, 28, 33, 29, 37, 27, 23, 32, 35, 40];   // 主线 games 里每个得分（0—100）各有几局，第二十章也用
+dev('#histFig', box => {
+  const COLS = [
+    {k: 'games.score', t: '得分（差不多均匀）', lo: 0, c: GAME_SCORES, x0: 95, op0: 2},
+    {k: 'games.player', t: '玩家（不太均匀）', lo: 1, c: [747, 747, 749, 378, 379], x0: 1, op0: 0},
+    {k: 'digs.item', t: '挖到什么（很不均匀）', lo: 1, c: [2204, 1527, 773, 0, 0, 0, 0, 750, 0, 746], x0: 2, op0: 1},
+  ];
+  const OPS = ['= x', '≤ x', '≥ x'];
+  let ci = 0, op = 2, x = 95, S;
+  const stats = col => {
+    const v = []; col.c.forEach((n, j) => { for (let k = 0; k < n; k++) v.push(col.lo + j); });
+    const n = v.length, lo = v[0], hi = v[n - 1], B = 10, w = (hi - lo + 1) / B;
+    const width = new Array(B).fill(0); v.forEach(t => width[Math.min(B - 1, Math.floor((t - lo) / w))]++);
+    const depth = []; for (let j = 0; j < B; j++) depth.push(v[Math.min(n - 1, Math.floor(n * j / B))]); depth.push(hi);
+    return {n, lo, hi, w, width, depth, V: col.c.filter(t => t > 0).length};
+  };
+  const rng = (a, b, how) => {
+    a = Math.max(a, S.lo); b = Math.min(b, S.hi); if (a > b) return 0;
+    if (how === 'u') return (b - a + 1) / (S.hi - S.lo + 1);
+    if (how === 'w') { let t = 0; S.width.forEach((cnt, j) => { const x0 = S.lo + j * S.w, x1 = S.lo + (j + 1) * S.w; t += cnt * Math.max(0, Math.min(b + 1, x1) - Math.max(a, x0)) / S.w; }); return t / S.n; }
+    const d = S.depth; let t = 0;
+    for (let j = 0; j < d.length - 1; j++) { let x0 = d[j], x1 = d[j + 1] + (j === d.length - 2 ? 1 : 0); if (x1 <= x0) x1 = x0 + 1; t += Math.max(0, Math.min(b + 1, x1) - Math.max(a, x0)) / (x1 - x0) / (d.length - 1); }
+    return t;
+  };
+  const range = () => op === 0 ? [x, x] : op === 1 ? [S.lo, x] : [x, S.hi];
+  const draw = () => {
+    if (!S) return;
+    const col = COLS[ci], [a, b] = range(), m = col.c.length, mx = Math.max(...col.c);
+    const real = col.c.reduce((s, n, j) => s + (col.lo + j >= a && col.lo + j <= b ? n : 0), 0);
+    const eu = op === 0 ? S.n / S.V : rng(a, b, 'u') * S.n, ew = rng(a, b, 'w') * S.n, ed = rng(a, b, 'd') * S.n;
+    const W = 560, X0 = 30, H = 112, bw = W / m;
+    let h = '';
+    col.c.forEach((n, j) => { const v = col.lo + j, hh = n / mx * H; h += '<rect x="' + (X0 + j * bw + bw * 0.08) + '" y="' + (10 + H - hh) + '" width="' + Math.max(1, bw * 0.84) + '" height="' + hh + '" fill="' + (v >= a && v <= b ? 'var(--main)' : 'var(--ink-3)') + '" opacity="' + (v >= a && v <= b ? 0.9 : 0.35) + '"/>'; });
+    let pts = ''; col.c.forEach((n, j) => { const v = col.lo + j, e = rng(v, v, 'w') * S.n, y = 10 + H - Math.min(e, mx * 1.2) / mx * H; pts += (X0 + j * bw) + ',' + y + ' ' + (X0 + (j + 1) * bw) + ',' + y + ' '; });
+    h += '<polyline points="' + pts + '" fill="none" stroke="var(--ter)" stroke-width="2" stroke-dasharray="5 4"/>';
+    h += '<line x1="' + X0 + '" y1="' + (10 + H) + '" x2="' + (X0 + W) + '" y2="' + (10 + H) + '" stroke="var(--rule)"/>';
+    const lab = m > 20 ? [0, 25, 50, 75, 100] : col.c.map((_, j) => col.lo + j);
+    lab.forEach(v => { h += txt(X0 + (v - col.lo + 0.5) * bw, 140, v, {s: 11, c: 'var(--ink-2)'}); });
+    $('[data-k="svg"]', box).innerHTML = h;
+    const f = v => Math.round(v).toLocaleString(), ratio = e => real ? (e / real >= 1 ? '× ' + (e / real).toFixed(2) : '÷ ' + (real / Math.max(e, 0.5)).toFixed(2)) : '';
+    kv($('[data-k="kv"]', box), [['实际', f(real) + ' 行'], ['只看最值（均匀）', f(eu) + ' 行 ' + ratio(eu)], ['等宽直方图', f(ew) + ' 行 ' + ratio(ew)], ['等深直方图', f(ed) + ' 行 ' + ratio(ed)]]);
+    $('.say', box).innerHTML = [
+      '得分在 0—100 之间差不多均匀，三种估法都不差。直方图在这种列上帮不了多少忙。',
+      '玩家只有 5 种，1、2、3 号各约四分之一，4、5 号少一半。“只看最值”按 1/5 估，总是 600；等宽直方图一个值一段，估得准；等深直方图每段 300 行，分界都挤在 1、2、3 上，反而会估偏。',
+      '挖到的东西大多是木头（1）和石头（2），中间 4—7、9 根本没有。“只看最值”以为 1—10 处处一样多，估 x ≤ 2 只有两成，实际六成多；等宽直方图每段正好一个值，估得一点不差。',
+    ][ci];
+  };
+  const setCol = i => { ci = i; S = stats(COLS[i]); const r = $('#hsX'); r.min = S.lo; r.max = S.hi; r.value = COLS[i].x0; x = COLS[i].x0; op = COLS[i].op0; $$('[data-k="op"] button', box).forEach((b2, k) => b2.classList.toggle('on', k === op)); r.dispatchEvent(new Event('input')); };
+  btnRow($('[data-k="col"]', box), COLS.map(c => c.t), 0, setCol);
+  btnRow($('[data-k="op"]', box), OPS, op, k => { op = k; draw(); });
+  slider('hsX', v => { x = v; return 'x = ' + v; }, draw);
+  setCol(0);
+});
+
+dev('#orderFig', box => {
+  const NAME = {p: 'players(小格)', g: 'games', d: 'digs', i: 'items(煤)'};
+  const D = {"pgdi":[[600,1200,120],[747,1517,182],[0,0,0]],"pgid":[[600,600,120],[747,747,182],[0,1,0]],"pdgi":[[6000,1200,120],[6000,1517,182],[1,0,0]],"pdig":[[6000,600,120],[6000,773,182],[1,0,0]],"pigd":[[1,600,120],[1,747,182],[1,0,0]],"pidg":[[1,600,120],[1,773,182],[1,0,0]],"gpdi":[[600,1200,120],[747,1517,182],[0,0,0]],"gpid":[[600,600,120],[747,747,182],[0,1,0]],"gdpi":[[6000,1200,120],[6000,1517,182],[0,0,0]],"gdip":[[6000,600,120],[6000,773,182],[0,0,0]],"gipd":[[3000,600,120],[3000,747,182],[1,0,0]],"gidp":[[3000,600,120],[3000,773,182],[1,0,0]],"dpgi":[[6000,1200,120],[6000,1517,182],[1,0,0]],"dpig":[[6000,600,120],[6000,773,182],[1,0,0]],"dgpi":[[6000,1200,120],[6000,1517,182],[0,0,0]],"dgip":[[6000,600,120],[6000,773,182],[0,0,0]],"dipg":[[600,600,120],[773,773,182],[0,1,0]],"digp":[[600,600,120],[773,773,182],[0,0,0]],"ipgd":[[1,600,120],[1,747,182],[1,0,0]],"ipdg":[[1,600,120],[1,773,182],[1,0,0]],"igpd":[[3000,600,120],[3000,747,182],[1,0,0]],"igdp":[[3000,600,120],[3000,773,182],[1,0,0]],"idpg":[[600,600,120],[773,773,182],[0,1,0]],"idgp":[[600,600,120],[773,773,182],[0,0,0]]};
+  const sum = a => a.reduce((s, x) => s + x, 0);
+  const noX = Object.keys(D).filter(k => !D[k][2].some(Boolean));
+  const bestNoX = noX.reduce((a, b) => sum(D[b][0]) < sum(D[a][0]) ? b : a);
+  const bestAll = Object.keys(D).reduce((a, b) => sum(D[b][1]) < sum(D[a][1]) ? b : a);
+  let seq = [];
+  const draw = () => {
+    $('[data-k="tabs"]', box).innerHTML = 'pgdi'.split('').map(t => '<button class="btn' + (seq.includes(t) ? ' on' : '') + '" data-t="' + t + '"' + (seq.includes(t) ? ' disabled' : '') + '>' + NAME[t] + '</button>').join('') + '<button class="btn" data-t="reset">重排</button>';
+    $('[data-k="seq"]', box).innerHTML = seq.length ? seq.map((t, k) => (k ? '<span class="dim">⋈</span>' : '') + '<span class="on">' + NAME[t] + '</span>').join('') : '<span class="dim">还没排。点上面的表。</span>';
+    if (seq.length < 4) { kv($('[data-k="kv"]', box), [['已经排了', seq.length + ' / 4 张']]); $('.say', box).innerHTML = seq.length ? '接着点下一张。' : '提示：每一步出来的行数越少，后面就越省事。'; return; }
+    const key = seq.join(''), [es, ac, cr] = D[key];
+    kv($('[data-k="kv"]', box), [['估的代价', sum(es).toLocaleString()], ['实际代价', sum(ac).toLocaleString()], ['每一步估的行数', es.join(' → ')], ['每一步实际行数', ac.join(' → ')]]);
+    const cx = cr.map((c, k) => c ? '第 ' + (k + 1) + ' 步' : '').filter(Boolean);
+    $('.say', box).innerHTML = (cx.length ? cx.join('、') + '没有条件能把新表和已有的连起来，只好<b>做积</b>。' : '这个顺序不用做积。') +
+      ' 主线的优化器只看不做积的 8 种，它挑的是 ' + bestNoX.split('').map(t => NAME[t]).join(' ⋈ ') + '（估 ' + sum(D[bestNoX][0]) + '，实际 ' + sum(D[bestNoX][1]) + '）。' +
+      ' 可 24 种里实际最省的是 ' + bestAll.split('').map(t => NAME[t]).join(' ⋈ ') + '（实际 ' + sum(D[bestAll][1]) + '）：小格和煤都只有 1 行，先把它们做积也只有 1 行。“不做积”这条省事的规矩，偶尔会错过更好的顺序。';
+  };
+  box.addEventListener('click', e => {
+    const b = e.target.closest('[data-t]'); if (!b) return;
+    if (b.dataset.t === 'reset') seq = []; else if (seq.length < 4 && !seq.includes(b.dataset.t)) seq.push(b.dataset.t);
+    draw();
+  });
+  draw();
+});
+
+/* ---------- 第二十章 · 执行计划 ---------- */
+dev('#crossFig', box => {
+  const PAGES = 334, H = 3;
+  const REAL = {100: 42, 98: 108, 96: 158, 94: 223, 92: 281, 90: 344, 88: 399, 85: 483};
+  const rows = lo => GAME_SCORES.slice(lo).reduce((s, n) => s + n, 0);
+  const XL = 60, XR = 100, X0 = 50, X1 = 580, Y0 = 190, YT = 14, YMAX = 1300;
+  const sx = v => X1 - (v - XL) / (XR - XL) * (X1 - X0);          // 左边是 100 分（行少），右边是 60 分（行多）
+  const sy = p => Y0 - Math.min(p, YMAX) / YMAX * (Y0 - YT);
+  let x = 95;
+  const draw = () => {
+    let h = '';
+    [0, 334, 600, 900, 1200].forEach(p => { h += '<line x1="' + X0 + '" y1="' + sy(p) + '" x2="' + X1 + '" y2="' + sy(p) + '" stroke="var(--rule)" stroke-width="1"/>' + txt(X0 - 6, sy(p) + 4, p, {s: 11, a: 'end', c: 'var(--ink-2)'}); });
+    for (let v = XR; v >= XL; v -= 10) h += txt(sx(v), Y0 + 18, v, {s: 11, c: 'var(--ink-2)'});
+    h += txt((X0 + X1) / 2, 215, '得分下限（往右，要的行越来越多）', {s: 11, c: 'var(--ink-2)'});
+    let pts = ''; for (let v = XR; v >= XL; v--) pts += sx(v) + ',' + sy(H + rows(v)) + ' ';
+    h += '<polyline points="' + pts + '" fill="none" stroke="var(--ter)" stroke-width="2.5"/>';
+    h += '<line x1="' + X0 + '" y1="' + sy(PAGES) + '" x2="' + X1 + '" y2="' + sy(PAGES) + '" stroke="var(--main)" stroke-width="2.5"/>';
+    Object.entries(REAL).forEach(([v, p]) => { h += '<circle cx="' + sx(+v) + '" cy="' + sy(p) + '" r="4" fill="var(--card)" stroke="var(--ink)" stroke-width="1.5"/>'; });
+    h += '<line x1="' + sx(x) + '" y1="' + YT + '" x2="' + sx(x) + '" y2="' + Y0 + '" stroke="var(--ink)" stroke-dasharray="3 3"/>';
+    h += txt(X1 - 4, sy(PAGES) - 6, '扫全表 334 页', {s: 12, a: 'end', c: 'var(--main)', w: 1});
+    h += txt(sx(76), sy(H + rows(76)) - 8, '走索引', {s: 12, a: 'middle', c: 'var(--ter)', w: 1});
+    $('[data-k="svg"]', box).innerHTML = h;
+    const r = rows(x), idx = H + r, est = H + Math.round(3000 * (101 - x) / 101);
+    kv($('[data-k="kv"]', box), [['符合的行', r + ' 行'], ['走索引约', idx + ' 页'], ['扫全表', PAGES + ' 页'], ['岛库估的走索引', est + ' 页 → ' + (est < PAGES ? '挑索引' : '挑全表')]]);
+    $('.say', box).innerHTML = (idx < PAGES ? '要的行少：走索引省 ' + (PAGES - idx) + ' 页。' : '要的行太多：走索引比扫全表多读 ' + (idx - PAGES) + ' 页。') +
+      ' 岛库不知道每个分数有几局，只按“0—100 分均匀”估，所以它估的和真实的略有出入；在 90 分附近两边差不多，它挑了索引，实际多读了 10 页。' + (REAL[x] ? ' 主线在这里真的读了 ' + REAL[x] + ' 页。' : '');
+  };
+  slider('crX', v => { x = v; return v + ' 分'; }, draw);
+});
+
+dev('#explainFig', box => {
+  const Q = [
+    ['按天找', "SELECT * FROM games WHERE day = 7", ['SEARCH games USING INDEX idx_day_score (day=?)']],
+    ['在列上算', "SELECT * FROM games WHERE day + 0 = 7", ['SCAN games']],
+    ['缺最左列', "SELECT * FROM games WHERE score > 50", ['SCAN games']],
+    ['只要索引里的列', "SELECT day, score FROM games WHERE day = 7", ['SEARCH games USING COVERING INDEX idx_day_score (day=?)']],
+    ['找完再排', "SELECT * FROM games WHERE day = 7 ORDER BY score", ['SEARCH games USING INDEX idx_day_score (day=?)']],
+    ['分组和排序', "SELECT p.name, COUNT(*) FROM players p JOIN games g ON g.player = p.id\n GROUP BY p.name ORDER BY 2 DESC", ['SCAN g', 'SEARCH p USING INTEGER PRIMARY KEY (rowid=?)', 'USE TEMP B-TREE FOR GROUP BY', 'USE TEMP B-TREE FOR ORDER BY']],
+    ['三张表', "SELECT g.day, d.x, d.y FROM games g JOIN digs d ON d.game = g.id\n JOIN items i ON i.id = d.item WHERE i.name = '煤' AND g.day <= 5", ['SEARCH i USING COVERING INDEX sqlite_autoindex_items_1 (name=?)', 'SEARCH g USING COVERING INDEX idx_day_score (day<?)', 'SEARCH d USING INDEX idx_game (game=?)']],
+    ['NOT IN 子查询', "SELECT name FROM players\n WHERE id NOT IN (SELECT player FROM games WHERE score = 100)", ['SCAN players USING COVERING INDEX sqlite_autoindex_players_1', 'LIST SUBQUERY 1', '   SCAN games', '   CREATE BLOOM FILTER']],
+    ['LIKE 开头', "SELECT * FROM players WHERE name LIKE '豆%'", ['SCAN players']],
+    ['OR', "SELECT * FROM games WHERE day = 7 OR score = 100", ['SCAN games']],
+  ];
+  const EXP = [
+    [/^SEARCH games USING INDEX idx_day_score \(day=\?\)$/, '用 idx_day_score 这棵 B+ 树，直接找到 day = 7 的那几片叶子，再按行号回表取整行。只碰几页，不扫全表。'],
+    [/^SCAN games$/, '把 games 从头到尾读一遍，每行都检查条件。'],
+    [/COVERING INDEX idx_day_score \(day=\?\)/, '“覆盖”：要的 day、score 索引里都有，连表都不用回，只读索引。'],
+    [/COVERING INDEX idx_day_score \(day<\?\)/, '按 day < 6 在索引里找一段，要的 g.id（rowid）和 day 索引里都有，不用回表。注意这一步排在第二：先找到“煤”，再找前五天的局。'],
+    [/^SCAN g$/, '外层：把 games 读一遍（g 是它的别名）。SQLite 的连接都是嵌套循环，这是外层循环。'],
+    [/^SEARCH p USING INTEGER PRIMARY KEY/, '内层：每一局拿着 g.player 去 players 的主键里一查就到（索引嵌套循环）。'],
+    [/TEMP B-TREE FOR GROUP BY/, '按 p.name 分组：往一棵临时 B 树里插，同名的挨在一起（第十五章）。'],
+    [/TEMP B-TREE FOR ORDER BY/, '再按 COUNT(*) 排一次序。分组的键和排序的键不一样，所以要两棵临时 B 树。'],
+    [/SEARCH i USING COVERING INDEX sqlite_autoindex_items_1/, '最外层：items.name 是 UNIQUE，SQLite 自动给它建了索引，一下找到“煤”那 1 行。最小的先来。'],
+    [/SEARCH d USING INDEX idx_game/, '最内层：每一局拿着 g.id 去 digs(game) 索引里找它的挖矿记录，再检查 d.item 是不是煤。'],
+    [/SCAN players USING COVERING INDEX sqlite_autoindex_players_1/, '把 players 读一遍，不过只要 name 和 id，name 的唯一索引里全有，就扫这棵小一点的索引代替整张表。'],
+    [/^LIST SUBQUERY 1$/, 'NOT IN 后面的子查询不依赖外面，先单独算一次，把结果存成一个列表（临时的 B 树）。'],
+    [/^\s+SCAN games$/, '子查询：score 上没有单独的索引，只好把 games 读一遍找 score = 100 的。'],
+    [/BLOOM FILTER/, '顺手给子查询的结果建一个布隆过滤器（第十三章），检查 id 在不在列表里时，先问它，“一定没有”就不用翻列表。'],
+  ];
+  const NOTE = [
+    'day 是 idx_day_score 的最左列，能用来定位。',
+    '和 day = 7 意思完全一样，可是 day + 0 是算出来的，索引里没有，只能扫全表。',
+    '索引按 (day, score) 排序，score 单独看是乱的（第十一章的最左前缀），用不上。',
+    '只要索引里有的列，可以完全不碰表。',
+    '同一个 day 里 score 本来就有序，所以计划里<b>没有</b> TEMP B-TREE FOR ORDER BY，省了一次排序。',
+    '两个临时 B 树说明这句要排两次序。',
+    'SQLite 自己把三张表重新排了顺序：先找最小的（1 行的煤），再缩小 games，最后才碰 digs。和第十九章的道理一样。',
+    '子查询只算一次。要是写成相关子查询（引用了外面的列），就得每行算一次，计划里会写 CORRELATED。',
+    'SQLite 的 LIKE 默认对 ASCII 字母不分大小写，普通索引帮不上；得用 COLLATE NOCASE 的索引或打开 case_sensitive_like。',
+    'score 那一边没有能用的索引，整个 OR 只能扫全表。给 score 也建一个索引，就会变成 MULTI-INDEX OR（第二层的实验）。',
+  ];
+  let qi = 0, li = -1;
+  const draw = () => {
+    const [, sql, plan] = Q[qi];
+    $('[data-k="sql"]', box).textContent = 'EXPLAIN QUERY PLAN\n' + sql + ';';
+    $('[data-k="plan"]', box).innerHTML = '<span class="dim">QUERY PLAN</span>' + plan.map((l, k) => '<span data-l="' + k + '" class="' + (k === li ? 'on' : '') + '" style="cursor:pointer;margin-left:' + (l.startsWith('   ') ? 1.6 : 0.6) + 'em">' + esc(l.trim()) + '</span>').join('');
+    let say = NOTE[qi];
+    if (li >= 0) { const l = plan[li], e = EXP.find(([re]) => re.test(l)); say = '<b>' + esc(l.trim()) + '</b>：' + (e ? e[1] : '') + ' ' + say; }
+    else say = '点上面计划里的一行。' + say;
+    $('.say', box).innerHTML = say;
+  };
+  btnRow($('[data-k="q"]', box), Q.map(q => q[0]), 0, i => { qi = i; li = -1; draw(); });
+  box.addEventListener('click', e => { const s = e.target.closest('[data-l]'); if (!s) return; li = +s.dataset.l; draw(); });
+  draw();
 });
 
 /* ===== 书房瘦身（_build/slim.js；build.py 自动插进每一本分部的书，别在各书里复制）=====

@@ -1,0 +1,30 @@
+SELECT p.name, g.day, d.x, d.y FROM players p, games g, digs d WHERE p.id = g.player AND g.id = d.game AND d.item = 3 AND p.name = '豆子' AND g.day <= 5 
+
+照着定义翻译的树：
+  π p.name, g.day, d.x, d.y
+    σ ((((p.id = g.player AND g.id = d.game) AND d.item = 3) AND p.name = '豆子') AND g.day <= 5)
+      ×
+        ×
+          players p
+          games g
+        digs d
+  ← 最下面的积有 90,000,000 行，要先造出来再筛
+
+改写以后：
+  π p.name, g.day, d.x, d.y
+    ⋈ g.id = d.game
+      ⋈ p.id = g.player
+        π p.id, p.name
+          σ p.name = '豆子'
+            players p
+        π g.id, g.player, g.day
+          σ g.day <= 5
+            games g
+      π d.game, d.x, d.y
+        σ d.item = 3
+          digs d
+  各个结点出来的行数（从下往上）： scan5 σ1 π1 scan3000 σ250 π250 ⋈56 scan6000 σ773 π773 ⋈10 π10
+  中间一共只产生了 11,129 行；结果 10 行
+  和 SQLite 对答案：一样
+老老实实：SELECT p.name, g.score FROM players p, games g WHERE p.id = g.player AND g.score >= 99 → 中间一共 18,155 行，结果 75 行
+改写以后：同一句 → 中间一共 3,310 行，结果 75 行

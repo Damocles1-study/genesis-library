@@ -1,0 +1,244 @@
+<section class="chap" id="c20" data-vol="卷六 · 优化 · 计">
+  <div class="chead">
+    <div class="big">计</div>
+    <div>
+      <div class="no">卷六 · 第二十章</div>
+      <h2>执行计划</h2>
+      <dl><dt>讲什么</dt><dd>让数据库把它挑的计划说出来：EXPLAIN；读懂 SCAN、SEARCH、USING INDEX、COVERING INDEX、TEMP B-TREE；什么时候走索引、什么时候扫全表更快；哪些写法让索引用不上；估计行数和实际行数对不上时；慢查询怎样查；预编译语句：分析一次、换参数用很多次，顺便挡住注入；同一句话在不同数据库里的计划不一样</dd><dt>装置</dt><dd>走索引还是扫全表；读懂一张计划</dd></dl>
+      <div class="crs" data-c="数据库 结构 系统"></div>
+      <div class="lvs"><a data-l="1" href="#c20-1">第一层 · 30 分钟</a><a data-l="2" href="#c20-2">第二层 · 50 分钟</a><a data-l="3" href="#c20-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>前面讲了半天，可我又看不见数据库到底挑了哪条路。</span></div>
+    <div class="l"><i class="j">舅</i><span>看得见。在 SQL 前面加一个词 EXPLAIN，它就把计划念给你听。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>用 EXPLAIN QUERY PLAN 看 SQLite 挑的计划，读懂 SCAN 和 SEARCH。</li>
+      <li><span class="lg lg1">一</span>说出为什么要的行多时扫全表反而比走索引快。</li>
+      <li><span class="lg lg1">一</span>说出预编译语句的两个好处。</li>
+      <li><span class="lg lg2">二</span>估算走索引和扫全表的分界点；判断一句查询能不能用上某个索引；读 PostgreSQL 的 EXPLAIN ANALYZE；按步骤查一句慢查询；知道预编译语句的计划缓存什么时候会坑人。</li>
+      <li><span class="lg lg3">三</span>说出计划的稳定性问题、固定计划和提示、自动建索引的工具，以及学习型优化器的尝试。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c20-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十一章第一层、第十九章第一层</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>让数据库说出来</h3>
+      <p>在一句 SELECT 前面加上 <code>EXPLAIN QUERY PLAN</code>，SQLite 不去执行它，而是告诉你它<b>打算怎么做</b>。这一部的“在 Mac 上”里你已经见过好多次了。最常见的两个词：</p>
+      <ul class="plain">
+        <li><b>SCAN games</b>：把 games 从头到尾读一遍（扫全表）。</li>
+        <li><b>SEARCH games USING INDEX idx_day_score (day=?)</b>：用 idx_day_score 这个索引，直接找到 day 等于某个值的那些行。<code>USING INTEGER PRIMARY KEY</code> 是按主键找。</li>
+      </ul>
+      <p>还有几个常见的：<b>COVERING INDEX</b>（要的列索引里全有，连表都不用回）；<b>USE TEMP B-TREE FOR ORDER BY</b>（要排序，第十五章）；<b>AUTOMATIC INDEX</b>（临时建一个索引，第十六章）。下面的装置里有十句查询的真实计划，点每一行看它是什么意思。</p>
+      <h3>索引不是总能帮忙</h3>
+      <p>主线第 20 步把 games 放进 334 页，在 score 上建了一棵 B+ 树（高 3）。找 <code>score &gt;= 99</code>：先下到树叶（3 页），再顺着叶子拿到 75 个行号，每个行号去它所在的那一页拿一行。这些行散在各页，最坏每行一页：实际读了 76 页，比扫全表的 334 页少得多。</p>
+      <p>可要是找 <code>score &gt;= 80</code>，有 623 行，走索引就要读六百多页，还不如老老实实把 334 页全读一遍。<b>要的行少，走索引；要的行多，扫全表</b>。分界在哪儿？大约是“行数 ≈ 表的页数”：主线里约 334 行，也就是一成多一点。</p>
+      <div class="mc"><b>你见过的</b>在图书馆找书：只要三本，查目录卡片、一本一本去书架上拿最快；要是老师让你把“书名里带 A 的”全拿来，有几百本，查一张卡片跑一趟书架就太傻了，不如推着车把整排书架从头走一遍。</div>
+      <div class="fig" id="crossFig">
+        <div class="fig-label">装置 · 第二十章 · 一</div>
+        <h4>走索引还是扫全表</h4>
+        <p class="how">拖动得分下限。蓝线是走 score 索引大约要读的页数（树高 3 + 每行一页），红线是扫全表（334 页，不管要几行）。圆点是主线真的读了多少页。</p>
+        <div class="row"><label>score ≥ <input type="range" id="crX" min="60" max="100" value="95"></label><b id="crXO"></b></div>
+        <svg data-k="svg" viewBox="0 0 600 220" role="img" aria-label="两种做法要读的页数"></svg>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+      <p>主线里得分下限从 100 往下降：98 分时走索引读 108 页，94 分时 223 页，90 分时 344 页。到这里岛库还在走索引：它估的是约 330 页，比 334 页少一点点，可实际读了 344 页，多了 10 页。差这么一点挑错没关系；88 分时估的已经比 334 多，就换成了扫全表。</p>
+      <h3>一样的话，说一次就够</h3>
+      <p>游戏里按局号查战绩，同一句话 <code>SELECT * FROM games WHERE id = ?</code> 要说成千上万次，每次只是问号换个数。每次都从头分析 SQL、挑计划，很浪费。<b>预编译语句</b>（prepared statement）先把这句带问号的话分析好、计划挑好，以后只把参数递进去。主线里查两千次，每次重新分析约 56 毫秒，预编译约 26 毫秒（每次运行略有不同）。</p>
+      <p>它还有第二个好处：参数是单独递进去的“值”，不会被当成 SQL 的一部分来读，第五章那种往登录框里塞引号的<b>注入</b>就不灵了。</p>
+      <div class="fig" id="explainFig">
+        <div class="fig-label">装置 · 第二十章 · 二</div>
+        <h4>读懂一张计划</h4>
+        <p class="how">表是 players、games、digs、items，建了 games(day, score) 和 digs(game) 两个索引。选一句查询，下面是 SQLite 真实给出的计划（在 Mac 自带的 sqlite3 上得到）；点计划里的一行看解释。</p>
+        <div class="row" data-k="q"></div>
+        <pre class="out" data-k="sql"></pre>
+        <div class="chipline" data-k="plan" style="flex-direction:column;align-items:flex-start"></div>
+        <div class="say"></div>
+      </div>
+
+      <div class="task" data-id="db-t20a">
+        <div class="th"><b>找出分界点</b></div>
+        <div class="tb"><p>在“走索引还是扫全表”里，慢慢把得分下限往下拖，找出蓝线和红线交叉的地方，记下那时大约有多少行。在“读懂一张计划”里，把十句查询的计划都看一遍，挑出三句“用不上索引”的，说说为什么。</p></div>
+      </div>
+      <div class="pass" data-id="db-q20a">
+        <div class="qq" data-a="1"><p>EXPLAIN QUERY PLAN 做什么？</p><ol><li>执行这句查询并计时</li><li>不执行，只说出打算怎么做</li><li>建一个索引</li></ol><p class="ex">把计划念给你听。</p></div>
+        <div class="qq" data-a="0"><p>计划里的 SCAN games 是什么意思？</p><ol><li>把 games 从头到尾读一遍</li><li>用索引找几行</li><li>排序</li></ol><p class="ex">扫全表。</p></div>
+        <div class="qq" data-a="2"><p>COVERING INDEX 是什么意思？</p><ol><li>索引坏了</li><li>要扫全表</li><li>要的列索引里都有，不用回表</li></ol><p class="ex">只读索引就够。</p></div>
+        <div class="qq" data-a="1"><p>表有 334 页，要找的行很多（比如六百多行，散在各页），哪个更快？</p><ol><li>走索引</li><li>扫全表</li><li>一样</li></ol><p class="ex">走索引每行最坏一页，比 334 页还多。</p></div>
+        <div class="qq" data-a="0"><p>预编译语句的两个好处是？</p><ol><li>只分析一次更快；参数单独递进去，挡住注入</li><li>结果更准；不用索引</li><li>占内存少；能排序</li></ol><p class="ex">分析一次，换参数用很多次。</p></div>
+        <div class="qq" data-a="2"><p>WHERE day + 0 = 7 为什么用不上 day 上的索引？</p><ol><li>7 太小</li><li>索引坏了</li><li>索引里按 day 排好，可 day + 0 是算出来的，数据库没法直接在索引里找</li></ol><p class="ex">在列上做了计算。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c20-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照“查询优化 · 物理优化”和数据库调优</span><span class="tm">约 50 分钟</span><span class="sum">走索引的代价模型和分界点；聚簇、覆盖和回表；让索引失效的写法；多个条件、OR 和索引；读 PostgreSQL 的 EXPLAIN ANALYZE；慢查询六步；预编译语句的计划缓存和参数倾斜；三道原创题。</span></div>
+    <div class="lyb">
+      <h3>走索引要读几页</h3>
+      <p>表 b 页、n 行，B+ 树高 h，条件命中 k 行：</p>
+      <ul class="plain">
+        <li><b>扫全表</b>：b 页，和 k 无关。</li>
+        <li><b>聚簇索引</b>（行按这个键放）：h + ⌈k / (n/b)⌉ 页，命中的行挨在一起。主线按局号存，<code>id BETWEEN 100 AND 400</code> 估 37 页、实际 45 页（缓冲池只有 4 页，有几页被挤出去又读了一次）。</li>
+        <li><b>非聚簇索引</b>：h + 叶子页数 + 最多 k 页（每行回表一次）。命中的行越多越不划算，分界大约在 <b>k ≈ b</b>，即选择率 ≈ b/n = 1/（每页行数）。每页 9 行时约 11%；每页 100 行时只有 1%。</li>
+        <li><b>覆盖索引</b>：要的列都在索引里（或在叶子里多存几列），只读索引，不回表，SQLite 叫 COVERING INDEX，PostgreSQL 叫 Index Only Scan。</li>
+      </ul>
+      <p>改进的办法之一：先从索引里拿到所有行号，<b>按页号排序</b>再去取，同一页的行只读一次，读的页数不超过 b。PostgreSQL 的 Bitmap Heap Scan 就是这样，它常出现在“走索引和扫全表之间”的那一段。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>表 orders 有 100000 行、2000 页，status 上有非聚簇 B+ 树索引（高 3，叶子共 300 页，命中的叶子按比例读），date 上有聚簇索引（高 3）。不考虑缓冲池。（1）status = 'refund' 估 1500 行，走索引和扫全表各读几页？（2）status = 'paid' 估 40000 行呢？（3）date 落在某一周，估 2000 行呢？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）走索引：3 + 300 × 1.5% ≈ 3 + 5 + 1500 = <b>约 1508 页</b>；扫全表 2000 页。走索引稍好（实际中还要看这 1500 行是不是挤在少数页里）。</p>
+          <p>（2）走索引：3 + 120 + 40000 ≈ <b>40123 页</b>，远超 2000，扫全表。按页号排序再取的话不超过 2000 + 123 页，也不比扫全表好。</p>
+          <p>（3）每页 50 行，聚簇：3 + 2000/50 = <b>43 页</b>，走索引。</p>
+        </div></details>
+      </div>
+      <h3>哪些写法用不上索引</h3>
+      <table class="t tt">
+        <tr><th>写法</th><th>为什么</th><th>改成</th></tr>
+        <tr><td><code>WHERE day + 0 = 7</code>、<code>WHERE substr(name, 1, 1) = '豆'</code></td><td>索引按列本身排序，算出来的值不在索引里</td><td><code>day = 7</code>；或者建表达式索引</td></tr>
+        <tr><td><code>WHERE name LIKE '%豆'</code></td><td>开头不确定，没法在有序的索引里定位</td><td>全文索引；或者存一列倒过来的名字</td></tr>
+        <tr><td><code>WHERE score &gt; 50</code>，只有 (day, score) 索引</td><td>不满足最左前缀（第十一章）</td><td>单独建 score 索引，或者把 score 放前面</td></tr>
+        <tr><td><code>WHERE phone = 13800000000</code>，phone 是文本</td><td>类型不一致，要逐行转换（各数据库处理不同）</td><td>参数用同样的类型</td></tr>
+        <tr><td><code>WHERE day = 7 OR score = 100</code></td><td>一个索引只管一个条件</td><td>两个条件各有索引时，数据库可以分别查再合并（SQLite 的 MULTI-INDEX OR）</td></tr>
+      </table>
+      <p>SQLite 里 <code>LIKE '豆%'</code> 默认也不走普通索引，因为 SQLite 的 LIKE 对 ASCII 字母不分大小写，要配合 <code>COLLATE NOCASE</code> 的索引或者打开 <code>case_sensitive_like</code>。这种细节每个数据库都不一样，看 EXPLAIN 最可靠。</p>
+      <h3>读 PostgreSQL 的计划</h3>
+      <p>PostgreSQL 的 <code>EXPLAIN ANALYZE</code> 会真的执行，并且把估计和实际并排列出。下面是一段示意（数字是编的，格式和真的一样）：</p>
+<pre class="out">Hash Join  (cost=12.50..95.10 rows=56 width=20) (actual time=0.21..1.30 rows=747 loops=1)
+  Hash Cond: (g.player = p.id)
+  -&gt;  Seq Scan on games g  (cost=0.00..69.00 rows=3000 width=16) (actual time=0.01..0.40 rows=3000 loops=1)
+  -&gt;  Hash  (cost=12.49..12.49 rows=1 width=12) (actual time=0.02..0.02 rows=1 loops=1)
+        -&gt;  Seq Scan on players p  (cost=0.00..12.49 rows=1 width=12) (actual ...)
+              Filter: (name = '小格'::text)</pre>
+      <ul class="plain">
+        <li>缩进表示树：<code>-&gt;</code> 下面的是孩子。最里面的先干活。</li>
+        <li><code>cost=启动..总计</code> 是优化器的估计代价（单位是“读一页顺序页”的倍数，不是毫秒）；<code>rows</code> 是估计行数；<code>width</code> 是每行字节数。</li>
+        <li><code>actual time</code>、<code>rows</code>、<code>loops</code> 是真的：每次循环的毫秒数、行数、做了几次。</li>
+        <li><b>先找估计和实际差得最多的那一行</b>：上面散列连接估 56 行、实际 747 行，差了十几倍，往上的选择（比如上面再连一张大表用嵌套循环）就可能选错。</li>
+      </ul>
+      <h3>一句慢查询怎样查</h3>
+      <ol class="steps">
+        <li><b>找出来</b>：打开慢查询日志（MySQL 的 slow query log、PostgreSQL 的 log_min_duration_statement），按总耗时（单次时间 × 次数）排。</li>
+        <li><b>看计划</b>：EXPLAIN（ANALYZE）。哪一步读得最多、估得最离谱？</li>
+        <li><b>统计信息</b>：过期了就重新收集（ANALYZE），相关的列建多列统计。</li>
+        <li><b>索引</b>：缺索引就建；索引用不上就看是不是上表里的写法；考虑覆盖索引、联合索引的列顺序。别忘了每个索引都会让写变慢、多占空间。</li>
+        <li><b>改写</b>：只取要的列（别写 SELECT *）；大的 OFFSET 分页改成“从上一页最后一个键往后取”；避免在循环里一条一条发 SQL（N + 1 问题）。</li>
+        <li><b>最后才动配置和提示</b>：work_mem、缓冲池大小，强制某个索引或连接顺序的提示，都可能在数据变了以后反过来害你。</li>
+      </ol>
+      <h3>预编译语句和计划缓存</h3>
+      <p>预编译语句分两步：<code>PREPARE</code>（分析、检查、挑计划，可能缓存计划）和 <code>EXECUTE</code>（代入参数运行）。问题在于：<b>同一个计划不一定对每个参数都好</b>。<code>WHERE player = ?</code>，参数是 1 号（四分之一的行）时扫全表好，参数是 99 号（没几行）时走索引好。PostgreSQL 的做法是前 5 次按具体参数各挑一个“定制计划”，之后比较，要是通用计划不比定制计划差多少就改用通用计划（可以用 <code>plan_cache_mode</code> 调）；SQL Server 里，第一次的参数决定了缓存的计划，这个问题常被叫作“参数嗅探”。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>games(id, player, day, score, steps) 上只有一个联合索引 idx(day, score)。下面哪些查询能用这个索引来找行，哪些还能省掉排序？（1）<code>WHERE day = 7 AND score &gt; 50</code>；（2）<code>WHERE score &gt; 50</code>；（3）<code>WHERE day BETWEEN 3 AND 5</code>；（4）<code>WHERE day = 7 ORDER BY score</code>；（5）<code>WHERE day + 1 = 8</code>；（6）<code>SELECT day, score FROM games WHERE day = 7</code>。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）能，day 定位、score 在同一个 day 里也有序，范围扫描。（2）不能用来定位（缺最左列 day），最多把整个索引扫一遍。（3）能，day 的范围。（4）能，而且同一个 day 里 score 已经有序，<b>不用排序</b>。（5）不能，列上有计算。（6）能，而且是<b>覆盖索引</b>：day、score 都在索引里，SQLite 的 rowid 也在叶子里，不用回表。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：几句一样意思、计划不一样的查询</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% sqlite3 :memory:</pre>
+<pre class="code">CREATE TABLE games(id INTEGER PRIMARY KEY, player INT, day INT, score INT, steps INT);
+CREATE INDEX idx_day_score ON games(day, score);
+EXPLAIN QUERY PLAN SELECT * FROM games WHERE day = 7;
+EXPLAIN QUERY PLAN SELECT * FROM games WHERE day + 0 = 7;
+EXPLAIN QUERY PLAN SELECT day, score FROM games WHERE day = 7;
+EXPLAIN QUERY PLAN SELECT * FROM games WHERE day = 7 OR score = 100;
+CREATE INDEX idx_score ON games(score);
+EXPLAIN QUERY PLAN SELECT * FROM games WHERE day = 7 OR score = 100;</pre>
+<pre class="out">QUERY PLAN
+`--SEARCH games USING INDEX idx_day_score (day=?)
+QUERY PLAN
+`--SCAN games
+QUERY PLAN
+`--SEARCH games USING COVERING INDEX idx_day_score (day=?)
+QUERY PLAN
+`--SCAN games
+QUERY PLAN
+`--MULTI-INDEX OR
+   |--INDEX 1
+   |  `--SEARCH games USING INDEX idx_day_score (day=?)
+   `--INDEX 2
+      `--SEARCH games USING INDEX idx_score (score=?)</pre>
+          <p>day + 0 = 7 和 day = 7 意思一样，可前者用不上索引。OR 的两边都有索引时，SQLite 分别查两次再把行号合起来去重。另外，在 sqlite3 里输入 <code>.eqp on</code>，之后每句查询都会自动先打出计划；<code>.timer on</code> 会打出每句用了多少时间。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“建了索引，为什么查询还是没用上？”</p>
+        <details><summary>看要点</summary><div><p>先看 EXPLAIN 确认。常见原因：要的行太多，优化器认为扫全表更便宜（这时它往往是对的）；统计信息过期，估错了；列上有函数或计算、隐式类型转换、LIKE 以通配符开头；联合索引不满足最左前缀；OR 连着的条件有一边没有索引；用了不同的排序规则（collation）；参数化查询的通用计划；表太小，扫全表本来就快。解决：改写条件、建合适的（表达式、覆盖、联合）索引、更新统计信息，确认收益后再考虑提示。</p></div></details>
+      </div>
+      <div class="pass" data-id="db-q20b">
+        <div class="qq" data-a="1"><p>非聚簇索引和扫全表的分界，大约在选择率等于多少时？</p><ol><li>50%</li><li>1 / 每页行数</li><li>1 / 行数</li></ol><p class="ex">命中行数 ≈ 页数。</p></div>
+        <div class="qq" data-a="0"><p>PostgreSQL 的 Bitmap Heap Scan 改进了什么？</p><ol><li>先拿到所有行号、按页号排好再取，同一页只读一次</li><li>不用索引</li><li>把表压缩</li></ol><p class="ex">介于走索引和扫全表之间。</p></div>
+        <div class="qq" data-a="2"><p>读 EXPLAIN ANALYZE 时，第一眼该找什么？</p><ol><li>最短的那一行</li><li>cost 的单位</li><li>估计行数和实际行数差得最多的那一步</li></ol><p class="ex">估错的地方，往上的选择都可能错。</p></div>
+        <div class="qq" data-a="1"><p>索引 (day, score)，WHERE day = 7 ORDER BY score 需要排序吗？</p><ol><li>需要</li><li>不需要，同一个 day 里 score 已经有序</li><li>要看数据</li></ol><p class="ex">联合索引的第二列在第一列相等时有序。</p></div>
+        <div class="qq" data-a="0"><p>“参数嗅探”说的是什么问题？</p><ol><li>缓存的计划是按第一次的参数挑的，对别的参数可能很差</li><li>参数被人偷看</li><li>参数太长</li></ol><p class="ex">同一个计划不一定对每个参数都好。</p></div>
+        <div class="qq" data-a="2"><p>下面哪一项<b>不</b>该是查慢查询的第一步？</p><ol><li>找出总耗时最多的语句</li><li>看计划</li><li>先给它加一个强制索引的提示</li></ol><p class="ex">提示最后才考虑。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c20-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">计划的稳定和自动调优</span><span class="tm">约 15 分钟</span><span class="sum">计划回退和稳定性；固定计划与提示；自动建索引的顾问；学习型优化器从提示入手；同一套 SQL 在不同数据库里计划不同。</span></div>
+    <div class="lyb">
+      <h3>计划变了，人就慌了</h3>
+      <p>对线上系统来说，“平均快一点”不如“不要突然变慢”。统计信息一更新、数据库一升级，计划可能换掉，原来 10 毫秒的查询变成 10 秒，这叫<b>计划回退</b>。所以商用数据库都有让计划稳定下来的工具：Oracle 的 SQL 计划管理（新计划要验证不比旧的差才启用）、SQL Server 的查询存储（Query Store，记下每句查询用过的计划和耗时，可以强制回到某个计划）；PostgreSQL 本身不支持提示，社区的 pg_hint_plan 扩展提供了这个功能。</p>
+      <h3>谁来建索引</h3>
+      <p>选哪些索引本身就是一个优化问题：每个索引能让一些查询变快、让所有写变慢、占空间。微软 1997 年前后的 AutoAdmin 项目做出了索引顾问：拿一段真实的查询负载，问优化器“要是有这个索引，你会怎么算”（不用真的建，只是假装有），挑出收益最大的一组。后来各家都有类似的顾问，云数据库还能自动建、自动删，并在效果不好时回退。</p>
+      <h3>学习型优化器</h3>
+      <p>2019 年起有很多研究尝试用机器学习替换优化器的某一部分：估行数、估代价，甚至直接挑计划。直接替换风险很大（学错了会挑出灾难性的计划）。2021 年的 Bao 换了个思路：保留原来的优化器，只学“在这句查询上打开或关掉哪几种算法”（相当于自动选提示），出错时最坏也是原优化器能挑出的计划之一。这类“小步改造”的办法更容易落地。</p>
+      <h3>同一句 SQL，不同的数据库</h3>
+      <p>这一部的“在 Mac 上”都用 SQLite，你可能已经注意到：主线的岛库对 <code>score &gt;= 80</code> 选扫全表，SQLite 却走了索引（它没有统计信息时，假设索引能筛掉大部分行）；SQLite 只有嵌套循环，PostgreSQL 会用散列连接。代价模型、统计信息、支持的算法都不同，计划自然不同。所以调优的结论要在你用的那个数据库上用 EXPLAIN 验证，别人的经验只能参考。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>S. Chaudhuri, V. Narasayya, “An Efficient, Cost-Driven Index Selection Tool for Microsoft SQL Server”, VLDB 1997。</li>
+          <li>R. Marcus 等, “Bao: Making Learned Query Optimization Practical”, SIGMOD 2021。</li>
+          <li>PostgreSQL 文档（Using EXPLAIN、PREPARE 与 plan_cache_mode、Bitmap Scans、Index-Only Scans）；SQLite 文档（EXPLAIN QUERY PLAN、The SQLite Query Optimizer Overview：OR-Connected Terms、The LIKE Optimization）；MySQL 文档（The Slow Query Log、EXPLAIN Output Format）。</li>
+          <li>Oracle Database 文档（SQL Plan Management）；SQL Server 文档（Monitoring performance by using the Query Store）；pg_hint_plan 项目文档。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q20c">
+        <div class="qq" data-a="1"><p>“计划回退”是指？</p><ol><li>回滚事务</li><li>计划变了，查询突然变慢</li><li>撤销索引</li></ol><p class="ex">稳定性比平均快更要紧。</p></div>
+        <div class="qq" data-a="0"><p>索引顾问怎样估计“要是有这个索引”的收益？</p><ol><li>让优化器假装有这个索引来算代价</li><li>真的把每个索引都建一遍</li><li>随便猜</li></ol><p class="ex">假想索引。</p></div>
+        <div class="qq" data-a="2"><p>Bao 学的是什么？</p><ol><li>每句查询的结果</li><li>完全替换优化器</li><li>在每句查询上打开或关掉哪几种算法（提示）</li></ol><p class="ex">保留原优化器，小步改造。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="20">
+    <div class="mh"><b>主线 · 第 20 步</b><span>执行计划</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>会挑扫全表还是走索引、能打印计划的引擎</i></p>
+      <p><code>Engine</code> 读一句 SELECT，看 WHERE 里有没有能用的索引，按“估多少页”在扫全表和走索引之间挑一个，打印出像 SQLite 那样的计划，再真的去读页。<code>id = 1234</code> 读 4 页，<code>score >= 99</code> 走索引读 76 页，<code>score >= 80</code> 改成扫全表 334 页。再把得分下限一点一点往下调，找出走索引不再划算的那个点（估计和实际差一点，所以 90 分时挑错了）。最后加上 <code>?</code> 参数：按局号查两千次，预编译只分析一次，快了一倍多。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>再加一个“覆盖索引”：要的列都在索引里时不回表，<code>SELECT score FROM games WHERE score >= 80</code> 能读几页？给预编译的语句加计划缓存，想一想：参数换成 <code>score >= 0</code> 时还用原来的计划会怎样？对照 SQLite 的 <code>.eqp full</code> 输出，说出两者计划不同的原因。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>执行计划 <span class="en" data-say="execution plan">execution plan</span></b>数据库打算怎样执行一句查询。</div>
+    <div data-l="1"><b>EXPLAIN <span class="en" data-say="explain">explain</span></b>让数据库说出计划的命令。</div>
+    <div data-l="1"><b>扫全表 <span class="en" data-say="full table scan">full table scan</span></b>把整张表从头到尾读一遍。</div>
+    <div data-l="1"><b>覆盖索引 <span class="en" data-say="covering index">covering index</span></b>要的列索引里都有，不用回表。</div>
+    <div data-l="1"><b>预编译语句 <span class="en" data-say="prepared statement">prepared statement</span></b>先分析好带参数的语句，以后只递参数。</div>
+    <div data-l="2"><b>回表 <span class="en" data-say="table lookup">table lookup</span></b>拿着索引里的行号去表里取整行。</div>
+    <div data-l="2"><b>慢查询日志 <span class="en" data-say="slow query log">slow query log</span></b>记下超过一定时间的语句。</div>
+    <div data-l="2"><b>参数嗅探 <span class="en" data-say="parameter sniffing">parameter sniffing</span></b>按第一次的参数挑计划并缓存下来。</div>
+    <div data-l="3"><b>计划回退 <span class="en" data-say="plan regression">plan regression</span></b>换了计划以后突然变慢。</div>
+    <div data-l="3"><b>查询提示 <span class="en" data-say="query hint">query hint</span></b>人为指定索引、连接顺序或算法。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>EXPLAIN 让数据库说出计划；SCAN 是扫全表，SEARCH 是用索引找；要的行少走索引，多了扫全表更快，分界大约是“行数 ≈ 页数”；在列上做计算会让索引用不上；预编译语句只分析一次，还能挡住注入。</div>
+    <div><i>第二层带走</i>非聚簇索引 h + 叶子 + k 页、分界在选择率 ≈ 1/每页行数；覆盖索引不回表；最左前缀、计算、通配符开头、类型不一致都会让索引失效；EXPLAIN ANALYZE 先找估计和实际差得最多的一步；慢查询先找、再看计划、再统计和索引、最后才提示；通用计划可能对某些参数很差。</div>
+    <div><i>第三层带走</i>线上要的是计划稳定，有计划管理、查询存储和提示；索引顾问让优化器假装有索引来算收益；学习型优化器从自动选提示做起；同一句 SQL 在不同数据库里计划不同，要在自己的库上验证。</div>
+  </div>
+</section>

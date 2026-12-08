@@ -1,0 +1,254 @@
+<section class="chap" id="c19" data-vol="卷六 · 优化 · 估">
+  <div class="chead">
+    <div class="big">估</div>
+    <div>
+      <div class="no">卷六 · 第十九章</div>
+      <h2>代价和连接顺序</h2>
+      <dl><dt>讲什么</dt><dd>优化器不能把每种做法都试一遍，只能猜；系统目录里的统计信息：行数、不同值个数、最小最大值、直方图；选择率：一个条件留下几成；几个条件放在一起时的“互不相干”假设；连接以后有几行；连接顺序有多少种；用动态规划挑顺序；估错了会怎样；SQLite 的 ANALYZE</dd><dt>装置</dt><dd>猜一猜有几行；排一排连接顺序</dd></dl>
+      <div class="crs" data-c="数据库 离散 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c19-1">第一层 · 35 分钟</a><a data-l="2" href="#c19-2">第二层 · 55 分钟</a><a data-l="3" href="#c19-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>先连哪两张表，试一下不就知道了？</span></div>
+    <div class="l"><i class="j">舅</i><span>十张表的连接顺序有几百万种，每种都试一遍，结果早出来了。只能靠猜，猜得准不准，看手里的“统计信息”。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出优化器为什么要“猜”行数，靠的是哪些统计信息。</li>
+      <li><span class="lg lg1">一</span>用“总行数 × 留下的比例”估一个条件留下几行，说出直方图为什么猜得更准。</li>
+      <li><span class="lg lg1">一</span>在装置里排连接顺序，看出好顺序和坏顺序差多少。</li>
+      <li><span class="lg lg2">二</span>算等值、范围、与、或、非的选择率和连接结果的大小；数连接顺序的个数；用动态规划挑左深顺序；说出“互不相干”假设什么时候坑人。</li>
+      <li><span class="lg lg3">三</span>说出 System R 优化器的来历、真实系统的估计误差有多大、多列统计和学习型估计、表多时怎样退回启发式。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c19-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十六、十八章第一层</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>为什么要猜</h3>
+      <p>上一章的四条规矩让树变得省力，可还有很多事规矩说不清：三张表，先连哪两张？用散列连接还是嵌套循环？走索引还是扫全表？这些都要看<b>每一步会出来几行</b>。可是不真的去算，谁也不知道几行。优化器只能<b>估</b>，而且要估得快：想的时间比干的时间还长，就没意思了。</p>
+      <h3>统计信息：一张小卡片</h3>
+      <p>数据库会给每张表、每一列记一张小卡片，叫<b>统计信息</b>，放在系统目录里（第十章）。主线里 games 的卡片是：</p>
+      <ul class="plain">
+        <li>一共 3000 行。</li>
+        <li>每一列有几种不同的值：id 3000 种，player 5 种，day 60 种，score 101 种，steps 181 种。</li>
+        <li>每一列最小、最大是多少：day 是 1—60，score 是 0—100。</li>
+      </ul>
+      <p>卡片不是每改一行就更新的，平时由数据库在后台或者你手动让它“重新数一遍”（SQLite 里是 <code>ANALYZE</code>）。</p>
+      <h3>选择率：留下几成</h3>
+      <p>一个条件会留下表里几成的行，叫<b>选择率</b>。估的办法是“假设值是均匀分布的”：</p>
+      <ul class="plain">
+        <li><code>day BETWEEN 20 AND 22</code>：60 天里占 3 天，选择率 3/60，估 3000 × 3/60 = <b>150</b> 行。实际 150 行。</li>
+        <li><code>score &gt;= 95</code>：0—100 分里占 95—100 这 6 个，估 3000 × 6/101 ≈ <b>178</b> 行。实际 194 行，差得不多。</li>
+        <li><code>player = 1</code>：5 种玩家，估 3000 × 1/5 = <b>600</b> 行。实际 <b>747</b> 行：主线里前三个玩家玩得多，各占四分之一，并不均匀。</li>
+      </ul>
+      <div class="mc"><b>你见过的</b>猜一个罐子里有多少颗红豆：知道一共 3000 颗、有 5 种颜色，就猜每种 600 颗。可要是你偷偷看过罐子里有一层一层的颜色（红的特别多），就能猜得更准。那“偷看一眼”的记录，就是下面的直方图。</div>
+      <h3>直方图：分段记</h3>
+      <p>只记最大最小，等于假设“处处一样多”。<b>直方图</b>把值分成几段，每段记一下有多少行，就能看出哪里多、哪里少：</p>
+      <ul class="plain">
+        <li><b>等宽</b>：每段一样宽（比如 0—9 分、10—19 分……），数一数每段几行。</li>
+        <li><b>等深</b>：每段一样多行（比如每段 300 局），记下分界在哪儿。值挤在一起的地方，段就窄。</li>
+      </ul>
+      <div class="fig" id="histFig">
+        <div class="fig-label">装置 · 第十九章 · 一</div>
+        <h4>猜一猜有几行</h4>
+        <p class="how">选一列、一个条件，拖动 x。灰色柱子是真实的数量（主线的数据），选中的部分是彩色；虚线是等宽直方图以为的样子。下面比较三种估法和实际。</p>
+        <div class="row" data-k="col"></div>
+        <div class="row" data-k="op"></div>
+        <div class="row"><label>x <input type="range" id="hsX" min="0" max="100" value="95"></label><b id="hsXO"></b></div>
+        <svg data-k="svg" viewBox="0 0 600 150" role="img" aria-label="值的分布"></svg>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+      <h3>两个条件放在一起</h3>
+      <p><code>day &lt;= 10 AND id &lt;= 500</code>：day 留下 1/6，id 留下 1/6。优化器通常假设两个条件<b>互不相干</b>，把比例乘起来：1/6 × 1/6，估 3000 × 1/36 ≈ <b>83</b> 行。可主线里局号是按天往后排的，前 500 局正好就是前 10 天，实际 <b>500</b> 行，差了 6 倍。两列“一起变大”的时候，乘起来就会猜得太少。</p>
+      <h3>连接顺序</h3>
+      <p>主线第 19 步的查询要连四张表：players（只要小格）、games、digs、items（只要煤）。连接的顺序有很多种，每一步出来的行数不一样。把每一步的中间行数加起来当作“代价”：</p>
+      <table class="t tt">
+        <tr><th>顺序</th><th>估的代价</th><th>实际代价</th></tr>
+        <tr><td>items(煤) ⋈ digs ⋈ games ⋈ players(小格)</td><td>1320</td><td>1728</td></tr>
+        <tr><td>players(小格) ⋈ games ⋈ digs ⋈ items(煤)</td><td>1920</td><td>2446</td></tr>
+        <tr><td>games ⋈ digs ⋈ items(煤) ⋈ players(小格)</td><td>6720</td><td>6955</td></tr>
+        <tr><td>games ⋈ digs ⋈ players(小格) ⋈ items(煤)</td><td>7320</td><td>7699</td></tr>
+      </table>
+      <p>道理很简单：<b>先连能把行数变少的</b>。先把 games 和 digs 这两张大表连起来，就得先造出 6000 行再慢慢筛。估的数和实际不完全一样，但谁好谁坏排得对，这就够了。</p>
+      <div class="fig" id="orderFig">
+        <div class="fig-label">装置 · 第十九章 · 二</div>
+        <h4>排一排连接顺序</h4>
+        <p class="how">按顺序点四张表，排出一个连接顺序（每次把新的一张连到已经连好的结果上）。看估的代价、实际的代价，和最好的顺序比一比。中途要是没有条件把新表和已有的连起来，就只能做积。</p>
+        <div class="row" data-k="tabs"></div>
+        <div class="chipline" data-k="seq"></div>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+
+      <div class="task" data-id="db-t19a">
+        <div class="th"><b>当一回优化器</b></div>
+        <div class="tb"><p>在“猜一猜有几行”里选“挖到什么（很不均匀）”，条件“≤ x”，把 x 拖到 2：比较“只看最值”和实际差了几倍，再看等宽直方图。在“排一排连接顺序”里，先排出你觉得最好的顺序，再排一个最差的，记下两个实际代价。</p></div>
+      </div>
+      <div class="pass" data-id="db-q19a">
+        <div class="qq" data-a="1"><p>优化器为什么要“猜”每一步有几行？</p><ol><li>它不会算</li><li>真去算就等于把查询跑了，太慢</li><li>数据库不允许</li></ol><p class="ex">要估得又快又差不多准。</p></div>
+        <div class="qq" data-in="150"><p>games 3000 行，day 是 1—60 均匀分布，day BETWEEN 20 AND 22 估几行？</p><p class="ex">3000 × 3/60。</p></div>
+        <div class="qq" data-in="600"><p>player 有 5 种值，player = 1 按均匀估几行？</p><p class="ex">3000 × 1/5。实际 747。</p></div>
+        <div class="qq" data-a="0"><p>直方图比只记最大最小好在哪？</p><ol><li>能看出哪段值多、哪段值少</li><li>更省空间</li><li>不用更新</li></ol><p class="ex">分段记数量。</p></div>
+        <div class="qq" data-a="2"><p>两列“一起变大”时，把两个比例直接相乘会怎样？</p><ol><li>猜得正好</li><li>猜得太多</li><li>猜得太少</li></ol><p class="ex">主线估 83，实际 500。</p></div>
+        <div class="qq" data-a="1"><p>连接顺序的道理是？</p><ol><li>先连最大的两张表</li><li>先连能把行数变少的</li><li>按字母顺序</li></ol><p class="ex">中间结果小，后面都省。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c19-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照“查询优化 · 代价估计和物理优化”</span><span class="tm">约 55 分钟</span><span class="sum">统计信息表；等值、范围、与、或、非的选择率公式；连接大小 |R||S|/max(V, V)；两种直方图怎样估；连接顺序的个数；System R 的左深动态规划和“有用的顺序”；三道原创典型题；SQLite 的 ANALYZE 和 sqlite_stat1。</span></div>
+    <div class="lyb">
+      <h3>统计信息和选择率</h3>
+      <p>记号：n<sub>R</sub> 是 R 的行数，b<sub>R</sub> 是页数，V(R, A) 是 A 列不同值的个数，min、max 是最小最大值。条件 c 的选择率记作 sel(c)，估的行数是 n<sub>R</sub> · sel(c)。</p>
+      <table class="t tt">
+        <tr><th>条件</th><th>选择率（均匀、独立假设）</th></tr>
+        <tr><td>A = v</td><td>1 / V(R, A)</td></tr>
+        <tr><td>A ≤ v（整数）</td><td>(v − min + 1) / (max − min + 1)，v &lt; min 为 0，v ≥ max 为 1</td></tr>
+        <tr><td>a ≤ A ≤ b</td><td>(b − a + 1) / (max − min + 1)</td></tr>
+        <tr><td>c<sub>1</sub> ∧ c<sub>2</sub></td><td>sel(c<sub>1</sub>) · sel(c<sub>2</sub>)</td></tr>
+        <tr><td>c<sub>1</sub> ∨ c<sub>2</sub></td><td>sel(c<sub>1</sub>) + sel(c<sub>2</sub>) − sel(c<sub>1</sub>) · sel(c<sub>2</sub>)</td></tr>
+        <tr><td>¬c</td><td>1 − sel(c)</td></tr>
+        <tr><td>A = B（同一张表两列）</td><td>1 / max(V(R, A), V(R, B))</td></tr>
+      </table>
+      <p>连续的值（浮点）用 (v − min)/(max − min)。没有统计信息时，系统会用一个拍脑袋的默认值（比如等值取 1/10、范围取 1/3），这种情况下估错很常见。</p>
+      <h3>连接有几行</h3>
+      <p>R ⋈<sub>R.A = S.B</sub> S：假设值少的那一边的每个值都能在另一边找到（“包含”假设），而且值均匀分布，那么</p>
+      <p class="eq">|R ⋈ S| ≈ n<sub>R</sub> · n<sub>S</sub> / max(V(R, A), V(S, B))</p>
+      <p>A 是 R 的主键、B 是指向它的外键时，结果就是 n<sub>S</sub>（每个 S 正好配上一个 R）：主线 games ⋈ digs = 3000 × 6000 / max(3000, 2614) = 6000。连接以后，结果里某列的不同值个数取两边较小者，用来接着估下一个连接。主线第 19 步就是这样估四张表的每一步的。</p>
+      <h3>直方图怎样估</h3>
+      <p>等宽：找出条件和每个桶重叠的那一部分，假设桶内均匀，按重叠比例取这个桶的行数，加起来。等深：每个桶的行数一样（n/k），按条件覆盖了每个桶多大比例来加。主线 score ≥ 95：只看最值 178，等宽 188，等深 180，实际 194。对 player 这种只有 5 个值的列，等深直方图的分界挤在一起，反而估成 900（实际 747）；所以真实系统还会单独记<b>最常见的几个值</b>和它们的频率（MCV 列表），直方图只管剩下的。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>表 students 有 10000 行，class 有 40 个不同值，age 的取值是 18—25 的整数（均匀）。按均匀、独立假设，估下列条件各留下几行：（1）class = 7；（2）age ≥ 23；（3）class = 7 AND age ≥ 23；（4）class = 7 OR age ≥ 23；（5）NOT (age ≥ 23)。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）1/40 → <b>250</b>。（2）23、24、25 三个值，3/8 → <b>3750</b>。（3）1/40 × 3/8 = 3/320 → 约 <b>94</b>。（4）1/40 + 3/8 − 3/320 = 125/320 → 约 <b>3906</b>。（5）5/8 → <b>6250</b>。</p>
+        </div></details>
+      </div>
+      <h3>连接顺序有多少种</h3>
+      <p>n 张表连接：</p>
+      <ul class="plain">
+        <li><b>左深树</b>（每次把一张基表连到已有结果上，像一条链）：n! 种。4 张表 24 种，10 张表 3628800 种。</li>
+        <li>允许<b>浓密树</b>（两个中间结果也能连）：(2n − 2)! / (n − 1)! 种。4 张表 120 种，10 张表约 176 亿种。</li>
+      </ul>
+      <p>再乘上每次连接三四种算法，全试一遍不可能。主线只考虑左深、而且不做积（中途没有条件把新表连上的顺序扔掉），四张表剩 8 种。“不做积”是 System R 以来常用的省事规矩，可它偶尔会错过更好的顺序：本章第二个装置里，小格和煤各只有 1 行，先把它们做积只有 1 行，实际代价 930，比不做积的顺序里最好的 1728 还少。所以真实系统碰上很小的表会放开这条规矩。</p>
+      <h3>动态规划</h3>
+      <p>1979 年 System R 的塞林格（Patricia Selinger）等人给出的办法至今是主流：对表的每个<b>子集</b> S，记下“把 S 里的表连起来最便宜的做法”。大小为 1 的子集就是各张基表（选最便宜的访问方式：扫全表还是走哪个索引）；大小为 k 的子集，试着把它拆成“大小 k − 1 的子集 + 一张表”，用已经算好的最优做法加上最后这一步的代价，取最小。这正是《链与树》<a href="../tree/three.html#c22">第二十二章</a>的动态规划：最优的整体由最优的部分拼成。左深树要看 n · 2<sup>n−1</sup> 个“子集 + 表”的组合，比 n! 少得多：10 张表约 5000 个对 363 万个。</p>
+      <p>System R 还多记了一样东西：<b>有用的顺序</b>（interesting order）。一个子集的某种做法虽然贵一点，但输出恰好按后面要连接或 ORDER BY 的列排好（比如用了排序归并或走了索引），就也留下，因为它可能让后面省掉一次排序。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>R(a) 1000 行，V(R, a) = 100；S(a, b) 2000 行，V(S, a) = 50，V(S, b) = 200；T(b) 500 行，V(T, b) = 250。查询 R ⋈<sub>a</sub> S ⋈<sub>b</sub> T。以“中间结果行数之和”为代价（不算最后结果），比较 (R ⋈ S) ⋈ T 和 (S ⋈ T) ⋈ R，最后结果估几行？</p>
+        <details><summary>看解答</summary><div>
+          <p>|R ⋈ S| = 1000 × 2000 / max(100, 50) = 20000；它的 V(b) 取 min(200, 2000) = 200，|… ⋈ T| = 20000 × 500 / max(200, 250) = 40000。代价 20000。</p>
+          <p>|S ⋈ T| = 2000 × 500 / max(200, 250) = 4000；V(a) ≤ 50，|… ⋈ R| = 4000 × 1000 / max(50, 100) = 40000。代价 <b>4000</b>，选这个。两种顺序最后结果都估 <b>40000</b> 行（换顺序不改变结果，只改变中间有多大）。</p>
+        </div></details>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>（1）6 张表连接，左深树有几种顺序？允许浓密树呢？（2）用左深动态规划，大小为 3 的子集有几个？每个子集要比较几种“拆法”？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）6! = <b>720</b>；(2 × 6 − 2)! / 5! = 10! / 5! = <b>30240</b>。（2）C(6, 3) = <b>20</b> 个子集，每个拆成“两张表的子集 + 一张表”有 <b>3</b> 种。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：SQLite 的统计信息</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% sqlite3 :memory:</pre>
+<pre class="code">CREATE TABLE games(id INTEGER PRIMARY KEY, player INT, day INT, score INT, steps INT);
+WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i&lt;3000)
+INSERT INTO games SELECT i, i%5+1, i%60+1, (i*37)%101, (i*13)%181 FROM n;
+CREATE INDEX idx_player ON games(player);
+CREATE INDEX idx_day_score ON games(day, score);
+ANALYZE;
+SELECT * FROM sqlite_stat1;
+EXPLAIN QUERY PLAN SELECT * FROM games WHERE player = 2 AND day = 7;</pre>
+<pre class="out">games|idx_day_score|3000 50 1
+games|idx_player|3000 600
+QUERY PLAN
+`--SEARCH games USING INDEX idx_day_score (day=?)</pre>
+          <p><code>sqlite_stat1</code> 每个索引一行：“3000 50 1”是说表有 3000 行，day 每个值平均对应 50 行，(day, score) 每个组合平均 1 行；“3000 600”是 player 每个值平均 600 行。两个条件都能走索引，SQLite 估 day = 7 只有 50 行，比 player = 2 的 600 行少，就挑了 idx_day_score。（SQLite 编译时打开 SQLITE_ENABLE_STAT4 还会收集类似直方图的样本，存在 sqlite_stat4 里。）</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“一条 SQL 平时很快，某天突然变慢了，数据量没怎么变。可能是什么原因？”</p>
+        <details><summary>看要点</summary><div><p>多半是计划变了。常见原因：统计信息过期或被重新收集，估计的行数变了，优化器换了连接顺序、换了算法或不走索引了；参数不同（预编译语句按第一次的参数定了计划，或者某个值特别多，数据倾斜）；相关的列让“独立假设”估得离谱；加了或删了索引；数据库升级换了优化器。排查：EXPLAIN（ANALYZE）比较估计行数和实际行数，看哪一步差得最多；重新收集统计信息，必要时建多列统计；最后才考虑提示（hint）或固定计划。</p></div></details>
+      </div>
+      <div class="pass" data-id="db-q19b">
+        <div class="qq" data-a="2"><p>c₁ ∨ c₂ 的选择率（独立假设）是？</p><ol><li>s₁ · s₂</li><li>s₁ + s₂</li><li>s₁ + s₂ − s₁s₂</li></ol><p class="ex">容斥原理。</p></div>
+        <div class="qq" data-in="6000"><p>games（3000 行，V(id) = 3000）⋈ digs（6000 行，V(game) = 2614），估几行？</p><p class="ex">3000 × 6000 / 3000。</p></div>
+        <div class="qq" data-in="24"><p>4 张表的左深连接顺序有几种？</p><p class="ex">4!。</p></div>
+        <div class="qq" data-in="120"><p>4 张表允许浓密树，有几种？</p><p class="ex">6! / 3!。</p></div>
+        <div class="qq" data-a="1"><p>System R 的“有用的顺序”是指？</p><ol><li>表名的字母顺序</li><li>输出恰好按后面要用的列排好，可能省掉一次排序</li><li>最快的那一种</li></ol><p class="ex">贵一点也留下来。</p></div>
+        <div class="qq" data-a="0"><p>真实系统为什么还要记“最常见的几个值”？</p><ol><li>少数几个值特别多时，直方图和 1/V 都估不准</li><li>为了排序</li><li>为了压缩</li></ol><p class="ex">MCV 列表。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c19-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">优化器到底准不准</span><span class="tm">约 15 分钟</span><span class="sum">塞林格 1979；误差随连接成倍放大；2015 年的连接顺序基准；多列统计和采样；学习型估计；表太多时的遗传算法和贪心。</span></div>
+    <div class="lyb">
+      <h3>一篇论文定了四十年</h3>
+      <p>塞林格等人 1979 年的论文《关系数据库系统中访问路径的选择》提出了“统计信息 + 代价公式 + 动态规划 + 有用的顺序”这一整套做法。今天几乎所有商用数据库的优化器都是它的后代，所以人们常说“基于代价的优化器”就是 System R 风格的优化器。</p>
+      <h3>误差会成倍放大</h3>
+      <p>每一步的估计都有误差，连接一层层叠上去，误差是<b>乘</b>上去的：每步估小一半，五步就小 32 倍。伊安尼迪斯（Yannis Ioannidis）和克里斯托杜拉基斯（Stavros Christodoulakis）1991 年就分析过这种误差的传播。2015 年莱斯（Viktor Leis）等人用真实的电影数据（IMDb）做了一套连接顺序基准（JOB），测了几个主流数据库，发现估计行数常常差几个数量级，而且几乎都是<b>估小</b>（因为独立假设忽略了真实数据里的相关性）；他们的结论是，挑错计划的主要原因是行数估错，而不是代价公式不准。</p>
+      <h3>怎样估得更准</h3>
+      <ul class="plain">
+        <li><b>多列统计</b>：PostgreSQL 10 起可以 <code>CREATE STATISTICS</code>，记下几列之间的函数依赖和组合的不同值个数，专治“day 和 id 一起变大”这种情况。</li>
+        <li><b>采样</b>：真的从表里抽一小部分行来试，尤其适合复杂条件。</li>
+        <li><b>学习型估计</b>：2019 年前后起，有大量研究用神经网络或概率模型学习“条件 → 行数”，效果在基准上好，但训练、更新和可解释性是落地的难题。</li>
+        <li><b>执行中纠正</b>：边跑边看实际行数，差得太多就重新优化剩下的部分（自适应查询执行）。</li>
+      </ul>
+      <h3>表太多时</h3>
+      <p>动态规划的子集数随表数指数增长。PostgreSQL 在连接的表达到 <code>geqo_threshold</code>（默认 12）张时改用遗传算法（GEQO）随机搜索；MySQL 用贪心搜索并限制深度；SQLite 3.8.0（2013 年）起的“下一代查询规划器”把问题看成在图上找最短路径，只保留每一步最好的几条。这些都是用“不保证最优”换“想得快”。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>P. G. Selinger, M. M. Astrahan, D. D. Chamberlin, R. A. Lorie, T. G. Price, “Access Path Selection in a Relational Database Management System”, SIGMOD 1979。</li>
+          <li>Y. E. Ioannidis, S. Christodoulakis, “On the Propagation of Errors in the Size of Join Results”, SIGMOD 1991。</li>
+          <li>V. Leis, A. Gubichev, A. Mirchev, P. Boncz, A. Kemper, T. Neumann, “How Good Are Query Optimizers, Really?”, VLDB 2015。</li>
+          <li>Y. E. Ioannidis, “The History of Histograms (abridged)”, VLDB 2003。</li>
+          <li>PostgreSQL 文档（Statistics Used by the Planner、CREATE STATISTICS、Genetic Query Optimizer）；SQLite 文档（ANALYZE、The Next-Generation Query Planner）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q19c">
+        <div class="qq" data-a="1"><p>连接越多，行数估计的误差会怎样？</p><ol><li>互相抵消</li><li>一层层乘上去，越来越大</li><li>不变</li></ol><p class="ex">每步差一半，五步差 32 倍。</p></div>
+        <div class="qq" data-a="0"><p>2015 年的连接顺序基准发现，估计行数大多是？</p><ol><li>估小</li><li>估大</li><li>估得很准</li></ol><p class="ex">独立假设忽略了相关性。</p></div>
+        <div class="qq" data-a="2"><p>PostgreSQL 连接的表很多时用什么搜索？</p><ol><li>穷举</li><li>只按写的顺序</li><li>遗传算法（GEQO）</li></ol><p class="ex">默认 12 张起。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="19">
+    <div class="mh"><b>主线 · 第 19 步</b><span>估计</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>统计信息、等宽和等深直方图、连接大小、连接顺序的代价</i></p>
+      <p><code>Stats</code> 记下每张表的行数、每列不同值的个数、最大最小值和两种直方图，用来估“这个条件留下几行”。<code>player = 1</code> 实际 747 行，只看不同值个数估成 600；<code>day &lt;= 10 AND id &lt;= 500</code> 实际 500 行，两列一起变大，按“互不相干”相乘估成 83。最后四张表连起来：24 种左深顺序里排掉中途要做积的，剩 8 种，每种都估一遍、实际跑一遍；估的代价和实际代价大体同序，但都估低了。动态规划挑出的是 digs ⋈ items(煤) ⋈ games ⋈ players(小格)。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>给 <code>Stats</code> 加一个“最常见的几个值”表，再估 <code>player = 1</code>。把排掉的“中途做积”的顺序也放进来：players 和 items 都只剩一行，先把它们做积会不会更便宜？把直方图的段数从 10 改成 4 和 50，看估计变好还是变差。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>统计信息 <span class="en" data-say="statistics">statistics</span></b>行数、不同值个数、最大最小值、直方图。</div>
+    <div data-l="1"><b>选择率 <span class="en" data-say="selectivity">selectivity</span></b>一个条件留下的行占几成。</div>
+    <div data-l="1"><b>直方图 <span class="en" data-say="histogram">histogram</span></b>把值分段、记下每段有多少行。</div>
+    <div data-l="1"><b>基数估计 <span class="en" data-say="cardinality estimation">cardinality estimation</span></b>估一步会出来多少行。</div>
+    <div data-l="1"><b>连接顺序 <span class="en" data-say="join order">join order</span></b>几张表按什么次序连。</div>
+    <div data-l="2"><b>独立假设 <span class="en" data-say="independence assumption">independence assumption</span></b>假设几个条件互不相干，比例相乘。</div>
+    <div data-l="2"><b>左深树 <span class="en" data-say="left-deep tree">left-deep tree</span></b>每次把一张基表连到已有结果上的计划。</div>
+    <div data-l="2"><b>有用的顺序 <span class="en" data-say="interesting order">interesting order</span></b>输出按后面要用的列排好的那种做法。</div>
+    <div data-l="2"><b>最常见值 <span class="en" data-say="most common values">most common values</span></b>单独记下的几个最常见的值和频率。</div>
+    <div data-l="3"><b>多列统计 <span class="en" data-say="extended statistics">extended statistics</span></b>记下几列之间关系的统计信息。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>优化器只能猜每一步有几行；统计信息记着行数、几种值、最大最小；选择率就是留下几成，按均匀猜；直方图分段记，猜得更准；两列一起变大时比例相乘会猜少；连接先连能让行数变少的。</div>
+    <div><i>第二层带走</i>等值 1/V，范围按区间比例，与相乘、或容斥、非取补；|R ⋈ S| ≈ n<sub>R</sub>n<sub>S</sub>/max(V, V)；左深 n! 种、浓密 (2n − 2)!/(n − 1)! 种；System R 按子集做动态规划，留下有用的顺序。</div>
+    <div><i>第三层带走</i>塞林格 1979 年定下了几十年的做法；误差随连接乘上去，大多估小；多列统计、采样、学习型估计、执行中纠正；表多时退回遗传算法、贪心或启发式搜索。</div>
+  </div>
+</section>

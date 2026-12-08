@@ -1,0 +1,248 @@
+<section class="chap" id="c18" data-vol="卷六 · 优化 · 推">
+  <div class="vol-h">
+    <div class="k">卷六 · 优化</div>
+    <h2>挑一条最快的路</h2>
+    <p>上一卷的算法都会干活，可同一句 SQL 能拼出成百上千种计划：先连哪两张表、筛选放在哪儿、每次连接用哪种算法、用不用索引。这一卷讲数据库里专门挑计划的那一部分，<b>优化器</b>：先按规矩把查询树改写成等价但更省的样子（第十八章），再用统计信息估算每种做法的代价、挑连接顺序（第十九章），最后看它挑出来的计划长什么样、怎样读懂、什么时候会挑错（第二十章）。</p>
+  </div>
+  <div class="chead">
+    <div class="big">推</div>
+    <div>
+      <div class="no">卷六 · 第十八章</div>
+      <h2>等价变换和启发式优化</h2>
+      <dl><dt>讲什么</dt><dd>SQL 的定义是先做积、再筛、再挑列，照做太慢；结果相同的两棵树叫等价；几条最常用的等价规则：拆开 AND、把筛选往下推、积加等号变成连接、只留用得着的列；启发式优化的几步；哪些看起来对其实不对（投影和差、外连接、重复行）；子查询展开、视图合并、条件传递、去掉多余的连接</dd><dt>装置</dt><dd>一条一条改写；这两棵树一样吗</dd></dl>
+      <div class="crs" data-c="数据库 离散 编译"></div>
+      <div class="lvs"><a data-l="1" href="#c18-1">第一层 · 30 分钟</a><a data-l="2" href="#c18-2">第二层 · 50 分钟</a><a data-l="3" href="#c18-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>先把三张表拼成九千万行，再一行一行地扔？谁会这么干啊。</span></div>
+    <div class="l"><i class="j">舅</i><span>SQL 的定义就是这么写的。数据库得自己想办法换一种做法，还得保证答案一点不差。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出“两棵树等价”是什么意思。</li>
+      <li><span class="lg lg1">一</span>用四条规矩把一棵笨树改成省力的树：拆开、下推、变连接、少拿列。</li>
+      <li><span class="lg lg1">一</span>在装置里看出每一步省了多少行。</li>
+      <li><span class="lg lg2">二</span>列出常用的等价规则并判断一条改写对不对；按启发式算法画出优化后的查询树；知道外连接和重复行带来的坑；说出子查询怎样变成半连接。</li>
+      <li><span class="lg lg3">三</span>说出基于规则的改写框架、优化器生成器和等价饱和，以及怎样验证一条改写规则是对的。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c18-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第二章第一层、第十六章第一层</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>照着定义做，太笨</h3>
+      <p>第三部封面那句查询问的是“豆子前五天的那几局里，在哪儿挖到过煤”。照着 SQL 的定义翻译（第二章），是这样一棵树：</p>
+<pre class="out">π p.name, g.day, d.x, d.y
+  σ 五个条件全都成立
+    ×
+      ×
+        players p      5 行
+        games g        3000 行
+      digs d           6000 行</pre>
+      <p>最下面先做积：5 × 3000 × 6000 = <b>九千万</b>行，然后一行一行检查五个条件，最后只剩 10 行。答案是对的，可是白造了九千万行。</p>
+      <h3>等价：换一种做法，答案一样</h3>
+      <p>两棵树不管表里放的是什么数据，算出来的结果都一样，就叫<b>等价</b>。优化器做的第一件事，就是把笨树换成一棵等价的、省力的树。换的时候只能用“保证不会改变答案”的规矩。</p>
+      <div class="mc"><b>你见过的</b>老师让你“从全年级挑出三班里数学考满分的同学”。你可以先把全年级的卷子都拿来再一张张挑，也可以先去三班、再看数学卷子。结果一样，第二种省事得多。“先缩小范围再干活”，就是下面要讲的规矩。</div>
+      <h3>四条规矩</h3>
+      <ol class="steps">
+        <li><b>拆开</b>：“A 并且 B 并且 C”可以拆成先筛 A、再筛 B、再筛 C。拆开本身不省事，是为了下一步能把它们分开挪。</li>
+        <li><b>往下推</b>：只管一张表的条件（<code>p.name = '豆子'</code>、<code>g.day &lt;= 5</code>、<code>d.item = 3</code>）挪到那张表的正上方，<b>先筛再拼</b>。players 剩 1 行，games 剩 250 行，digs 剩 773 行。</li>
+        <li><b>变连接</b>：积的上面有“两边的列相等”的条件（<code>p.id = g.player</code>），就把“积 + 这个条件”换成一个连接，用上一章的散列连接或排序归并，不再造出整个积。</li>
+        <li><b>少拿列</b>：上面用不到的列，在表的正上方就扔掉，往上交的每一行都更小。</li>
+      </ol>
+      <div class="fig" id="pushFig">
+        <div class="fig-label">装置 · 第十八章 · 一</div>
+        <h4>一条一条改写</h4>
+        <p class="how">从照着定义翻译的那棵树开始，按顺序点四条规矩，看树怎样变，每个结点出来几行（数字来自主线第 18 步的真实数据）。</p>
+        <div class="row" data-k="r"></div>
+        <pre class="out" data-k="tree"></pre>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+      <p>改写完，中间一共只产生了 <b>11129</b> 行，结果还是那 10 行，和 SQLite 算的一样。注意第一步“拆开”以后，中间行数反而多了：拆开不是为了省，是为了第二步能往下推。</p>
+      <h3>不是什么都能乱挪</h3>
+      <p>规矩要“对所有数据都成立”才能用。比如“先只留 name 这一列，再筛 <code>day &lt;= 5</code>”就不行：day 已经被扔掉了，没法筛。下面的装置里有十对树，判断哪些真的一样。</p>
+      <div class="fig" id="eqFig">
+        <div class="fig-label">装置 · 第十八章 · 二</div>
+        <h4>这两棵树一样吗</h4>
+        <p class="how">每一题左右两种写法，对任何数据结果都一样就点“一样”，否则点“不一样”。σ 是筛选，π 是只留几列，⋈ 是连接，⟕ 是左外连接（第四章的 LEFT JOIN），∪ 是并，− 是差。前五题第一层就能做，后五题是第二层的内容。</p>
+        <div data-k="qs"></div>
+        <div class="kv" data-k="kv"></div>
+      </div>
+
+      <div class="task" data-id="db-t18a">
+        <div class="th"><b>自己推一遍</b></div>
+        <div class="tb"><p>在“一条一条改写”里按顺序点完四条规矩，把每一步“中间一共产生多少行”抄下来。然后想一想：要是只做第三条（变连接），不做第二条（往下推），会怎样？（提示：积的两边还是 5 行和 3000 行。）把“这两棵树一样吗”的前五题做完。</p></div>
+      </div>
+      <div class="pass" data-id="db-q18a">
+        <div class="qq" data-a="1"><p>两棵查询树“等价”是指？</p><ol><li>长得一样</li><li>对任何数据，算出的结果都一样</li><li>读的页数一样</li></ol><p class="ex">换一种做法，答案不变。</p></div>
+        <div class="qq" data-a="0"><p>把“只管一张表的条件”挪到那张表的正上方，叫？</p><ol><li>选择下推（先筛再拼）</li><li>投影</li><li>排序</li></ol><p class="ex">先缩小范围再干活。</p></div>
+        <div class="qq" data-a="2"><p>“积 + 两边列相等的条件”可以换成什么？</p><ol><li>并</li><li>差</li><li>连接</li></ol><p class="ex">用连接算法，不造出整个积。</p></div>
+        <div class="qq" data-a="1"><p>第一步“拆开 AND”本身会让中间行数？</p><ol><li>大大减少</li><li>不减少，甚至变多；它是为了下一步能往下推</li><li>变成 0</li></ol><p class="ex">主线里从约 9002 万变成约 1.08 亿。</p></div>
+        <div class="qq" data-a="0"><p>先只留 name 一列，再筛 day ≤ 5，为什么不行？</p><ol><li>day 已经被扔掉了，没法筛</li><li>太慢</li><li>可以</li></ol><p class="ex">投影要留下上面还要用的列。</p></div>
+        <div class="qq" data-in="11129"><p>主线第 18 步改写以后，中间一共产生多少行？</p><p class="ex">结果 10 行。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c18-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照“查询优化 · 代数优化”</span><span class="tm">约 50 分钟</span><span class="sum">十二条等价规则；启发式优化算法的步骤；画优化后的查询树（原创题）；投影和差、外连接、重复行的坑；子查询展开成半连接；视图合并、条件传递、常量折叠、消除多余连接；SQLite 的几种改写。</span></div>
+    <div class="lyb">
+      <h3>常用的等价规则</h3>
+      <p>E、E<sub>1</sub>、E<sub>2</sub> 是关系代数表达式，θ、c 是条件，L 是列的集合。下面按集合语义写，重复行的问题后面单独讲。</p>
+      <ol class="plain">
+        <li><b>选择串接</b>：σ<sub>c1 ∧ c2</sub>(E) ≡ σ<sub>c1</sub>(σ<sub>c2</sub>(E))。</li>
+        <li><b>选择交换</b>：σ<sub>c1</sub>(σ<sub>c2</sub>(E)) ≡ σ<sub>c2</sub>(σ<sub>c1</sub>(E))。</li>
+        <li><b>投影串接</b>：π<sub>L1</sub>(π<sub>L2</sub>(…(E))) ≡ π<sub>L1</sub>(E)，要求 L1 ⊆ L2 ⊆ …。</li>
+        <li><b>选择和积合成连接</b>：σ<sub>θ</sub>(E<sub>1</sub> × E<sub>2</sub>) ≡ E<sub>1</sub> ⋈<sub>θ</sub> E<sub>2</sub>；σ<sub>c</sub>(E<sub>1</sub> ⋈<sub>θ</sub> E<sub>2</sub>) ≡ E<sub>1</sub> ⋈<sub>c ∧ θ</sub> E<sub>2</sub>。</li>
+        <li><b>连接交换</b>：E<sub>1</sub> ⋈ E<sub>2</sub> ≡ E<sub>2</sub> ⋈ E<sub>1</sub>（列的顺序不同，结果当作一样）。</li>
+        <li><b>连接结合</b>：(E<sub>1</sub> ⋈ E<sub>2</sub>) ⋈ E<sub>3</sub> ≡ E<sub>1</sub> ⋈ (E<sub>2</sub> ⋈ E<sub>3</sub>)；θ 连接要注意条件挪到用得着的那一层。规则 5、6 是“换连接顺序”的依据，第十九章要在这上面挑。</li>
+        <li><b>选择下推到连接</b>：c 只涉及 E<sub>1</sub> 的列时，σ<sub>c</sub>(E<sub>1</sub> ⋈ E<sub>2</sub>) ≡ σ<sub>c</sub>(E<sub>1</sub>) ⋈ E<sub>2</sub>；c = c1 ∧ c2，c1 只涉及 E<sub>1</sub>、c2 只涉及 E<sub>2</sub> 时，两边各推各的。</li>
+        <li><b>投影下推到连接</b>：L = L1 ∪ L2 分别是两边的列，连接条件只用到 L 里的列时，π<sub>L</sub>(E<sub>1</sub> ⋈<sub>θ</sub> E<sub>2</sub>) ≡ π<sub>L1</sub>(E<sub>1</sub>) ⋈<sub>θ</sub> π<sub>L2</sub>(E<sub>2</sub>)；连接条件还用到别的列，就先把这些列也留下，连完再投影掉。</li>
+        <li><b>并、交可交换、可结合</b>。</li>
+        <li><b>选择对并、交、差分配</b>：σ<sub>c</sub>(E<sub>1</sub> ∪ E<sub>2</sub>) ≡ σ<sub>c</sub>(E<sub>1</sub>) ∪ σ<sub>c</sub>(E<sub>2</sub>)；对 − 和 ∩ 也成立，而且 σ<sub>c</sub>(E<sub>1</sub> − E<sub>2</sub>) ≡ σ<sub>c</sub>(E<sub>1</sub>) − E<sub>2</sub>。</li>
+        <li><b>投影对并分配</b>：π<sub>L</sub>(E<sub>1</sub> ∪ E<sub>2</sub>) ≡ π<sub>L</sub>(E<sub>1</sub>) ∪ π<sub>L</sub>(E<sub>2</sub>)。<b>对差和交不成立</b>。</li>
+        <li><b>选择和投影交换</b>：c 只用到 L 里的列时，π<sub>L</sub>(σ<sub>c</sub>(E)) ≡ σ<sub>c</sub>(π<sub>L</sub>(E))。</li>
+      </ol>
+      <div class="pit"><b>易错</b>一，投影不能对差分配：R = {(1, a)}，S = {(1, b)}，π<sub>1</sub>(R − S) = {1}，而 π<sub>1</sub>R − π<sub>1</sub>S = ∅。二，外连接<b>不能随便交换和结合</b>，选择也不能随便推过去：σ<sub>S.y = 1</sub>(R ⟕ S) 会把 S 那边是 NULL 的行扔掉（NULL = 1 不成立），而 R ⟕ σ<sub>S.y = 1</sub>(S) 会保留它们并补 NULL，结果不同；不过推到“保留的那一边”是可以的：σ<sub>R.x = 1</sub>(R ⟕ S) ≡ σ<sub>R.x = 1</sub>(R) ⟕ S。反过来，上面的 σ<sub>S.y = 1</sub> 会扔掉所有补 NULL 的行，所以这个左外连接其实可以<b>改写成内连接</b>，很多优化器会做这一步。三，SQL 默认是包（第三章），π 不去重；规则 11 在包语义下仍成立（UNION ALL），但 DISTINCT、UNION 这些去重的操作不能随意挪过聚合。</div>
+      <h3>启发式优化算法</h3>
+      <p>《数据库系统概论》一类教材把代数优化写成下面几步，考试常让你据此画出优化后的查询树：</p>
+      <ol class="steps">
+        <li>用规则 1 把每个合取的选择拆开成串。</li>
+        <li>用规则 2、7、10、12 把每个选择尽量往树的下面推。</li>
+        <li>用规则 3、8、11 把投影往下推（投影串接、和选择交换），删去不需要的列。</li>
+        <li>用规则 4 把“选择 + 积”合成连接；必要时用规则 5、6 调整连接顺序，让选择性强（结果小）的先做，避免积。</li>
+        <li>把剩下的选择和投影与它们下面的操作合在一起做（一边扫描一边筛选、一边投影，见第十七章的流水线）。</li>
+        <li>按阻塞算子把树分组，每组一段流水线，生成执行计划。</li>
+      </ol>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>表 players(id, name, hp, joined)、games(id, player, day, score, steps)、digs(id, game, x, y, item)、items(id, name, kind, stack)。查询：</p>
+<pre class="code">SELECT DISTINCT p.name
+  FROM players p, games g, digs d, items i
+ WHERE p.id = g.player AND g.id = d.game AND d.item = i.id
+   AND i.kind = '材料' AND g.score &gt;= 90</pre>
+        <p>（1）写出照着定义翻译的查询树。（2）按启发式算法画出优化后的查询树。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）π<sub>p.name</sub>（去重）← σ<sub>五个条件的合取</sub> ← ((players × games) × digs) × items。</p>
+          <p>（2）拆开五个条件；i.kind = '材料' 推到 items 上，g.score ≥ 90 推到 games 上；投影下推：players 留 id、name，games 留 id、player，digs 留 game、item，items 留 id；三个等值条件和积合成连接。连接顺序按“小的先连”：σ 后的 games 和 players 先连，再连 digs，再连 σ 后的 items（或者先 items ⋈ digs）。树：</p>
+<pre class="out">π DISTINCT p.name
+  ⋈ d.item = i.id
+    ⋈ g.id = d.game
+      ⋈ p.id = g.player
+        π id, name ( players )
+        π id, player ( σ score ≥ 90 ( games ) )
+      π game, item ( digs )
+    π id ( σ kind = '材料' ( items ) )</pre>
+          <p>第二个连接的输出只需要 p.name 和 d.item，可以再加一个投影；画到这个程度即可。</p>
+        </div></details>
+      </div>
+      <h3>不止是关系代数：改写 SQL</h3>
+      <ul class="plain">
+        <li><b>子查询展开</b>：<code>WHERE EXISTS (SELECT … WHERE g.player = p.id …)</code> 这种相关子查询，照字面是“外面每一行都把子查询跑一遍”。优化器把它改成<b>半连接</b>（第十六章）：p 和 g 按 player 连，每个 p 找到第一个就停。<code>IN (SELECT …)</code> 同样；<code>NOT EXISTS</code> 改成反半连接。1982 年起金（Won Kim）等人系统地研究过这类“去相关”。</li>
+        <li><b>视图合并</b>：<code>FROM (SELECT * FROM games WHERE day &lt;= 5) g</code> 这种子查询或视图，把它展开并到外面的查询里，条件就能和外面的一起推。</li>
+        <li><b>条件传递</b>：<code>p.id = g.player AND p.id = 3</code> 推出 <code>g.player = 3</code>，games 也能先筛。</li>
+        <li><b>常量折叠和化简</b>：<code>score &gt; 50 AND score &gt; 80</code> 化成 <code>score &gt; 80</code>；<code>1 = 0</code> 直接知道结果为空，连表都不读。</li>
+        <li><b>消除多余的连接</b>：<code>games LEFT JOIN players ON p.id = g.player</code>，上面又没用到 players 的任何一列，而 p.id 是主键（每个 g 最多配上一个 p），这个连接就可以整个删掉。</li>
+      </ul>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：看 SQLite 的几种改写</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% sqlite3 :memory:</pre>
+<pre class="code">CREATE TABLE players(id INTEGER PRIMARY KEY, name TEXT UNIQUE, hp INT, joined TEXT);
+CREATE TABLE games(id INTEGER PRIMARY KEY, player INT, day INT, score INT, steps INT);
+CREATE INDEX idx_player ON games(player);
+EXPLAIN QUERY PLAN SELECT g.id FROM (SELECT * FROM games WHERE day &lt;= 5) g
+  JOIN players p ON p.id = g.player WHERE p.name = '豆子';
+EXPLAIN QUERY PLAN SELECT name FROM players p
+  WHERE EXISTS (SELECT 1 FROM games g WHERE g.player = p.id AND g.score = 100);
+EXPLAIN QUERY PLAN SELECT g.id FROM games g LEFT JOIN players p ON p.id = g.player;</pre>
+<pre class="out">QUERY PLAN
+|--SEARCH p USING COVERING INDEX sqlite_autoindex_players_1 (name=?)
+`--SEARCH games USING INDEX idx_player (player=?)
+QUERY PLAN
+|--SCAN p USING COVERING INDEX sqlite_autoindex_players_1
+`--SEARCH g EXISTS USING INDEX idx_player (player=?)
+QUERY PLAN
+`--SCAN g USING COVERING INDEX idx_player</pre>
+          <p>第一句：子查询被<b>合并</b>进来了（计划里没有单独执行子查询的一步），而且 p 被排到了前面，先用 name 上的唯一索引找到豆子，再到 games 里按 player 查。第二句：EXISTS 变成了“SEARCH g EXISTS”，对每个 p 找到一局就停。第三句：players 整个<b>不见了</b>，多余的左外连接被删掉。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“为什么说‘把 WHERE 条件写在子查询里还是外面’通常不影响性能？什么时候会影响？”</p>
+        <details><summary>看要点</summary><div><p>优化器会做视图合并和选择下推，把条件推到离表最近的地方，所以等价的写法通常得到同一个计划。会影响的情况：子查询里有 LIMIT、聚合、窗口函数、DISTINCT 或 UNION，这时把外面的条件推进去会改变结果，优化器不能合并，子查询要先算出来（物化）；外连接里条件写在 ON 还是 WHERE 语义不同；某些数据库对复杂的相关子查询去相关能力有限，写法会影响能不能变成半连接。看 EXPLAIN 最可靠。</p></div></details>
+      </div>
+      <div class="pass" data-id="db-q18b">
+        <div class="qq" data-a="2"><p>下面哪一条<b>不</b>是等价规则？</p><ol><li>σ 对 ∪ 分配</li><li>⋈ 可交换</li><li>π 对 − 分配</li></ol><p class="ex">反例：R = {(1, a)}，S = {(1, b)}。</p></div>
+        <div class="qq" data-a="0"><p>σ<sub>R.x = 1</sub>(R ⟕ S) 能推成 σ<sub>R.x = 1</sub>(R) ⟕ S 吗？</p><ol><li>能，R 是保留的一边</li><li>不能</li><li>只有 S 为空时能</li></ol><p class="ex">推到补 NULL 的那一边才不行。</p></div>
+        <div class="qq" data-a="1"><p>相关的 EXISTS 子查询常被改写成什么？</p><ol><li>积</li><li>半连接</li><li>并</li></ol><p class="ex">每行找到第一个就停。</p></div>
+        <div class="qq" data-a="0"><p>由 p.id = g.player AND p.id = 3 推出 g.player = 3，叫？</p><ol><li>条件传递</li><li>投影下推</li><li>视图合并</li></ol><p class="ex">让另一张表也能先筛。</p></div>
+        <div class="qq" data-a="2"><p>启发式优化里，选择和投影尽量往哪里推？</p><ol><li>树根</li><li>不动</li><li>树的下面，靠近表</li></ol><p class="ex">先缩小再干活。</p></div>
+        <div class="qq" data-a="1"><p>WHERE 里有 S.y = 1，而 FROM 里是 R LEFT JOIN S，这个左外连接可以？</p><ol><li>删掉</li><li>改成内连接</li><li>改成右外连接</li></ol><p class="ex">补 NULL 的行反正都会被这个条件扔掉。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c18-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">改写规则的框架</span><span class="tm">约 15 分钟</span><span class="sum">Starburst 的规则改写；Volcano 和 Cascades 优化器生成器；Calcite；等价饱和；用证明器检查改写规则；规则多了也会打架。</span></div>
+    <div class="lyb">
+      <h3>规则写成数据</h3>
+      <p>早期的优化器把改写写死在代码里。IBM 的 Starburst 项目（1990 年前后）把查询改写变成一组<b>规则</b>：每条规则有“什么时候能用”和“怎样改”，由一个引擎反复应用直到没有规则可用。这样加一条新规则不用动别处。今天 PostgreSQL、MySQL 的改写阶段在概念上都是这样一组规则。</p>
+      <h3>优化器生成器</h3>
+      <p>格雷费又出现了：1993 年的 Volcano 优化器生成器和 1995 年的 <b>Cascades</b> 框架，把“等价改写”和“挑代价最小的计划”放在同一个搜索里：所有等价的子计划放进一个“备忘录”（memo），按组去重，自顶向下按需展开、剪枝。微软 SQL Server 的优化器、Apache Calcite（被许多大数据系统用作优化器）、CockroachDB 的优化器都属于 Cascades 一族。</p>
+      <h3>等价饱和</h3>
+      <p>按规则一条一条改写有个毛病：先用哪条会影响后面能不能用别的，可能错过更好的结果。<b>等价饱和</b>换一个思路：用一种叫 e-graph 的数据结构，把所有能用的规则都用上，同时记住所有等价的形式（共享相同的部分，所以不会爆炸得太厉害），最后再挑最好的。2021 年的 egg 库让这个办法流行起来，有人把它用在查询优化和编译器上。Cascades 的备忘录和 e-graph 很像。</p>
+      <h3>规则本身对不对</h3>
+      <p>一条改写规则有错，就会让某些查询悄悄算错。数据库的这类错误真实存在，而且难发现。研究者用两种办法对付：一是<b>证明</b>，把 SQL 的语义写进证明器，证明规则两边对一切数据相等（如 2017 年的 Cosette）；二是<b>测试</b>，随机生成查询，比较开优化和不开优化、或者两种写法的结果是否一致（如 2020 年前后针对多个数据库发现大量问题的“非优化参照引擎”测试方法）。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>A. Silberschatz 等,《数据库系统概念》查询优化一章（等价规则）；王珊、萨师煊,《数据库系统概论》查询优化一章（代数优化的启发式规则）。</li>
+          <li>W. Kim, “On Optimizing an SQL-like Nested Query”, TODS 1982。</li>
+          <li>H. Pirahesh, J. M. Hellerstein, W. Hasan, “Extensible/Rule Based Query Rewrite Optimization in Starburst”, SIGMOD 1992。</li>
+          <li>G. Graefe, W. McKenna, “The Volcano Optimizer Generator”, ICDE 1993；G. Graefe, “The Cascades Framework for Query Optimization”, IEEE Data Eng. Bull. 1995。</li>
+          <li>M. Willsey 等, “egg: Fast and Extensible Equality Saturation”, POPL 2021。</li>
+          <li>S. Chu 等, “Cosette: An Automated Prover for SQL”, CIDR 2017；M. Rigger, Z. Su, “Detecting Optimization Bugs in Database Engines via Non-Optimizing Reference Engine Construction”, ESEC/FSE 2020。</li>
+          <li>SQLite 文档（The SQLite Query Optimizer Overview：Subquery Flattening、Omit LEFT JOIN）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q18c">
+        <div class="qq" data-a="1"><p>Cascades 框架用什么记住所有等价的子计划？</p><ol><li>日志</li><li>备忘录（memo），按组去重</li><li>B+ 树</li></ol><p class="ex">SQL Server、Calcite 都用这一族。</p></div>
+        <div class="qq" data-a="0"><p>等价饱和相比一条一条改写的好处是？</p><ol><li>不会因为先用了哪条规则而错过更好的结果</li><li>不需要规则</li><li>一定更快</li></ol><p class="ex">先把等价形式全记下，最后再挑。</p></div>
+        <div class="qq" data-a="2"><p>怎样发现优化器的改写规则有错？</p><ol><li>只能等用户报告</li><li>看代码长度</li><li>用证明器证明，或随机生成查询比较不同写法的结果</li></ol><p class="ex">Cosette、查询分割测试。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="18">
+    <div class="mh"><b>主线 · 第 18 步</b><span>改写</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>照定义翻译的查询树和推下筛选、推下投影、积变连接</i></p>
+      <p><code>naive_plan</code> 照 SQL 的定义翻译：三张表先做积，最下面 9000 万行，再筛。<code>optimize</code> 把 WHERE 拆成一个一个条件，只涉及一张表的推到那张表上面，两张表的变成连接条件，再只留后面要用的列。改写以后中间一共只产生 11,129 行，结果还是那 10 行，和 SQLite 一样。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>再加一条规则：常量能先算的先算（<code>score >= 90 + 9</code> 变成 <code>score >= 99</code>）。把 <code>OR</code> 连起来的条件也试着拆开，什么时候不能推下去？给 <code>optimize</code> 写一个检查：改写前后在随机数据上跑一百次，结果必须一样。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>等价 <span class="en" data-say="equivalent">equivalent</span></b>对任何数据结果都一样。</div>
+    <div data-l="1"><b>查询优化器 <span class="en" data-say="query optimizer">query optimizer</span></b>数据库里挑执行计划的那一部分。</div>
+    <div data-l="1"><b>选择下推 <span class="en" data-say="predicate pushdown">predicate pushdown</span></b>把筛选条件挪到离表最近的地方。</div>
+    <div data-l="1"><b>投影下推 <span class="en" data-say="projection pushdown">projection pushdown</span></b>尽早扔掉用不到的列。</div>
+    <div data-l="2"><b>启发式优化 <span class="en" data-say="heuristic optimization">heuristic optimization</span></b>按经验规则改写，不算代价。</div>
+    <div data-l="2"><b>子查询展开 <span class="en" data-say="subquery unnesting">subquery unnesting</span></b>把子查询改成连接或半连接。</div>
+    <div data-l="2"><b>视图合并 <span class="en" data-say="view merging">view merging</span></b>把视图或子查询并进外面的查询。</div>
+    <div data-l="2"><b>条件传递 <span class="en" data-say="transitive closure of predicates">predicate transitivity</span></b>由等式推出新的条件。</div>
+    <div data-l="3"><b>等价饱和 <span class="en" data-say="equality saturation">equality saturation</span></b>把所有改写都记在 e-graph 里再挑最好的。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>照着 SQL 的定义做太笨；结果一样的两棵树叫等价；拆开、往下推、积变连接、少拿列，先缩小范围再干活；不是什么都能乱挪，挪之前要保证答案不变。</div>
+    <div><i>第二层带走</i>十二条等价规则，投影对差不分配，外连接不能随便挪；启发式算法：拆、推选择、推投影、合成连接、按流水线分组；子查询展开、视图合并、条件传递、消除多余连接。</div>
+    <div><i>第三层带走</i>改写规则写成数据（Starburst）；Volcano 和 Cascades 把改写和挑代价放进一个搜索；等价饱和记下所有形式；规则对不对要靠证明和随机测试。</div>
+  </div>
+</section>

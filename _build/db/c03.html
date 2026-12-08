@@ -1,0 +1,243 @@
+<section class="chap" id="c17" data-vol="卷五 · 执行 · 迭">
+  <div class="chead">
+    <div class="big">迭</div>
+    <div>
+      <div class="no">卷五 · 第十七章</div>
+      <h2>执行模型</h2>
+      <dl><dt>讲什么</dt><dd>一个查询拆成一串“算子”；每个算子只会三件事：开始、给我下一行、结束；上面向下面要一行，一层叫一层（火山模型）；一行一行往上流的流水线；排序、分组、建散列表要先把下面的全要来；LIMIT 为什么能早停；一次一行的开销；一次一批的向量化；把查询直接写成代码的编译执行；SQLite 把 SQL 变成字节码；并行和交换算子</dd><dt>装置</dt><dd>一层叫一层；一次一行、一次一批、写成代码</dd></dl>
+      <div class="crs" data-c="数据库 系统 编译"></div>
+      <div class="lvs"><a data-l="1" href="#c17-1">第一层 · 30 分钟</a><a data-l="2" href="#c17-2">第二层 · 45 分钟</a><a data-l="3" href="#c17-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>扫描、筛选、连接、排序、分组……这么多步，是做完一步把结果存起来，再做下一步吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>多数时候不存。最上面的那个喊一声“给我一行”，一层一层往下传，行就一行一行地流上来。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出“算子”是什么，以及上面的算子怎样向下面的要一行。</li>
+      <li><span class="lg lg1">一</span>在装置里数出一个查询一共调了几次“给我下一行”，看出 LIMIT 为什么能早停、排序为什么不能。</li>
+      <li><span class="lg lg1">一</span>说出“一次一批”和“写成代码”为什么比“一次一行”快。</li>
+      <li><span class="lg lg2">二</span>写出迭代器接口；区分流水线和物化，列出会打断流水线的算子；比较火山、向量化、编译三种执行模型；读懂 SQLite 的字节码；做一道数调用次数的题。</li>
+      <li><span class="lg lg3">三</span>说出火山模型和交换算子的来历，向量化和编译执行谁更快的争论，以及按小块分工的并行执行。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c17-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第二章的查询树，第十六章第一层</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>一棵树，一群小工</h3>
+      <p>第二章把一句查询画成过一棵树：叶子是表，上面是筛选、连接、投影。执行的时候，树上每个结点都是一个只会干一件事的小工，叫<b>算子</b>：扫描的小工只会把一张表一行一行地拿出来，筛选的小工只会看一行合不合条件，排序的小工只会排序……</p>
+      <p>每个小工都只会说三句话：</p>
+      <ul class="plain">
+        <li><b>开始</b>（open）：准备好。</li>
+        <li><b>给我下一行</b>（next）：交一行上来；没有了就说“没了”。</li>
+        <li><b>结束</b>（close）：收拾干净。</li>
+      </ul>
+      <p>最上面的小工想要一行，就对下面喊“给我下一行”；下面的小工自己也没有，就再对它下面喊……一直喊到扫描的小工，它从表里拿出一行交上去。行就这样一行一行地往上流。因为树倒过来像一座冒着岩浆的山，一行一行往上喷，这种做法叫<b>火山模型</b>（也叫迭代器模型）。</p>
+      <div class="mc"><b>你见过的</b>传水桶救火：站在火边的人喊“下一桶”，后面的人从更后面的人手里接过来递上去，一直传到井边。谁也不用把一百桶水先堆在自己脚下。</div>
+      <div class="fig" id="volcanoFig">
+        <div class="fig-label">装置 · 第十七章 · 一</div>
+        <h4>一层叫一层</h4>
+        <p class="how">表是第一部那 12 局战绩。选一个查询，点“下一步”看一声声“给我下一行”怎样往下传、一行一行怎样往上交；点“交一行”一直跑到最上面交出一行。数一数每个小工被叫了几次。</p>
+        <div class="row" data-k="q"></div>
+        <div class="row"><button class="btn" data-x="next">下一步</button><button class="btn pri" data-x="row">交一行</button><button class="btn" data-x="all">跑完</button><button class="btn" data-x="reset">重来</button></div>
+        <div data-k="tree"></div>
+        <div class="chipline" data-k="outrows"></div>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+      <h3>流水线：不用堆起来</h3>
+      <p>扫描、筛选、投影这几个小工，接到一行马上就能交上去，手里不用攒东西。一行从表里出来，一口气穿过好几个算子到达最上面，这叫<b>流水线</b>。好处有两个：中间结果不用存，内存很省；第一行结果很快就能出来。</p>
+      <p>还有一个好处：<code>LIMIT 5</code> 只要 5 行，最上面的小工拿够 5 行就不再喊了，下面的表根本没读完。主线第 17 步里，<code>LIMIT 5</code> 一共只调了 <b>86</b> 次“给我下一行”就停了。</p>
+      <h3>有的小工必须先全要来</h3>
+      <p>排序的小工就不行：表里最后一行也许分数最高，不全看完就不知道谁是第一。所以它在“开始”的时候就把下面的行<b>全要来</b>，排好，再一行一行往上交。分组的小工（要数完一组才知道一组有几行）、散列连接里建散列表的那一边，也是这样。它们会把流水线<b>打断</b>。主线里，同样是 <code>LIMIT 5</code>，前面加一个排序，要调 <b>3207</b> 次：三千局得先全部交给排序的小工。</p>
+      <h3>一次一行太啰嗦</h3>
+      <p>火山模型很好懂，可每交一行都要“喊一声、答一声”：在程序里就是一次函数调用，还要判断这一行是什么类型、该走哪段代码。一行只做一点点事（比如比较一个数），喊的开销反而比干的活还大。两种改法：</p>
+      <ul class="plain">
+        <li><b>一次一批</b>（向量化）：“给我下一批”，一次交一千行。筛选的小工拿到一千行，一口气比完；喊一声的开销分摊到一千行上。</li>
+        <li><b>写成代码</b>（编译执行）：干脆不要小工，数据库为这一句查询现写一段专用的程序，一个循环里把扫描、筛选、求和全做完，再像《翻译》<a href="../lang/four.html#c25">第二十五章</a>的即时编译那样把它变成机器码。</li>
+      </ul>
+      <p>主线里对三十万局求 <code>SUM(score) WHERE day BETWEEN 10 AND 30</code>：一次一行约 92 毫秒，一次一批约 9 毫秒，写成代码约 8 毫秒（每次运行略有不同）。</p>
+      <div class="fig" id="batchFig">
+        <div class="fig-label">装置 · 第十七章 · 二</div>
+        <h4>一次一行、一次一批、写成代码</h4>
+        <p class="how">点“跑一下”，你的浏览器会真的造出一些局，用三种做法求同一个和，量一量各用了多少毫秒。改改行数再跑。</p>
+        <div class="row"><span>多少局：</span><span data-k="n"></span><button class="btn pri" data-x="run">跑一下</button></div>
+        <div class="hbars" data-k="bars"></div>
+        <pre class="code" data-k="code"></pre>
+        <div class="say"></div>
+      </div>
+
+      <div class="task" data-id="db-t17a">
+        <div class="th"><b>数一数喊了几声</b></div>
+        <div class="tb"><p>在“一层叫一层”里，先选“筛选”跑完，记下一共调了几次“给我下一行”；再选“筛选 + LIMIT 2”和“排序 + LIMIT 2”，各跑完，比一比扫描的小工被叫了几次。在“一次一行、一次一批、写成代码”里跑两三次，看看哪种最快，每次的毫秒数是不是一样。</p></div>
+      </div>
+      <div class="pass" data-id="db-q17a">
+        <div class="qq" data-a="1"><p>火山模型里，每个算子会的三件事是？</p><ol><li>读、写、删</li><li>开始、给我下一行、结束</li><li>排序、分组、连接</li></ol><p class="ex">open、next、close。</p></div>
+        <div class="qq" data-a="0"><p>“给我下一行”是谁向谁要？</p><ol><li>上面的算子向下面的算子要</li><li>下面的向上面的要</li><li>表向算子要</li></ol><p class="ex">一层叫一层，一直叫到扫描。</p></div>
+        <div class="qq" data-a="2"><p>下面哪个算子会打断流水线？</p><ol><li>筛选</li><li>投影</li><li>排序</li></ol><p class="ex">排序要先全要来。</p></div>
+        <div class="qq" data-a="1"><p>为什么 LIMIT 5（前面没有排序）能早停？</p><ol><li>数据库猜到了答案</li><li>最上面拿够 5 行就不再喊了，下面的表没读完</li><li>LIMIT 会建索引</li></ol><p class="ex">主线 86 次就停了。</p></div>
+        <div class="qq" data-a="0"><p>向量化快在哪儿？</p><ol><li>一次交一批，喊一声的开销分摊到很多行上</li><li>不用读磁盘</li><li>结果不一样</li></ol><p class="ex">一批约一千行。</p></div>
+        <div class="qq" data-a="2"><p>编译执行做的是什么？</p><ol><li>把表压缩</li><li>先排序</li><li>为这一句查询现写一段专用程序再运行</li></ol><p class="ex">一个循环做完所有事。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c17-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照“查询处理 · 执行”</span><span class="tm">约 45 分钟</span><span class="sum">迭代器接口；流水线和物化；阻塞算子和它们要的内存；三种模型：火山、物化、向量化；拉和推；编译执行；SQLite 的字节码虚拟机；一道数调用次数的题；交换算子。</span></div>
+    <div class="lyb">
+      <h3>迭代器接口</h3>
+      <p>每个算子实现同一组函数，彼此只通过这组函数打交道，所以能像积木一样随意组合成任意的计划树：</p>
+<pre class="code">class Filter:
+    def __init__(self, child, pred): self.child, self.pred = child, pred
+    def open(self):  self.child.open()
+    def next(self):                      # 返回一行，或者 None 表示没了
+        while True:
+            r = self.child.next()
+            if r is None or self.pred(r):
+                return r
+    def close(self): self.child.close()</pre>
+      <p>主线第 17 步里有 Scan、Filter、Project、HashJoin、Sort、HashAgg、Limit 七种算子，它们拼出的那句查询（每个玩家在第 10—30 天的局数和平均分）结果和 SQLite 一样，一共调了 5121 次 next。</p>
+      <h3>流水线和物化</h3>
+      <p>一个算子要是能“来一行、交一行”，它和它的孩子就在同一条<b>流水线</b>上。要先把孩子的输出全部收下来才能交第一行的，叫<b>阻塞算子</b>（pipeline breaker），它在那里把中间结果<b>物化</b>（存下来）：</p>
+      <table class="t tt">
+        <tr><th>算子</th><th>流水线？</th><th>攒下什么</th></tr>
+        <tr><td>扫描、筛选、投影</td><td>是</td><td>什么也不攒</td></tr>
+        <tr><td>索引嵌套循环、块嵌套循环（对外表）</td><td>是</td><td>外表的一块</td></tr>
+        <tr><td>散列连接</td><td>建表端阻塞，探测端流水</td><td>建表端整张散列表</td></tr>
+        <tr><td>排序、排序归并的排序阶段</td><td>阻塞</td><td>全部（或磁盘上的顺串）</td></tr>
+        <tr><td>散列分组、DISTINCT</td><td>阻塞</td><td>每组一个累加器</td></tr>
+        <tr><td>LIMIT</td><td>是，还能早停</td><td>一个计数器</td></tr>
+      </table>
+      <p>一个计划可以按阻塞算子切成几段流水线。散列连接的计划通常是：先把建表那一段跑完，建好散列表；再跑探测那一段，一路流到最上面。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>表 games 有 12 行，按局号存放，得分依次是 12 7 15 21 9 5 18 19 11 14 22 8。计划甲：Limit 2 → Filter(score ≥ 15) → Scan；计划乙：Limit 2 → Sort(score 降序) → Filter(score ≥ 15) → Scan。设 Limit 拿够以后再被调用时直接返回“没了”，不再调孩子；Sort 在 open 时把孩子全部要来。两个计划各输出什么，Scan、Filter、Sort、Limit 的 next 各被调了几次？（最上面一直调到 Limit 返回“没了”为止。）</p>
+        <details><summary>看解答</summary><div>
+          <p>甲：Scan 交出 12、7、15（第 3 次，过了），Filter 交上去；再交 21（第 4 次）。输出局 3（15 分）、局 4（21 分）。Limit 被调 3 次（第 3 次直接说没了），Filter 2 次，Scan 4 次，共 <b>9 次</b>。</p>
+          <p>乙：Sort 在 open 时把 Filter 调到“没了”：符合的有 15、21、18、19、22 五行，Filter 被调 6 次，Scan 被调 13 次（12 行加一次“没了”）。之后 Sort 交出 22、21。Limit 3 次，Sort 2 次，共 3 + 2 + 6 + 13 = <b>24 次</b>。输出局 11（22 分）、局 4（21 分）。可以在本章的第一个装置里验证。</p>
+        </div></details>
+      </div>
+      <h3>三种执行模型</h3>
+      <table class="t tt">
+        <tr><th></th><th>一次一行（火山）</th><th>一次全部（物化）</th><th>一次一批（向量化）</th></tr>
+        <tr><td>next 返回</td><td>一行</td><td>孩子的全部输出</td><td>一批（几百到几千行）</td></tr>
+        <tr><td>每行的函数调用</td><td>每个算子一次</td><td>几乎没有</td><td>每批一次</td></tr>
+        <tr><td>中间结果</td><td>不存</td><td>每个算子都存一整份</td><td>一批，能放进 CPU 缓存</td></tr>
+        <tr><td>适合</td><td>OLTP，要的行少、要早出结果</td><td>中间结果小的查询</td><td>OLAP，扫大量行</td></tr>
+        <tr><td>例子</td><td>经典的 PostgreSQL、MySQL</td><td>早期 MonetDB</td><td>DuckDB、ClickHouse、Vectorwise</td></tr>
+      </table>
+      <p>一次一行的开销在哪：每行每个算子一次虚函数调用；每次都要按类型解释表达式（“这一列是整数还是字符串？比较用哪个函数？”）；分支多，CPU 的分支预测常猜错（《芯》<a href="../chip/three.html#c22">第二十二章</a>）。向量化把这些都摊到一批上，而且一批里同一列的值挨在一起（第十四章的按列存），一个紧凑的循环处理一整列，编译器还能用上 SIMD 指令一次算好几个。筛选通常不搬动数据，只产生一个<b>选择向量</b>（这一批里哪几行留下）。</p>
+      <h3>拉和推</h3>
+      <p>火山模型是<b>拉</b>：上面向下面要。也可以<b>推</b>：下面的扫描主动把行推给上面，“生产者调用消费者”。推的好处是一段流水线可以写成一个紧凑的循环，控制流更简单，编译执行常用这种结构；拉的好处是 LIMIT 早停、按需取数很自然。</p>
+      <h3>编译执行</h3>
+      <p>为每句查询生成专用代码：把一段流水线里所有算子“融”成一个循环，行的各列放在寄存器里，从扫描到聚合不经过任何函数调用。主线第 17 步的 <code>compile_sum</code> 用 Python 演示了这件事：先拼出一段源代码，再用 <code>exec</code> 变成函数。真实系统生成 LLVM 中间表示或 C++ 代码再编译成机器码。代价是编译本身要时间（几毫秒到几十毫秒，对只跑一次的小查询不划算），出了问题也更难调试。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：SQLite 把 SQL 变成字节码</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+          <p>SQLite 走的是另一条路：把每句 SQL 编译成它自己的虚拟机（VDBE）的字节码，再由虚拟机一条一条执行，和《翻译》<a href="../lang/two.html#c13">第十三章</a>的字节码虚拟机一个思路。<code>EXPLAIN</code>（不带 QUERY PLAN）能看到这些字节码：</p>
+<pre class="sh">% sqlite3 :memory:</pre>
+<pre class="code">CREATE TABLE games(id INTEGER PRIMARY KEY, player INT, day INT, score INT, steps INT);
+EXPLAIN SELECT score FROM games WHERE day = 7;</pre>
+<pre class="out">addr  opcode         p1    p2    p3    p4             p5  comment
+----  -------------  ----  ----  ----  -------------  --  -------------
+0     Init           0     9     0                    0   Start at 9
+1     OpenRead       0     2     0     4              0   root=2 iDb=0; games
+2     Rewind         0     8     0                    0
+3       Column         0     2     1                    0   r[1]= cursor 0 column 2
+4       Ne             2     7     1     BINARY-8       84  if r[1]!=r[2] goto 7
+5       Column         0     3     3                    0   r[3]= cursor 0 column 3
+6       ResultRow      3     1     0                    0   output=r[3]
+7     Next           0     3     0                    1
+8     Halt           0     0     0                    0
+9     Transaction    0     0     1     0              1   usesStmtJournal=0
+10    Integer        7     2     0                    0   r[2]=7
+11    Goto           0     1     0                    0</pre>
+          <p>第 2—7 条就是一个循环：Rewind 把游标放到表头；Column 取第 2 列（day）放进寄存器 r[1]；Ne 比较，不等于 7 就跳到 7 号；等于就取第 3 列（score），ResultRow 交出一行；Next 移到下一行，还有就跳回 3 号。这里没有“筛选算子”“投影算子”，整句查询被编成了一个循环。不同版本的 SQLite 输出可能略有差别。</p>
+        </div>
+      </div>
+      <h3>并行：交换算子</h3>
+      <p>多核怎样一起跑一个计划？火山模型的作者格雷费的办法是加一种特殊的算子<b>交换</b>（exchange）：它的下面有好几个线程各跑一份子计划（比如各扫表的一部分），它把它们的输出收拢或者按键重新分发给上面的几个线程。别的算子完全不用改，也不知道自己在并行。PostgreSQL 的 Gather、分布式数据库里的“重新分区”都是这个思路。</p>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“火山模型有什么问题？向量化和编译执行分别怎样解决？”</p>
+        <details><summary>看要点</summary><div><p>火山模型每行每个算子一次虚函数调用，表达式逐行解释，分支多、指令缓存和数据缓存都不友好；行少的 OLTP 不明显，扫上亿行的 OLAP 时 CPU 大部分时间花在开销上。向量化：next 返回一批（列式小数组），开销摊到一批上，紧凑循环便于 SIMD 和预取，选择向量避免拷贝；仍保留算子的边界，好实现、好调试，可以在运行时按统计调整。编译执行：把一段流水线融合成一个循环，数据留在寄存器里，没有中间物化；代价是编译时间、难调试、代码生成器难写。2018 年的对比研究认为两者整体性能相近，各有擅长：编译执行计算密集时更好，向量化在内存访问密集、需要并行和自适应时更好。</p></div></details>
+      </div>
+      <div class="pass" data-id="db-q17b">
+        <div class="qq" data-a="1"><p>散列连接在流水线上怎样？</p><ol><li>两边都阻塞</li><li>建表端阻塞，探测端可以流水</li><li>两边都流水</li></ol><p class="ex">先建好表，探测端来一行交一行。</p></div>
+        <div class="qq" data-a="2"><p>向量化筛选通常产生什么，而不是把留下的行拷一份？</p><ol><li>一棵树</li><li>一个散列表</li><li>一个选择向量（哪几行留下）</li></ol><p class="ex">后面的算子只看这些行。</p></div>
+        <div class="qq" data-a="0"><p>火山模型是“拉”还是“推”？</p><ol><li>拉：上面向下面要</li><li>推：下面主动给上面</li><li>都不是</li></ol><p class="ex">编译执行常用推。</p></div>
+        <div class="qq" data-in="24"><p>本节典型题的计划乙，一共调了几次 next？</p><p class="ex">3 + 2 + 6 + 13。</p></div>
+        <div class="qq" data-a="1"><p>SQLite 执行 SQL 的方式是？</p><ol><li>火山模型的算子对象</li><li>编译成虚拟机字节码，再由虚拟机执行</li><li>生成机器码</li></ol><p class="ex">EXPLAIN 能看到字节码。</p></div>
+        <div class="qq" data-a="0"><p>交换算子的作用是？</p><ol><li>让别的算子不用改就能并行</li><li>交换两张表的位置</li><li>交换内存和磁盘</li></ol><p class="ex">收拢或重新分发多个线程的输出。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c17-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">执行引擎的历史和争论</span><span class="tm">约 15 分钟</span><span class="sum">System R 生成机器码又放弃；格雷费的火山和交换；MonetDB/X100 和向量化；HyPer 和编译执行；2018 年的对比；按小块分工的并行。</span></div>
+    <div class="lyb">
+      <h3>编译，放弃，再编译</h3>
+      <p>编译执行不是新想法。1970 年代的 System R 就把 SQL 编译成 IBM 370 的机器码（它的总结文章里说，这样做的主要理由是运行快，代价是编译慢、改起来麻烦）。后来的商用系统多数改回解释执行，因为当时瓶颈在磁盘，CPU 上省下的那点时间不值得。等到数据都放得进内存、瓶颈变成 CPU，编译执行在 2010 年前后又回来了。</p>
+      <h3>火山和交换</h3>
+      <p>格雷费（Goetz Graefe）1990 年在 SIGMOD 上提出交换算子，1994 年在 IEEE TKDE 上系统地描述了 Volcano 系统：所有算子都实现 open、next、close，并行由交换算子负责。它让查询执行器变得模块化、可扩展，此后几十年的大多数关系数据库都是这个结构。</p>
+      <h3>向量化</h3>
+      <p>博恩茨（Peter Boncz）、祖科夫斯基（Marcin Zukowski）和内斯（Niels Nes）2005 年在 CIDR 上发表 MonetDB/X100：火山模型的接口不变，但 next 返回一个“向量”（每列一个小数组，约一千个值，放得进 CPU 缓存），用一组针对每种类型写好的紧凑小函数处理。它后来变成商用的 Vectorwise。今天的 DuckDB、ClickHouse、Velox 都是向量化引擎。</p>
+      <h3>编译执行</h3>
+      <p>诺依曼（Thomas Neumann）2011 年在 VLDB 上发表的论文提出以数据为中心的编译：以阻塞算子为界把计划切成流水线，每条流水线用“推”的方式生成一个紧凑的 LLVM 循环。HyPer 系统（后来被 Tableau 收购）用的就是这个办法。Spark 2.0 的“全阶段代码生成”（2016）也是同一个思路。</p>
+      <h3>谁更快</h3>
+      <p>2018 年克斯滕（Timo Kersten）、莱斯（Viktor Leis）等人在 VLDB 上把两种引擎放在同一个系统里比较，结论是整体性能相近：计算多的查询编译执行占优，访存多的查询向量化更能藏住内存延迟；向量化更容易做自适应和并行，编译执行要付编译时间。真实系统常常混着用。</p>
+      <h3>按小块分工</h3>
+      <p>莱斯等人 2014 年提出<b>按小块驱动</b>的并行（morsel-driven）：把输入切成很多几万行的小块，每个线程做完一块就去领下一块，快的线程多干，不会因为数据分得不均让大家等最慢的那个；还会尽量让线程处理自己所在 CPU 附近内存里的块。HyPer 和 DuckDB 等系统采用了这种调度。它和《调度》<a href="../sched/index.html#c6">第六章</a>讲的调度是一回事：怎样让每个核都不闲着。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>D. D. Chamberlin 等, “A History and Evaluation of System R”, CACM 1981。</li>
+          <li>G. Graefe, “Encapsulation of Parallelism in the Volcano Query Processing System”, SIGMOD 1990；“Volcano — An Extensible and Parallel Query Evaluation System”, IEEE TKDE 1994。</li>
+          <li>P. Boncz, M. Zukowski, N. Nes, “MonetDB/X100: Hyper-Pipelining Query Execution”, CIDR 2005。</li>
+          <li>T. Neumann, “Efficiently Compiling Efficient Query Plans for Modern Hardware”, VLDB 2011。</li>
+          <li>V. Leis, P. Boncz, A. Kemper, T. Neumann, “Morsel-Driven Parallelism”, SIGMOD 2014。</li>
+          <li>T. Kersten, V. Leis, A. Kemper, T. Neumann, A. Pavlo, P. Boncz, “Everything You Always Wanted to Know About Compiled and Vectorized Queries But Were Afraid to Ask”, VLDB 2018。</li>
+          <li>SQLite 文档（The SQLite Bytecode Engine）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q17c">
+        <div class="qq" data-a="0"><p>1970 年代 System R 怎样执行 SQL？</p><ol><li>编译成机器码</li><li>向量化</li><li>只用解释器</li></ol><p class="ex">后来的系统多改回解释执行。</p></div>
+        <div class="qq" data-a="2"><p>MonetDB/X100 的 next 返回什么？</p><ol><li>一行</li><li>整张表</li><li>每列一个约一千个值的小数组</li></ol><p class="ex">向量化。</p></div>
+        <div class="qq" data-a="1"><p>按小块驱动的并行解决什么问题？</p><ol><li>磁盘太慢</li><li>数据分得不均时，快的线程能多干，不用等最慢的</li><li>SQL 写错</li></ol><p class="ex">做完一块就领下一块。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="17">
+    <div class="mh"><b>主线 · 第 17 步</b><span>迭代器</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>open、next、close 的算子树，LIMIT 提前停，向量化和编译成代码</i></p>
+      <p><code>Scan</code>、<code>Filter</code>、<code>Project</code>、<code>HashJoin</code>、<code>Sort</code>、<code>HashAgg</code>、<code>Limit</code> 都只会三件事：open、next、close。搭成一棵树，算“每人 10—30 天的局数和平均分”一共调了 5121 次 next，和 SQLite 一样。LIMIT 5 前面没有排序时 86 次就停了；有排序要 3207 次。三十万局求和：一次一行 92 毫秒，一次一批 10 毫秒，编译成代码 8 毫秒。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>给每个算子数一数自己被调了几次 next，打印成像 <code>EXPLAIN ANALYZE</code> 那样的树。把 <code>Filter</code> 改成一次处理一批（带一张“哪几行留下”的选择向量）。用 Python 的 <code>dis</code> 看看 <code>compile_sum</code> 生成的函数变成了什么字节码。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>算子 <span class="en" data-say="operator">operator</span></b>执行计划里只干一件事的结点。</div>
+    <div data-l="1"><b>火山模型 <span class="en" data-say="Volcano model, iterator model">Volcano / iterator model</span></b>每个算子 open、next、close，上面向下面一行一行地要。</div>
+    <div data-l="1"><b>流水线 <span class="en" data-say="pipelining">pipelining</span></b>一行一口气穿过好几个算子，不在中间存下。</div>
+    <div data-l="1"><b>向量化 <span class="en" data-say="vectorized execution">vectorized execution</span></b>一次处理一批行。</div>
+    <div data-l="1"><b>编译执行 <span class="en" data-say="query compilation">query compilation</span></b>为每句查询生成专用代码再运行。</div>
+    <div data-l="2"><b>阻塞算子 <span class="en" data-say="pipeline breaker">pipeline breaker</span></b>要先把孩子的输出全部收下的算子。</div>
+    <div data-l="2"><b>物化 <span class="en" data-say="materialization">materialization</span></b>把中间结果存下来。</div>
+    <div data-l="2"><b>选择向量 <span class="en" data-say="selection vector">selection vector</span></b>一批里哪几行留下的下标表。</div>
+    <div data-l="2"><b>交换算子 <span class="en" data-say="exchange operator">exchange operator</span></b>负责并行的收拢和分发。</div>
+    <div data-l="3"><b>按小块驱动 <span class="en" data-say="morsel-driven parallelism">morsel-driven parallelism</span></b>线程做完一小块就领下一块的并行调度。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>查询树上每个算子只会开始、给我下一行、结束；一层叫一层，行一行一行流上来，不用堆起来，LIMIT 能早停；排序、分组要先全要来；一次一行太啰嗦，可以一次一批，或者干脆写成专用代码。</div>
+    <div><i>第二层带走</i>迭代器接口让算子任意组合；按阻塞算子切成几段流水线；火山、物化、向量化三种模型；拉和推；编译执行把一段流水线融成一个循环；SQLite 编成字节码；交换算子负责并行。</div>
+    <div><i>第三层带走</i>System R 曾编译成机器码；1990 年代的火山和交换成了几十年的标准结构；2005 年向量化、2011 年编译执行；两者性能相近、各有所长；按小块分工让多核不闲着。</div>
+  </div>
+</section>

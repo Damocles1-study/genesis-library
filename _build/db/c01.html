@@ -1,0 +1,268 @@
+<section class="chap" id="c15" data-vol="卷五 · 执行 · 排">
+  <div class="vol-h">
+    <div class="k">卷五 · 执行</div>
+    <h2>干活的算法</h2>
+    <p>一句 SQL 最后总要落到几样基本的活上：排序、配对、一行一行往上交。这一卷讲这几样活怎样在“内存只有几页、表有几百几千页”的条件下干完，以及怎样数清楚它们要读写多少页。</p>
+  </div>
+  <div class="chead">
+    <div class="big">排</div>
+    <div>
+      <div class="no">卷五 · 第十五章</div>
+      <h2>外部排序</h2>
+      <dl><dt>讲什么</dt><dd>数据库在哪些地方要排序；内存装不下整张表时怎么排；第一趟先一段一段排好（顺串），以后每趟几路归并；读写的页数和趟数的公式；内存多一点能少几趟；置换选择让顺串变长；有索引时可以不排；只要前几名时用一个小堆；SQLite 的临时 B 树和 PostgreSQL 的 work_mem</dd><dt>装置</dt><dd>一段一段排，再几路归并；内存几页，要几趟；置换选择</dd></dl>
+      <div class="crs" data-c="数据库 结构 系统"></div>
+      <div class="lvs"><a data-l="1" href="#c15-1">第一层 · 30 分钟</a><a data-l="2" href="#c15-2">第二层 · 45 分钟</a><a data-l="3" href="#c15-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>排序不是很简单吗？Python 里一个 sorted 就完了。</span></div>
+    <div class="l"><i class="j">舅</i><span>那是东西全在内存里。要是书桌上只摆得下 12 页，可要排 334 页呢？</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出数据库在哪些地方要排序。</li>
+      <li><span class="lg lg1">一</span>说出“先一段一段排好，再几路合并”的外部排序是怎样干的。</li>
+      <li><span class="lg lg1">一</span>在装置里数出要几趟、一共读写多少页，看出内存多给几页的好处。</li>
+      <li><span class="lg lg2">二</span>用公式 2N(1 + ⌈log<sub>B−1</sub>⌈N/B⌉⌉) 算读写页数；算出两趟排完要多少内存；做置换选择；判断什么时候可以用索引代替排序；会用小堆做“前 k 名”。</li>
+      <li><span class="lg lg3">三</span>说出真实数据库怎样控制排序用的内存、怎样看出排序“溢出到磁盘”，以及排序基准测试和硬件的关系。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c15-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第八、九章第一层，《链与树》第二十七章第一层</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>哪里要排序</h3>
+      <p>写 SQL 的时候你可能只在 <code>ORDER BY</code> 里想到排序。其实数据库排序的地方多得多：</p>
+      <ul class="plain">
+        <li><code>ORDER BY</code>：按得分从高到低列出来。</li>
+        <li><code>DISTINCT</code>：排好以后，一样的值挨在一起，去掉重复的就容易了。</li>
+        <li><code>GROUP BY</code>：同一组的挨在一起，一组一组地数。</li>
+        <li>连接两张表的一种办法（下一章）：两边都排好，再像拉拉链一样对上。</li>
+        <li>建 B+ 树索引：先把键排好，再从下往上一层一层搭（第十一章的“批量建树”）。</li>
+      </ul>
+      <h3>书桌太小</h3>
+      <p>第九章说过，内存像一张书桌，一次只摆得下几页。主线里三千局战绩放在磁盘上，一共 <b>334 页</b>，每页大约 9 局。要是书桌只摆得下 12 页，就不能一口气全拿上来排。</p>
+      <div class="mc"><b>你见过的</b>老师要把全年级 334 份试卷按分数排好，可讲台只放得下 12 份。办法是：每次拿 12 份，在讲台上排好，用夹子夹成一叠放到旁边；全拿完以后，桌上就是好多叠“各自排好”的卷子。再把几叠一起拿过来，每叠只看最上面那一份，挑分数最低的拿走……几叠就合成了一叠。</div>
+      <h3>两步：先排一段，再合起来</h3>
+      <p>这就是<b>外部排序</b>（“外部”是说东西在内存外面）：</p>
+      <ol class="steps">
+        <li><b>一段一段排</b>：每次读进书桌摆得下的那么多页，在内存里排好，写回磁盘。排好的一段叫一个<b>顺串</b>。334 页、书桌 12 页，就得到 ⌈334 ÷ 12⌉ = 28 个顺串。</li>
+        <li><b>几路合并</b>：书桌上留 1 页放合并出来的结果，剩下 11 页每页放一个顺串的开头。每次挑这 11 个开头里最小的放进结果页，结果页满了就写盘；哪个顺串的那一页用完了，就读它的下一页。11 个顺串合成 1 个。</li>
+        <li>顺串还多，就再合一趟，直到只剩 1 个。</li>
+      </ol>
+      <p>这个“合并”你在《链与树》<a href="../tree/four.html#c27">第二十七章</a>见过，那里叫归并：两摞排好的牌，每次比最上面一张。这里是一次比 11 摞。</p>
+      <div class="fig" id="runsFig">
+        <div class="fig-label">装置 · 第十五章 · 一</div>
+        <h4>一段一段排，再几路合并</h4>
+        <p class="how">下面是 12 页，每页 2 个数。书桌能放几页自己选。点“下一步”：先一段一段排成顺串，再几路合并，直到只剩一个。数一数读了几页、写了几页。</p>
+        <div class="row"><span>书桌放几页：</span><span data-k="b"></span></div>
+        <div class="row"><button class="btn pri" data-x="next">下一步</button><button class="btn" data-x="reset">重来</button><button class="btn" data-x="shuffle">换一组数</button></div>
+        <div data-k="view"></div>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+      <h3>一趟就是全读一遍、全写一遍</h3>
+      <p>不管是“一段一段排”还是“合并”，每一趟都要把整张表<b>读一遍、写一遍</b>。334 页的表，一趟就是 334 次读加 334 次写，一共 668 次。所以要比的不是“比较了多少次”，而是<b>要几趟</b>。</p>
+      <p>主线第 15 步真的排了这三千局：</p>
+      <table class="t tt">
+        <tr><th>书桌几页</th><th>第一趟排出几个顺串</th><th>一共几趟</th><th>读写多少页</th></tr>
+        <tr><td>3</td><td>112</td><td>8</td><td>5344</td></tr>
+        <tr><td>5</td><td>67</td><td>5</td><td>3340</td></tr>
+        <tr><td>12</td><td>28</td><td>3</td><td>2004</td></tr>
+        <tr><td>50</td><td>7</td><td>2</td><td>1336</td></tr>
+        <tr><td>335</td><td>1</td><td>1</td><td>668</td></tr>
+      </table>
+      <p>书桌从 3 页加到 12 页，趟数从 8 降到 3；再加到 50 页，只要 2 趟。可是从 50 页加到 335 页（整张表都放得下），也只少了 1 趟。<b>多给一点内存很值，给太多就不怎么值了</b>。</p>
+      <div class="fig" id="passFig">
+        <div class="fig-label">装置 · 第十五章 · 二</div>
+        <h4>内存几页，要几趟</h4>
+        <p class="how">拖动两个滑块：表有几页、书桌放几页。下面算出第一趟的顺串数、以后每趟还剩几个顺串、一共读写多少页。</p>
+        <div class="row"><label>表有几页 <input type="range" id="psN" min="0" max="21" value="6"></label><b id="psNO"></b></div>
+        <div class="row"><label>书桌放几页 <input type="range" id="psB" min="0" max="19" value="6"></label><b id="psBO"></b></div>
+        <div class="chipline" data-k="chain"></div>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+      <h3>有时候根本不用排</h3>
+      <p>要是 <code>score</code> 上已经有一棵 B+ 树（第十一章），它的叶子本来就是按得分排好、连成一串的。<code>ORDER BY score</code> 只要顺着叶子往右走就行，一次排序都不做。另一种省事的情况是只要<b>前几名</b>：“得分最高的 10 局”，只要手里一直攥着目前最好的 10 局，扫一遍表就够了。</p>
+
+      <div class="task" data-id="db-t15a">
+        <div class="th"><b>数趟数</b></div>
+        <div class="tb"><p>在“一段一段排，再几路合并”里，书桌放 3 页，一步一步点到底，记下读写页数；再改成 4 页、6 页、12 页，比一比。在“内存几页，要几趟”里，把表设成 1000 页，找出“只要 2 趟”最少要几页书桌。</p></div>
+      </div>
+      <div class="pass" data-id="db-q15a">
+        <div class="qq" data-a="2"><p>下面哪一件事<b>不</b>常用排序来做？</p><ol><li>ORDER BY</li><li>GROUP BY</li><li>按主键找一行</li></ol><p class="ex">按主键找一行用索引。</p></div>
+        <div class="qq" data-a="0"><p>外部排序的第一趟做什么？</p><ol><li>每次读进书桌放得下的页，排好写回去，得到一个个顺串</li><li>把整张表读进内存一次排完</li><li>两两交换相邻的行</li></ol><p class="ex">排好的一段叫顺串。</p></div>
+        <div class="qq" data-in="28"><p>表有 334 页，书桌放 12 页，第一趟得到几个顺串？</p><p class="ex">⌈334 ÷ 12⌉。</p></div>
+        <div class="qq" data-a="1"><p>书桌放 12 页，合并时一次最多合几个顺串？</p><ol><li>12 个</li><li>11 个</li><li>2 个</li></ol><p class="ex">留 1 页放结果。</p></div>
+        <div class="qq" data-in="668"><p>334 页的表，排一趟要读写多少页（读加写）？</p><p class="ex">全读一遍、全写一遍。</p></div>
+        <div class="qq" data-a="0"><p>score 上有 B+ 树索引，ORDER BY score 可以怎样？</p><ol><li>顺着叶子往右走，不用排序</li><li>必须先排序</li><li>只能扫全表</li></ol><p class="ex">叶子本来就按键排好、连成一串。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c15-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照“查询处理 · 排序”和 408 外部排序</span><span class="tm">约 45 分钟</span><span class="sum">读写页数公式；两趟排完的条件 N ≤ B(B−1)；双缓冲；置换选择（顺串平均约 2M）；什么时候用索引代替排序（聚簇和非聚簇）；前 k 名用堆；三道典型题。</span></div>
+    <div class="lyb">
+      <h3>公式</h3>
+      <p>设表有 N 页，内存 B 页。第 0 趟得到 ⌈N/B⌉ 个顺串；以后每趟用 B − 1 页当输入缓冲、1 页当输出缓冲，做 (B − 1) 路归并。趟数和读写页数：</p>
+      <p class="eq">趟数 = 1 + ⌈log<sub>B−1</sub>⌈N/B⌉⌉　　读写页数 = 2N × 趟数</p>
+      <p>主线 N = 334：B = 3 时 ⌈334/3⌉ = 112，二路归并要 ⌈log<sub>2</sub>112⌉ = 7 趟，共 8 趟，2 × 334 × 8 = 5344；B = 12 时 28 个顺串，11 路归并 28 → 3 → 1 两趟，共 3 趟，2004。和程序实测一样。</p>
+      <div class="pit"><b>易错</b>一，归并路数是 B − 1，不是 B（要留一页输出）。二，公式里“读写页数”包括最后一趟把结果写盘；如果结果直接交给上面的算子（比如排序归并连接），最后一趟可以只读不写，少 N 次。三，408 教材常把“读写磁盘次数”和“归并趟数”分开问，归并趟数指的是第 0 趟之后的 ⌈log<sub>k</sub> r⌉，不含生成顺串那一趟。看清题目问的是哪一个。</div>
+      <h3>两趟排完要多少内存</h3>
+      <p>两趟排完，要求第 0 趟的顺串数不超过 B − 1：⌈N/B⌉ ≤ B − 1，粗略地说 <b>N ≤ B(B − 1) ≈ B²</b>，也就是 B ≈ √N。这是外部排序里最有用的一句：<b>内存只要有表的平方根那么大，两趟就能排完</b>。8 KB 一页、1 GB 内存约 13 万页，两趟能排约 13 万 × 13 万页 ≈ 140 TB。所以真实系统里，大多数排序是一趟（装得下）或两趟。</p>
+      <h3>双缓冲</h3>
+      <p>上面的算法里，CPU 等磁盘：某个输入页用完了，要停下来读下一页。<b>双缓冲</b>给每个输入顺串、给输出各配两页：一页在被处理，另一页同时在读（或写）。代价是归并路数减半，约 (B − 1)/2 路，趟数可能多一趟；换来的是 CPU 和磁盘同时干活。同样的思路在《调度》<a href="../sched/four.html#c26">第二十六章</a>的“单缓冲还是双缓冲”里出现过。</p>
+      <h3>置换选择</h3>
+      <p>第 0 趟的顺串越长，顺串越少，归并趟数可能就少一趟。<b>置换选择</b>（replacement selection）在内存里放一个 M 行的小顶堆：</p>
+      <ol class="steps">
+        <li>先读满 M 行，建堆。</li>
+        <li>弹出最小的写到当前顺串，记下它；读进下一行。</li>
+        <li>新来的行不小于刚写出去的，就放进堆里，还能进当前顺串；比它小，就先放一边，留给下一个顺串。</li>
+        <li>堆空了（剩下的都留给了下一个），当前顺串结束，用放在一边的那些重新建堆。</li>
+      </ol>
+      <p>对随机输入，顺串平均长约 <b>2M</b>（克努特用“扫雪机”的比喻证明过）；输入本来就有序，只有 1 个顺串；输入完全倒序，每个顺串正好 M 行。主线：内存放 45 行，乱序的得分排出 34 个顺串、平均 88 行（普通办法 67 个、每个 45 行）；按局号（本来有序）只有 1 个；倒过来是 67 个。</p>
+      <div class="fig" id="replFig">
+        <div class="fig-label">装置 · 第十五章 · 三</div>
+        <h4>置换选择</h4>
+        <p class="how">内存里放 3 个数（一个小顶堆）。点“下一步”：弹出最小的写进当前顺串，再读进一个数；比刚写出去的小，就打上“下一段”的记号先放着。</p>
+        <div class="row"><button class="btn pri" data-x="next">下一步</button><button class="btn" data-x="all">走到底</button><button class="btn" data-x="reset">重来</button><button class="btn" data-x="kind">换输入</button><span data-k="kind"></span></div>
+        <div data-k="view"></div>
+        <div class="say"></div>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>输入序列 12 5 30 8 22 3 17 40 9 25 1 33 14 6 28，内存能放 3 个数。（1）用置换选择生成初始顺串。（2）普通办法（每次读 3 个排好）生成几个顺串？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）读入 12 5 30，弹 5，读 8（8 ≥ 5，进堆）；弹 8，读 22；弹 12，读 3（3 &lt; 12，放一边）；弹 22，读 17（放一边）；弹 30，读 40；弹 40，读 9（放一边）；堆空，第一个顺串 <b>5 8 12 22 30 40</b>。用 3 17 9 建堆，弹 3 读 25，弹 9 读 1（放一边），弹 17 读 33，弹 25 读 14（放一边），弹 33 读 6（放一边），第二个顺串 <b>3 9 17 25 33</b>。用 1 14 6 建堆，读 28 进堆，得到第三个 <b>1 6 14 28</b>。</p>
+          <p>（2）15 ÷ 3 = <b>5 个</b>，每个 3 个数。置换选择得到 3 个，平均 5 个数，比 M = 3 长。</p>
+        </div></details>
+      </div>
+      <h3>用索引代替排序</h3>
+      <p>排序列上有 B+ 树时，可以顺着叶子取出有序的行号。要不要用，看索引是不是<b>聚簇</b>的（第十一章）：</p>
+      <ul class="plain">
+        <li><b>聚簇索引</b>：行本身就按这个键放在叶子里（或堆文件按这个键排好），顺着读约 N 页加上树高，比排序少得多。主线的 <code>id</code> 就是这样。</li>
+        <li><b>非聚簇索引</b>：叶子里只有行号，每取一行可能读一个新页。最坏情况读的页数接近<b>行数</b>，而不是页数。3000 行要 3000 次左右的随机读，比 B = 12 的外部排序（2004 页，而且全是成片的顺序读写）还多。</li>
+      </ul>
+      <p>所以优化器看到非聚簇索引，只有在要的行很少（比如有 <code>LIMIT</code>）或者索引能“覆盖”所有要的列时，才拿它当排序用。SQLite 把行放在以 rowid 为键的 B 树里，二级索引的叶子里存着键和 rowid，所以 <code>ORDER BY score, id</code> 在 <code>idx_score</code> 上也不用再排（见下面的实验）。</p>
+      <h3>前 k 名</h3>
+      <p><code>ORDER BY score DESC LIMIT 10</code> 不需要把三千局都排好。扫一遍表，手里维护一个大小为 10 的<b>小顶堆</b>：新来的一局比堆顶（目前第 10 名）大，就替掉堆顶。读 N 页，比较约 n log k 次，内存只要 k 行。这叫 <b>top-N 排序</b>，PostgreSQL 的 EXPLAIN ANALYZE 里会写成 “top-N heapsort”。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>一张表 2000 页，内存 B = 11 页，不用双缓冲。（1）第 0 趟生成几个顺串？（2）之后还要几趟归并？（3）一共读写多少页？（4）要两趟排完，内存至少要几页？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）⌈2000 / 11⌉ = <b>182</b> 个（181 个 11 页、最后一个 9 页）。</p>
+          <p>（2）10 路归并：182 → 19 → 2 → 1，<b>3 趟</b>。</p>
+          <p>（3）共 4 趟，2 × 2000 × 4 = <b>16000</b> 页。</p>
+          <p>（4）要 ⌈2000/B⌉ ≤ B − 1。B = 45：⌈2000/45⌉ = 45 &gt; 44，不行；B = 46：⌈2000/46⌉ = 44 ≤ 45，行。至少 <b>46 页</b>，此时读写 2 × 2000 × 2 = 8000 页。</p>
+        </div></details>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>主线的 games 表 334 页、3000 行，内存 12 页。要 <code>SELECT * FROM games ORDER BY score</code>。方案甲：外部排序；方案乙：score 上的非聚簇 B+ 树（高 3），顺着叶子取行号，每个行号回表读一页，缓冲池小到可以忽略。各要读写多少页？如果是 <code>... ORDER BY score DESC LIMIT 20</code> 呢？</p>
+        <details><summary>看解答</summary><div>
+          <p>全排：甲 2004 页；乙约 3（下到最左叶子）+ 叶子页数（几十页）+ 3000 次回表 ≈ <b>3000 多页</b>，而且是随机读。选甲。</p>
+          <p>前 20 名：甲可以改成扫一遍表加一个 20 行的堆，读 <b>334 页</b>；乙从最右的叶子往左走，取 20 个行号，约 3 + 1 + 20 = <b>24 页</b>。选乙。同一个索引，要不要用，取决于要多少行（第二十章还会讲）。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：SQLite 什么时候排序</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+          <p>macOS 自带 sqlite3。打开终端，进入一个空的内存数据库，建一张三千行的表（数是随便造的），再看几句查询的计划：</p>
+<pre class="sh">% sqlite3 :memory:</pre>
+<pre class="code">CREATE TABLE games(id INTEGER PRIMARY KEY, player INT, day INT, score INT, steps INT);
+WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i&lt;3000)
+INSERT INTO games SELECT i, i%5+1, i%60+1, (i*37)%101, (i*13)%181 FROM n;
+EXPLAIN QUERY PLAN SELECT * FROM games ORDER BY score;
+EXPLAIN QUERY PLAN SELECT DISTINCT player FROM games;
+CREATE INDEX idx_score ON games(score);
+EXPLAIN QUERY PLAN SELECT * FROM games ORDER BY score, id;
+EXPLAIN QUERY PLAN SELECT * FROM games ORDER BY score DESC, id;</pre>
+<pre class="out">QUERY PLAN
+|--SCAN games
+`--USE TEMP B-TREE FOR ORDER BY
+QUERY PLAN
+|--SCAN games
+`--USE TEMP B-TREE FOR DISTINCT
+QUERY PLAN
+`--SCAN games USING INDEX idx_score
+QUERY PLAN
+|--SCAN games USING INDEX idx_score
+`--USE TEMP B-TREE FOR LAST TERM OF ORDER BY</pre>
+          <p>SQLite 排序的办法是往一棵临时 B 树里插（太大时临时 B 树会写到临时文件里）。有了 <code>idx_score</code>，<code>ORDER BY score, id</code> 不用排了：索引叶子里本来就是“得分，rowid”的顺序。最后一句的 id 要正着排、score 要倒着排，索引只帮上前一半，于是“同分的那几行”还要再排一下。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“给你 1 GB 内存，怎样对 100 GB 的文件按某一列排序？大约要读写多少？”</p>
+        <details><summary>看要点</summary><div><p>外部归并排序。第 0 趟：每次读约 1 GB（留一点给输出），内存排好写成顺串，约 100 个。第 1 趟：100 路归并，每个输入缓冲约 10 MB（大块顺序读，减少寻道），用小顶堆每次取最小，输出缓冲满了顺序写。100 ≤ 1 GB 能放下的缓冲数，所以两趟排完，读写各两遍约 400 GB。可以提：置换选择让顺串约 2 GB、只有约 50 个；双缓冲或异步读让 CPU 和磁盘重叠；只排键和行号再回表取行（键小时）；如果只要前 k 个就用堆；多台机器时先按范围分区再各自排（下一部第二十六章的分布式）。</p></div></details>
+      </div>
+      <div class="pass" data-id="db-q15b">
+        <div class="qq" data-in="3"><p>N = 334 页、B = 12 页，外部排序一共几趟（含第 0 趟）？</p><p class="ex">28 个顺串，11 路归并 28 → 3 → 1。</p></div>
+        <div class="qq" data-a="1"><p>两趟排完的条件大约是？</p><ol><li>N ≤ 2B</li><li>N ≤ B(B − 1)</li><li>N ≤ B</li></ol><p class="ex">第 0 趟的顺串不超过 B − 1 个。</p></div>
+        <div class="qq" data-a="2"><p>置换选择对随机输入，顺串平均长约多少（内存放 M 行）？</p><ol><li>M</li><li>M/2</li><li>2M</li></ol><p class="ex">扫雪机比喻。</p></div>
+        <div class="qq" data-a="0"><p>输入本来就有序，置换选择得到几个顺串？</p><ol><li>1 个</li><li>N/M 个</li><li>2 个</li></ol><p class="ex">新来的总不比刚写出的小。</p></div>
+        <div class="qq" data-a="1"><p>为什么非聚簇索引常常不拿来代替全表排序？</p><ol><li>它的叶子没排好</li><li>每取一行可能读一个新页，读的页数接近行数</li><li>它不支持范围</li></ol><p class="ex">行数远大于页数。</p></div>
+        <div class="qq" data-a="0"><p>ORDER BY … LIMIT k 不用索引时，最省的做法是？</p><ol><li>扫一遍表，维护大小为 k 的堆</li><li>外部排序后取前 k</li><li>建一棵 B+ 树</li></ol><p class="ex">top-N 排序。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c15-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实系统里的排序</span><span class="tm">约 15 分钟</span><span class="sum">work_mem 和“溢出到磁盘”；SQLite 的临时 B 树；键规范化和缓存友好的排序；排序基准测试；多路归并的路数不是越大越好。</span></div>
+    <div class="lyb">
+      <h3>排序用多少内存</h3>
+      <p>真实数据库里“书桌多大”是可以设的。PostgreSQL 的 <code>work_mem</code> 规定每个排序或散列操作最多用多少内存（默认 4 MB），装不下就转成外部排序，<code>EXPLAIN ANALYZE</code> 会写出 “Sort Method: external merge Disk: …kB”，装得下写 “quicksort Memory: …kB”，只要前几名写 “top-N heapsort”。一句复杂查询可能同时有好几个排序和散列，每个都能用到 <code>work_mem</code>，所以这个值不能随手调得很大。MySQL 对应的是 <code>sort_buffer_size</code>。SQLite 用临时 B 树排序，数据多时临时 B 树写进临时文件，靠页缓存管理内存。</p>
+      <h3>比较也要快</h3>
+      <p>内存里排序时，瓶颈常常是比较本身：一行有好几列、有字符串、有排序规则，每次比较都要解释一遍类型。常见的办法是<b>键规范化</b>：把要排的几列预先编成一串字节，使得“按字节比大小”就等于“按原来的规则比大小”，再只排这串字节（加一个指向原行的指针）。这样比较变成了 memcmp，还更省缓存。1994 年的 AlphaSort 论文强调的就是这种“对缓存友好”的排序。</p>
+      <h3>排序基准</h3>
+      <p>格雷（Jim Gray）等人从 1980 年代起推动排序基准测试（最早叫 Datamation 排序：排 100 万条 100 字节的记录），后来有 MinuteSort、GraySort 等项目，比的是一分钟能排多少、排 100 TB 要多久、花多少钱。这些纪录的进步大多来自硬件和并行（更多磁盘、更快的网络、更多机器），算法框架一直是“分区或生成顺串，再归并”。</p>
+      <h3>路数不是越大越好</h3>
+      <p>公式说 B 越大趟数越少，但路数太多时每个输入缓冲变小，机械硬盘上每读一小块都要寻道，反而慢。所以真实系统会限制归并路数，给每路配大块的缓冲；固态硬盘上寻道代价小得多，这个权衡也跟着变了。克努特在《计算机程序设计艺术》第三卷里讲过多阶段归并（polyphase merge），它是为磁带设计的；据 PostgreSQL 15 的发布说明，PostgreSQL 在那一版里把沿用多年的多阶段归并换成了平衡的多路归并。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>D. E. Knuth,《计算机程序设计艺术》第三卷 5.4 节（外部排序、置换选择、扫雪机）。</li>
+          <li>C. Nyberg, T. Barclay, Z. Cvetanovic, J. Gray, D. Lomet, “AlphaSort: A RISC Machine Sort”, SIGMOD 1994。</li>
+          <li>G. Graefe, “Implementing Sorting in Database Systems”, ACM Computing Surveys 2006。</li>
+          <li>Sort Benchmark 网站（sortbenchmark.org）。</li>
+          <li>PostgreSQL 文档（work_mem、Using EXPLAIN）和 PostgreSQL 15 发布说明；SQLite 文档（EXPLAIN QUERY PLAN、Temporary Files Used By SQLite）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q15c">
+        <div class="qq" data-a="1"><p>PostgreSQL 里规定每个排序最多用多少内存的参数是？</p><ol><li>shared_buffers</li><li>work_mem</li><li>max_connections</li></ol><p class="ex">装不下就 external merge。</p></div>
+        <div class="qq" data-a="0"><p>键规范化的目的是？</p><ol><li>让比较变成按字节比，更快、更省缓存</li><li>压缩数据</li><li>去掉重复</li></ol><p class="ex">memcmp 就够了。</p></div>
+        <div class="qq" data-a="2"><p>在机械硬盘上，归并路数太大会怎样？</p><ol><li>趟数变多</li><li>结果出错</li><li>每路缓冲太小，频繁寻道变慢</li></ol><p class="ex">要在趟数和缓冲大小之间权衡。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="15">
+    <div class="mh"><b>主线 · 第 15 步</b><span>外部排序</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>数读写页数的磁盘、切顺串、多路归并、置换选择</i></p>
+      <p><code>Disk</code> 每读写一页记一笔。<code>ext_sort</code> 先用 B 页内存把表切成排好序的顺串，再每次 B − 1 路归并：三千局 334 页，B = 3 要 8 趟 5344 页，B = 12 三趟 2004 页，B = 335 一趟就排完。<code>sort_cost</code> 按公式算的和实际数出来的一模一样。<code>replacement_runs</code> 用置换选择切顺串：乱序时平均长一倍，本来就排好了只出一个顺串。最后和 SQLite 的 <code>ORDER BY score, id</code> 对答案。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>把归并改成“败者树”，数一数每个元素要比较几次，和直接挑最小的比。用 <code>heapq.merge</code> 重写归并那一段，结果不变。给 <code>sort_cost</code> 加一个参数“预读几页”，看看每次读一大块时要多几趟、少几次寻道。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>外部排序 <span class="en" data-say="external sort">external sort</span></b>数据比内存大时的排序：先排成一段段，再归并。</div>
+    <div data-l="1"><b>顺串 <span class="en" data-say="run">run</span></b>已经排好序的一段。</div>
+    <div data-l="1"><b>多路归并 <span class="en" data-say="multiway merge">multiway merge</span></b>几个顺串一起往前走，每次挑最小的。</div>
+    <div data-l="1"><b>趟 <span class="en" data-say="pass">pass</span></b>把整张表读一遍、写一遍。</div>
+    <div data-l="2"><b>置换选择 <span class="en" data-say="replacement selection">replacement selection</span></b>用堆生成更长的初始顺串。</div>
+    <div data-l="2"><b>双缓冲 <span class="en" data-say="double buffering">double buffering</span></b>一页在处理、一页同时在读写。</div>
+    <div data-l="2"><b>前 k 名排序 <span class="en" data-say="top-N sort">top-N sort</span></b>只维护 k 个最好的，用一个小堆。</div>
+    <div data-l="3"><b>键规范化 <span class="en" data-say="key normalization">key normalization</span></b>把排序键编成按字节可比的串。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>书桌放不下就分两步：一段一段排成顺串，再几路合并；每一趟都把整张表读写一遍，所以要比的是趟数；多给一点内存很值；有索引或只要前几名时可以不排。</div>
+    <div><i>第二层带走</i>读写页数 2N(1 + ⌈log<sub>B−1</sub>⌈N/B⌉⌉)；N ≤ B(B − 1) 时两趟排完；置换选择顺串约 2M；聚簇索引能代替排序，非聚簇索引只在要的行少时划算；前 k 名用堆。</div>
+    <div><i>第三层带走</i>work_mem 决定排不排到磁盘；比较要快就做键规范化；排序纪录靠硬件和并行；路数和缓冲大小要权衡。</div>
+  </div>
+</section>

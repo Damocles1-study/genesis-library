@@ -3055,6 +3055,1016 @@ def demo14():
 def demo():
     demo14()
 
+#>> 15
+# 第 15 步：外部排序。内存只有 B 页，表有几百页：先一段一段排好写回磁盘（顺串），再几路归并。
+import heapq
+
+
+class Disk:
+    """一块假的磁盘：几个“文件”，每个文件是一串 512 字节的页。读一页、写一页都记账。
+    （和第 8 步的 Pager 一样按页计数，只是放在内存里，跑得快、不留下文件）"""
+    def __init__(self):
+        self.files, self.reads, self.writes, self.n = {}, 0, 0, 0
+        self._cache = {}
+
+    def new(self, tag='run'):
+        self.n += 1
+        return '%s%d' % (tag, self.n)
+
+    def read_page(self, name, i):
+        self.reads += 1
+        key = (name, i, id(self.files[name][i]))
+        if key not in self._cache:                  # 解码过的页记下来，只为了让 Python 跑得快；读的次数照记
+            self._cache[key] = [r for s, r in Page(self.files[name][i]).rows()]
+        return self._cache[key]
+
+    def rows(self, name):
+        """一页一页地读（同一时刻只占一页内存）"""
+        for i in range(len(self.files[name])):
+            yield from self.read_page(name, i)
+
+    def npages(self, name):
+        return len(self.files[name])
+
+    def drop(self, name):
+        del self.files[name]
+
+
+class Writer:
+    """输出缓冲：攒满一页才写一次盘"""
+    def __init__(self, disk, name):
+        self.disk, self.name, self.p = disk, name, Page()
+        disk.files[name] = []
+
+    def add(self, row):
+        rec = encode_row(row)
+        if self.p.insert(rec) is None:
+            self.flush()
+            self.p.insert(rec)
+
+    def flush(self):
+        if self.p.nslots:
+            self.disk.files[self.name].append(bytes(self.p.b))
+            self.disk.writes += 1
+            self.p = Page()
+
+    def close(self):
+        self.flush()
+        return self.name
+
+
+def write_table(disk, rows, tag='t'):
+    w = Writer(disk, disk.new(tag))
+    for r in rows:
+        w.add(r)
+    return w.close()
+
+
+def ext_sort(disk, src, B, key):
+    """B 页内存的外部排序。第 0 趟：每次读 B 页、排好、写成一个顺串；
+    以后每趟：B − 1 页当输入缓冲、1 页当输出缓冲，B − 1 路归并。返回 (结果文件, 趟数, 第 0 趟的顺串数)"""
+    runs, N = [], disk.npages(src)
+    for i in range(0, N, B):
+        chunk = [r for j in range(i, min(i + B, N)) for r in disk.read_page(src, j)]
+        chunk.sort(key=key)
+        runs.append(write_table(disk, chunk, 'run'))
+    first, passes = len(runs), 1
+    while len(runs) > 1:
+        nxt = []
+        for i in range(0, len(runs), B - 1):
+            group = runs[i:i + B - 1]
+            w = Writer(disk, disk.new('run'))
+            for r in heapq.merge(*(disk.rows(g) for g in group), key=key):
+                w.add(r)
+            nxt.append(w.close())
+            for g in group:
+                disk.drop(g)
+        runs, passes = nxt, passes + 1
+    return runs[0], passes, first
+
+
+def sort_cost(N, B):
+    """书上的公式：2N × (1 + ⌈log_{B−1} ⌈N/B⌉⌉)"""
+    runs = math.ceil(N / B)
+    p = 0
+    while runs > 1:
+        runs = math.ceil(runs / (B - 1)); p += 1
+    return 2 * N * (1 + p), 1 + p
+
+
+def replacement_runs(rows, M, key):
+    """置换选择：内存里放 M 行的一个小顶堆；吐出最小的，读进下一行，
+    新来的比刚吐出的还小，就留到下一个顺串。返回每个顺串的长度"""
+    it = iter(rows)
+    heap = [(key(r), i, r) for i, r in zip(range(M), it)]
+    heapq.heapify(heap)
+    lens, cur, later, cnt = [], 0, [], M
+    last = None
+    while heap or later:
+        if not heap:
+            lens.append(cur); cur = 0
+            heap, later = later, []
+            heapq.heapify(heap)
+            last = None
+        k, _, r = heapq.heappop(heap)
+        last, cur = k, cur + 1
+        nx = next(it, None)
+        if nx is not None:
+            cnt += 1
+            item = (key(nx), cnt, nx)
+            (heapq.heappush(heap, item) if item[0] >= last else later.append(item))
+    lens.append(cur)
+    return lens
+
+
+def demo15():
+    big = more_games(3000)
+    disk = Disk()
+    src = write_table(disk, big, 'games')
+    N = disk.npages(src)
+    print('三千局按得分排序（得分一样按局号）。表有 %d 页，每页约 %d 行' % (N, round(len(big) / N)))
+    key = lambda r: (r[3], r[0])
+    want = sorted(big, key=key)
+    print('  %-8s %8s %6s %10s %12s' % ('内存几页', '第0趟顺串', '趟数', '实际读写页', '公式'))
+    for B in (3, 5, 12, 50, 335):
+        disk.reads = disk.writes = 0
+        out, passes, first = ext_sort(disk, src, B, key)
+        got = list(disk.rows(out))
+        assert got == want
+        disk.reads -= disk.npages(out)          # 刚才检查结果时读的不算
+        cost, p2 = sort_cost(N, B)
+        print('  B = %-5d %8d %6d %10d %12s' % (B, first, passes, disk.reads + disk.writes, '%d（%d 趟）' % (cost, p2)))
+        disk.drop(out)
+    print('  ← 每一趟都把整张表读一遍、写一遍；内存越大，趟数越少。B = 335 时一趟就排完（内存装得下整张表）')
+    M = 5 * round(len(big) / N)
+    for name, rows, k in [('按得分（乱的）', big, key), ('按局号（本来就排好了）', big, lambda r: r[0]),
+                          ('按局号倒过来', big[::-1], lambda r: r[0])]:
+        lens = replacement_runs(rows, M, k)
+        print('置换选择，内存放 %d 行，%s：%d 个顺串，平均每个 %.0f 行（普通办法每个 %d 行，%d 个）' %
+              (M, name, len(lens), sum(lens) / len(lens), M, math.ceil(len(rows) / M)))
+    import sqlite3
+    con = sqlite3.connect(':memory:')
+    con.execute('CREATE TABLE g (id INT, player INT, day INT, score INT, steps INT)')
+    con.executemany('INSERT INTO g VALUES (?,?,?,?,?)', big)
+    ref = con.execute('SELECT * FROM g ORDER BY score, id').fetchall()
+    print('和 SQLite 的 ORDER BY score, id 对答案：%s' % ('一样' if ref == want else '不一样'))
+
+
+def demo():
+    demo15()
+
+#>> 16
+# 第 16 步：连接算法。games（三千局）和 digs（六千条挖矿记录，每条记着是第几局挖的）按局号连起来。
+# 同一个结果，五种算法，读的页数差几百倍。
+
+
+def more_digs(n=6000, seed=16):
+    """挖矿记录：编号, 第几局, x, y, 挖到什么（物品编号）。按编号存，局号是乱的"""
+    rnd = random.Random(seed)
+    return [(i + 1, rnd.randint(1, 3000), rnd.randint(0, 15), rnd.randint(0, 9), rnd.choice([1, 1, 1, 2, 2, 3, 8, 10]))
+            for i in range(n)]
+
+
+def join_block_nl(disk, R, S, B, ra, sb, out):
+    """块嵌套循环：B − 2 页装外表 R 的一块（建一个小散列表），1 页读内表 S，1 页输出。
+    B = 3 时就是“一页一页”的嵌套循环"""
+    NR = disk.npages(R)
+    for i in range(0, NR, B - 2):
+        block = {}
+        for j in range(i, min(i + B - 2, NR)):
+            for r in disk.read_page(R, j):
+                block.setdefault(r[ra], []).append(r)
+        for s in disk.rows(S):
+            for r in block.get(s[sb], ()):
+                out.append(r + s)
+
+
+def join_index_nl(disk, R, S, tree, ra, out):
+    """索引嵌套循环：外表每一行，到内表的 B+ 树索引里找（碰几个结点算几页），
+    每找到一条，再按行号去内表读那一页（没有聚簇，最坏每条一页）"""
+    for r in disk.rows(R):
+        for (k, sid), (pno, slot) in tree.range((r[ra], 0), (r[ra], 10 ** 9)):
+            row = disk.read_page(S, pno)[slot]
+            out.append(r + row)
+
+
+def join_sort_merge(disk, R, S, B, ra, sb, out):
+    """排序归并：两边都按连接列外部排序，再像拉拉链一样一起往前走"""
+    r_s, _, _ = ext_sort(disk, R, B, key=lambda r: r[ra])
+    s_s, _, _ = ext_sort(disk, S, B, key=lambda s: s[sb])
+    ri, si = disk.rows(r_s), disk.rows(s_s)
+    r, s = next(ri, None), next(si, None)
+    while r is not None and s is not None:
+        if r[ra] < s[sb]:
+            r = next(ri, None)
+        elif r[ra] > s[sb]:
+            s = next(si, None)
+        else:
+            k, rs, ss = r[ra], [], []
+            while r is not None and r[ra] == k:
+                rs.append(r); r = next(ri, None)
+            while s is not None and s[sb] == k:
+                ss.append(s); s = next(si, None)
+            out.extend(x + y for x in rs for y in ss)
+
+
+def join_grace_hash(disk, R, S, B, ra, sb, out, stat=None):
+    """格雷斯散列连接：先用同一个散列函数把两边各分成 B − 1 份写回磁盘，
+    再一份一份地：R 的这一份在内存里建散列表（要放得进 B − 2 页），S 的同一份来探。
+    R 的某一份还是太大，就换一个散列函数把这一份再分一次（递归分区）"""
+    k = B - 1
+    stat = stat if stat is not None else {}
+    def part(T, c, salt):
+        ws = [Writer(disk, disk.new('part')) for _ in range(k)]
+        for r in disk.rows(T):
+            ws[hkey((salt, r[c])) % k].add(r)
+        return [w.close() for w in ws]
+    def go(a, b, depth):
+        if disk.npages(a) <= B - 2 or depth > 4:
+            stat['最深'] = max(stat.get('最深', 0), depth)
+            table = {}
+            for r in disk.rows(a):
+                table.setdefault(r[ra], []).append(r)
+            for s in disk.rows(b):
+                for r in table.get(s[sb], ()):
+                    out.append(r + s)
+            return
+        pa, pb = part(a, ra, depth), part(b, sb, depth)
+        for x, y in zip(pa, pb):
+            go(x, y, depth + 1)
+    go(R, S, 0)
+    return stat
+
+
+def demo16():
+    games, digs = more_games(3000), more_digs()
+    disk = Disk()
+    R, S = write_table(disk, games, 'games'), write_table(disk, digs, 'digs')
+    M, N = disk.npages(R), disk.npages(S)
+    pr, ps = len(games), len(digs)
+    B = 12
+    print('games：%d 行 %d 页（M）；digs：%d 行 %d 页（N）；内存 B = %d 页' % (pr, M, ps, N, B))
+    print('SELECT * FROM games g JOIN digs d ON g.id = d.game\n')
+    import sqlite3
+    con = sqlite3.connect(':memory:')
+    con.execute('CREATE TABLE g (id INT, player INT, day INT, score INT, steps INT)')
+    con.execute('CREATE TABLE d (id INT, game INT, x INT, y INT, item INT)')
+    con.executemany('INSERT INTO g VALUES (?,?,?,?,?)', games)
+    con.executemany('INSERT INTO d VALUES (?,?,?,?,?)', digs)
+    ref = sorted(con.execute('SELECT * FROM g JOIN d ON g.id = d.game').fetchall())
+    items = sorted(((s[1], s[0]), (n, i)) for n in range(N) for i, s in enumerate(disk.read_page(S, n)))
+    tree = bulk_load(items)
+    disk.reads = disk.writes = 0
+    print('  %-22s %10s   %s' % ('算法', '读写页数', '公式'))
+    print('  %-22s %10s   M + 行数(R) × N = %d（没真跑：要比较 1800 万对）' % ('一行一行的嵌套循环', '—', M + pr * N))
+    rows = [
+        ('一页一页的嵌套循环', lambda o: join_block_nl(disk, R, S, 3, 0, 1, o), 'M + M × N = %d' % (M + M * N)),
+        ('块嵌套循环（B = 12）', lambda o: join_block_nl(disk, R, S, B, 0, 1, o), 'M + ⌈M/(B−2)⌉ × N = %d' % (M + math.ceil(M / (B - 2)) * N)),
+        ('索引嵌套循环', lambda o: join_index_nl(disk, R, S, tree, 0, o), 'M + 行数(R) × (树高 + 匹配数)'),
+        ('排序归并（B = 12）', lambda o: join_sort_merge(disk, R, S, B, 0, 1, o), '两边排序 + (M + N)'),
+        ('格雷斯散列（B = 12）', lambda o: join_grace_hash(disk, R, S, B, 0, 1, o), '分两次才放得下：约 5(M + N) = %d' % (5 * (M + N))),
+        ('格雷斯散列（B = 24）', lambda o: join_grace_hash(disk, R, S, 24, 0, 1, o), '分一次就放得下：约 3(M + N) = %d' % (3 * (M + N))),
+    ]
+    for name, f, formula in rows:
+        disk.reads = disk.writes = 0
+        tree.visits = 0
+        out = []
+        f(out)
+        assert sorted(out) == ref, name
+        extra = tree.visits
+        print('  %-22s %10d   %s' % (name, disk.reads + disk.writes + extra, formula))
+    print('\n五种算法连出来都是 %d 行，和 SQLite 一样。' % len(ref))
+    print('格雷斯散列：B = 12 时 games 分成 11 份，每份约 %d 页，放不进 10 页，只好每份再分一次；'
+          'B = 24 时分成 23 份，每份约 %d 页，放得下（要 B − 2 ≥ M/(B − 1)，大约 B ≥ √M）' % (round(M / 11), round(M / 23)))
+    print('索引的树高 %d；平均每局挖了 %.1f 次，所以索引嵌套循环大约每局碰 %d 个结点 + %.0f 页' %
+          (tree.height(), ps / pr, tree.height(), ps / pr))
+    print('如果内存有 %d 页（装得下整个 games），直接在内存里建散列表：只读 M + N = %d 页' % (M + 2, M + N))
+
+
+def demo():
+    demo16()
+
+#>> 17
+# 第 17 步：执行模型。一个查询拆成一串“算子”，每个算子都只会三件事：open、next、close。
+# 上面的算子要一行，就向下面的算子要一行（火山模型）；再试试一次要一批、以及把查询直接写成 Python 代码。
+NEXT = [0]          # 一共调了几次 next
+
+
+class Op:
+    kids = ()
+
+    def open(self):
+        for k in self.kids:
+            k.open()
+
+    def close(self):
+        for k in self.kids:
+            k.close()
+
+    def tree(self, d=0):
+        return '  ' * d + self.label + '\n' + ''.join(k.tree(d + 1) for k in self.kids)
+
+    def __iter__(self):
+        self.open()
+        while True:
+            r = self.next()
+            if r is None:
+                break
+            yield r
+        self.close()
+
+
+class Scan(Op):
+    def __init__(self, name, rows):
+        self.rows, self.label = rows, '扫描 ' + name
+
+    def open(self):
+        self.i = 0
+
+    def next(self):
+        NEXT[0] += 1
+        if self.i >= len(self.rows):
+            return None
+        self.i += 1
+        return self.rows[self.i - 1]
+
+
+class Filter(Op):
+    def __init__(self, child, pred, text):
+        self.kids, self.pred, self.label = (child,), pred, '筛选 ' + text
+
+    def next(self):
+        NEXT[0] += 1
+        while True:
+            r = self.kids[0].next()
+            if r is None or self.pred(r):
+                return r
+
+
+class Project(Op):
+    def __init__(self, child, fn, text):
+        self.kids, self.fn, self.label = (child,), fn, '投影 ' + text
+
+    def next(self):
+        NEXT[0] += 1
+        r = self.kids[0].next()
+        return None if r is None else self.fn(r)
+
+
+class HashJoin(Op):
+    """open 时把左边（建表的一边）全部读进一个散列表；next 时从右边一行一行来探"""
+    def __init__(self, build, probe, bk, pk, text):
+        self.kids, self.bk, self.pk, self.label = (build, probe), bk, pk, '散列连接 ' + text
+
+    def open(self):
+        Op.open(self)
+        self.table = {}
+        while True:
+            r = self.kids[0].next()
+            if r is None:
+                break
+            self.table.setdefault(self.bk(r), []).append(r)
+        self.pending = []
+
+    def next(self):
+        NEXT[0] += 1
+        while not self.pending:
+            s = self.kids[1].next()
+            if s is None:
+                return None
+            self.pending = [r + s for r in self.table.get(self.pk(s), ())]
+        return self.pending.pop(0)
+
+
+class Sort(Op):
+    """要排序就得先把下面的全部要来（物化），这里流水线断了"""
+    def __init__(self, child, key, text, desc=False):
+        self.kids, self.key, self.desc, self.label = (child,), key, desc, '排序 ' + text
+
+    def open(self):
+        Op.open(self)
+        rows = []
+        while True:
+            r = self.kids[0].next()
+            if r is None:
+                break
+            rows.append(r)
+        self.rows, self.i = sorted(rows, key=self.key, reverse=self.desc), 0
+
+    def next(self):
+        NEXT[0] += 1
+        if self.i >= len(self.rows):
+            return None
+        self.i += 1
+        return self.rows[self.i - 1]
+
+
+class HashAgg(Op):
+    """分组聚合：也要先全部要来。aggs = [('COUNT', None) 或 ('AVG', 取值函数) …]"""
+    def __init__(self, child, group, aggs, text):
+        self.kids, self.group, self.aggs, self.label = (child,), group, aggs, '分组 ' + text
+
+    def open(self):
+        Op.open(self)
+        g = {}
+        while True:
+            r = self.kids[0].next()
+            if r is None:
+                break
+            g.setdefault(self.group(r), []).append(r)
+        out = []
+        for k, rs in g.items():
+            vals = []
+            for f, fn in self.aggs:
+                xs = [fn(r) for r in rs] if fn else rs
+                vals.append(len(xs) if f == 'COUNT' else sum(xs) if f == 'SUM' else sum(xs) / len(xs))
+            out.append(k + tuple(vals))
+        self.rows, self.i = out, 0
+
+    def next(self):
+        NEXT[0] += 1
+        if self.i >= len(self.rows):
+            return None
+        self.i += 1
+        return self.rows[self.i - 1]
+
+
+class Limit(Op):
+    def __init__(self, child, n):
+        self.kids, self.n, self.label = (child,), n, '只要 %d 行' % n
+
+    def open(self):
+        Op.open(self)
+        self.k = 0
+
+    def next(self):
+        NEXT[0] += 1
+        if self.k >= self.n:
+            return None
+        self.k += 1
+        return self.kids[0].next()
+
+
+def run_ops(plan):
+    NEXT[0] = 0
+    return list(plan), NEXT[0]
+
+
+def vector_sum(rows, lo, hi, batch=1024):
+    """向量化：一次处理一批（这里一批 1024 行），每个算子一次干完一整批"""
+    total = 0
+    for i in range(0, len(rows), batch):
+        b = rows[i:i + batch]                              # 扫描：一批
+        b = [r for r in b if lo <= r[2] <= hi]             # 筛选：一整批一起筛
+        total += sum(r[3] for r in b)                      # 聚合：一整批一起加
+    return total
+
+
+def compile_sum(lo, hi):
+    """编译：把这个查询直接写成一段 Python 代码，再让 Python 把它变成可以运行的函数"""
+    src = ('def q(rows):\n'
+           '    total = 0\n'
+           '    for r in rows:\n'
+           '        if %d <= r[2] <= %d:\n'
+           '            total += r[3]\n'
+           '    return total\n') % (lo, hi)
+    env = {}
+    exec(src, env)
+    return env['q'], src
+
+
+def demo17():
+    games = more_games(3000)
+    plan = Sort(HashAgg(HashJoin(Scan('players', PLAYERS),
+                                 Filter(Scan('games', games), lambda g: 10 <= g[2] <= 30, 'day BETWEEN 10 AND 30'),
+                                 lambda p: p[0], lambda g: g[1], 'p.id = g.player'),
+                        lambda r: (r[1],), [('COUNT', None), ('AVG', lambda r: r[7])], 'p.name，COUNT(*)，AVG(g.score)'),
+                lambda r: r[0], 'p.name')
+    print('SELECT p.name, COUNT(*), AVG(g.score) FROM players p JOIN games g ON p.id = g.player')
+    print('  WHERE g.day BETWEEN 10 AND 30 GROUP BY p.name ORDER BY p.name\n')
+    print('执行计划（下面的先干活，每个算子只会 open、next、close）：')
+    print(plan.tree(1), end='')
+    rows, calls = run_ops(plan)
+    import sqlite3
+    con = sqlite3.connect(':memory:')
+    con.execute('CREATE TABLE p (id INT, name TEXT, hp INT, joined TEXT)')
+    con.execute('CREATE TABLE g (id INT, player INT, day INT, score INT, steps INT)')
+    con.executemany('INSERT INTO p VALUES (?,?,?,?)', PLAYERS)
+    con.executemany('INSERT INTO g VALUES (?,?,?,?,?)', games)
+    ref = con.execute('SELECT p.name, COUNT(*), AVG(g.score) FROM p JOIN g ON p.id = g.player '
+                      'WHERE g.day BETWEEN 10 AND 30 GROUP BY p.name ORDER BY p.name').fetchall()
+    for r in rows:
+        print('  %s  %d 局  平均 %.2f' % r)
+    print('一共调了 %d 次 next；和 SQLite 对答案：%s' % (calls, '一样' if [(a, b, round(c, 6)) for a, b, c in rows] ==
+                                                [(a, b, round(c, 6)) for a, b, c in ref] else '不一样'))
+    hi = Filter(Scan('games', games), lambda g: g[3] >= 95, 'score >= 95')
+    r1, c1 = run_ops(Limit(hi, 5))
+    r2, c2 = run_ops(Limit(Sort(Filter(Scan('games', games), lambda g: g[3] >= 95, 'score >= 95'), lambda g: -g[3], 'score DESC'), 5))
+    print('\nLIMIT 5，前面没有排序：调了 %d 次 next 就停了（找到 5 局就够，后面的根本没读）' % c1)
+    print('LIMIT 5，前面要按得分排序：调了 %d 次 next（排序得先把三千局全要来）' % c2)
+    big = more_games(300000)
+    lo, hi_ = 10, 30
+    t = time.perf_counter()
+    plan = HashAgg(Filter(Scan('games', big), lambda g: lo <= g[2] <= hi_, ''), lambda r: (), [('SUM', lambda r: r[3])], '')
+    v1 = list(plan)[0][0]
+    t1 = time.perf_counter() - t
+    t = time.perf_counter()
+    v2 = vector_sum(big, lo, hi_)
+    t2 = time.perf_counter() - t
+    q, src = compile_sum(lo, hi_)
+    t = time.perf_counter()
+    v3 = q(big)
+    t3 = time.perf_counter() - t
+    assert v1 == v2 == v3
+    print('\n三十万局算 SUM(score) WHERE day BETWEEN 10 AND 30 = %d，三种做法：' % v1)
+    print('  一次一行（火山）：%5.0f 毫秒' % (t1 * 1000))
+    print('  一次一批（向量化）：%5.0f 毫秒' % (t2 * 1000))
+    print('  编译成代码：%5.0f 毫秒（时间每次运行都会略有不同）' % (t3 * 1000))
+    print('编译出来的代码是：')
+    print(''.join('    ' + l + '\n' for l in src.strip().split('\n')), end='')
+
+
+def demo():
+    demo17()
+
+#>> 18
+# 第 18 步：等价变换。SQL 先翻译成一棵“老老实实”的关系代数树（先做积、再选择、最后投影），
+# 再按等价规则改写：拆开 AND、把选择往下推、把“积 + 选择”变成连接、把投影往下推。结果不变，中间表小得多。
+
+
+class Tb:
+    def __init__(self, cols, rows):
+        self.cols, self.rows = cols, rows
+
+
+def tables18():
+    return {'players': Tb(['id', 'name', 'hp', 'joined'], PLAYERS),
+            'games': Tb(['id', 'player', 'day', 'score', 'steps'], more_games(3000)),
+            'digs': Tb(['id', 'game', 'x', 'y', 'item'], more_digs()),
+            'items': Tb(['id', 'name', 'kind', 'stack'], ITEMS)}
+
+
+def conj(e):
+    """把 a AND b AND c 拆成 [a, b, c]"""
+    if e is None:
+        return []
+    if e[0] == 'bin' and e[1] == 'AND':
+        return conj(e[2]) + conj(e[3])
+    return [e]
+
+
+def cols_of(e):
+    if isinstance(e, tuple):
+        if e and e[0] == 'col':
+            return {e[1]}
+        return set().union(*[cols_of(x) for x in e]) if e else set()
+    if isinstance(e, list):
+        return set().union(*[cols_of(x) for x in e]) if e else set()
+    return set()
+
+
+def aliases(e):
+    return {c.split('.')[0] for c in cols_of(e)}
+
+
+def and_all(ps):
+    e = ps[0]
+    for p in ps[1:]:
+        e = ('bin', 'AND', e, p)
+    return e
+
+
+def naive_plan(q):
+    t = None
+    for _, name, a in q['from']:
+        leaf = ('scan', name, a)
+        t = leaf if t is None else ('x', t, leaf)
+    if q['where'] is not None:
+        t = ('σ', q['where'], t)
+    return ('π', [e for e, _ in q['cols']], t)
+
+
+def optimize(q, T):
+    """四条规则：(1) σ 的条件拆开；(2) 只用到一张表的条件推到那张表上；
+    (3) 积上面有“两边列相等”的条件，就换成连接；(4) 每张表只留上面用得到的列"""
+    preds = conj(q['where'])
+    order = [a for _, _, a in q['from']]
+    names = {a: n for _, n, a in q['from']}
+    leaf = {a: ('scan', names[a], a) for a in order}
+    for p in [p for p in preds if len(aliases(p)) == 1]:
+        a = aliases(p).pop()
+        leaf[a] = ('σ', p, leaf[a])
+    rest = [p for p in preds if len(aliases(p)) != 1]
+    need = cols_of([e for e, _ in q['cols']]) | cols_of(rest)
+    for a in order:                                   # 规则 (4)：投影下推
+        keep = [c for c in T[names[a]].cols if a + '.' + c in need]
+        leaf[a] = ('π', [('col', a + '.' + c) for c in keep], leaf[a])
+    t, have = leaf[order[0]], {order[0]}
+    for a in order[1:]:
+        have.add(a)
+        on = [p for p in rest if aliases(p) <= have]
+        rest = [p for p in rest if p not in on]
+        t = ('⋈', on, t, leaf[a]) if on else ('x', t, leaf[a])
+    if rest:
+        t = ('σ', and_all(rest), t)
+    return ('π', [e for e, _ in q['cols']], t)
+
+
+def plan_text(t, d=0):
+    pad = '  ' * d
+    k = t[0]
+    if k == 'scan':
+        return pad + '%s %s\n' % (t[1], t[2])
+    if k == 'σ':
+        return pad + 'σ ' + etext(t[1]) + '\n' + plan_text(t[2], d + 1)
+    if k == 'π':
+        return pad + 'π ' + ', '.join(etext(e) for e in t[1]) + '\n' + plan_text(t[2], d + 1)
+    if k == 'x':
+        return pad + '×\n' + plan_text(t[1], d + 1) + plan_text(t[2], d + 1)
+    return pad + '⋈ ' + ' AND '.join(etext(p) for p in t[1]) + '\n' + plan_text(t[2], d + 1) + plan_text(t[3], d + 1)
+
+
+def size_naive(t, T):
+    """不真算，只数行数：积的行数是两边相乘"""
+    k = t[0]
+    if k == 'scan':
+        return len(T[t[1]].rows)
+    if k == 'x':
+        return size_naive(t[1], T) * size_naive(t[2], T)
+    return size_naive(t[-1], T)
+
+
+def run_plan(t, T, log):
+    """真的算一遍，log 里记下每个结点出来几行"""
+    k = t[0]
+    if k == 'scan':
+        cols, rows = [t[2] + '.' + c for c in T[t[1]].cols], list(T[t[1]].rows)
+    elif k == 'σ':
+        cols, rows = run_plan(t[2], T, log)
+        rows = [r for r in rows if ev(t[1], Env(cols, r)) is True]
+    elif k == 'π':
+        c0, r0 = run_plan(t[2], T, log)
+        cols = [etext(e) for e in t[1]]
+        rows = [tuple(ev(e, Env(c0, r)) for e in t[1]) for r in r0]
+    elif k == 'x':
+        lc, lr = run_plan(t[1], T, log)
+        rc, rr = run_plan(t[2], T, log)
+        cols, rows = lc + rc, [a + b for a in lr for b in rr]
+    else:
+        lc, lr = run_plan(t[2], T, log)
+        rc, rr = run_plan(t[3], T, log)
+        cols = lc + rc
+        eq = [(p[2][1], p[3][1]) for p in t[1] if p[0] == 'bin' and p[1] == '=' and p[2][0] == 'col' and p[3][0] == 'col']
+        lk = [(a if a in lc else b) for a, b in eq]
+        rk = [(b if a in lc else a) for a, b in eq]
+        table = {}
+        for b in rr:                                   # 用散列连接，右边建表
+            table.setdefault(tuple(b[rc.index(c)] for c in rk), []).append(b)
+        rows = [a + b for a in lr for b in table.get(tuple(a[lc.index(c)] for c in lk), ())]
+        rows = [r for r in rows if all(ev(p, Env(cols, r)) is True for p in t[1])]
+    log.append((k, len(rows)))
+    return cols, rows
+
+
+SQL18 = ("SELECT p.name, g.day, d.x, d.y FROM players p, games g, digs d "
+         "WHERE p.id = g.player AND g.id = d.game AND d.item = 3 AND p.name = '豆子' AND g.day <= 5")
+
+
+def demo18():
+    T = tables18()
+    q = Parser(SQL18).select()
+    print(SQL18, '\n')
+    t0 = naive_plan(q)
+    print('照着定义翻译的树：')
+    print(plan_text(t0, 1), end='')
+    print('  ← 最下面的积有 %s 行，要先造出来再筛\n' % format(size_naive(t0, T), ','))
+    t1 = optimize(q, T)
+    print('改写以后：')
+    print(plan_text(t1, 1), end='')
+    log = []
+    cols, rows = run_plan(t1, T, log)
+    print('  各个结点出来的行数（从下往上）：', ' '.join('%s%d' % (k, n) for k, n in log))
+    print('  中间一共只产生了 %s 行；结果 %d 行' % (format(sum(n for k, n in log), ','), len(rows)))
+    import sqlite3
+    con = sqlite3.connect(':memory:')
+    for name, tb in T.items():
+        con.execute('CREATE TABLE %s (%s)' % (name, ', '.join(tb.cols)))
+        con.executemany('INSERT INTO %s VALUES (%s)' % (name, ','.join('?' * len(tb.cols))), tb.rows)
+    ref = con.execute(SQL18).fetchall()
+    print('  和 SQLite 对答案：%s' % ('一样' if sorted(ref) == sorted(rows) else '不一样'))
+    small = "SELECT p.name, g.score FROM players p, games g WHERE p.id = g.player AND g.score >= 99"
+    q2 = Parser(small).select()
+    for name, t in [('老老实实', naive_plan(q2)), ('改写以后', optimize(q2, T))]:
+        log = []
+        _, r = run_plan(t, T, log)
+        print('%s：%s → 中间一共 %s 行，结果 %d 行' % (name, small if name == '老老实实' else '同一句', format(sum(n for k, n in log), ','), len(r)))
+
+
+def demo():
+    demo18()
+
+#>> 19
+# 第 19 步：代价估计和连接顺序。优化器不能先把每种做法都跑一遍，只能“猜”每一步出来几行：
+# 靠统计信息（行数、不同值个数、最小最大值、直方图）。再用动态规划挑一个连接顺序。
+
+
+class Stats:
+    def __init__(self, cols, rows, buckets=10):
+        self.n, self.cols, self.col = len(rows), cols, {}
+        for i, c in enumerate(cols):
+            v = sorted(r[i] for r in rows if r[i] is not None)
+            if not v or not isinstance(v[0], (int, float)):
+                self.col[c] = {'V': len(set(v)), 'lo': None, 'hi': None}
+                continue
+            lo, hi = v[0], v[-1]
+            w = (hi - lo + 1) / buckets
+            width = [0] * buckets                      # 等宽直方图：每个桶的范围一样宽，数一数有几个
+            for x in v:
+                width[min(buckets - 1, int((x - lo) / w))] += 1
+            depth = [v[min(len(v) - 1, (len(v) * j) // buckets)] for j in range(buckets)] + [hi]   # 等深：每个桶一样多行，记分界
+            self.col[c] = {'V': len(set(v)), 'lo': lo, 'hi': hi, 'w': w, 'width': width, 'depth': depth}
+
+    def eq(self, c):
+        return 1 / self.col[c]['V']
+
+    def rng(self, c, a, b, how='uniform'):
+        """估计 a ≤ c ≤ b 的比例。uniform：只看最小最大值；width：用等宽直方图；depth：用等深直方图"""
+        s = self.col[c]
+        a, b = max(a, s['lo']), min(b, s['hi'])
+        if a > b:
+            return 0.0
+        if how == 'uniform':
+            return (b - a + 1) / (s['hi'] - s['lo'] + 1)
+        if how == 'width':
+            tot = 0
+            for j, cnt in enumerate(s['width']):
+                x0, x1 = s['lo'] + j * s['w'], s['lo'] + (j + 1) * s['w']
+                ov = max(0, min(b + 1, x1) - max(a, x0))
+                tot += cnt * ov / s['w']
+            return tot / self.n
+        d = s['depth']
+        tot = 0
+        for j in range(len(d) - 1):
+            x0, x1 = d[j], d[j + 1] + (1 if j == len(d) - 2 else 0)
+            if x1 <= x0:
+                x1 = x0 + 1
+            ov = max(0, min(b + 1, x1) - max(a, x0))
+            tot += ov / (x1 - x0) / (len(d) - 1)
+        return tot
+
+
+def join_size(nr, ns, vr, vs):
+    """连接 R.a = S.b 的估计：|R| × |S| / max(V(R,a), V(S,b))"""
+    return nr * ns / max(vr, vs)
+
+
+def demo19_stats(games):
+    st = Stats(['id', 'player', 'day', 'score', 'steps'], games)
+    print('games 的统计信息：%d 行；不同值个数' % st.n, ' '.join('%s %d' % (c, st.col[c]['V']) for c in st.cols))
+    print('  得分的等宽直方图（0—100 分成 10 段，每段几局）：', st.col['score']['width'])
+    print('  得分的等深直方图（每段 300 局，分界是）：', st.col['score']['depth'])
+    cases = [('day BETWEEN 20 AND 22', lambda g: 20 <= g[2] <= 22, lambda h: st.rng('day', 20, 22, h)),
+             ('score >= 95', lambda g: g[3] >= 95, lambda h: st.rng('score', 95, 100, h)),
+             ('steps BETWEEN 20 AND 40', lambda g: 20 <= g[4] <= 40, lambda h: st.rng('steps', 20, 40, h)),
+             ('player = 1', lambda g: g[1] == 1, lambda h: st.eq('player') if h == 'uniform' else st.rng('player', 1, 1, h)),
+             ('day <= 10 AND id <= 500', lambda g: g[2] <= 10 and g[0] <= 500,
+              lambda h: st.rng('day', 1, 10, h) * st.rng('id', 1, 500, h))]
+    print('\n  %-26s %6s %8s %8s %8s' % ('条件', '实际', '只看最值', '等宽', '等深'))
+    for text, f, est in cases:
+        real = sum(1 for g in games if f(g))
+        print('  %-26s %6d %8.0f %8.0f %8.0f' % (text, real, est('uniform') * st.n, est('width') * st.n, est('depth') * st.n))
+    print('  ← player 不均匀（1、2、3 号各占四分之一），1/V 估成五分之一；最后一行 day 和 id 是一起变大的，')
+    print('     把两个比例直接相乘（假设互不相干）估成 83，实际 500。等深直方图碰上只有五种值的列也会估偏')
+    return st
+
+
+def demo19_order(T):
+    """四张表的连接顺序：只考虑左深树、不做积。代价 = 所有中间结果的行数加起来"""
+    p = [r for r in T['players'].rows if r[1] == '小格']
+    i = [r for r in T['items'].rows if r[1] == '煤']
+    g, d = T['games'].rows, T['digs'].rows
+    rel = {'p': p, 'g': g, 'd': d, 'i': i}
+    stats = {a: Stats(T[n].cols, T[n].rows) for a, n in [('p', 'players'), ('g', 'games'), ('d', 'digs'), ('i', 'items')]}
+    est_n = {'p': len(T['players'].rows) * stats['p'].eq('name'), 'i': len(T['items'].rows) * stats['i'].eq('name'),
+             'g': len(g), 'd': len(d)}
+    edges = {frozenset('pg'): ('p', 0, 'g', 1), frozenset('gd'): ('g', 0, 'd', 1), frozenset('di'): ('d', 4, 'i', 0)}
+    V = {('p', 0): stats['p'].col['id']['V'], ('g', 1): stats['g'].col['player']['V'], ('g', 0): stats['g'].col['id']['V'],
+         ('d', 1): stats['d'].col['game']['V'], ('d', 4): stats['d'].col['item']['V'], ('i', 0): stats['i'].col['id']['V']}
+
+    def est(S):           # 一个集合连起来估计几行：基表行数相乘，每条连接边除以 max(V, V)
+        n = 1.0
+        for a in S:
+            n *= est_n[a]
+        for e, (a, ca, b, cb) in edges.items():
+            if e <= S:
+                n /= max(V[(a, ca)], V[(b, cb)])
+        return n
+
+    def connected(S, x):
+        return any(frozenset((a, x)) in edges for a in S)
+
+    best = {frozenset(a): (0.0, a) for a in rel}         # 动态规划：每个子集最便宜的左深顺序
+    for size in range(2, 5):
+        for S in itertools.combinations('pgdi', size):
+            S = frozenset(S)
+            for x in S:
+                L = S - {x}
+                if L in best and connected(L, x):
+                    c = best[L][0] + est(S)
+                    if S not in best or c < best[S][0]:
+                        best[S] = (c, best[L][1] + x)
+
+    def actual(order):     # 真的按这个顺序做散列连接，数中间结果
+        cur, have, tot, sizes = [dict(zip(['%s%d' % (order[0], k) for k in range(len(rel[order[0]][0]))], r)) for r in rel[order[0]]], {order[0]}, 0, []
+        for x in order[1:]:
+            e = next(edges[frozenset((a, x))] for a in have if frozenset((a, x)) in edges)
+            a, ca, b, cb = e
+            mine, other = (cb, (a, ca)) if b == x else (ca, (b, cb))
+            idx = {}
+            for r in rel[x]:
+                idx.setdefault(r[mine], []).append(r)
+            cur = [dict(c, **{'%s%d' % (x, k): v for k, v in enumerate(r)}) for c in cur for r in idx.get(c['%s%d' % other], ())]
+            have.add(x)
+            tot += len(cur)
+            sizes.append(len(cur))
+        return tot, sizes
+
+    orders = [o for o in itertools.permutations('pgdi') if all(connected(set(o[:k]), o[k]) for k in range(1, 4))]
+    rows = []
+    for o in orders:
+        c = sum(est(frozenset(o[:k])) for k in range(2, 5))
+        a, sizes = actual(o)
+        rows.append((c, ''.join(o), a, sizes))
+    rows.sort()
+    names = {'p': 'players(小格)', 'g': 'games', 'd': 'digs', 'i': 'items(煤)'}
+    print('\n四张表：players 只要小格（估 %.0f 行），items 只要煤（估 %.0f 行），games %d 行，digs %d 行' %
+          (est_n['p'], est_n['i'], len(g), len(d)))
+    print('不做积的左深顺序一共 %d 种（4! = 24 种里排掉了中途要做积的）：' % len(orders))
+    print('  %-34s %10s %10s   各步实际行数' % ('顺序', '估的代价', '实际代价'))
+    for c, o, a, sizes in rows:
+        print('  %-34s %10.0f %10d   %s' % (' ⋈ '.join(names[x] for x in o), c, a, sizes))
+    print('动态规划挑出来的：%s（估的代价 %.0f）' % (' ⋈ '.join(names[x] for x in best[frozenset('pgdi')][1]), best[frozenset('pgdi')][0]))
+
+
+def demo19():
+    T = tables18()
+    demo19_stats(T['games'].rows)
+    demo19_order(T)
+
+
+def demo():
+    demo19()
+
+#>> 20
+# 第 20 步：执行计划。把前面的零件装起来：表放在磁盘上的堆文件里，得分上有一个 B+ 树索引，
+# 每条查询先估一估“扫全表”和“走索引”各要读几页，挑便宜的，用 EXPLAIN 说出来，再真的去读页。
+
+
+class Param:
+    def __init__(self, i):
+        self.i = i
+
+
+def bind(e, args):
+    if isinstance(e, tuple):
+        if len(e) == 2 and e[0] == 'val' and isinstance(e[1], Param):
+            return ('val', args[e[1].i])
+        return tuple(bind(x, args) for x in e)
+    if isinstance(e, list):
+        return [bind(x, args) for x in e]
+    if isinstance(e, dict):
+        return {k: bind(v, args) for k, v in e.items()}
+    return e
+
+
+class Engine:
+    COLS = ['id', 'player', 'day', 'score', 'steps']
+
+    def __init__(self, rows, frames=4):
+        self.heap = HeapFile(os.path.join(DATA, 'games20.tbl'), frames=frames, fresh=True)
+        rids = [self.heap.insert(r) for r in rows]
+        self.heap.bp.flush_all()
+        self.npages = self.heap.pager.npages()
+        self.idx = {'id': bulk_load(sorted((r[0], rid) for r, rid in zip(rows, rids))),
+                    'score': bulk_load(sorted(((r[3], r[0]), rid) for r, rid in zip(rows, rids)))}
+        self.stats = Stats(self.COLS, rows)
+        self.cache = {}
+
+    def ranges(self, preds):
+        """从 WHERE 的条件里找出“列 比较 常数”，变成每一列的 [下界, 上界]"""
+        out = {}
+        for p in preds:
+            if p[0] == 'bin' and p[2][0] == 'col' and p[3][0] == 'val':
+                c, op, v = p[2][1].split('.')[-1], p[1], p[3][1]
+                lo, hi = out.get(c, (-10 ** 9, 10 ** 9))
+                if op == '=':
+                    lo, hi = max(lo, v), min(hi, v)
+                elif op in ('>=', '>'):
+                    lo = max(lo, v + (op == '>'))
+                elif op in ('<=', '<'):
+                    hi = min(hi, v - (op == '<'))
+                out[c] = (lo, hi)
+        return out
+
+    def plan(self, q):
+        preds = conj(q['where'])
+        rg = self.ranges(preds)
+        best = ('SCAN games', self.npages, None)
+        for c, (lo, hi) in rg.items():
+            if c not in self.idx:
+                continue
+            t = self.idx[c]
+            est = self.stats.n * (self.stats.eq(c) if lo == hi else self.stats.rng(c, lo, hi))
+            if c == 'id':        # 堆文件是按局号顺序放的：局号挨着的行在同一页（聚簇）
+                cost = t.height() + math.ceil(est / (self.stats.n / self.npages))
+                txt = 'SEARCH games USING INTEGER PRIMARY KEY (%s)' % ('id=?' if lo == hi else 'id>? AND id<?')
+            else:                # 得分挨着的行散在各页：最坏每找到一行读一页
+                cost = t.height() + est
+                txt = 'SEARCH games USING INDEX idx_score (%s)' % ('score=?' if lo == hi else 'score>? AND score<?')
+            if cost < best[1]:
+                best = (txt, cost, (c, lo, hi))
+        return {'q': q, 'preds': preds, 'how': best}
+
+    def execute(self, pl, force=None):
+        how = force if force is not None else pl['how']
+        self.heap.bp = BufferPool(self.heap.pager, self.heap.bp.cap)     # 每条查询都从冷的缓冲池开始
+        self.heap.pager.reads = 0
+        visits0 = 0
+        if how[2] is None:
+            rows = [r for rid, r in self.heap.scan()]
+        else:
+            c, lo, hi = how[2]
+            t = self.idx[c]
+            t.visits = 0
+            hits = t.range(lo, hi) if c == 'id' else t.range((lo, -1), (hi, 10 ** 9))
+            visits0 = t.visits
+            rows = [self.heap.get(rid) for k, rid in hits]
+        out = [r for r in rows if all(ev(p, Env(['games.' + c for c in self.COLS], r)) is True for p in pl['preds'])]
+        return out, self.heap.pager.reads + visits0
+
+    def run(self, sql, args=()):
+        """预编译：同一句 SQL（用 ? 占位）只分析、只做计划一次，以后直接换上参数"""
+        if sql not in self.cache:
+            p = Parser(sql)
+            p.params, p.np = [Param(i) for i in range(sql.count('?'))], 0
+            self.cache[sql] = p.select()
+        q = bind(self.cache[sql], list(args))
+        return self.execute(self.plan(q))[0]
+
+
+def demo20():
+    games = more_games(3000)
+    eng = Engine(games)
+    print('games 放在磁盘上：%d 页；B+ 树索引：id（高 %d）、score（高 %d）；缓冲池 4 页，每条查询从空的开始' %
+          (eng.npages, eng.idx['id'].height(), eng.idx['score'].height()))
+    import sqlite3
+    con = sqlite3.connect(':memory:')
+    con.execute('CREATE TABLE games (id INTEGER PRIMARY KEY, player INT, day INT, score INT, steps INT)')
+    con.executemany('INSERT INTO games VALUES (?,?,?,?,?)', games)
+    con.execute('CREATE INDEX idx_score ON games(score)')
+    con.execute('ANALYZE')
+    sqls = ['SELECT * FROM games WHERE id = 1234',
+            'SELECT * FROM games WHERE id BETWEEN 100 AND 400',
+            'SELECT * FROM games WHERE score >= 99',
+            'SELECT * FROM games WHERE score >= 80',
+            'SELECT * FROM games WHERE day = 7 AND score = 100',
+            'SELECT * FROM games WHERE steps < 25']
+    for sql in sqls:
+        pl = eng.plan(Parser(sql).select())
+        out, reads = eng.execute(pl)
+        _, scan_reads = eng.execute(pl, force=('SCAN games', 0, None))
+        ref = con.execute(sql).fetchall()
+        sq = ' / '.join(r[-1] for r in con.execute('EXPLAIN QUERY PLAN ' + sql).fetchall())
+        print('\n' + sql)
+        print('  岛库的计划：%s（估 %.0f 页）→ 实际读 %d 页；%d 行，和 SQLite %s' %
+              (pl['how'][0], pl['how'][1], reads, len(out), '一样' if sorted(out) == sorted(ref) else '不一样'))
+        if pl['how'][2] is not None:
+            print('  要是硬扫全表：读 %d 页' % scan_reads)
+        print('  SQLite 的计划：%s' % sq)
+    print('\n得分下限越来越低，走索引什么时候不划算了？（每找到一行最坏读一页）')
+    print('  %-14s %6s %10s %10s   %s' % ('条件', '行数', '走索引', '扫全表', '岛库挑'))
+    for lo in (100, 98, 96, 94, 92, 90, 88, 85):
+        pl = eng.plan(Parser('SELECT * FROM games WHERE score >= %d' % lo).select())
+        idx_how = ('', 0, ('score', lo, 10 ** 9))
+        out, r_idx = eng.execute(pl, force=idx_how)
+        _, r_scan = eng.execute(pl, force=('SCAN games', 0, None))
+        print('  score >= %-5d %6d %10d %10d   %s' % (lo, len(out), r_idx, r_scan, '索引' if pl['how'][2] else '全表'))
+    t = time.perf_counter()
+    for k in range(1, 2001):
+        eng.cache.clear()
+        eng.run('SELECT * FROM games WHERE id = ?', (k,))
+    t1 = time.perf_counter() - t
+    t = time.perf_counter()
+    for k in range(1, 2001):
+        eng.run('SELECT * FROM games WHERE id = ?', (k,))
+    t2 = time.perf_counter() - t
+    print('\n按局号查两千次：每次重新分析 SQL %.0f 毫秒；预编译（分析一次，以后只换参数）%.0f 毫秒' % (t1 * 1000, t2 * 1000))
+    eng.heap.close()
+
+
+def demo():
+    demo20()
+
 #>> 0
 if __name__ == '__main__':
     demo()

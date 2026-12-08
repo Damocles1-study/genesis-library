@@ -1,0 +1,31 @@
+SELECT p.name, COUNT(*), AVG(g.score) FROM players p JOIN games g ON p.id = g.player
+  WHERE g.day BETWEEN 10 AND 30 GROUP BY p.name ORDER BY p.name
+
+执行计划（下面的先干活，每个算子只会 open、next、close）：
+  排序 p.name
+    分组 p.name，COUNT(*)，AVG(g.score)
+      散列连接 p.id = g.player
+        扫描 players
+        筛选 day BETWEEN 10 AND 30
+          扫描 games
+  小格  260 局  平均 52.73
+  米粒  126 局  平均 50.80
+  舅舅  244 局  平均 49.27
+  豆子  271 局  平均 49.07
+  阿木  149 局  平均 48.64
+一共调了 5121 次 next；和 SQLite 对答案：一样
+
+LIMIT 5，前面没有排序：调了 86 次 next 就停了（找到 5 局就够，后面的根本没读）
+LIMIT 5，前面要按得分排序：调了 3207 次 next（排序得先把三千局全要来）
+
+三十万局算 SUM(score) WHERE day BETWEEN 10 AND 30 = 5244725，三种做法：
+  一次一行（火山）：   92 毫秒
+  一次一批（向量化）：   10 毫秒
+  编译成代码：    8 毫秒（时间每次运行都会略有不同）
+编译出来的代码是：
+    def q(rows):
+        total = 0
+        for r in rows:
+            if 10 <= r[2] <= 30:
+                total += r[3]
+        return total

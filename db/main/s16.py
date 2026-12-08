@@ -1,0 +1,3332 @@
+# 第 16 步（共 20 步）的完整代码：包含第 0—16 步
+# 岛库：给方格岛造一个数据库。一章一步，只用 Python 自带的东西（3.9 起都能跑）。
+# 第 0 步：先用最笨的办法存档——一个文本文件，一行一条——看看会出什么事。
+import os, sys, re, random, itertools, functools, math, time
+import unicodedata
+
+random.seed(2026)
+DATA = 'ku_data'                       # 运行时生成的文件都放在这个文件夹里
+os.makedirs(DATA, exist_ok=True)
+
+# 方格岛的地图（和《链与树》《翻译》是同一张）
+ISLAND = [
+    '~~~~~~~~~~~~~~~~',
+    '~~....TT..::~~~~',
+    '~...T.....:::~~~',
+    '~..##..@...::~~~',
+    '~..###......~~~~',
+    '~~..~~~.....T.~~',
+    '~~..~~~..T....~~',
+    '~~~.......##..~~',
+    '~~~~~::....~~~~~',
+    '~~~~~~~~~~~~~~~~',
+]
+
+# 岛上的人和东西（全是虚构的）
+PLAYERS = [  # 编号, 名字, 血量, 来岛上的日子
+    (1, '小格', 20, '2026-01-03'),
+    (2, '豆子', 18, '2026-01-05'),
+    (3, '舅舅', 20, '2026-01-03'),
+    (4, '阿木', 16, '2026-02-11'),
+    (5, '米粒', 20, '2026-02-14'),
+]
+ITEMS = [    # 编号, 名字, 种类, 一组几个
+    (1, '木头', '材料', 64), (2, '石头', '材料', 64), (3, '煤', '材料', 64),
+    (4, '木棍', '材料', 64), (5, '火把', '方块', 64), (6, '木镐', '工具', 1),
+    (7, '石镐', '工具', 1), (8, '苹果', '食物', 64), (9, '面包', '食物', 64),
+    (10, '沙子', '材料', 64),
+]
+INV = [      # 谁, 什么, 几个
+    (1, 1, 12), (1, 4, 6), (1, 6, 1), (1, 8, 3),
+    (2, 1, 30), (2, 2, 9), (2, 3, 4),
+    (3, 2, 40), (3, 3, 16), (3, 5, 8), (3, 7, 1),
+    (4, 8, 5), (4, 10, 20),
+    (5, 1, 2), (5, 9, 2),
+]
+RECIPES = [  # 做出什么, 要什么, 几个
+    (4, 1, 1), (5, 4, 1), (5, 3, 1),
+    (6, 1, 3), (6, 4, 2), (7, 2, 3), (7, 4, 2),
+]
+GAMES = [    # 编号, 谁, 第几天, 得分, 走了几步
+    (1, 1, 1, 12, 40), (2, 2, 1, 7, 55), (3, 1, 2, 15, 38), (4, 3, 2, 21, 30),
+    (5, 2, 3, 9, 61), (6, 4, 3, 5, 70), (7, 1, 4, 18, 35), (8, 3, 4, 19, 33),
+    (9, 5, 5, 11, 44), (10, 2, 5, 14, 50), (11, 1, 6, 22, 31), (12, 4, 6, 8, 66),
+]
+
+
+def name_of(rows, k):
+    return next(r[1] for r in rows if r[0] == k)
+
+
+def flat_rows():
+    """把“谁有什么”摊平成一行一条：名字、血量、物品、种类、数量（这就是文本存档的样子）"""
+    out = []
+    for p, i, q in INV:
+        pl = next(r for r in PLAYERS if r[0] == p)
+        it = next(r for r in ITEMS if r[0] == i)
+        out.append([pl[1], str(pl[2]), it[1], it[2], str(q)])
+    return out
+
+
+def write_lines(path, rows):
+    with open(path, 'w', encoding='utf-8') as f:
+        for r in rows:
+            f.write(','.join(r) + '\n')
+
+
+def read_lines(path):
+    with open(path, encoding='utf-8') as f:
+        return [line.rstrip('\n').split(',') for line in f if line.strip()]
+
+
+def demo0():
+    path = os.path.join(DATA, 'save.txt')
+    write_lines(path, flat_rows())
+    rows = read_lines(path)
+    print('存档 save.txt 一共', len(rows), '行，前四行：')
+    for r in rows[:4]:
+        print('   ', ','.join(r))
+
+    print('\n麻烦一：同一件事记了好几遍')
+    n = sum(1 for r in rows if r[0] == '豆子')
+    print('    “豆子”这个名字写了', n, '遍；他改名叫“小豆”，粗心的程序只改了前两行：')
+    k = 0
+    for r in rows:
+        if r[0] == '豆子' and k < 2:
+            r[0] = '小豆'; k += 1
+    write_lines(path, rows)
+    names = sorted({r[0] for r in read_lines(path)})
+    print('    现在存档里的名字：', ' '.join(names), '←“豆子”和“小豆”到底是不是一个人？')
+
+    print('\n麻烦二：找一样东西，要从头读到尾')
+    seen = 0
+    for r in read_lines(path):
+        seen += 1
+        if r[2] == '石镐':
+            break
+    print('    找“谁有石镐”，读了', seen, '行（东西越多读得越多：一万行就可能读一万行）')
+
+    print('\n麻烦三：两个程序同时改，有一个白改了')
+    a = read_lines(path)                 # 程序甲读进来
+    b = read_lines(path)                 # 程序乙也读进来
+    a.append(['小格', '20', '火把', '方块', '4'])      # 甲：小格做了 4 个火把
+    b.append(['阿木', '16', '面包', '食物', '1'])      # 乙：阿木烤了 1 个面包
+    write_lines(path, a)                 # 甲先写回去
+    write_lines(path, b)                 # 乙后写回去，把甲的覆盖了
+    final = read_lines(path)
+    print('    甲加的火把还在吗？', any(r[2] == '火把' and r[0] == '小格' for r in final),
+          '   乙加的面包还在吗？', any(r[2] == '面包' and r[0] == '阿木' for r in final))
+
+    print('\n麻烦四：写到一半断电')
+    text = ''.join(','.join(r) + '\n' for r in final)
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(text[:len(text) * 2 // 3])   # 只写进去三分之二，然后“断电”
+    tail = open(path, encoding='utf-8').read().split('\n')
+    print('    存档只剩', len([t for t in tail if t]), '行，最后一行是：“' + [t for t in tail if t][-1] + '”')
+
+    print('\n数据库要做到的四件事：一件事只记一次；找东西不用从头读；一起改不打架；断电也不坏。')
+
+
+def demo():
+    demo0()
+
+# 第 1 步：关系模型。一张表 = 名字 + 几列（每列有类型）+ 一堆行；用“键”认出每一行。
+NULL = None
+
+
+def cwidth(s):
+    """一个字符串在等宽字体里占几格：汉字占两格"""
+    return sum(2 if unicodedata.east_asian_width(c) in 'WF' else 1 for c in str(s))
+
+
+def cpad(s, w, right=False):
+    s = str(s)
+    gap = ' ' * max(0, w - cwidth(s))
+    return gap + s if right else s + gap
+
+
+def fmt(v):
+    if v is None:
+        return 'NULL'
+    if isinstance(v, float):
+        return ('%.2f' % v).rstrip('0').rstrip('.')
+    return str(v)
+
+
+def show(cols, rows, title=None, limit=12):
+    """把一张表画出来"""
+    rows = list(rows)
+    cells = [[fmt(v) for v in r] for r in rows[:limit]]
+    w = [max([cwidth(c)] + [cwidth(r[i]) for r in cells]) for i, c in enumerate(cols)]
+    num = [all(isinstance(r[i], (int, float)) or r[i] is None for r in rows[:limit]) and rows for i in range(len(cols))]
+    if title:
+        print(title)
+    print('  ' + ' │ '.join(cpad(c, w[i]) for i, c in enumerate(cols)))
+    print('  ' + '─┼─'.join('─' * x for x in w))
+    for r in cells:
+        print('  ' + ' │ '.join(cpad(v, w[i], right=bool(num[i])) for i, v in enumerate(r)))
+    more = len(rows) - limit
+    print('  （' + str(len(rows)) + ' 行' + ('，只画了前 %d 行' % limit if more > 0 else '') + '）')
+
+
+TYPES = {'INT': int, 'TEXT': str, 'REAL': float}
+
+
+class Table:
+    """一张表：cols 是 [(列名, 类型)]，key 是主键的列名（可以几列）"""
+
+    def __init__(self, name, cols, key):
+        self.name = name
+        self.cols = [c for c, t in cols]
+        self.types = [t for c, t in cols]
+        self.key = list(key)
+        self.ki = [self.cols.index(k) for k in self.key]
+        self.rows = []
+        self.keys = set()
+
+    def check(self, row):
+        if len(row) != len(self.cols):
+            raise ValueError('%s 有 %d 列，这一行给了 %d 个值' % (self.name, len(self.cols), len(row)))
+        for v, c, t in zip(row, self.cols, self.types):
+            if v is not None and not isinstance(v, TYPES[t]) and not (t == 'REAL' and isinstance(v, int)):
+                raise ValueError('%s.%s 要 %s，给的是 %r' % (self.name, c, t, v))
+        k = tuple(row[i] for i in self.ki)
+        if any(x is None for x in k):
+            raise ValueError('主键 %s 不能是 NULL' % '、'.join(self.key))
+        return k
+
+    def insert(self, row):
+        row = tuple(row)
+        k = self.check(row)
+        if k in self.keys:
+            raise ValueError('主键重复：%s 里已经有 %s = %s' % (self.name, '、'.join(self.key), k if len(k) > 1 else k[0]))
+        self.rows.append(row)
+        self.keys.add(k)
+
+    def show(self, limit=12):
+        show(self.cols, self.rows, '表 %s（主键：%s）' % (self.name, '、'.join(self.key)), limit)
+
+
+def tiles_rows():
+    kind = {'~': '水', '.': '草', '#': '石', 'T': '树', ':': '沙', '@': '草'}
+    return [(x, y, kind[ch]) for y, line in enumerate(ISLAND) for x, ch in enumerate(line)]
+
+
+def island_tables():
+    T = {}
+    T['players'] = Table('players', [('id', 'INT'), ('name', 'TEXT'), ('hp', 'INT'), ('joined', 'TEXT')], ['id'])
+    T['items'] = Table('items', [('id', 'INT'), ('name', 'TEXT'), ('kind', 'TEXT'), ('stack', 'INT')], ['id'])
+    T['inv'] = Table('inv', [('player', 'INT'), ('item', 'INT'), ('qty', 'INT')], ['player', 'item'])
+    T['recipes'] = Table('recipes', [('product', 'INT'), ('part', 'INT'), ('qty', 'INT')], ['product', 'part'])
+    T['games'] = Table('games', [('id', 'INT'), ('player', 'INT'), ('day', 'INT'), ('score', 'INT'), ('steps', 'INT')], ['id'])
+    T['tiles'] = Table('tiles', [('x', 'INT'), ('y', 'INT'), ('kind', 'TEXT')], ['x', 'y'])
+    for t, data in [('players', PLAYERS), ('items', ITEMS), ('inv', INV), ('recipes', RECIPES), ('games', GAMES), ('tiles', tiles_rows())]:
+        for r in data:
+            T[t].insert(r)
+    return T
+
+
+def is_superkey(rows, cols, attrs):
+    """这几列的值能不能认出每一行（在这批数据里没有两行一样）"""
+    idx = [cols.index(a) for a in attrs]
+    seen = set()
+    for r in rows:
+        k = tuple(r[i] for i in idx)
+        if k in seen:
+            return False
+        seen.add(k)
+    return True
+
+
+def candidate_keys(rows, cols):
+    """在这批数据里找“最小的超键”：去掉任何一列就认不出来了"""
+    found = []
+    for n in range(1, len(cols) + 1):
+        for attrs in itertools.combinations(cols, n):
+            if any(set(k) <= set(attrs) for k in found):
+                continue
+            if is_superkey(rows, cols, attrs):
+                found.append(attrs)
+    return found
+
+
+def demo1():
+    T = island_tables()
+    T['players'].show()
+    T['items'].show(5)
+    T['inv'].show(6)
+    print('tiles 表一格一行：', len(T['tiles'].rows), '行 = 16 列 × 10 行地图')
+    print('\n试着放进几行坏数据：')
+    for t, row in [('players', (2, '团团', 30, '2026-03-01')), ('players', (6, '团团', '很多', '2026-03-01')),
+                   ('inv', (None, 3, 1)), ('items', (11, '铁锭', '材料'))]:
+        try:
+            T[t].insert(row)
+            print('    放进去了：', row)
+        except ValueError as e:
+            print('    不行：', e)
+    print('\n这批数据里，哪些列能当键（候选键）：')
+    for t in ['players', 'items', 'inv', 'games']:
+        ks = candidate_keys(T[t].rows, T[t].cols)
+        print('    %-8s' % t, '  '.join('(' + '、'.join(k) + ')' for k in ks))
+    print('    注意：players 里 name 现在也能当键，可是“名字不重复”只是这批数据碰巧如此；')
+    print('    键是定规矩的人说了算（以后会不会来两个“小格”？），不能光看数据猜。')
+
+
+def demo():
+    demo1()
+
+# 第 2 步：关系代数。表进、表出的几样运算：选择、投影、并、差、积、连接、改名、除。
+class Rel:
+    """一个关系 = 列名 + 一组行（集合：没有重复，没有顺序）"""
+
+    def __init__(self, cols, rows, name=''):
+        self.cols = list(cols)
+        self.rows = list(dict.fromkeys(tuple(r) for r in rows))   # 去重，保持出现的顺序
+        self.name = name
+
+    def __len__(self):
+        return len(self.rows)
+
+    def show(self, title=None, limit=12):
+        show(self.cols, self.rows, title, limit)
+
+    def col(self, c):
+        if c in self.cols:
+            return self.cols.index(c)
+        hit = [i for i, x in enumerate(self.cols) if x.split('.')[-1] == c]
+        if len(hit) == 1:
+            return hit[0]
+        raise KeyError(('没有这一列：' if not hit else '说不清是哪一列：') + c)
+
+
+def R(t, alias=None):
+    """把一张 Table 变成关系，列名带上表名：players.id、players.name ……"""
+    a = alias or t.name
+    return Rel([a + '.' + c for c in t.cols], t.rows, a)
+
+
+def select(r, pred, text='?'):          # σ 选择：留下满足条件的行
+    get = lambda row: (lambda c: row[r.col(c)])
+    out = Rel(r.cols, [row for row in r.rows if pred(get(row))])
+    out.name = 'σ[%s](%s)' % (text, r.name)
+    return out
+
+
+def project(r, cols):                   # π 投影：只留几列（重复的行合成一行）
+    idx = [r.col(c) for c in cols]
+    out = Rel([r.cols[i] for i in idx], [tuple(row[i] for i in idx) for row in r.rows])
+    out.name = 'π[%s](%s)' % (','.join(cols), r.name)
+    return out
+
+
+def rename(r, new):                     # ρ 改名
+    return Rel(new, r.rows, 'ρ(%s)' % r.name)
+
+
+def same_shape(a, b):
+    if len(a.cols) != len(b.cols):
+        raise ValueError('并、差、交要两边列数一样')
+
+
+def union(a, b):
+    same_shape(a, b); return Rel(a.cols, a.rows + b.rows, '(%s ∪ %s)' % (a.name, b.name))
+
+
+def diff(a, b):
+    same_shape(a, b); s = set(b.rows); return Rel(a.cols, [r for r in a.rows if r not in s], '(%s − %s)' % (a.name, b.name))
+
+
+def intersect(a, b):
+    same_shape(a, b); s = set(b.rows); return Rel(a.cols, [r for r in a.rows if r in s], '(%s ∩ %s)' % (a.name, b.name))
+
+
+def product(a, b):                      # × 笛卡儿积：每一行配每一行
+    return Rel(a.cols + b.cols, [x + y for x in a.rows for y in b.rows], '(%s × %s)' % (a.name, b.name))
+
+
+def join(a, b, on):                     # ⋈ 连接：积 + 选择。on = [(a 的列, b 的列)] 要相等
+    ia = [a.col(x) for x, y in on]
+    ib = [b.col(y) for x, y in on]
+    out = [x + y for x in a.rows for y in b.rows if all(x[i] == y[j] for i, j in zip(ia, ib))]
+    return Rel(a.cols + b.cols, out, '(%s ⋈ %s)' % (a.name, b.name))
+
+
+def natural_join(a, b):                 # 自然连接：同名的列相等，同名的列只留一份
+    short = lambda c: c.split('.')[-1]
+    common = [c for c in a.cols if short(c) in [short(d) for d in b.cols]]
+    on = [(c, next(d for d in b.cols if short(d) == short(c))) for c in common]
+    j = join(a, b, on)
+    drop = {len(a.cols) + b.col(y) for x, y in on}
+    keep = [i for i in range(len(j.cols)) if i not in drop]
+    return Rel([short(j.cols[i]) for i in keep], [tuple(r[i] for i in keep) for r in j.rows], '(%s ⋈ %s)' % (a.name, b.name))
+
+
+def divide(a, b):
+    """÷ 除：a(x, y) ÷ b(y) = 和 b 里每一个 y 都配过的那些 x"""
+    ys = [c for c in a.cols if c.split('.')[-1] in [d.split('.')[-1] for d in b.cols]]
+    xs = [c for c in a.cols if c not in ys]
+    need = set(tuple(r) for r in b.rows)
+    have = {}
+    for r in a.rows:
+        x = tuple(r[a.col(c)] for c in xs)
+        have.setdefault(x, set()).add(tuple(r[a.col(c)] for c in ys))
+    return Rel(xs, [x for x, s in have.items() if need <= s], '(%s ÷ %s)' % (a.name, b.name))
+
+
+def demo2():
+    T = island_tables()
+    P, I, V, C = R(T['players']), R(T['items']), R(T['inv']), R(T['recipes'])
+    q = select(P, lambda c: c('hp') < 20, 'hp < 20')
+    q.show('σ 选择：血量不满 20 的人')
+    project(I, ['kind']).show('π 投影：物品有哪几种（重复的合成一行）')
+    who_wood = project(join(select(V, lambda c: c('item') == 1, 'item = 1'), P, [('inv.player', 'players.id')]), ['players.name'])
+    who_coal = project(join(select(V, lambda c: c('item') == 3, 'item = 3'), P, [('inv.player', 'players.id')]), ['players.name'])
+    print('有木头的：', [r[0] for r in who_wood.rows], '   有煤的：', [r[0] for r in who_coal.rows])
+    print('∩ 两样都有：', [r[0] for r in intersect(who_wood, who_coal).rows],
+          '   ∪ 至少一样：', [r[0] for r in union(who_wood, who_coal).rows],
+          '   − 有木头没煤：', [r[0] for r in diff(who_wood, who_coal).rows])
+    print('\n× 积有多大：players %d 行 × items %d 行 = %d 行' % (len(P), len(I), len(product(P, I))))
+    j = natural_join(natural_join(rename(V, ['player', 'item', 'qty']), rename(project(P, ['players.id', 'players.name']), ['player', 'who'])),
+                     rename(project(I, ['items.id', 'items.name']), ['item', 'what']))
+    project(j, ['who', 'what', 'qty']).show('⋈ 自然连接：把三张表接起来，谁有什么', limit=6)
+    # 除：做一个木镐要的每一样原料，谁都有？
+    need = rename(project(select(C, lambda c: c('product') == 6, 'product = 6'), ['recipes.part']), ['item'])
+    has = rename(project(V, ['inv.player', 'inv.item']), ['player', 'item'])
+    ok = divide(has, need)
+    print('\n÷ 除：做木镐要的原料是', [name_of(ITEMS, r[0]) for r in need.rows], '，每样都有的人：',
+          [name_of(PLAYERS, r[0]) for r in ok.rows])
+    print('  这个式子是：', ok.name)
+
+
+def demo():
+    demo2()
+
+# 第 3 步：SQL。先切记号，再用递归下降读懂 SELECT … FROM … WHERE …，翻译成关系代数，再算。
+# 为了对答案，同样的数据也放进 Python 自带的 SQLite 里跑一遍。
+import sqlite3
+
+KEYWORDS = {'SELECT', 'DISTINCT', 'FROM', 'WHERE', 'AS', 'AND', 'OR', 'NOT', 'IS', 'NULL', 'LIKE', 'IN', 'BETWEEN',
+            'ORDER', 'BY', 'ASC', 'DESC', 'LIMIT', 'GROUP', 'HAVING', 'JOIN', 'ON', 'LEFT', 'INNER', 'EXISTS',
+            'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'CREATE', 'TABLE', 'PRIMARY', 'KEY', 'REFERENCES', 'UNIQUE',
+            'INSERT', 'INTO', 'VALUES', 'UPDATE', 'SET', 'DELETE', 'VIEW', 'CHECK', 'DROP', 'CASCADE', 'DEFAULT',
+            'UNION', 'EXCEPT', 'INTERSECT', 'ALL', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'INDEX', 'EXPLAIN',
+            'BEGIN', 'COMMIT', 'ROLLBACK'}
+TOKEN = re.compile(r"\s*(?:(--[^\n]*)|(\d+\.\d+|\d+)|('(?:[^']|'')*')|([A-Za-z_一-鿿][\w一-鿿]*)|(<>|!=|<=|>=|\|\||[(),.*=<>+\-/%;?]))")
+
+
+class SQLError(Exception):
+    pass
+
+
+def tokenize(sql):
+    out, i = [], 0
+    while i < len(sql):
+        m = TOKEN.match(sql, i)
+        if not m or m.end() == i:
+            if sql[i:].strip() == '':
+                break
+            raise SQLError('看不懂第 %d 个字附近：%r' % (i + 1, sql[i:i + 10]))
+        i = m.end()
+        cmt, num, s, word, op = m.groups()
+        if cmt:
+            continue
+        if num:
+            out.append(('num', float(num) if '.' in num else int(num)))
+        elif s:
+            out.append(('str', s[1:-1].replace("''", "'")))
+        elif word:
+            out.append(('kw', word.upper()) if word.upper() in KEYWORDS else ('name', word))
+        elif op:
+            out.append(('op', '<>' if op == '!=' else op))
+    out.append(('end', None))
+    return out
+
+
+class Parser:
+    """递归下降。表达式用嵌套的元组表示：('col', 名字)、('val', 值)、('bin', 运算, 左, 右)、('not', x) ……"""
+
+    def __init__(self, sql):
+        self.t = tokenize(sql)
+        self.i = 0
+
+    def peek(self, k=0):
+        return self.t[self.i + k]
+
+    def take(self):
+        tok = self.t[self.i]; self.i += 1; return tok
+
+    def at(self, kind, val=None):
+        tok = self.peek()
+        return tok[0] == kind and (val is None or tok[1] == val)
+
+    def kw(self, *words):
+        if self.at('kw') and self.peek()[1] in words:
+            return self.take()[1]
+        return None
+
+    def expect(self, kind, val=None):
+        if not self.at(kind, val):
+            got = self.peek()
+            raise SQLError('这里要 %s，看到的是 %s' % (val or kind, got[1] if got[1] is not None else '结尾'))
+        return self.take()
+
+    def name(self):
+        return self.expect('name')[1]
+
+    # ---------- SELECT ----------
+    def select(self):
+        self.expect('kw', 'SELECT')
+        q = {'distinct': bool(self.kw('DISTINCT')), 'cols': [], 'from': [], 'where': None}
+        while True:
+            if self.at('op', '*'):
+                self.take(); q['cols'].append((('star', None), None))
+            elif self.at('name') and self.peek(1) == ('op', '.') and self.peek(2) == ('op', '*'):
+                t = self.name(); self.take(); self.take(); q['cols'].append((('star', t), None))
+            else:
+                e = self.expr()
+                alias = self.name() if self.kw('AS') else (self.name() if self.at('name') else None)
+                q['cols'].append((e, alias))
+            if not self.at('op', ','):
+                break
+            self.take()
+        self.expect('kw', 'FROM')
+        q['from'].append(self.table_ref())
+        while self.at('op', ','):
+            self.take(); q['from'].append(self.table_ref())
+        if self.kw('WHERE'):
+            q['where'] = self.expr()
+        return q
+
+    def table_ref(self):
+        t = self.name()
+        a = self.name() if self.kw('AS') else (self.name() if self.at('name') else t)
+        return (t, a)
+
+    # ---------- 表达式：OR < AND < NOT < 比较 < 加减 < 乘除 < 一元 < 原子 ----------
+    def expr(self):
+        e = self.and_()
+        while self.kw('OR'):
+            e = ('bin', 'OR', e, self.and_())
+        return e
+
+    def and_(self):
+        e = self.not_()
+        while self.kw('AND'):
+            e = ('bin', 'AND', e, self.not_())
+        return e
+
+    def not_(self):
+        if self.kw('NOT'):
+            return ('not', self.not_())
+        return self.cmp()
+
+    def cmp(self):
+        e = self.add()
+        if self.at('op') and self.peek()[1] in ('=', '<>', '<', '>', '<=', '>='):
+            return ('bin', self.take()[1], e, self.add())
+        if self.kw('IS'):
+            neg = bool(self.kw('NOT')); self.expect('kw', 'NULL')
+            return ('isnull', e, neg)
+        neg = bool(self.kw('NOT'))
+        if self.kw('LIKE'):
+            return ('like', e, self.add(), neg)
+        if self.kw('BETWEEN'):
+            lo = self.add(); self.expect('kw', 'AND'); hi = self.add()
+            r = ('bin', 'AND', ('bin', '>=', e, lo), ('bin', '<=', e, hi))
+            return ('not', r) if neg else r
+        if self.kw('IN'):
+            return self.in_list(e, neg)
+        if neg:
+            raise SQLError('NOT 后面要跟 LIKE、BETWEEN 或 IN')
+        return e
+
+    def in_list(self, e, neg):
+        self.expect('op', '(')
+        vals = [self.expr()]
+        while self.at('op', ','):
+            self.take(); vals.append(self.expr())
+        self.expect('op', ')')
+        return ('in', e, vals, neg)
+
+    def add(self):
+        e = self.mul()
+        while self.at('op') and self.peek()[1] in ('+', '-', '||'):
+            e = ('bin', self.take()[1], e, self.mul())
+        return e
+
+    def mul(self):
+        e = self.unary()
+        while self.at('op') and self.peek()[1] in ('*', '/', '%'):
+            e = ('bin', self.take()[1], e, self.unary())
+        return e
+
+    def unary(self):
+        if self.at('op', '-'):
+            self.take(); return ('bin', '-', ('val', 0), self.unary())
+        return self.atom()
+
+    def atom(self):
+        tok = self.peek()
+        if tok[0] in ('num', 'str'):
+            self.take(); return ('val', tok[1])
+        if self.kw('NULL'):
+            return ('val', None)
+        if self.at('op', '('):
+            self.take(); e = self.expr(); self.expect('op', ')'); return e
+        if tok[0] == 'name':
+            n = self.name()
+            if self.at('op', '.'):
+                self.take(); n = n + '.' + self.name()
+            return ('col', n)
+        raise SQLError('这里要一个值或者列名，看到的是 %s' % (tok[1] if tok[1] is not None else '结尾'))
+
+
+def like(s, pat):
+    rx = '^' + ''.join('.*' if c == '%' else '.' if c == '_' else re.escape(c) for c in pat) + '$'
+    return re.match(rx, s, re.S | re.I) is not None
+
+
+def ev(e, get):
+    """算一个表达式。NULL 参与比较得到 None（“不知道”），这就是 SQL 的三值逻辑"""
+    k = e[0]
+    if k == 'val':
+        return e[1]
+    if k == 'col':
+        return get(e[1])
+    if k == 'not':
+        v = ev(e[1], get)
+        return None if v is None else not v
+    if k == 'isnull':
+        v = ev(e[1], get) is None
+        return not v if e[2] else v
+    if k == 'like':
+        s, p = ev(e[1], get), ev(e[2], get)
+        if s is None or p is None:
+            return None
+        return like(str(s), str(p)) != e[3]
+    if k == 'in':
+        v = ev(e[1], get)
+        if v is None:
+            return None
+        vals = [ev(x, get) for x in e[2]]
+        hit = v in [x for x in vals if x is not None]
+        r = True if hit else (None if None in vals else False)
+        return (None if r is None else not r) if e[3] else r
+    if k == 'bin':
+        op = e[1]
+        if op == 'AND':
+            a = ev(e[2], get)
+            if a is False:
+                return False
+            b = ev(e[3], get)
+            if b is False:
+                return False
+            return None if a is None or b is None else True
+        if op == 'OR':
+            a = ev(e[2], get)
+            if a is True:
+                return True
+            b = ev(e[3], get)
+            if b is True:
+                return True
+            return None if a is None or b is None else False
+        a, b = ev(e[2], get), ev(e[3], get)
+        if a is None or b is None:
+            return None
+        if op == '+': return a + b
+        if op == '-': return a - b
+        if op == '*': return a * b
+        if op == '/':
+            if b == 0:
+                return None
+            return a // b if isinstance(a, int) and isinstance(b, int) else a / b
+        if op == '%': return None if b == 0 else a % b
+        if op == '||': return str(a) + str(b)
+        if op == '=': return a == b
+        if op == '<>': return a != b
+        if op == '<': return a < b
+        if op == '>': return a > b
+        if op == '<=': return a <= b
+        if op == '>=': return a >= b
+    raise SQLError('不认识的表达式：%r' % (e,))
+
+
+def etext(e):
+    """把表达式写回成字"""
+    k = e[0]
+    if k == 'val':
+        return 'NULL' if e[1] is None else ("'%s'" % e[1] if isinstance(e[1], str) else str(e[1]))
+    if k == 'col':
+        return e[1]
+    if k == 'not':
+        return 'NOT ' + etext(e[1])
+    if k == 'isnull':
+        return etext(e[1]) + (' IS NOT NULL' if e[2] else ' IS NULL')
+    if k == 'like':
+        return etext(e[1]) + (' NOT' if e[3] else '') + ' LIKE ' + etext(e[2])
+    if k == 'in':
+        return etext(e[1]) + (' NOT' if e[3] else '') + ' IN (' + ', '.join(etext(x) for x in e[2]) + ')'
+    if k == 'bin':
+        return '(' + etext(e[2]) + ' ' + e[1] + ' ' + etext(e[3]) + ')' if e[1] in ('AND', 'OR') else etext(e[2]) + ' ' + e[1] + ' ' + etext(e[3])
+    if k == 'agg':
+        return e[1] + '(' + ('DISTINCT ' if e[3] else '') + ('*' if e[2] is None else etext(e[2])) + ')'
+    if k == 'sub':
+        return '(子查询)'
+    if k == 'exists':
+        return ('NOT ' if e[2] else '') + 'EXISTS (子查询)'
+    if k == 'case':
+        return 'CASE … END'
+    return '?'
+
+
+def run_select3(q, T):
+    """按定义算：FROM 里的表做积，WHERE 选择，SELECT 投影。注意 SQL 默认保留重复的行（是“包”不是“集合”）"""
+    cols, rows = [], [()]
+    for t, a in q['from']:
+        tb = T[t]
+        cols = cols + [a + '.' + c for c in tb.cols]
+        rows = [r + s for r in rows for s in tb.rows]
+
+    def getter(row):
+        def get(c):
+            if c in cols:
+                return row[cols.index(c)]
+            hit = [i for i, x in enumerate(cols) if x.split('.')[1] == c]
+            if len(hit) != 1:
+                raise SQLError(('没有这一列：' if not hit else '说不清是哪张表的：') + c)
+            return row[hit[0]]
+        return get
+    if q['where'] is not None:
+        rows = [r for r in rows if ev(q['where'], getter(r)) is True]
+    out_cols, exprs = [], []
+    for e, alias in q['cols']:
+        if e[0] == 'star':
+            for c in cols:
+                if e[1] is None or c.split('.')[0] == e[1]:
+                    out_cols.append(c.split('.')[1]); exprs.append(('col', c))
+        else:
+            out_cols.append(alias or etext(e).split('.')[-1]); exprs.append(e)
+    out = [tuple(ev(e, getter(r)) for e in exprs) for r in rows]
+    if q['distinct']:
+        out = list(dict.fromkeys(out))
+    return out_cols, out
+
+
+def algebra_text(q):
+    s = ' × '.join(t if t == a else '%s %s' % (t, a) for t, a in q['from'])
+    if q['where'] is not None:
+        s = 'σ[%s](%s)' % (etext(q['where']), s)
+    cols = ', '.join('*' if e[0] == 'star' else etext(e) for e, a in q['cols'])
+    return ('δ ' if q['distinct'] else '') + 'π[%s](%s)' % (cols, s)
+
+
+def sqlite_db(T):
+    """把同样的表放进 SQLite（内存里），用来对答案"""
+    con = sqlite3.connect(':memory:')
+    for t in T.values():
+        con.execute('CREATE TABLE %s (%s)' % (t.name, ', '.join('%s %s' % (c, ty) for c, ty in zip(t.cols, t.types))))
+        con.executemany('INSERT INTO %s VALUES (%s)' % (t.name, ','.join('?' * len(t.cols))), t.rows)
+    return con
+
+
+def same(a, b):
+    """两个结果是不是同一包行（不管顺序）"""
+    norm = lambda rows: sorted((tuple(round(v, 6) if isinstance(v, float) else v for v in r) for r in rows), key=repr)
+    return norm(a) == norm(b)
+
+
+SQL3 = [
+    "SELECT name, hp FROM players WHERE hp < 20",
+    "SELECT DISTINCT kind FROM items",
+    "SELECT kind FROM items",
+    "SELECT p.name, i.name, v.qty FROM players p, inv v, items i WHERE p.id = v.player AND v.item = i.id AND v.qty >= 10",
+    "SELECT name FROM items WHERE name LIKE '%镐' OR stack = 1",
+    "SELECT x, y FROM tiles WHERE kind = '树'",
+    "SELECT name, hp / 2 AS 心 FROM players WHERE joined BETWEEN '2026-01-01' AND '2026-01-31'",
+]
+
+
+def demo3():
+    T = island_tables()
+    print('切记号：', tokenize("SELECT name FROM players WHERE hp < 20")[:8], '……')
+    con = sqlite_db(T)
+    for sql in SQL3:
+        q = Parser(sql).select()
+        cols, rows = run_select3(q, T)
+        ok = same(rows, con.execute(sql).fetchall())
+        print('\n' + sql)
+        print('  关系代数：', algebra_text(q))
+        show(cols, rows, limit=6)
+        print('  和 SQLite 对答案：', '一样' if ok else '不一样！')
+    for bad in ["SELECT name FROM players WHERE", "SELECT nme FROM players", "SELECT id FROM players, inv"]:
+        try:
+            run_select3(Parser(bad).select(), T)
+        except SQLError as e:
+            print('\n' + bad, '\n  出错：', e)
+
+
+def demo():
+    demo3()
+
+# 第 4 步：分组、聚合、排序、连接、子查询。一个查询里套另一个查询，外面的行可以被里面看见。
+class Env:
+    """算表达式时“去哪儿找列”：先找自己这一行，找不到再去外层查询的那一行（相关子查询）"""
+
+    def __init__(self, cols, row, outer=None, T=None, group=None):
+        self.cols, self.row, self.outer, self.T, self.group = cols, row, outer, T, group
+
+    def __call__(self, c):
+        if c in self.cols:
+            return self.row[self.cols.index(c)]
+        if '.' not in c:
+            hit = [i for i, x in enumerate(self.cols) if x.split('.')[-1] == c]
+            if len(hit) == 1:
+                return self.row[hit[0]]
+            if len(hit) > 1:
+                raise SQLError('说不清是哪张表的：' + c)
+        if self.outer is not None:
+            return self.outer(c)
+        raise SQLError('没有这一列：' + c)
+
+
+AGGS = ('COUNT', 'SUM', 'AVG', 'MIN', 'MAX')
+
+
+def p_select(self):
+    """SELECT … FROM … [WHERE] [GROUP BY [HAVING]] [ORDER BY] [LIMIT]，后面可以接 UNION / EXCEPT / INTERSECT"""
+    self.expect('kw', 'SELECT')
+    q = {'distinct': bool(self.kw('DISTINCT')), 'cols': [], 'from': [], 'where': None, 'group': [], 'having': None,
+         'order': [], 'limit': None, 'setop': None}
+    while True:
+        if self.at('op', '*'):
+            self.take(); q['cols'].append((('star', None), None))
+        elif self.at('name') and self.peek(1) == ('op', '.') and self.peek(2) == ('op', '*'):
+            t = self.name(); self.take(); self.take(); q['cols'].append((('star', t), None))
+        else:
+            e = self.expr()
+            alias = self.name() if self.kw('AS') else (self.name() if self.at('name') else None)
+            q['cols'].append((e, alias))
+        if not self.at('op', ','):
+            break
+        self.take()
+    if self.kw('FROM'):
+        q['from'].append(self.from_item())
+        while self.at('op', ','):
+            self.take(); q['from'].append(self.from_item())
+    if self.kw('WHERE'):
+        q['where'] = self.expr()
+    if self.kw('GROUP'):
+        self.expect('kw', 'BY')
+        q['group'].append(self.expr())
+        while self.at('op', ','):
+            self.take(); q['group'].append(self.expr())
+        if self.kw('HAVING'):
+            q['having'] = self.expr()
+    op = self.kw('UNION', 'EXCEPT', 'INTERSECT')
+    if op:
+        if op == 'UNION' and self.kw('ALL'):
+            op = 'UNION ALL'
+        q['setop'] = (op, self.select())
+        return q
+    if self.kw('ORDER'):
+        self.expect('kw', 'BY')
+        while True:
+            e = self.expr()
+            d = self.kw('ASC', 'DESC') == 'DESC'
+            q['order'].append((e, d))
+            if not self.at('op', ','):
+                break
+            self.take()
+    if self.kw('LIMIT'):
+        q['limit'] = self.expect('num')[1]
+    return q
+
+
+def p_from_item(self):
+    left = self.table_ref()
+    while True:
+        kind = 'LEFT' if self.kw('LEFT') else 'INNER'
+        if kind == 'INNER' and not self.kw('INNER') and not self.at('kw', 'JOIN'):
+            return left
+        self.expect('kw', 'JOIN')
+        right = self.table_ref()
+        self.expect('kw', 'ON')
+        left = ('join', kind, left, right, self.expr())
+
+
+def p_table_ref(self):
+    if self.at('op', '('):
+        self.take(); sub = self.select(); self.expect('op', ')')
+        self.kw('AS')
+        return ('derived', sub, self.name())
+    t = self.name()
+    a = self.name() if self.kw('AS') else (self.name() if self.at('name') else t)
+    return ('table', t, a)
+
+
+def p_atom(self):
+    tok = self.peek()
+    if tok[0] == 'kw' and tok[1] in AGGS and self.peek(1) == ('op', '('):
+        f = self.take()[1]; self.take()
+        dist = bool(self.kw('DISTINCT'))
+        if self.at('op', '*'):
+            self.take(); arg = None
+        else:
+            arg = self.expr()
+        self.expect('op', ')')
+        return ('agg', f, arg, dist)
+    if self.kw('EXISTS'):
+        self.expect('op', '('); sub = self.select(); self.expect('op', ')')
+        return ('exists', sub, False)
+    if self.at('op', '(') and self.peek(1) == ('kw', 'SELECT'):
+        self.take(); sub = self.select(); self.expect('op', ')')
+        return ('sub', sub)
+    if self.kw('CASE'):
+        arms = []
+        while self.kw('WHEN'):
+            c = self.expr(); self.expect('kw', 'THEN'); arms.append((c, self.expr()))
+        other = self.expr() if self.kw('ELSE') else ('val', None)
+        self.expect('kw', 'END')
+        return ('case', arms, other)
+    if self.at('op', '?'):
+        self.take()
+        if not hasattr(self, 'params') or self.np >= len(self.params):
+            raise SQLError('问号比给的参数多')
+        v = self.params[self.np]; self.np += 1
+        return ('val', v)
+    return Parser._atom3(self)
+
+
+def p_in_list(self, e, neg):
+    self.expect('op', '(')
+    if self.at('kw', 'SELECT'):
+        sub = self.select(); self.expect('op', ')')
+        return ('insub', e, sub, neg)
+    vals = [self.expr()]
+    while self.at('op', ','):
+        self.take(); vals.append(self.expr())
+    self.expect('op', ')')
+    return ('in', e, vals, neg)
+
+
+def p_not(self):
+    if self.at('kw', 'NOT') and self.peek(1) == ('kw', 'EXISTS'):
+        self.take(); e = self.atom()
+        return ('exists', e[1], True)
+    if self.kw('NOT'):
+        return ('not', self.not_())
+    return self.cmp()
+
+
+Parser._atom3 = Parser.atom
+Parser.select, Parser.from_item, Parser.table_ref = p_select, p_from_item, p_table_ref
+Parser.atom, Parser.in_list, Parser.not_ = p_atom, p_in_list, p_not
+_ev3 = ev
+
+
+def ev(e, get):
+    k = e[0]
+    if k == 'agg':
+        if getattr(get, 'group', None) is None:
+            raise SQLError('%s(…) 只能写在 SELECT、HAVING 或 ORDER BY 里' % e[1])
+        f, arg, dist = e[1], e[2], e[3]
+        if arg is None:
+            return len(get.group)
+        vals = [ev(arg, g) for g in get.group]
+        vals = [v for v in vals if v is not None]       # 聚合函数不管 NULL
+        if dist:
+            vals = list(dict.fromkeys(vals))
+        if f == 'COUNT':
+            return len(vals)
+        if not vals:
+            return None
+        if f == 'SUM':
+            return sum(vals)
+        if f == 'AVG':
+            return sum(vals) / len(vals)
+        return min(vals) if f == 'MIN' else max(vals)
+    if k == 'sub':
+        cols, rows = run_select(e[1], get.T, outer=get)
+        return rows[0][0] if rows else None
+    if k == 'exists':
+        cols, rows = run_select(e[1], get.T, outer=get)
+        return (len(rows) > 0) != e[2]
+    if k == 'insub':
+        v = ev(e[1], get)
+        cols, rows = run_select(e[2], get.T, outer=get)
+        vals = [r[0] for r in rows]
+        if v is None:
+            return None if vals else e[3]
+        hit = v in [x for x in vals if x is not None]
+        r = True if hit else (None if None in vals else False)
+        return (None if r is None else not r) if e[3] else r
+    if k == 'case':
+        for c, v in e[1]:
+            if ev(c, get) is True:
+                return ev(v, get)
+        return ev(e[2], get)
+    return _ev3(e, get)
+
+
+def from_rows(item, T, outer):
+    """算 FROM 里的一项：一张表、一个子查询，或者 JOIN"""
+    if item[0] == 'table':
+        if item[1] not in T:
+            raise SQLError('没有这张表：' + item[1])
+        tb = T[item[1]]
+        return [item[2] + '.' + c for c in tb.cols], list(tb.rows)
+    if item[0] == 'derived':
+        cols, rows = run_select(item[1], T, outer)
+        return [item[2] + '.' + c for c in cols], rows
+    _, kind, l, r, on = item
+    lc, lr = from_rows(l, T, outer)
+    rc, rr = from_rows(r, T, outer)
+    cols, out = lc + rc, []
+    for x in lr:
+        hit = False
+        for y in rr:
+            if ev(on, Env(cols, x + y, outer, T)) is True:
+                out.append(x + y); hit = True
+        if not hit and kind == 'LEFT':
+            out.append(x + (None,) * len(rc))           # 左边这一行没人配：右边补 NULL
+    return cols, out
+
+
+def has_agg(e):
+    if not isinstance(e, tuple):
+        return False
+    if e[0] == 'agg':
+        return True
+    if e[0] in ('sub', 'exists', 'insub'):
+        return has_agg(e[1]) if e[0] == 'insub' else False
+    return any(has_agg(x) for x in e[1:] if isinstance(x, tuple)) or \
+        any(has_agg(y) for x in e[1:] if isinstance(x, list) for y in x if isinstance(y, tuple))
+
+
+def sort_key(v):
+    return (v is not None, isinstance(v, str), v if v is not None else 0)
+
+
+def run_select(q, T, outer=None):
+    cols, rows = [], [()]
+    for item in q['from']:
+        c, r = from_rows(item, T, outer)
+        cols, rows = cols + c, [x + y for x in rows for y in r]
+    envs = [Env(cols, r, outer, T) for r in rows]
+    if q['where'] is not None:
+        envs = [e for e in envs if ev(q['where'], e) is True]
+    grouped = q['group'] or any(has_agg(e) for e, a in q['cols']) or (q['having'] is not None)
+    if grouped:
+        real = [c.split('.')[-1] for c in cols] + cols
+        alias = {a: e for e, a in q['cols'] if a}
+        q = dict(q, group=[alias[g[1]] if g[0] == 'col' and g[1] in alias and g[1] not in real else g for g in q['group']])
+        groups = {}
+        for e in envs:
+            k = tuple(ev(g, e) for g in q['group'])
+            groups.setdefault(k, []).append(e)
+        if not groups and not q['group']:
+            groups[()] = []                               # 没有 GROUP BY 的聚合：空表也出一行
+        envs = []
+        for k, members in groups.items():
+            rep = members[0] if members else Env(cols, (None,) * len(cols), outer, T)
+            envs.append(Env(rep.cols, rep.row, outer, T, group=members))
+        if q['having'] is not None:
+            envs = [e for e in envs if ev(q['having'], e) is True]
+    out_cols, exprs = [], []
+    for e, alias in q['cols']:
+        if e[0] == 'star':
+            for c in cols:
+                if e[1] is None or c.split('.')[0] == e[1]:
+                    out_cols.append(c.split('.')[-1]); exprs.append(('col', c))
+        else:
+            out_cols.append(alias or etext(e).split('.')[-1]); exprs.append(e)
+    out = [(tuple(ev(x, e) for x in exprs), e) for e in envs]
+    if q['distinct']:
+        seen, keep = set(), []
+        for r, e in out:
+            if r not in seen:
+                seen.add(r); keep.append((r, e))
+        out = keep
+    if q['setop']:
+        op, q2 = q['setop']
+        c2, r2 = run_select(q2, T, outer)
+        a = [r for r, e in out]
+        if op == 'UNION ALL':
+            res = a + r2
+        elif op == 'UNION':
+            res = list(dict.fromkeys(a + r2))
+        elif op == 'EXCEPT':
+            s = set(r2); res = list(dict.fromkeys(r for r in a if r not in s))
+        else:
+            s = set(r2); res = list(dict.fromkeys(r for r in a if r in s))
+        return out_cols, res
+    for e, desc in reversed(q['order']):
+        def key(pair, e=e):
+            r, env = pair
+            if e[0] == 'val' and isinstance(e[1], int):
+                return sort_key(r[e[1] - 1])
+            if e[0] == 'col' and e[1] in out_cols and e[1] not in [c.split('.')[-1] for c in cols]:
+                return sort_key(r[out_cols.index(e[1])])
+            return sort_key(ev(e, env))
+        out.sort(key=key, reverse=desc)
+    rows = [r for r, e in out]
+    if q['limit'] is not None:
+        rows = rows[:q['limit']]
+    return out_cols, rows
+
+
+def query(sql, T, params=()):
+    p = Parser(sql)
+    p.params, p.np = list(params), 0
+    q = p.select()
+    if not p.at('end') and not p.at('op', ';'):
+        raise SQLError('多出来的：%s' % p.peek()[1])
+    return run_select(q, T)
+
+
+SQL4 = [
+    ("每个人有几样东西、一共几个",
+     "SELECT p.name, COUNT(*) AS 样数, SUM(v.qty) AS 个数 FROM players p JOIN inv v ON p.id = v.player GROUP BY p.name ORDER BY 个数 DESC"),
+    ("平均分超过 12 的人（HAVING 筛的是组）",
+     "SELECT player, COUNT(*) AS 局数, AVG(score) AS 平均 FROM games GROUP BY player HAVING AVG(score) > 12 ORDER BY 平均 DESC"),
+    ("每种地形几格",
+     "SELECT kind, COUNT(*) AS 格数 FROM tiles GROUP BY kind ORDER BY 格数 DESC, kind"),
+    ("LEFT JOIN：做不出来的东西也列出来（COUNT(r.part) 不数空值，COUNT(*) 数）",
+     "SELECT i.name, COUNT(r.part) AS 原料, COUNT(*) AS 行数 FROM items i LEFT JOIN recipes r ON i.id = r.product GROUP BY i.name ORDER BY 原料 DESC, i.name"),
+    ("子查询 IN：有工具的人",
+     "SELECT name FROM players WHERE id IN (SELECT player FROM inv WHERE item IN (SELECT id FROM items WHERE kind = '工具'))"),
+    ("相关子查询：每个人自己的最高分那一局",
+     "SELECT g.player, g.day, g.score FROM games g WHERE g.score = (SELECT MAX(score) FROM games h WHERE h.player = g.player) ORDER BY g.player"),
+    ("NOT EXISTS：背包里一样吃的都没有的人",
+     "SELECT name FROM players p WHERE NOT EXISTS (SELECT * FROM inv v JOIN items i ON i.id = v.item WHERE v.player = p.id AND i.kind = '食物')"),
+    ("双重 NOT EXISTS（除法）：做木镐的每样原料都有的人",
+     "SELECT name FROM players p WHERE NOT EXISTS (SELECT * FROM recipes r WHERE r.product = 6 AND NOT EXISTS "
+     "(SELECT * FROM inv v WHERE v.player = p.id AND v.item = r.part))"),
+    ("CASE：给分数分档",
+     "SELECT CASE WHEN score >= 18 THEN '高' WHEN score >= 10 THEN '中' ELSE '低' END AS 档, COUNT(*) AS 局数 FROM games GROUP BY 档 ORDER BY 局数 DESC, 档"),
+    ("UNION：有木头的人和有煤的人合在一起",
+     "SELECT player FROM inv WHERE item = 1 UNION SELECT player FROM inv WHERE item = 3"),
+]
+
+
+def demo4():
+    T = island_tables()
+    con = sqlite_db(T)
+    for title, sql in SQL4:
+        cols, rows = query(sql, T)
+        ref = con.execute(sql).fetchall()
+        ordered = 'ORDER BY' in sql
+        ok = (rows == ref) if ordered else same(rows, ref)
+        print('\n【%s】\n%s' % (title, sql))
+        show(cols, rows, limit=8)
+        print('  和 SQLite 对答案：', '一样' if ok else '不一样！' + repr(ref))
+    print('\n【NULL 是“不知道”】')
+    T2 = {'t': Table('t', [('a', 'INT')], ['a'])}
+    for r in [(1,), (2,)]:
+        T2['t'].insert(r)
+    T2['t'].rows.append((None,))                          # 偷偷塞一个 NULL（正常的主键不许这样，这里只为演示）
+    for sql in ["SELECT COUNT(*), COUNT(a), SUM(a), AVG(a) FROM t", "SELECT a FROM t WHERE a <> 1",
+                "SELECT a FROM t WHERE NOT (a = 1)", "SELECT a FROM t WHERE a IS NULL", "SELECT a FROM t WHERE a NOT IN (1, NULL)"]:
+        cols, rows = query(sql, T2)
+        print('  %-48s → %s' % (sql, rows))
+
+
+def demo():
+    demo4()
+
+# 第 5 步：建表、增删改、约束、视图。一条语句要么全做完，要么一点都不做。
+class Col:
+    def __init__(self, name, typ):
+        self.name, self.typ = name, typ
+        self.notnull = self.unique = False
+        self.default = None
+        self.ref = None          # (表, 列, 删除时怎么办)
+        self.check = None
+
+
+class TableDef(Table):
+    def __init__(self, name, cols, key, checks=(), fks=()):
+        Table.__init__(self, name, [(c.name, c.typ) for c in cols], key)
+        self.defs = cols
+        self.checks = list(checks)
+        # 外键统一记成 (本表的几列, 引用的表, 那张表的几列, 删除时怎么办)
+        self.fks = [([c.name], c.ref[0], [c.ref[1]], c.ref[2]) for c in cols if c.ref] + list(fks)
+
+
+class View:
+    def __init__(self, name, q, sql):
+        self.name, self.q, self.sql = name, q, sql
+
+
+class Catalog(dict):
+    """名字 → 表；视图在被用到的那一刻才算出来"""
+
+    def __getitem__(self, k):
+        v = dict.__getitem__(self, k)
+        if isinstance(v, View):
+            cols, rows = run_select(v.q, self)
+            t = Table(k, [(c, 'TEXT') for c in cols], [])
+            t.rows = rows
+            return t
+        return v
+
+
+def p_statement(self):
+    tok = self.peek()
+    if tok == ('kw', 'SELECT'):
+        return ('select', self.select())
+    if self.kw('CREATE'):
+        if self.kw('VIEW'):
+            name = self.name(); self.expect('kw', 'AS'); start = self.i
+            return ('view', name, self.select(), start)
+        self.expect('kw', 'TABLE')
+        return self.create_table()
+    if self.kw('INSERT'):
+        self.expect('kw', 'INTO'); t = self.name(); cols = None
+        if self.at('op', '('):
+            self.take(); cols = [self.name()]
+            while self.at('op', ','):
+                self.take(); cols.append(self.name())
+            self.expect('op', ')')
+        if self.at('kw', 'SELECT'):
+            return ('insert', t, cols, None, self.select())
+        self.expect('kw', 'VALUES')
+        rows = []
+        while True:
+            self.expect('op', '('); r = [self.expr()]
+            while self.at('op', ','):
+                self.take(); r.append(self.expr())
+            self.expect('op', ')'); rows.append(r)
+            if not self.at('op', ','):
+                break
+            self.take()
+        return ('insert', t, cols, rows, None)
+    if self.kw('UPDATE'):
+        t = self.name(); self.expect('kw', 'SET'); sets = []
+        while True:
+            c = self.name(); self.expect('op', '='); sets.append((c, self.expr()))
+            if not self.at('op', ','):
+                break
+            self.take()
+        w = self.expr() if self.kw('WHERE') else None
+        return ('update', t, sets, w)
+    if self.kw('DELETE'):
+        self.expect('kw', 'FROM'); t = self.name()
+        w = self.expr() if self.kw('WHERE') else None
+        return ('delete', t, w)
+    if self.kw('DROP'):
+        self.kw('TABLE', 'VIEW')
+        return ('drop', self.name())
+    raise SQLError('不认识的语句开头：%s' % (tok[1],))
+
+
+def p_create_table(self):
+    name = self.name(); self.expect('op', '(')
+    cols, key, checks, fks = [], [], [], []
+
+    def names():
+        self.expect('op', '('); out = [self.name()]
+        while self.at('op', ','):
+            self.take(); out.append(self.name())
+        self.expect('op', ')')
+        return out
+
+    def action():
+        if self.at('kw', 'ON'):
+            self.take(); self.expect('kw', 'DELETE')
+            if self.kw('CASCADE'):
+                return 'CASCADE'
+            self.expect('kw', 'SET'); self.expect('kw', 'NULL')
+            return 'SET NULL'
+        return 'RESTRICT'
+    while True:
+        if self.at('name') and self.peek()[1].upper() == 'FOREIGN':
+            self.take(); self.expect('kw', 'KEY'); mine = names()
+            self.expect('kw', 'REFERENCES'); t = self.name(); theirs = names()
+            fks.append((mine, t, theirs, action()))
+        elif self.kw('PRIMARY'):
+            self.expect('kw', 'KEY'); self.expect('op', '('); key = [self.name()]
+            while self.at('op', ','):
+                self.take(); key.append(self.name())
+            self.expect('op', ')')
+        elif self.kw('CHECK'):
+            self.expect('op', '('); checks.append(self.expr()); self.expect('op', ')')
+        else:
+            c = Col(self.name(), self.take()[1].upper())
+            while True:
+                if self.kw('PRIMARY'):
+                    self.expect('kw', 'KEY'); key = [c.name]
+                elif self.kw('NOT'):
+                    self.expect('kw', 'NULL'); c.notnull = True
+                elif self.kw('UNIQUE'):
+                    c.unique = True
+                elif self.kw('DEFAULT'):
+                    c.default = self.atom()[1]
+                elif self.kw('CHECK'):
+                    self.expect('op', '('); c.check = self.expr(); self.expect('op', ')')
+                elif self.kw('REFERENCES'):
+                    t = self.name(); rc = names()[0]
+                    c.ref = (t, rc, action())
+                else:
+                    break
+            cols.append(c)
+        if not self.at('op', ','):
+            break
+        self.take()
+    self.expect('op', ')')
+    return ('create', name, cols, key or [cols[0].name], checks, fks)
+
+
+Parser.statement, Parser.create_table = p_statement, p_create_table
+
+
+class Database:
+    def __init__(self):
+        self.T = Catalog()
+        self.log = []
+
+    def tables(self):
+        return [t for t in dict.values(self.T) if isinstance(t, TableDef)]
+
+    def execute(self, sql, params=()):
+        p = Parser(sql)
+        p.params, p.np = list(params), 0
+        st = p.statement()
+        if p.at('op', ';'):
+            p.take()
+        if not p.at('end'):
+            raise SQLError('多出来的：%s' % p.peek()[1])
+        kind = st[0]
+        if kind == 'select':
+            return run_select(st[1], self.T)
+        if kind == 'create':
+            _, name, cols, key, checks, fks = st
+            if name in self.T:
+                raise SQLError('已经有 %s 了' % name)
+            t = TableDef(name, cols, key, checks, fks)
+            for mine, other, theirs, act in t.fks:
+                if other not in self.T and other != name:
+                    raise SQLError('%s 引用的表 %s 不存在' % (name, other))
+            self.T[name] = t
+            return 'CREATE TABLE ' + name
+        if kind == 'view':
+            self.T[st[1]] = View(st[1], st[2], sql)
+            return 'CREATE VIEW ' + st[1]
+        if kind == 'drop':
+            for t in self.tables():
+                if any(f[1] == st[1] for f in t.fks) and t.name != st[1]:
+                    raise SQLError('%s 还在引用 %s，不能删' % (t.name, st[1]))
+            dict.__delitem__(self.T, st[1])
+            return 'DROP ' + st[1]
+        t = self.T[st[1]]
+        if not isinstance(t, TableDef):
+            raise SQLError('%s 是视图，这本书的视图只能读' % st[1])
+        snapshot = {x.name: list(x.rows) for x in self.tables()}
+        try:
+            n = getattr(self, 'do_' + kind)(t, st)
+            for x in self.tables():
+                self.verify(x)
+        except SQLError:
+            for x in self.tables():                       # 出错了：这条语句做的全部撤销
+                x.rows = snapshot[x.name]
+                x.keys = {tuple(r[i] for i in x.ki) for r in x.rows}
+            raise
+        return '%s %d 行' % (kind.upper(), n)
+
+    def do_insert(self, t, st):
+        _, name, cols, rows, sub = st
+        cols = cols or t.cols
+        if rows is None:
+            rows = [[('val', v) for v in r] for r in run_select(sub, self.T)[1]]
+        for r in rows:
+            if len(r) != len(cols):
+                raise SQLError('给了 %d 列的名字、%d 个值' % (len(cols), len(r)))
+            vals = {c: ev(e, Env([], ())) for c, e in zip(cols, r)}
+            row = tuple(vals.get(c.name, c.default) for c in t.defs)
+            t.rows.append(row)
+        return len(rows)
+
+    def do_update(self, t, st):
+        _, name, sets, w = st
+        n, new = 0, []
+        for r in t.rows:
+            env = Env([name + '.' + c for c in t.cols], r, None, self.T)
+            if w is None or ev(w, env) is True:
+                r = list(r)
+                for c, e in sets:
+                    r[t.cols.index(c)] = ev(e, env)
+                old = env.row
+                r = tuple(r)
+                self.cascade_update(t, old, r)
+                n += 1
+            new.append(tuple(r))
+        t.rows = new
+        return n
+
+    def do_delete(self, t, st):
+        _, name, w = st
+        keep, gone = [], []
+        for r in t.rows:
+            env = Env([name + '.' + c for c in t.cols], r, None, self.T)
+            (gone if w is None or ev(w, env) is True else keep).append(r)
+        t.rows = keep
+        for r in gone:
+            self.on_delete(t, r)
+        return len(gone)
+
+    def refs_to(self, t):
+        """谁的外键指向表 t：(那张表, 它的几列下标, t 的几列下标, 动作)"""
+        for x in self.tables():
+            for mine, other, theirs, act in x.fks:
+                if other == t.name:
+                    yield x, [x.cols.index(c) for c in mine], [t.cols.index(c) for c in theirs], act
+
+    def cascade_update(self, t, old, new):
+        for x, mi, ti, act in self.refs_to(t):
+            ov, nv = tuple(old[i] for i in ti), tuple(new[i] for i in ti)
+            if ov != nv and any(tuple(r[i] for i in mi) == ov for r in x.rows):
+                raise SQLError('%s 里还有行引用 %s 的这一行，不能改它被引用的列' % (x.name, t.name))
+
+    def on_delete(self, t, row):
+        for x, mi, ti, act in list(self.refs_to(t)):
+            v = tuple(row[i] for i in ti)
+            hit = [r for r in x.rows if tuple(r[i] for i in mi) == v]
+            if not hit:
+                continue
+            if act == 'CASCADE':
+                x.rows = [r for r in x.rows if tuple(r[i] for i in mi) != v]
+                for r in hit:
+                    self.on_delete(x, r)
+            elif act == 'SET NULL':
+                x.rows = [tuple(None if i in mi else c for i, c in enumerate(r)) if tuple(r[i] for i in mi) == v else r for r in x.rows]
+            else:
+                raise SQLError('%s 里还有 %d 行引用它（%s = %s），不能删' % (x.name, len(hit), ','.join(x.cols[i] for i in mi), v[0] if len(v) == 1 else v))
+
+    def verify(self, t):
+        """检查一张表的全部约束"""
+        keys = set()
+        for r in t.rows:
+            k = t.check(r)
+            if t.ki and k in keys:
+                raise SQLError('主键重复：%s 里 %s = %s' % (t.name, '、'.join(t.key), k[0] if len(k) == 1 else k))
+            keys.add(k)
+            env = Env([t.name + '.' + c for c in t.cols], r, None, self.T)
+            for i, c in enumerate(t.defs):
+                if c.notnull and r[i] is None:
+                    raise SQLError('%s.%s 不能是 NULL' % (t.name, c.name))
+                if c.check is not None and ev(c.check, env) is False:
+                    raise SQLError('%s.%s 没通过检查：%s' % (t.name, c.name, etext(c.check)))
+            for mine, other, theirs, act in t.fks:
+                v = tuple(r[t.cols.index(c)] for c in mine)
+                if None in v:
+                    continue
+                pt = self.T[other]
+                pj = [pt.cols.index(c) for c in theirs]
+                if not any(tuple(pr[j] for j in pj) == v for pr in pt.rows):
+                    raise SQLError('%s(%s) = %s，可是 %s 里没有这一行' % (t.name, ','.join(mine), v[0] if len(v) == 1 else v, pt.name))
+            for ch in t.checks:
+                if ev(ch, env) is False:
+                    raise SQLError('%s 没通过检查：%s' % (t.name, etext(ch)))
+        for i, c in enumerate(t.defs):
+            if c.unique:
+                vals = [r[i] for r in t.rows if r[i] is not None]
+                if len(vals) != len(set(vals)):
+                    raise SQLError('%s.%s 要求不重复' % (t.name, c.name))
+        t.keys = keys
+
+    def show(self, sql, limit=12):
+        cols, rows = self.execute(sql)
+        show(cols, rows, limit=limit)
+
+
+SCHEMA = """
+CREATE TABLE players (id INT PRIMARY KEY, name TEXT NOT NULL UNIQUE, hp INT DEFAULT 20 CHECK (hp >= 0 AND hp <= 20), joined TEXT);
+CREATE TABLE items (id INT PRIMARY KEY, name TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, stack INT DEFAULT 64);
+CREATE TABLE inv (player INT REFERENCES players(id) ON DELETE CASCADE, item INT REFERENCES items(id),
+                  qty INT NOT NULL CHECK (qty > 0), PRIMARY KEY (player, item));
+CREATE TABLE recipes (product INT REFERENCES items(id), part INT REFERENCES items(id), qty INT, PRIMARY KEY (product, part));
+CREATE TABLE games (id INT PRIMARY KEY, player INT REFERENCES players(id) ON DELETE CASCADE, day INT, score INT, steps INT);
+CREATE TABLE tiles (x INT, y INT, kind TEXT, PRIMARY KEY (x, y))
+"""
+
+
+def split_sql(script):
+    """按分号拆成一条一条（字符串里的分号不算）"""
+    out, cur, q = [], '', False
+    for ch in script:
+        if ch == "'":
+            q = not q
+        if ch == ';' and not q:
+            if cur.strip():
+                out.append(cur.strip())
+            cur = ''
+        else:
+            cur += ch
+    if cur.strip():
+        out.append(cur.strip())
+    return out
+
+
+def island_db():
+    db = Database()
+    for st in split_sql(SCHEMA):
+        db.execute(st)
+    for t, data in [('players', PLAYERS), ('items', ITEMS), ('inv', INV), ('recipes', RECIPES), ('games', GAMES), ('tiles', tiles_rows())]:
+        for r in data:
+            db.execute('INSERT INTO %s VALUES (%s)' % (t, ', '.join('?' * len(r))), r)
+    return db
+
+
+def demo5():
+    db = island_db()
+    print('建好了：', ', '.join('%s(%d 行)' % (t.name, len(t.rows)) for t in db.tables()))
+    tests = [
+        "INSERT INTO players (id, name) VALUES (6, '小满')",
+        "INSERT INTO players VALUES (7, '小格', 20, '2026-03-01')",
+        "INSERT INTO players VALUES (8, '大块头', 99, '2026-03-01')",
+        "INSERT INTO inv VALUES (9, 1, 5)",
+        "INSERT INTO inv VALUES (1, 2, 3), (1, 3, 0)",
+        "UPDATE inv SET qty = qty + 10 WHERE player = 1 AND item = 1",
+        "DELETE FROM items WHERE name = '煤'",
+        "UPDATE players SET id = 9 WHERE name = '豆子'",
+        "DELETE FROM players WHERE name = '阿木'",
+    ]
+    for sql in tests:
+        try:
+            print('  ✓', sql, '→', db.execute(sql))
+        except SQLError as e:
+            print('  ✗', sql, '\n      ', e)
+    print('  第五条两行里有一行不合格，所以连合格的那一行也没放进去：小格有石头吗？',
+          bool(db.execute("SELECT * FROM inv WHERE player = 1 AND item = 2")[1]))
+    print('  删掉阿木以后，他的背包和战绩跟着删了（ON DELETE CASCADE）：',
+          db.execute("SELECT COUNT(*) FROM inv WHERE player = 4")[1][0][0], '行背包，',
+          db.execute("SELECT COUNT(*) FROM games WHERE player = 4")[1][0][0], '局战绩')
+    print('\n视图：存起来的查询，用的时候才算')
+    print('  ', db.execute("CREATE VIEW bag AS SELECT p.name AS who, i.name AS what, v.qty AS qty FROM players p "
+                           "JOIN inv v ON p.id = v.player JOIN items i ON i.id = v.item"))
+    db.show("SELECT who, SUM(qty) AS 个数 FROM bag GROUP BY who ORDER BY 个数 DESC")
+    db.execute("UPDATE inv SET qty = 99 WHERE player = 5 AND item = 1")
+    print('  改了米粒的木头以后再查视图：', db.execute("SELECT who, what, qty FROM bag WHERE who = '米粒'")[1])
+    print('\n把用户输入直接拼进 SQL 会出事（SQL 注入）：')
+    typed = "x' OR '1' = '1"
+    sql = "SELECT name, hp FROM players WHERE name = '" + typed + "'"
+    print('   拼出来的：', sql)
+    print('   查到：', db.execute(sql)[1], '← 本来应该一个都查不到')
+    print('   用问号占位、把输入当参数传：', db.execute("SELECT name, hp FROM players WHERE name = ?", [typed])[1])
+    path = dump_sql()
+    import sqlite3
+    con = sqlite3.connect(':memory:')
+    con.executescript(open(path, encoding='utf-8').read())
+    print('\n写好了', path, '（建表 + 全部数据），交给 SQLite 也能建出同样的库：',
+          con.execute("SELECT COUNT(*) FROM tiles").fetchone()[0], '格地图')
+    print('   在终端里：sqlite3 island.db < ' + path)
+
+
+def sql_lit(v):
+    if v is None:
+        return 'NULL'
+    if isinstance(v, str):
+        return "'" + v.replace("'", "''") + "'"
+    return str(v)
+
+
+def dump_sql(path=os.path.join(DATA, 'island.sql')):
+    """把方格岛写成一个 SQL 脚本：先建表，再一行一行插数据"""
+    lines = [st + ';' for st in split_sql(SCHEMA)]
+    for t, data in [('players', PLAYERS), ('items', ITEMS), ('inv', INV), ('recipes', RECIPES), ('games', GAMES), ('tiles', tiles_rows())]:
+        for r in data:
+            lines.append('INSERT INTO %s VALUES (%s);' % (t, ', '.join(sql_lit(v) for v in r)))
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write('\n'.join(lines) + '\n')
+    return path
+
+
+def demo():
+    demo5()
+
+# 第 6 步：实体联系图（ER 图）。先画“有哪些东西、它们之间什么关系”，再按规则变成表。
+ER = {
+    'entities': {
+        '玩家': {'table': 'players', 'attrs': [('id', 'INT'), ('name', 'TEXT'), ('hp', 'INT')], 'key': ['id']},
+        '物品': {'table': 'items', 'attrs': [('id', 'INT'), ('name', 'TEXT'), ('kind', 'TEXT')], 'key': ['id']},
+        '箱子': {'table': 'chests', 'attrs': [('x', 'INT'), ('y', 'INT'), ('color', 'TEXT')], 'key': ['x', 'y']},
+        '一局': {'table': 'games', 'attrs': [('id', 'INT'), ('day', 'INT'), ('score', 'INT')], 'key': ['id']},
+        '格子': {'table': 'slots', 'attrs': [('no', 'INT'), ('qty', 'INT')], 'key': ['no'], 'weak': '箱子'},
+    },
+    'relations': [
+        # 名字, 一边, 另一边, 对应关系, 联系自己的属性, 变成表时用的列名
+        ('拥有', '玩家', '物品', 'M:N', [('qty', 'INT')], ('owns', 'player', 'item')),
+        ('玩了', '玩家', '一局', '1:N', [], 'player'),
+        ('放', '箱子', '格子', '1:N', [], None),          # 格子是弱实体：离开箱子就说不清是哪一格
+        ('装着', '格子', '物品', 'N:1', [], 'item'),
+        ('合成', '物品', '物品', 'M:N', [('qty', 'INT')], ('recipe', 'product', 'part')),
+        ('主人', '玩家', '箱子', '1:N', [], 'owner'),
+    ],
+}
+
+
+def er_text(er):
+    lines = []
+    for name, e in er['entities'].items():
+        attrs = ', '.join(('[' + a + ']' if a in e['key'] else a) for a, t in e['attrs'])
+        lines.append('  %s%s（%s）' % (name, ' 弱实体，靠“' + e['weak'] + '”认出' if e.get('weak') else '', attrs))
+    for r, a, b, card, attrs, nm in er['relations']:
+        lines.append('  %s ──%s── %s   %s%s' % (a, r, b, card, '，联系有属性 ' + ', '.join(x for x, t in attrs) if attrs else ''))
+    return '\n'.join(lines)
+
+
+def er_to_sql(er):
+    """规则：实体变表；弱实体的主键 = 主人的主键 + 自己的部分键；1:N 在 N 那边加外键；M:N 单独建一张表"""
+    ents = er['entities']
+    defs = {}
+    for name, e in ents.items():
+        cols, key, fks = list(e['attrs']), list(e['key']), []
+        if e.get('weak'):
+            o = ents[e['weak']]
+            own = [(o['table'][:-1] + '_' + k, dict(o['attrs'])[k], k) for k in o['key']]
+            cols = [(c, t) for c, t, k in own] + cols
+            fks = [([c for c, t, k in own], o['table'], o['key'], True)]
+            key = [c for c, t, k in own] + key
+        defs[name] = {'table': e['table'], 'cols': cols, 'key': key, 'fks': fks}
+    extra = []
+    for r, a, b, card, attrs, nm in er['relations']:
+        if card in ('1:N', 'N:1'):
+            one, many = (a, b) if card == '1:N' else (b, a)
+            if ents[many].get('weak') == one:
+                continue                                    # 弱实体已经带上主人的键了
+            o, d = ents[one], defs[many]
+            cs = [nm] if len(o['key']) == 1 else [nm + '_' + k for k in o['key']]
+            d['cols'] += [(c, dict(o['attrs'])[k]) for c, k in zip(cs, o['key'])]
+            d['fks'].append((cs, o['table'], o['key'], False))
+        else:
+            tname, pa, pb = nm
+            ea, eb = ents[a], ents[b]
+            ca = [pa if len(ea['key']) == 1 else pa + '_' + k for k in ea['key']]
+            cb = [pb if len(eb['key']) == 1 else pb + '_' + k for k in eb['key']]
+            extra.append({'table': tname,
+                          'cols': [(c, dict(ea['attrs'])[k]) for c, k in zip(ca, ea['key'])] +
+                                  [(c, dict(eb['attrs'])[k]) for c, k in zip(cb, eb['key'])] + list(attrs),
+                          'key': ca + cb, 'fks': [(ca, ea['table'], ea['key'], True), (cb, eb['table'], eb['key'], True)]})
+    out = []
+    for d in [defs[n] for n in ['玩家', '物品', '箱子', '格子', '一局']] + extra:
+        parts = []
+        for c, t in d['cols']:
+            fk = next((f for f in d['fks'] if c in f[0]), None)
+            ref = ''
+            if fk and len(fk[0]) == 1:
+                ref = ' REFERENCES %s(%s)%s' % (fk[1], fk[2][0], ' ON DELETE CASCADE' if fk[3] else '')
+            parts.append(c + ' ' + t + ref)
+        for fk in d['fks']:
+            if len(fk[0]) > 1:      # 几列一起的外键，写在表的最后
+                parts.append('FOREIGN KEY (%s) REFERENCES %s(%s)%s' % (', '.join(fk[0]), fk[1], ', '.join(fk[2]), ' ON DELETE CASCADE' if fk[3] else ''))
+        parts.append('PRIMARY KEY (%s)' % ', '.join(d['key']))
+        out.append('CREATE TABLE %s (%s)' % (d['table'], ', '.join(parts)))
+    return out
+
+
+def demo6():
+    print('方格岛的 ER 图（[ ] 里是键）：')
+    print(er_text(ER))
+    print('\n按规则变成表：')
+    sqls = er_to_sql(ER)
+    db = Database()
+    for s in sqls:
+        print('  ' + s)
+        db.execute(s)
+    print('\n放一点数据试试：')
+    for s in ["INSERT INTO players VALUES (1, '小格', 20)", "INSERT INTO items VALUES (1, '木头', '材料')",
+              "INSERT INTO items VALUES (4, '木棍', '材料')", "INSERT INTO chests VALUES (5, 3, '红', 1)",
+              "INSERT INTO slots VALUES (5, 3, 0, 12, 1)", "INSERT INTO slots VALUES (5, 3, 1, 5, 4)",
+              "INSERT INTO slots VALUES (6, 3, 0, 1, 1)", "INSERT INTO owns VALUES (1, 1, 12)",
+              "INSERT INTO recipe VALUES (4, 1, 1)", "DELETE FROM chests WHERE x = 5 AND y = 3"]:
+        try:
+            print('  ✓', s, '→', db.execute(s))
+        except SQLError as e:
+            print('  ✗', s, '\n      ', e)
+    print('  删了箱子，它的格子也没了（弱实体跟着主人走）：', db.execute('SELECT COUNT(*) FROM slots')[1][0][0], '行')
+    print('\n数一数：5 个实体 → 5 张表；1:N 的“玩了”“装着”“主人”变成外键；M:N 的“拥有”“合成”各变成一张表；')
+    print('“放”连着弱实体，已经包含在 slots 的主键里。一共', len(sqls), '张表。')
+
+
+def demo():
+    demo6()
+
+# 第 7 步：函数依赖和范式。第 0 步那个“一行记一切”的存档，到底哪里不好？怎样拆才对？
+def closure(attrs, fds):
+    """属性集的闭包：从 attrs 出发，按函数依赖一直推，能推出哪些属性"""
+    c = set(attrs)
+    changed = True
+    while changed:
+        changed = False
+        for l, r in fds:
+            if set(l) <= c and not set(r) <= c:
+                c |= set(r); changed = True
+    return c
+
+
+def implies(fds, l, r):
+    return set(r) <= closure(l, fds)
+
+
+def keys_of(attrs, fds):
+    """所有候选键：闭包是全部属性、而且去掉任何一个都不行"""
+    attrs = sorted(attrs)
+    only_left = [a for a in attrs if not any(a in r for l, r in fds)]   # 从不出现在右边的属性一定在每个键里
+    rest = [a for a in attrs if a not in only_left]
+    found = []
+    for n in range(0, len(rest) + 1):
+        for extra in itertools.combinations(rest, n):
+            k = set(only_left) | set(extra)
+            if any(f <= k for f in found):
+                continue
+            if closure(k, fds) >= set(attrs):
+                found.append(k)
+    return [''.join(sorted(k)) if all(len(a) == 1 for a in k) else tuple(sorted(k)) for k in found]
+
+
+def minimal_cover(fds):
+    """最小覆盖：右边只留一个属性；去掉左边多余的属性；去掉多余的依赖"""
+    F = [(tuple(sorted(l)), (a,)) for l, r in fds for a in r]
+    F = list(dict.fromkeys(F))
+    G = []
+    for l, r in F:
+        l = list(l)
+        for a in list(l):
+            if len(l) > 1 and set(r) <= closure([x for x in l if x != a], F):
+                l.remove(a)
+        G.append((tuple(l), r))
+    G = list(dict.fromkeys(G))
+    for f in list(G):
+        rest = [g for g in G if g != f]
+        if implies(rest, f[0], f[1]):
+            G = rest
+    return G
+
+
+def project_fds(fds, sub):
+    """把依赖“投影”到一部分属性上：对 sub 的每个子集求闭包（属性少时可以这样硬算）"""
+    out = []
+    sub = sorted(sub)
+    for n in range(1, len(sub)):
+        for l in itertools.combinations(sub, n):
+            r = (closure(l, fds) & set(sub)) - set(l)
+            if r:
+                out.append((l, tuple(sorted(r))))
+    return minimal_cover(out) if out else []
+
+
+def is_bcnf(attrs, fds):
+    """BCNF：每个非平凡的依赖，左边都是超键"""
+    for l, r in fds:
+        if not set(r) <= set(l) and not closure(l, fds) >= set(attrs):
+            return (l, r)
+    return None
+
+
+def is_3nf(attrs, fds):
+    """3NF：左边是超键，或者右边每个属性都在某个候选键里（主属性）"""
+    ks = [set(k) for k in keys_of(attrs, fds)]
+    prime = set().union(*ks)
+    for l, r in fds:
+        for a in r:
+            if a in l or closure(l, fds) >= set(attrs) or a in prime:
+                continue
+            return (l, (a,))
+    return None
+
+
+def bcnf_decompose(attrs, fds):
+    """BCNF 分解：找一个违反的依赖 X → Y，拆成 X ∪ Y 和 其余 ∪ X，一直拆到都满足"""
+    out, todo = [], [tuple(sorted(attrs))]
+    while todo:
+        a = todo.pop()
+        f = project_fds(fds, a)
+        bad = is_bcnf(a, f)
+        if not bad:
+            out.append(a)
+            continue
+        x = set(bad[0]); xp = closure(x, f) & set(a)
+        todo += [tuple(sorted(xp)), tuple(sorted(set(a) - xp | x))]
+    return out
+
+
+def synth_3nf(attrs, fds):
+    """3NF 合成：最小覆盖里左边相同的依赖合成一张表；如果没有一张表含候选键，再加一张"""
+    G = minimal_cover(fds)
+    groups = {}
+    for l, r in G:
+        groups.setdefault(l, set(l)).update(r)
+    rels = [tuple(sorted(s)) for s in groups.values()]
+    rels = [r for r in rels if not any(set(r) < set(o) for o in rels)]
+    ks = keys_of(attrs, fds)
+    if not any(set(k) <= set(r) for k in ks for r in rels):
+        rels.append(tuple(sorted(ks[0])))
+    return rels
+
+
+def lossless(attrs, parts, fds):
+    """追踪法（chase）检查无损连接：表格里某一行全变成“已知”，就是无损的"""
+    attrs = sorted(attrs)
+    tab = [[('a', c) if c in p else ('b', i, c) for c in attrs] for i, p in enumerate(parts)]
+    changed = True
+    while changed:
+        changed = False
+        for l, r in fds:
+            li = [attrs.index(c) for c in l]
+            for i in range(len(tab)):
+                for j in range(i + 1, len(tab)):
+                    if all(tab[i][k] == tab[j][k] for k in li):
+                        for c in r:
+                            k = attrs.index(c)
+                            x, y = tab[i][k], tab[j][k]
+                            if x != y:
+                                keep = x if x[0] == 'a' else y if y[0] == 'a' else min(x, y)
+                                old = y if keep == x else x
+                                for row in tab:
+                                    if row[k] == old:
+                                        row[k] = keep
+                                changed = True
+    return any(all(v[0] == 'a' for v in row) for row in tab)
+
+
+def preserves(fds, parts):
+    """每个依赖都能在某张小表里（或几张小表合起来）检查出来吗"""
+    lost = []
+    for l, r in fds:
+        z = set(l)
+        while True:
+            old = set(z)
+            for p in parts:
+                z |= closure(z & set(p), fds) & set(p)
+            if z == old:
+                break
+        if not set(r) <= z:
+            lost.append((l, r))
+    return lost
+
+
+def fd_text(fds):
+    fds = [(tuple(l), tuple(r)) for l, r in fds]
+    return '，'.join(''.join(l) + '→' + ''.join(r) if all(len(x) == 1 for x in l + r) else ','.join(l) + ' → ' + ','.join(r) for l, r in fds)
+
+
+def demo7():
+    print('第 0 步的存档是一张大表：save(名字, 血量, 物品, 种类, 数量)。用一个字母代表一列：')
+    print('  P 名字   H 血量   I 物品   K 种类   Q 数量')
+    A = 'PHIKQ'
+    F = [('P', 'H'), ('I', 'K'), ('PI', 'Q')]
+    print('  规矩（函数依赖）：', fd_text(F), '  ← 名字定了血量就定了；物品定了种类就定了；名字和物品定了数量就定了')
+    print('  {P} 的闭包 =', ''.join(sorted(closure('P', F))), '   {P, I} 的闭包 =', ''.join(sorted(closure('PI', F))))
+    print('  候选键：', keys_of(A, F))
+    print('  是 BCNF 吗？', '是' if not is_bcnf(A, F) else '不是：' + fd_text([is_bcnf(A, F)]) + ' 的左边不是键')
+    print('  是 3NF 吗？', '是' if not is_3nf(A, F) else '不是：' + fd_text([is_3nf(A, F)]) + '，血量只依赖键的一部分（部分依赖），连 2NF 都不满足')
+    parts = bcnf_decompose(A, F)
+    print('  BCNF 分解：', ' + '.join('(' + ''.join(p) + ')' for p in sorted(parts, key=len)),
+          '  无损？', lossless(A, parts, F), '  保持依赖？', not preserves(F, parts))
+    print('  → 这就是第 1 步那三张表：players(名字, 血量)、items(物品, 种类)、inv(名字, 物品, 数量)。“豆子”只记一次，改名就不会改漏。')
+    print('\n一个拆不干净的例子：上课表 (S 学生, T 老师, C 课)。一个老师只教一门课 T→C；一个学生每门课只跟一个老师 SC→T')
+    A2, F2 = 'STC', [('T', 'C'), ('SC', 'T')]
+    print('  候选键：', keys_of(A2, F2), '  3NF？', not is_3nf(A2, F2), '  BCNF？', not is_bcnf(A2, F2))
+    p2 = bcnf_decompose(A2, F2)
+    print('  BCNF 分解：', ' + '.join('(' + ''.join(p) + ')' for p in sorted(p2)), '  无损？', lossless(A2, p2, F2),
+          '  丢掉的依赖：', fd_text(preserves(F2, p2)) or '没有')
+    print('  → BCNF 一定能无损，但不一定能保持依赖；3NF 两样都能保证。这里 3NF 不用拆。')
+    print('\n教科书上的大例子：R(ABCDEG)，F = AB→C, C→A, BC→D, ACD→B, D→EG, BE→C, CG→BD, CE→AG')
+    A3 = 'ABCDEG'
+    F3 = [('AB', 'C'), ('C', 'A'), ('BC', 'D'), ('ACD', 'B'), ('D', 'EG'), ('BE', 'C'), ('CG', 'BD'), ('CE', 'AG')]
+    print('  候选键：', keys_of(A3, F3))
+    print('  一个最小覆盖：', fd_text(minimal_cover(F3)))
+    p3 = synth_3nf(A3, F3)
+    print('  3NF 合成：', ' + '.join('(' + ''.join(p) + ')' for p in p3), '  无损？', lossless(A3, p3, F3),
+          '  保持依赖？', not preserves(F3, p3))
+
+
+def demo():
+    demo7()
+
+# 第 8 步：页。数据库不是一行一行地读写磁盘，而是一页一页地读写。
+# 这里一页 512 字节（真实的数据库常用 4 KB、8 KB 或 16 KB；页小一点，例子里才看得清）。
+import struct
+from bisect import bisect_left, bisect_right
+PAGE = 512
+HDR = 8          # 页头：类型 1 字节、留空 1 字节、槽数 2 字节、空闲区开头 2 字节、空闲区结尾 2 字节
+
+
+def encode_row(row):
+    """一行变成一串字节：先写列数，每一列先写一个类型标记"""
+    out = bytearray(struct.pack('<H', len(row)))
+    for v in row:
+        if v is None:
+            out += b'N'
+        elif isinstance(v, int):
+            out += b'I' + struct.pack('<q', v)
+        elif isinstance(v, float):
+            out += b'R' + struct.pack('<d', v)
+        else:
+            b = str(v).encode('utf-8')
+            out += b'T' + struct.pack('<H', len(b)) + b
+    return bytes(out)
+
+
+def decode_row(b):
+    n = struct.unpack_from('<H', b, 0)[0]
+    i, row = 2, []
+    for _ in range(n):
+        t = b[i:i + 1]
+        i += 1
+        if t == b'N':
+            row.append(None)
+        elif t == b'I':
+            row.append(struct.unpack_from('<q', b, i)[0]); i += 8
+        elif t == b'R':
+            row.append(struct.unpack_from('<d', b, i)[0]); i += 8
+        else:
+            m = struct.unpack_from('<H', b, i)[0]
+            row.append(bytes(b[i + 2:i + 2 + m]).decode('utf-8')); i += 2 + m
+    return tuple(row)
+
+
+class Page:
+    """带槽的页：页头后面是槽目录（从前往后长），记录从页尾往前放，中间是空闲区"""
+    def __init__(self, data=None, kind=1):
+        if data is None:
+            self.b = bytearray(PAGE)
+            struct.pack_into('<BBHHH', self.b, 0, kind, 0, 0, HDR, PAGE)
+        else:
+            self.b = bytearray(data)
+
+    def hdr(self):
+        return struct.unpack_from('<BBHHH', self.b, 0)
+
+    def set_hdr(self, n, fs, fe):
+        struct.pack_into('<HHH', self.b, 2, n, fs, fe)
+
+    @property
+    def nslots(self):
+        return self.hdr()[2]
+
+    def free(self):
+        _, _, n, fs, fe = self.hdr()
+        return fe - fs
+
+    def slot(self, i):
+        return struct.unpack_from('<HH', self.b, HDR + 4 * i)
+
+    def insert(self, rec):
+        """放进一条记录，返回槽号；放不下返回 None。删掉的行留下的空槽可以再用"""
+        _, _, n, fs, fe = self.hdr()
+        reuse = next((i for i in range(n) if self.slot(i)[1] == 0), None)
+        need = len(rec) + (0 if reuse is not None else 4)
+        if fe - fs < need:
+            if self.holes() + fe - fs >= need:      # 空洞加起来够，就先挤一挤
+                self.compact()
+                return self.insert(rec)
+            return None
+        fe -= len(rec)
+        self.b[fe:fe + len(rec)] = rec
+        i = reuse if reuse is not None else n
+        struct.pack_into('<HH', self.b, HDR + 4 * i, fe, len(rec))
+        if reuse is None:
+            n += 1
+            fs += 4
+        self.set_hdr(n, fs, fe)
+        return i
+
+    def get(self, i):
+        if i >= self.nslots:
+            return None
+        off, ln = self.slot(i)
+        return None if ln == 0 else bytes(self.b[off:off + ln])
+
+    def delete(self, i):
+        """删除只是把槽清零，记录占的地方变成“空洞”，等挤一挤的时候才收回"""
+        off, ln = self.slot(i)
+        struct.pack_into('<HH', self.b, HDR + 4 * i, 0, 0)
+        return ln
+
+    def holes(self):
+        _, _, n, fs, fe = self.hdr()
+        used = sum(self.slot(i)[1] for i in range(n))
+        return PAGE - fe - used
+
+    def compact(self):
+        """把记录挤到页尾，空洞并进空闲区；槽号不变，外面记着的（页号, 槽号）照样有效"""
+        _, _, n, fs, _ = self.hdr()
+        recs = [(i, self.get(i)) for i in range(n)]
+        fe = PAGE
+        for i, r in recs:
+            if r is None:
+                continue
+            fe -= len(r)
+            self.b[fe:fe + len(r)] = r
+            struct.pack_into('<HH', self.b, HDR + 4 * i, fe, len(r))
+        self.b[fs:fe] = bytes(fe - fs)
+        self.set_hdr(n, fs, fe)
+
+    def rows(self):
+        out = []
+        for i in range(self.nslots):
+            r = self.get(i)
+            if r is not None:
+                out.append((i, decode_row(r)))
+        return out
+
+
+class Pager:
+    """管一个文件：第 n 页放在第 n × PAGE 个字节处。记下读了几页、写了几页"""
+    def __init__(self, path, fresh=False):
+        self.path = path
+        if fresh and os.path.exists(path):
+            os.remove(path)
+        self.f = open(path, 'r+b' if os.path.exists(path) else 'w+b')
+        self.reads = self.writes = 0
+
+    def npages(self):
+        self.f.seek(0, 2)
+        return self.f.tell() // PAGE
+
+    def read(self, n):
+        self.reads += 1
+        self.f.seek(n * PAGE)
+        return self.f.read(PAGE)
+
+    def write(self, n, data):
+        assert len(data) == PAGE
+        self.writes += 1
+        self.f.seek(n * PAGE)
+        self.f.write(data)
+
+    def allocate(self):
+        n = self.npages()
+        self.write(n, bytes(Page().b))
+        return n
+
+    def close(self):
+        self.f.flush()
+        self.f.close()
+
+
+def hexdump(b, start=0, n=PAGE, mark=()):
+    """像 xxd 那样每行 16 个字节"""
+    lines = []
+    for o in range(start, start + n, 16):
+        chunk = b[o:o + 16]
+        h = ' '.join('%02x' % x for x in chunk)
+        lines.append('    %04x  %-47s' % (o, h))
+    return '\n'.join(lines)
+
+
+def more_games(n, seed=8):
+    """一张大一点的战绩表：n 局，按天排好（第 1 天到第 60 天），给后面几步用"""
+    rnd = random.Random(seed)
+    rows = []
+    for i in range(n):
+        day = 1 + i * 60 // n
+        player = rnd.choice([1, 1, 2, 2, 3, 3, 4, 5])
+        rows.append((i + 1, player, day, rnd.randint(0, 100), rnd.randint(20, 200)))
+    return rows
+
+
+def pack_table(rows):
+    """把一串行塞进页里：一页放满了就开新的一页"""
+    pages = [Page()]
+    for r in rows:
+        if pages[-1].insert(encode_row(r)) is None:
+            pages.append(Page())
+            assert pages[-1].insert(encode_row(r)) is not None
+    return pages
+
+
+def demo8():
+    rec = encode_row(PLAYERS[1])
+    print('一行变成字节：', PLAYERS[1], '→', len(rec), '个字节')
+    print('   ', ' '.join('%02x' % x for x in rec))
+    print('   ', decode_row(rec), '← 读回来一模一样')
+    p = Page()
+    for r in PLAYERS:
+        p.insert(encode_row(r))
+    _, _, n, fs, fe = p.hdr()
+    print('\nplayers 五行放进一页：%d 个槽，空闲区从第 %d 字节到第 %d 字节，还剩 %d 字节' % (n, fs, fe, fe - fs))
+    print('  页头和槽目录（前 32 字节）：')
+    print(hexdump(p.b, 0, 32))
+    print('  页尾（最后放进去的记录在前面）：')
+    print(hexdump(p.b, PAGE - 64, 64))
+    print('  槽目录：', [p.slot(i) for i in range(n)], '← (记录从第几字节开始, 多长)')
+    p.delete(3)
+    print('\n删掉 4 号阿木（槽 3）：槽清零，记录还在原地，变成 %d 字节的空洞；空闲区还是 %d 字节' % (p.holes(), p.free()))
+    p.compact()
+    print('挤一挤以后：空洞没了，空闲区 %d 字节；其余几行的槽号不变：' % p.free(), [r[1][1] for r in p.rows()])
+    print('再放一行，用的是空出来的槽：', p.insert(encode_row((6, '小满', 20, '2026-03-01'))))
+
+    path = os.path.join(DATA, 'island.db')
+    pg = Pager(path, fresh=True)
+    where = {}
+    for name, rows in [('players', PLAYERS), ('items', ITEMS), ('inv', INV), ('recipes', RECIPES),
+                       ('games', GAMES), ('tiles', tiles_rows()), ('games3000', more_games(3000))]:
+        pages = pack_table(rows)
+        first = pg.npages()
+        for pp in pages:
+            pg.write(pg.npages(), bytes(pp.b))
+        where[name] = (first, len(pages), len(rows))
+    pg.close()
+    print('\n写进 %s：%d 页，共 %d 字节' % (path, sum(v[1] for v in where.values()), os.path.getsize(path)))
+    for name, (first, k, nr) in where.items():
+        print('  %-10s 第 %3d 页起，%3d 页，%4d 行，平均一页 %.1f 行' % (name, first, k, nr, nr / k))
+    pg = Pager(path)
+    first, k, _ = where['players']
+    back = Page(pg.read(first)).rows()
+    print('关掉文件再打开，读第 %d 页：' % first, [r[1][1] for r in back], '← 断电重启也还在')
+    first, k, nr = where['games3000']
+    pg.reads = 0
+    total = sum(r[3] for i in range(first, first + k) for _, r in Page(pg.read(i)).rows())
+    print('把 3000 局的得分加起来：读了 %d 页，总分 %d（和 Python 直接加的 %d 一样）' % (pg.reads, total, sum(r[3] for r in more_games(3000))))
+    print('只想改一局的得分，也要读一整页、写一整页：磁盘不会只写 8 个字节。')
+    pg.close()
+
+
+def demo():
+    demo8()
+
+# 第 9 步：缓冲池。内存里留几格“页框”，读过的页先放着；下次再要，就不用去磁盘了。
+class BufferPool:
+    """frames 个页框。policy：LRU（最久没用的出去）、FIFO、CLOCK（转圈给第二次机会）、MRU、LRU2（看倒数第二次访问）"""
+    def __init__(self, pager, frames, policy='LRU'):
+        self.pager, self.cap, self.policy = pager, frames, policy
+        self.pages = {}          # 页号 → Page（模拟时是 None）
+        self.dirty, self.pins = set(), {}
+        self.t = 0
+        self.last = {}           # 页号 → 最近一次访问的时刻
+        self.hist = {}           # 页号 → 最近两次访问的时刻（LRU2 用）
+        self.loaded = {}         # 页号 → 调进来的时刻（FIFO 用）
+        self.ring, self.ref, self.hand = [], {}, 0   # CLOCK：一圈页框、引用位、指针
+        self.hits = self.misses = self.flushes = 0
+
+    def victim(self):
+        cand = [n for n in self.pages if not self.pins.get(n)]
+        if not cand:
+            raise RuntimeError('所有页框都被钉住了，没法腾地方')
+        if self.policy == 'LRU':
+            return min(cand, key=lambda n: self.last[n])
+        if self.policy == 'MRU':
+            return max(cand, key=lambda n: self.last[n])
+        if self.policy == 'FIFO':
+            return min(cand, key=lambda n: self.loaded[n])
+        if self.policy == 'LRU2':      # 只来过一次的先走；都来过两次，倒数第二次最早的走
+            return min(cand, key=lambda n: (self.hist[n][0] if len(self.hist[n]) > 1 else -1, self.last[n]))
+        if self.policy == 'CLOCK':
+            while True:
+                n = self.ring[self.hand]
+                if self.pins.get(n):
+                    pass
+                elif self.ref[n]:
+                    self.ref[n] = 0
+                else:
+                    return n
+                self.hand = (self.hand + 1) % len(self.ring)
+        raise ValueError(self.policy)
+
+    def evict(self, n):
+        if n in self.dirty:
+            self.pager.write(n, bytes(self.pages[n].b))
+            self.dirty.discard(n)
+            self.flushes += 1
+        del self.pages[n]
+        if self.policy == 'CLOCK':
+            i = self.ring.index(n)
+            self.ring.pop(i)
+            if self.hand > i:
+                self.hand -= 1
+            if self.ring:
+                self.hand %= len(self.ring)
+
+    def get(self, n, pin=False):
+        self.t += 1
+        if n in self.pages:
+            self.hits += 1
+        else:
+            self.misses += 1
+            if len(self.pages) >= self.cap:
+                self.evict(self.victim())
+            self.pages[n] = Page(self.pager.read(n)) if self.pager else None
+            self.loaded[n] = self.t
+            if self.policy == 'CLOCK':
+                self.ring.insert(self.hand, n)
+                self.hand = (self.hand + 1) % len(self.ring)
+        self.last[n] = self.t
+        self.hist[n] = (self.hist.get(n, ()) + (self.t,))[-2:]
+        self.ref[n] = 1
+        if pin:
+            self.pins[n] = self.pins.get(n, 0) + 1
+        return self.pages[n]
+
+    def unpin(self, n, dirty=False):
+        self.pins[n] -= 1
+        if dirty:
+            self.dirty.add(n)
+
+    def mark_dirty(self, n):
+        self.dirty.add(n)
+
+    def flush_all(self):
+        for n in sorted(self.dirty):
+            self.pager.write(n, bytes(self.pages[n].b))
+            self.flushes += 1
+        self.dirty.clear()
+
+    def rate(self):
+        return self.hits / max(1, self.hits + self.misses)
+
+
+def opt_hits(trace, frames):
+    """最理想的替换（OPT）：赶走“以后最晚才会再用到”的那一页。要知道未来，只能拿来当标尺"""
+    nxt, pos = [0] * len(trace), {}
+    for i in range(len(trace) - 1, -1, -1):
+        nxt[i] = pos.get(trace[i], 10 ** 9)
+        pos[trace[i]] = i
+    have, hits = {}, 0
+    for i, n in enumerate(trace):
+        if n in have:
+            hits += 1
+        elif len(have) >= frames:
+            out = max(have, key=lambda k: have[k])
+            del have[out]
+        have[n] = nxt[i]
+    return hits / len(trace)
+
+
+def traces():
+    rnd = random.Random(9)
+    hot = [rnd.choice(range(10)) if rnd.random() < 0.8 else rnd.choice(range(10, 200)) for _ in range(6000)]
+    scan = list(range(200, 300)) * 6
+    mix = []
+    for k in range(6):                    # 点查询里时不时夹一次全表扫描
+        mix += [rnd.choice(range(10)) if rnd.random() < 0.8 else rnd.choice(range(10, 200)) for _ in range(800)]
+        mix += list(range(200, 300))
+    return {'八成访问落在 10 页上': hot, '反复扫描 100 页': scan, '点查询中间夹着扫描': mix}
+
+
+def demo9():
+    print('三种访问模式，20 个页框，各种替换策略的命中率：')
+    pols = ['FIFO', 'LRU', 'CLOCK', 'LRU2', 'MRU']
+    print('  %-20s' % '' + ''.join('%8s' % p for p in pols) + '     OPT')
+    for name, tr in traces().items():
+        rates = []
+        for pol in pols:
+            bp = BufferPool(None, 20, pol)
+            for n in tr:
+                bp.get(n)
+            rates.append(bp.rate())
+        print('  %-20s' % name + ''.join('%7.1f%%' % (100 * r) for r in rates) + '  %6.1f%%' % (100 * opt_hits(tr, 20)))
+    print('  ← 扫描 100 页、页框只有 20 个时，LRU 每次都刚好把下一页赶走（顺序洪泛），命中率是 0；')
+    print('    LRU2 不让“只来过一次”的扫描页挤走热页；MRU 专治反复扫描，但平时很差。')
+
+    path = os.path.join(DATA, 'island.db')
+    pg = Pager(path)
+    bp = BufferPool(pg, 4, 'LRU')
+    p = bp.get(0, pin=True)
+    rows = p.rows()
+    i = next(s for s, r in rows if r[0] == 2)
+    p.delete(i)
+    p.insert(encode_row((2, '豆豆', 18, '2026-01-05')))
+    bp.unpin(0, dirty=True)
+    print('\n改了第 0 页（豆子改名），只改了内存里的那一份，磁盘还没变：写了 %d 页' % pg.writes)
+    for n in range(1, 6):
+        bp.get(n)
+    print('又读了 5 页，第 0 页被挤出去，这时才写回磁盘：写了 %d 页；读了 %d 页' % (pg.writes, pg.reads))
+    for n in range(4):
+        bp.get(10 + n, pin=True)
+    try:
+        bp.get(20)
+    except RuntimeError as e:
+        print('四个页框都被钉住（正在用）时再要一页：', e)
+    pg.close()
+    pg = Pager(path)
+    print('重新打开，第 0 页里的名字：', [r[1] for _, r in Page(pg.read(0)).rows()])
+    pg.close()
+
+
+def demo():
+    demo9()
+
+# 第 10 步：堆文件。一张表 = 一串页，行没有顺序，哪里有空放哪里；每一行有一个地址 RID =（页号, 槽号）。
+class HeapFile:
+    """每张表一个文件。打开时扫一遍每页的页头，记下还剩多少空（真实的数据库把它存成“空闲空间表”）"""
+    def __init__(self, path, frames=8, policy='LRU', fresh=False):
+        self.pager = Pager(path, fresh=fresh)
+        self.bp = BufferPool(self.pager, frames, policy)
+        self.free = {}
+        for n in range(self.pager.npages()):
+            self.free[n] = Page(self.pager.read(n)).free()
+
+    def insert(self, row):
+        rec = encode_row(row)
+        need = len(rec) + 4
+        n = next((k for k, f in self.free.items() if f >= need), None)
+        if n is None:
+            n = self.pager.allocate()
+        p = self.bp.get(n, pin=True)
+        s = p.insert(rec)
+        if s is None:                     # 记的空闲数是估计（槽可能复用），真放不下就开新页
+            self.bp.unpin(n)
+            n = self.pager.allocate()
+            p = self.bp.get(n, pin=True)
+            s = p.insert(rec)
+        self.free[n] = p.free()
+        self.bp.unpin(n, dirty=True)
+        return (n, s)
+
+    def get(self, rid):
+        n, s = rid
+        r = self.bp.get(n).get(s)
+        return None if r is None else decode_row(r)
+
+    def delete(self, rid):
+        n, s = rid
+        p = self.bp.get(n, pin=True)
+        p.delete(s)
+        self.free[n] = p.free() + p.holes()
+        self.bp.unpin(n, dirty=True)
+
+    def update(self, rid, row):
+        """放得下就原地改（槽号不变）；放不下就搬走，返回新的 RID（索引要跟着改）"""
+        n, s = rid
+        p = self.bp.get(n, pin=True)
+        p.delete(s)
+        rec = encode_row(row)
+        if p.free() + p.holes() >= len(rec):
+            s2 = p.insert(rec)
+            self.free[n] = p.free()
+            self.bp.unpin(n, dirty=True)
+            return (n, s2)
+        self.free[n] = p.free() + p.holes()
+        self.bp.unpin(n, dirty=True)
+        return self.insert(row)
+
+    def scan(self):
+        for n in range(self.pager.npages()):
+            for s, r in self.bp.get(n).rows():
+                yield (n, s), r
+
+    def close(self):
+        self.bp.flush_all()
+        self.pager.close()
+
+
+def demo10():
+    path = os.path.join(DATA, 'games.tbl')
+    big = more_games(3000)
+    h = HeapFile(path, fresh=True)
+    rids = [h.insert(r) for r in big]
+    h.close()
+    print('3000 局放进 games.tbl：%d 页；前三行的 RID：' % (os.path.getsize(path) // PAGE), rids[:3], '…… 最后一行：', rids[-1])
+    h = HeapFile(path, frames=8)
+    h.pager.reads = 0
+    print('按 RID', rids[1233], '取第 1234 局：', h.get(rids[1233]), '读了 %d 页' % h.pager.reads)
+    h.pager.reads = 0
+    cnt, tot = 0, 0
+    for rid, r in h.scan():
+        if r[3] >= 95:
+            cnt += 1
+            tot += r[3]
+    print('找出得分 ≥ 95 的局：%d 局；可是行没有顺序，只能整张表扫一遍，读了 %d 页' % (cnt, h.pager.reads))
+    import sqlite3
+    con = sqlite3.connect(':memory:')
+    con.execute('CREATE TABLE g (id INT, player INT, day INT, score INT, steps INT)')
+    con.executemany('INSERT INTO g VALUES (?,?,?,?,?)', big)
+    print('  和 SQLite 对答案：', (cnt, tot) == con.execute('SELECT COUNT(*), SUM(score) FROM g WHERE score >= 95').fetchone())
+    gone = rids[::3]
+    for rid in gone:
+        h.delete(rid)
+    before = h.pager.npages()
+    for i in range(500):
+        h.insert((3001 + i, 1, 61, 50, 99))
+    print('删掉三分之一（1000 局），再放进 500 局：文件还是 %d 页（原来 %d 页），新行填进了删出来的空' % (h.pager.npages(), before))
+    r0 = rids[1]
+    r1 = h.update(r0, (2, 1, 1, 77, 88))
+    r2 = h.update(r1, (2, 1, 1, 77, 88, '这一局有一段很长很长的备注' * 3))
+    print('改一行：放得下原地改', r0, '→', r1, '；变长了放不下就搬家', r1, '→', r2, '（指向它的索引都要改）')
+    h.close()
+    h = HeapFile(path)
+    n = sum(1 for _ in h.scan())
+    print('关掉再打开，扫一遍：%d 行（3000 − 1000 + 500）' % n)
+    h.close()
+
+
+def demo():
+    demo10()
+
+# 第 11 步：B+ 树索引。一个结点就是一页：512 字节能放约 40 个键，三层就能管六万多行。
+FANOUT = (PAGE - HDR - 4) // 12          # 一个键 8 字节 + 一个指针 4 字节：41 个孩子
+
+
+class Node:
+    __slots__ = ('leaf', 'keys', 'vals', 'kids', 'next')
+
+    def __init__(self, leaf):
+        self.leaf, self.keys, self.vals, self.kids, self.next = leaf, [], [], [], None
+
+
+class BPTree:
+    """m 是一个结点最多几个孩子（叶子最多 m − 1 个键）。visits 数一数碰了几个结点（几页）"""
+    def __init__(self, m=FANOUT):
+        self.m = m
+        self.root = Node(True)
+        self.visits = 0
+        self.splits = 0
+
+    def _leaf(self, key):
+        n = self.root
+        self.visits += 1
+        while not n.leaf:
+            i = bisect_right(n.keys, key)
+            n = n.kids[i]
+            self.visits += 1
+        return n
+
+    def search(self, key):
+        n = self._leaf(key)
+        i = bisect_left(n.keys, key)
+        return n.vals[i] if i < len(n.keys) and n.keys[i] == key else None
+
+    def range(self, lo, hi):
+        n = self._leaf(lo)
+        i = bisect_left(n.keys, lo)
+        out = []
+        while n:
+            while i < len(n.keys):
+                if n.keys[i] > hi:
+                    return out
+                out.append((n.keys[i], n.vals[i]))
+                i += 1
+            n, i = n.next, 0
+            if n:
+                self.visits += 1
+        return out
+
+    def insert(self, key, val):
+        res = self._ins(self.root, key, val)
+        if res:
+            k, right = res
+            r = Node(False)
+            r.keys, r.kids = [k], [self.root, right]
+            self.root = r
+
+    def _ins(self, n, key, val):
+        if n.leaf:
+            i = bisect_left(n.keys, key)
+            if i < len(n.keys) and n.keys[i] == key:
+                n.vals[i] = val
+                return None
+            n.keys.insert(i, key)
+            n.vals.insert(i, val)
+            if len(n.keys) < self.m:
+                return None
+            self.splits += 1
+            h = len(n.keys) // 2
+            r = Node(True)
+            r.keys, r.vals, n.keys, n.vals = n.keys[h:], n.vals[h:], n.keys[:h], n.vals[:h]
+            r.next, n.next = n.next, r
+            return r.keys[0], r                 # 叶子分裂：右边第一个键“复制”上去
+        i = bisect_right(n.keys, key)
+        res = self._ins(n.kids[i], key, val)
+        if not res:
+            return None
+        k, right = res
+        n.keys.insert(i, k)
+        n.kids.insert(i + 1, right)
+        if len(n.kids) <= self.m:
+            return None
+        self.splits += 1
+        h = len(n.keys) // 2
+        up = n.keys[h]
+        r = Node(False)
+        r.keys, r.kids = n.keys[h + 1:], n.kids[h + 1:]
+        n.keys, n.kids = n.keys[:h], n.kids[:h + 1]
+        return up, r                            # 内部结点分裂：中间的键“挪”上去
+
+    def delete(self, key):
+        found = self._del(self.root, key)
+        if not self.root.leaf and len(self.root.kids) == 1:
+            self.root = self.root.kids[0]       # 根只剩一个孩子：树矮一层
+        return found
+
+    def _min_keys(self, n):
+        return (self.m + 1) // 2 - 1            # 除了根，每个结点至少 ⌈m/2⌉ 个孩子，即 ⌈m/2⌉ − 1 个键
+
+    def _del(self, n, key):
+        if n.leaf:
+            i = bisect_left(n.keys, key)
+            if i < len(n.keys) and n.keys[i] == key:
+                n.keys.pop(i)
+                n.vals.pop(i)
+                return True
+            return False
+        i = bisect_right(n.keys, key)
+        c = n.kids[i]
+        found = self._del(c, key)
+        if len(c.keys) >= self._min_keys(c):
+            return found
+        left = n.kids[i - 1] if i > 0 else None
+        right = n.kids[i + 1] if i + 1 < len(n.kids) else None
+        if left and len(left.keys) > self._min_keys(left):          # 向左兄弟借一个
+            if c.leaf:
+                c.keys.insert(0, left.keys.pop())
+                c.vals.insert(0, left.vals.pop())
+                n.keys[i - 1] = c.keys[0]
+            else:
+                c.keys.insert(0, n.keys[i - 1])
+                n.keys[i - 1] = left.keys.pop()
+                c.kids.insert(0, left.kids.pop())
+        elif right and len(right.keys) > self._min_keys(right):     # 向右兄弟借一个
+            if c.leaf:
+                c.keys.append(right.keys.pop(0))
+                c.vals.append(right.vals.pop(0))
+                n.keys[i] = right.keys[0]
+            else:
+                c.keys.append(n.keys[i])
+                n.keys[i] = right.keys.pop(0)
+                c.kids.append(right.kids.pop(0))
+        else:                                                         # 借不到：和兄弟合并
+            if left:
+                a, b, j = left, c, i - 1
+            else:
+                a, b, j = c, right, i
+            if a.leaf:
+                a.keys += b.keys
+                a.vals += b.vals
+                a.next = b.next
+            else:
+                a.keys += [n.keys[j]] + b.keys
+                a.kids += b.kids
+            n.keys.pop(j)
+            n.kids.pop(j + 1)
+        return found
+
+    def height(self):
+        h, n = 1, self.root
+        while not n.leaf:
+            n, h = n.kids[0], h + 1
+        return h
+
+    def nodes(self):
+        out, todo = [], [self.root]
+        while todo:
+            n = todo.pop()
+            out.append(n)
+            if not n.leaf:
+                todo += n.kids
+        return out
+
+    def check(self):
+        """检查四条规矩：键有序、叶子一样深、结点不太满也不太空、叶子链表连着全部的键"""
+        depth = set()
+
+        def walk(n, lo, hi, d):
+            assert n.keys == sorted(n.keys)
+            assert all((lo is None or k >= lo) and (hi is None or k < hi) for k in n.keys)
+            if n is not self.root:
+                assert len(n.keys) >= self._min_keys(n), '结点太空'
+            if n.leaf:
+                assert len(n.keys) < self.m
+                depth.add(d)
+                return
+            assert len(n.kids) == len(n.keys) + 1 <= self.m
+            for i, c in enumerate(n.kids):
+                walk(c, n.keys[i - 1] if i else lo, n.keys[i] if i < len(n.keys) else hi, d + 1)
+        walk(self.root, None, None, 0)
+        assert len(depth) <= 1
+        n = self.root
+        while not n.leaf:
+            n = n.kids[0]
+        ks = []
+        while n:
+            ks += n.keys
+            n = n.next
+        assert ks == sorted(ks)
+        return len(ks)
+
+    def fill(self):
+        leaves = [n for n in self.nodes() if n.leaf]
+        return sum(len(n.keys) for n in leaves) / (len(leaves) * (self.m - 1))
+
+
+def bulk_load(items, m=FANOUT, fill=1.0):
+    """已经排好序的一大批键：从下往上一层一层直接搭，叶子按 fill 装满，不用一个一个插"""
+    t = BPTree(m)
+    per = max((m + 1) // 2 - 1, int((m - 1) * fill))
+    level = []
+    for i in range(0, len(items), per):
+        n = Node(True)
+        n.keys = [k for k, v in items[i:i + per]]
+        n.vals = [v for k, v in items[i:i + per]]
+        if level:
+            level[-1].next = n
+        level.append(n)
+    if len(level) > 1 and len(level[-1].keys) < (m + 1) // 2 - 1:      # 最后一个太空，和前一个匀一匀
+        a, b = level[-2], level[-1]
+        ks, vs = a.keys + b.keys, a.vals + b.vals
+        if len(ks) <= m - 1:                      # 合成一个装得下，就合成一个
+            a.keys, a.vals, a.next = ks, vs, None
+            level.pop()
+        else:
+            h = len(ks) // 2
+            a.keys, a.vals, b.keys, b.vals = ks[:h], vs[:h], ks[h:], vs[h:]
+    firsts = [n.keys[0] for n in level]
+    while len(level) > 1:
+        up, fk = [], []
+        per2 = max((m + 1) // 2, int(m * fill))
+        groups = [list(range(i, min(i + per2, len(level)))) for i in range(0, len(level), per2)]
+        if len(groups) > 1 and len(groups[-1]) < (m + 1) // 2:
+            allg = groups[-2] + groups[-1]
+            h = len(allg) // 2
+            groups[-2:] = [allg] if len(allg) <= m else [allg[:h], allg[h:]]
+        for g in groups:
+            n = Node(False)
+            n.kids = [level[j] for j in g]
+            n.keys = [firsts[j] for j in g[1:]]
+            up.append(n)
+            fk.append(firsts[g[0]])
+        level, firsts = up, fk
+    t.root = level[0] if level else Node(True)
+    return t
+
+
+def demo11():
+    print('一页 %d 字节，一个键 8 字节 + 一个指针 4 字节，一个结点最多 %d 个孩子' % (PAGE, FANOUT))
+    for h in (1, 2, 3, 4):
+        print('  %d 层的 B+ 树最多管 %s 个键' % (h, format((FANOUT - 1) * FANOUT ** (h - 1), ',')))
+    rnd = random.Random(11)
+    t, ref = BPTree(5), {}
+    for step in range(4000):
+        k = rnd.randint(1, 600)
+        if rnd.random() < 0.6:
+            t.insert(k, 'v%d' % k)
+            ref[k] = 'v%d' % k
+        else:
+            assert t.delete(k) == (k in ref)
+            ref.pop(k, None)
+        if step % 97 == 0:
+            assert t.check() == len(ref)
+    assert t.check() == len(ref) and all(t.search(k) == v for k, v in ref.items())
+    print('\n5 阶的小树随机插入、删除 4000 次，每隔一会儿检查四条规矩，最后和字典逐个对答案：都对')
+    small = BPTree(4)
+    for k in [5, 15, 25, 35, 45, 55, 65, 75]:
+        small.insert(k, k)
+
+    def show(n, d=0):
+        print('    ' + '  ' * d + ('叶 ' if n.leaf else '内 ') + str(n.keys))
+        if not n.leaf:
+            for c in n.kids:
+                show(c, d + 1)
+    print('4 阶的树依次插入 5 15 25 35 45 55 65 75：')
+    show(small.root)
+
+    h = HeapFile(os.path.join(DATA, 'games.tbl'), fresh=True)
+    big = more_games(3000)
+    rids = {r[0]: h.insert(r) for r in big}
+    h.close()
+    idx = BPTree()
+    for r in big:
+        idx.insert((r[3], r[0]), rids[r[0]])       # 键是（得分, 局号），这样同分的也不重复
+    idx.check()
+    print('\n给 3000 局按得分建索引：%d 层，%d 个结点，叶子平均装满 %.0f%%' % (idx.height(), len(idx.nodes()), 100 * idx.fill()))
+    h = HeapFile(os.path.join(DATA, 'games.tbl'))
+    idx.visits = 0
+    h.pager.reads = 0
+    hits = idx.range((95, 0), (100, 10 ** 9))
+    rows = [h.get(rid) for _, rid in hits]
+    print('得分 ≥ 95：索引碰了 %d 个结点，找到 %d 个 RID，再回堆文件取行读了 %d 页；不用索引要读 %d 页' %
+          (idx.visits, len(hits), h.pager.reads, h.pager.npages()))
+    assert all(r[3] >= 95 for r in rows) and len(rows) == sum(1 for r in big if r[3] >= 95)
+    idx.visits = 0
+    print('得分恰好是 37 的第一局：', idx.range((37, 0), (37, 10 ** 9))[0][0], '碰了 %d 个结点' % idx.visits)
+    h.close()
+    keys = list(range(20000))
+    for name, order in [('按顺序插', keys), ('乱序插', random.Random(3).sample(keys, len(keys)))]:
+        t = BPTree()
+        for k in order:
+            t.insert(k, k)
+        print('%s 2 万个键：%d 层，叶子平均装满 %.0f%%，分裂了 %d 次' % (name, t.height(), 100 * t.fill(), t.splits))
+    for f in (1.0, 0.7):
+        t = bulk_load([(k, k) for k in keys], fill=f)
+        assert t.check() == len(keys)
+        print('排好序一次搭起来（装满 %d%%）：%d 层，%d 个结点' % (100 * f, t.height(), len(t.nodes())))
+
+
+def demo():
+    demo11()
+
+# 第 12 步：散列索引。算一下键的散列值，直接跳到那一桶：等值查找一两页就到，可是不能按范围找。
+import zlib
+
+
+def hkey(k):
+    """固定的散列函数（Python 自带的 hash 每次运行都不一样，存到磁盘上不能用）"""
+    return zlib.crc32(repr(k).encode('utf-8'))
+
+
+class Extendible:
+    """可扩展散列：目录有 2^全局深度 格，指向桶；桶满了就分裂，必要时目录翻倍"""
+    def __init__(self, cap):
+        self.cap, self.gd = cap, 0
+        self.dir = [{'ld': 0, 'items': {}}]
+        self.splits = self.doubles = 0
+
+    def _b(self, k):
+        return self.dir[hkey(k) & ((1 << self.gd) - 1)]
+
+    def get(self, k):
+        return self._b(k)['items'].get(k)
+
+    def put(self, k, v):
+        b = self._b(k)
+        if k in b['items'] or len(b['items']) < self.cap:
+            b['items'][k] = v
+            return
+        if b['ld'] == self.gd:                    # 桶的深度追上目录了：目录翻倍
+            self.dir = self.dir + self.dir
+            self.gd += 1
+            self.doubles += 1
+        b0, b1 = {'ld': b['ld'] + 1, 'items': {}}, {'ld': b['ld'] + 1, 'items': {}}
+        bit = 1 << b['ld']
+        for kk, vv in b['items'].items():
+            (b1 if hkey(kk) & bit else b0)['items'][kk] = vv
+        for i in range(len(self.dir)):
+            if self.dir[i] is b:
+                self.dir[i] = b1 if i & bit else b0
+        self.splits += 1
+        self.put(k, v)
+
+    def buckets(self):
+        return len({id(b) for b in self.dir})
+
+
+class Linear:
+    """线性散列：桶按顺序一个一个分裂（分裂指针 p），不管满的是哪一桶；溢出的先挂在溢出页上"""
+    def __init__(self, cap, n0=4):
+        self.cap, self.n0, self.level, self.p = cap, n0, 0, 0
+        self.b = [[] for _ in range(n0)]
+        self.count = 0
+
+    def _i(self, k):
+        h = hkey(k)
+        i = h % (self.n0 << self.level)
+        if i < self.p:
+            i = h % (self.n0 << (self.level + 1))
+        return i
+
+    def get(self, k):
+        return next((v for kk, v in self.b[self._i(k)] if kk == k), None)
+
+    def put(self, k, v):
+        self.b[self._i(k)].append((k, v))
+        self.count += 1
+        if self.count > 0.8 * self.cap * len(self.b):          # 装填因子超过 0.8 就分裂一桶
+            old = self.b[self.p]
+            self.b.append([])
+            self.b[self.p] = []
+            self.p += 1
+            if self.p == self.n0 << self.level:
+                self.level += 1
+                self.p = 0
+            for kk, vv in old:
+                self.b[self._i(kk)].append((kk, vv))
+
+    def pages(self):
+        return sum(max(1, -(-len(x) // self.cap)) for x in self.b)
+
+
+def demo12():
+    e = Extendible(2)
+    print('桶里最多放 2 个键，依次放进 8 个名字：')
+    for name in ['小格', '豆子', '舅舅', '阿木', '米粒', '小满', '大块头', '小雨']:
+        e.put(name, 1)
+        print('  放进 %-4s 全局深度 %d，目录 %d 格，%d 个桶' % (name, e.gd, len(e.dir), e.buckets()))
+    print('  目录：', ' '.join('%s:%s' % (format(i, '0%db' % e.gd), '/'.join(e.dir[i]['items'])) for i in range(len(e.dir))))
+    big = more_games(3000)
+    e = Extendible(36)
+    for r in big:
+        e.put(r[0], r)
+    assert all(e.get(r[0]) == r for r in big)
+    print('\n3000 局按局号放进可扩展散列（一桶一页，36 个键）：全局深度 %d，目录 %d 格，%d 个桶，平均装满 %.0f%%' %
+          (e.gd, len(e.dir), e.buckets(), 100 * 3000 / (36 * e.buckets())))
+    print('  找第 1234 局：目录在内存里，只读 1 页：', e.get(1234))
+    lin = Linear(36)
+    for r in big:
+        lin.put(r[0], r)
+    assert all(lin.get(r[0]) == r for r in big)
+    print('线性散列：%d 个桶，加上溢出页一共 %d 页；它不需要目录，一次只分裂一桶' % (len(lin.b), lin.pages()))
+    print('  找“局号 1000 到 1010”：散列把相邻的键打散到各处，只能每一桶都看：', lin.pages(), '页（B+ 树只要 3 页左右）')
+    bad = [k for k in range(100000) if hkey(k) & 1023 == hkey(0) & 1023][:3]
+    worst = Extendible(2)
+    for k in bad:
+        worst.put(k, 1)
+    print('  最坏的情况：三个键 %s 的散列值最低 10 位都一样，桶里只能放 2 个，' % bad)
+    print('  于是分裂 %d 次、目录翻到 %d 格才分开（都是同一个键时永远分不开，只能挂溢出页）' % (worst.splits, len(worst.dir)))
+
+
+def demo():
+    demo12()
+
+# 第 13 步：LSM 树。写的时候不去改磁盘上的页，先记在内存里，攒满了一次性顺序写成一个排好序的文件；
+# 文件多了在后台合并。写得快，读的时候要多看几个文件，靠布隆过滤器少看几个。
+import hashlib
+TOMB = '__删掉了__'
+
+
+class Bloom:
+    """布隆过滤器：m 位、k 个散列。说“没有”就一定没有，说“可能有”有时是假的"""
+    def __init__(self, n, bits_per_key=10):
+        self.m = max(8, n * bits_per_key)
+        self.k = max(1, round(bits_per_key * math.log(2)))
+        self.bits = bytearray((self.m + 7) // 8)
+
+    def _hs(self, key):
+        d = hashlib.blake2b(repr(key).encode('utf-8'), digest_size=16).digest()
+        a, b = int.from_bytes(d[:8], 'little'), int.from_bytes(d[8:], 'little') | 1
+        return [(a + i * b) % self.m for i in range(self.k)]
+
+    def add(self, key):
+        for h in self._hs(key):
+            self.bits[h >> 3] |= 1 << (h & 7)
+
+    def may(self, key):
+        return all(self.bits[h >> 3] >> (h & 7) & 1 for h in self._hs(key))
+
+
+class SSTable:
+    """排好序、写好就不再改的一个文件：每 BLOCK 个键一块，另有每块第一个键的“稀疏索引”和布隆过滤器"""
+    BLOCK = 32
+
+    def __init__(self, items, bits=10):
+        self.items = items
+        self.fence = [items[i][0] for i in range(0, len(items), self.BLOCK)]
+        self.bloom = Bloom(len(items), bits) if bits else None
+        if self.bloom:
+            for k, _ in items:
+                self.bloom.add(k)
+
+    def get(self, key, stats):
+        if self.bloom and not self.bloom.may(key):
+            stats['跳过'] += 1
+            return None
+        b = bisect_right(self.fence, key) - 1
+        if b < 0:
+            return None
+        stats['读块'] += 1
+        blk = self.items[b * self.BLOCK:(b + 1) * self.BLOCK]
+        i = bisect_left(blk, (key,))
+        if i < len(blk) and blk[i][0] == key:
+            return blk[i][1]
+        return None
+
+
+def merge(runs):
+    """几个排好序的文件合成一个：同一个键，新的盖旧的（runs 从新到旧）"""
+    out = {}
+    for run in reversed(runs):
+        for k, v in run.items:
+            out[k] = v
+    return sorted(out.items())
+
+
+class LSM:
+    """分层合并：内存表满了写成第 0 层的一个文件；第 0 层超过 4 个文件就整层合进第 1 层；
+    第 i 层（i ≥ 1）只有一个排好序的大文件，容量是上一层的 T 倍，满了就合进下一层"""
+    def __init__(self, mem=256, T=4, bits=10):
+        self.mem_cap, self.T, self.bits = mem, T, bits
+        self.mem = {}
+        self.l0 = []                 # 新的在前
+        self.levels = []             # levels[0] 是第 1 层
+        self.user = self.written = 0
+
+    def put(self, k, v):
+        self.user += 1
+        self.mem[k] = v
+        if len(self.mem) >= self.mem_cap:
+            self.flush()
+
+    def delete(self, k):
+        self.put(k, TOMB)
+
+    def flush(self):
+        if not self.mem:
+            return
+        t = SSTable(sorted(self.mem.items()), self.bits)
+        self.written += len(t.items)
+        self.l0.insert(0, t)
+        self.mem = {}
+        if len(self.l0) > 4:
+            self.compact(0)
+
+    def compact(self, i):
+        if i == 0:
+            src = self.l0
+            self.l0 = []
+        else:
+            src = [self.levels[i - 1]]
+            self.levels[i - 1] = None
+        if len(self.levels) <= i:
+            self.levels.append(None)
+        dst = self.levels[i]
+        items = merge(src + ([dst] if dst else []))
+        if i + 1 == len(self.levels) and all(x is None for x in self.levels[i + 1:]):
+            items = [(k, v) for k, v in items if v != TOMB]    # 最底层：墓碑可以扔掉了
+        t = SSTable(items, self.bits)
+        self.written += len(items)
+        self.levels[i] = t
+        if len(items) > self.mem_cap * 4 * self.T ** (i + 1):
+            self.compact(i + 1)
+
+    def get(self, k, stats=None):
+        stats = stats if stats is not None else {'跳过': 0, '读块': 0}
+        if k in self.mem:
+            v = self.mem[k]
+            return None if v == TOMB else v
+        for t in self.l0 + [x for x in self.levels if x]:
+            v = t.get(k, stats)
+            if v is not None:
+                return None if v == TOMB else v
+        return None
+
+    def files(self):
+        return len(self.l0) + sum(1 for x in self.levels if x)
+
+
+def demo13():
+    n, bpk = 20000, 10
+    bl = Bloom(n, bpk)
+    for i in range(n):
+        bl.add(('有', i))
+    fp = sum(bl.may(('没有', i)) for i in range(20000)) / 20000
+    print('布隆过滤器：%d 个键，每个键 %d 位，%d 个散列函数' % (n, bpk, bl.k))
+    print('  实测误报率 %.2f%%，公式 (1 − e^(−kn/m))^k 算出来 %.2f%%' % (100 * fp, 100 * (1 - math.exp(-bl.k * n / bl.m)) ** bl.k))
+    rnd = random.Random(13)
+    db, ref = LSM(), {}
+    for i in range(30000):
+        k = rnd.randint(1, 8000)
+        if rnd.random() < 0.05:
+            db.delete(k)
+            ref.pop(k, None)
+        else:
+            db.put(k, i)
+            ref[k] = i
+    assert all(db.get(k) == ref.get(k) for k in range(1, 8001))
+    print('\n随机写 3 万次（8000 个不同的键，5% 是删除）：和字典逐个对答案，都对')
+    print('  现在：内存表 %d 个键，第 0 层 %d 个文件，下面各层：%s' %
+          (len(db.mem), len(db.l0), [len(x.items) if x else 0 for x in db.levels]))
+    print('  用户写了 %d 个键值，实际写进文件 %d 个：写放大 %.1f 倍（但全是顺序写、整块写）' % (db.user, db.written, db.written / db.user))
+    for bits in (10, 0):
+        d2 = LSM(bits=bits)
+        r2 = random.Random(13)
+        for i in range(30000):
+            d2.put(r2.randint(1, 8000), i)
+        st = {'跳过': 0, '读块': 0}
+        for k in range(8001, 10001):
+            d2.get(k, st)
+        print('  找 2000 个不存在的键，%s：读了 %d 块，%d 次被过滤器挡掉' % ('有布隆过滤器' if bits else '没有过滤器', st['读块'], st['跳过']))
+    t = BPTree()
+    bp = BufferPool(None, 16, 'LRU')
+    leaf_of = {}
+    r3 = random.Random(13)
+    writes = 0
+    for i in range(30000):
+        k = r3.randint(1, 8000)
+        t.insert(k, i)
+        n = t._leaf(k)
+        pid = id(n)
+        if pid not in leaf_of:
+            leaf_of[pid] = len(leaf_of)
+        before = bp.misses
+        bp.get(leaf_of[pid])
+        if bp.misses > before:
+            writes += 1
+    print('同样的写入换成 B+ 树、只有 16 个页框：大约要写 %d 页、每页 %d 字节，平均写一个键值写了 %.0f 字节（都是随机写）' %
+          (writes, PAGE, writes * PAGE / 30000))
+    print('LSM 写一个键值平均写 %.0f 字节（一个键值约 20 字节 × 写放大）' % (20 * db.written / db.user))
+
+
+def demo():
+    demo13()
+
+# 第 14 步：列存储。同一列的值放在一起：只读要用的列，而且同一列的值很像，压缩得很小。
+def rle(vals):
+    """游程编码：连着一样的值记成（值, 几个）"""
+    out = []
+    for v in vals:
+        if out and out[-1][0] == v:
+            out[-1][1] += 1
+        else:
+            out.append([v, 1])
+    return out
+
+
+def bits_for(n):
+    return max(1, (n).bit_length())
+
+
+def dict_encode(vals):
+    d = sorted(set(vals))
+    pos = {v: i for i, v in enumerate(d)}
+    return d, [pos[v] for v in vals]
+
+
+def column_bytes(name, vals):
+    """一列的几种存法各要多少字节"""
+    raw = 8 * len(vals)
+    lo, hi = min(vals), max(vals)
+    packed = (bits_for(hi - lo) * len(vals) + 7) // 8 + 8           # 减去最小值后按位挤紧
+    runs = rle(vals)
+    r = len(runs) * (8 + 4)
+    deltas = [vals[0]] + [b - a for a, b in zip(vals, vals[1:])]
+    dr = len(rle(deltas)) * (8 + 4)
+    d, codes = dict_encode(vals)
+    de = len(d) * 8 + (bits_for(len(d) - 1) * len(vals) + 7) // 8
+    best = min([('挤紧', packed), ('游程', r), ('差值再游程', dr), ('字典', de)], key=lambda x: x[1])
+    return raw, packed, r, dr, de, best
+
+
+class ColumnStore:
+    """每 BLOCK 行一段；每段每列单独存，并记下这一段的最小值和最大值（区间图）"""
+    BLOCK = 128
+
+    def __init__(self, cols, rows):
+        self.cols = cols
+        self.data = {c: [r[i] for r in rows] for i, c in enumerate(cols)}
+        self.n = len(rows)
+        self.zone = {c: [(min(v[i:i + self.BLOCK]), max(v[i:i + self.BLOCK])) for i in range(0, self.n, self.BLOCK)]
+                     for c, v in self.data.items()}
+
+    def sum_where(self, want, col, lo, hi):
+        """SELECT SUM(want) WHERE lo <= col <= hi：先看区间图跳过整段，只读用得到的段和列"""
+        read, total = 0, 0
+        for b, (mn, mx) in enumerate(self.zone[col]):
+            if mx < lo or mn > hi:
+                continue
+            s = slice(b * self.BLOCK, (b + 1) * self.BLOCK)
+            cv, wv = self.data[col][s], self.data[want][s]
+            read += 2 * len(cv)
+            total += sum(w for c, w in zip(cv, wv) if lo <= c <= hi)
+        return total, read
+
+
+def demo14():
+    big = more_games(3000)
+    cols = ['id', 'player', 'day', 'score', 'steps']
+    row_bytes = sum(len(encode_row(r)) + 4 for r in big)
+    print('3000 局按行存：%d 字节（%d 页）' % (row_bytes, len(pack_table(big))))
+    print('\n按列存，每一列几种存法（字节）：')
+    print('  %-7s %8s %8s %8s %10s %8s   最好的' % ('列', '原样', '挤紧', '游程', '差值再游程', '字典'))
+    tot = 0
+    for i, c in enumerate(cols):
+        raw, packed, r, dr, de, best = column_bytes(c, [x[i] for x in big])
+        tot += best[1]
+        print('  %-7s %8d %8d %8d %10d %8d   %s %d' % (c, raw, packed, r, dr, de, best[0], best[1]))
+    print('  每列挑最好的，加起来 %d 字节，是按行存的 %.0f 分之一' % (tot, row_bytes / tot))
+    print('  ← id 一个比一个大 1，差值全是 1，游程编码只要一条；day 已经排好序，游程也很短；player 只有 5 种，3 位就够')
+    cs = ColumnStore(cols, big)
+    s, read = cs.sum_where('score', 'day', 20, 22)
+    import sqlite3
+    con = sqlite3.connect(':memory:')
+    con.execute('CREATE TABLE g (id INT, player INT, day INT, score INT, steps INT)')
+    con.executemany('INSERT INTO g VALUES (?,?,?,?,?)', big)
+    ref = con.execute('SELECT SUM(score) FROM g WHERE day BETWEEN 20 AND 22').fetchone()[0]
+    print('\nSELECT SUM(score) FROM games WHERE day BETWEEN 20 AND 22')
+    print('  按行存：每一页都要读（每一行的五列一起读进来），%d 个值' % (3000 * 5))
+    print('  按列存 + 区间图：只看 day 和 score 两列，跳过不可能的段，读了 %d 个值；结果 %d，SQLite 说 %d' % (read, s, ref))
+    s2, read2 = cs.sum_where('score', 'score', 90, 100)
+    print('  换成按得分筛（得分没有排序，每一段里都有高分）：区间图一段也跳不过，读了 %d 个值' % read2)
+
+
+def demo():
+    demo14()
+
+# 第 15 步：外部排序。内存只有 B 页，表有几百页：先一段一段排好写回磁盘（顺串），再几路归并。
+import heapq
+
+
+class Disk:
+    """一块假的磁盘：几个“文件”，每个文件是一串 512 字节的页。读一页、写一页都记账。
+    （和第 8 步的 Pager 一样按页计数，只是放在内存里，跑得快、不留下文件）"""
+    def __init__(self):
+        self.files, self.reads, self.writes, self.n = {}, 0, 0, 0
+        self._cache = {}
+
+    def new(self, tag='run'):
+        self.n += 1
+        return '%s%d' % (tag, self.n)
+
+    def read_page(self, name, i):
+        self.reads += 1
+        key = (name, i, id(self.files[name][i]))
+        if key not in self._cache:                  # 解码过的页记下来，只为了让 Python 跑得快；读的次数照记
+            self._cache[key] = [r for s, r in Page(self.files[name][i]).rows()]
+        return self._cache[key]
+
+    def rows(self, name):
+        """一页一页地读（同一时刻只占一页内存）"""
+        for i in range(len(self.files[name])):
+            yield from self.read_page(name, i)
+
+    def npages(self, name):
+        return len(self.files[name])
+
+    def drop(self, name):
+        del self.files[name]
+
+
+class Writer:
+    """输出缓冲：攒满一页才写一次盘"""
+    def __init__(self, disk, name):
+        self.disk, self.name, self.p = disk, name, Page()
+        disk.files[name] = []
+
+    def add(self, row):
+        rec = encode_row(row)
+        if self.p.insert(rec) is None:
+            self.flush()
+            self.p.insert(rec)
+
+    def flush(self):
+        if self.p.nslots:
+            self.disk.files[self.name].append(bytes(self.p.b))
+            self.disk.writes += 1
+            self.p = Page()
+
+    def close(self):
+        self.flush()
+        return self.name
+
+
+def write_table(disk, rows, tag='t'):
+    w = Writer(disk, disk.new(tag))
+    for r in rows:
+        w.add(r)
+    return w.close()
+
+
+def ext_sort(disk, src, B, key):
+    """B 页内存的外部排序。第 0 趟：每次读 B 页、排好、写成一个顺串；
+    以后每趟：B − 1 页当输入缓冲、1 页当输出缓冲，B − 1 路归并。返回 (结果文件, 趟数, 第 0 趟的顺串数)"""
+    runs, N = [], disk.npages(src)
+    for i in range(0, N, B):
+        chunk = [r for j in range(i, min(i + B, N)) for r in disk.read_page(src, j)]
+        chunk.sort(key=key)
+        runs.append(write_table(disk, chunk, 'run'))
+    first, passes = len(runs), 1
+    while len(runs) > 1:
+        nxt = []
+        for i in range(0, len(runs), B - 1):
+            group = runs[i:i + B - 1]
+            w = Writer(disk, disk.new('run'))
+            for r in heapq.merge(*(disk.rows(g) for g in group), key=key):
+                w.add(r)
+            nxt.append(w.close())
+            for g in group:
+                disk.drop(g)
+        runs, passes = nxt, passes + 1
+    return runs[0], passes, first
+
+
+def sort_cost(N, B):
+    """书上的公式：2N × (1 + ⌈log_{B−1} ⌈N/B⌉⌉)"""
+    runs = math.ceil(N / B)
+    p = 0
+    while runs > 1:
+        runs = math.ceil(runs / (B - 1)); p += 1
+    return 2 * N * (1 + p), 1 + p
+
+
+def replacement_runs(rows, M, key):
+    """置换选择：内存里放 M 行的一个小顶堆；吐出最小的，读进下一行，
+    新来的比刚吐出的还小，就留到下一个顺串。返回每个顺串的长度"""
+    it = iter(rows)
+    heap = [(key(r), i, r) for i, r in zip(range(M), it)]
+    heapq.heapify(heap)
+    lens, cur, later, cnt = [], 0, [], M
+    last = None
+    while heap or later:
+        if not heap:
+            lens.append(cur); cur = 0
+            heap, later = later, []
+            heapq.heapify(heap)
+            last = None
+        k, _, r = heapq.heappop(heap)
+        last, cur = k, cur + 1
+        nx = next(it, None)
+        if nx is not None:
+            cnt += 1
+            item = (key(nx), cnt, nx)
+            (heapq.heappush(heap, item) if item[0] >= last else later.append(item))
+    lens.append(cur)
+    return lens
+
+
+def demo15():
+    big = more_games(3000)
+    disk = Disk()
+    src = write_table(disk, big, 'games')
+    N = disk.npages(src)
+    print('三千局按得分排序（得分一样按局号）。表有 %d 页，每页约 %d 行' % (N, round(len(big) / N)))
+    key = lambda r: (r[3], r[0])
+    want = sorted(big, key=key)
+    print('  %-8s %8s %6s %10s %12s' % ('内存几页', '第0趟顺串', '趟数', '实际读写页', '公式'))
+    for B in (3, 5, 12, 50, 335):
+        disk.reads = disk.writes = 0
+        out, passes, first = ext_sort(disk, src, B, key)
+        got = list(disk.rows(out))
+        assert got == want
+        disk.reads -= disk.npages(out)          # 刚才检查结果时读的不算
+        cost, p2 = sort_cost(N, B)
+        print('  B = %-5d %8d %6d %10d %12s' % (B, first, passes, disk.reads + disk.writes, '%d（%d 趟）' % (cost, p2)))
+        disk.drop(out)
+    print('  ← 每一趟都把整张表读一遍、写一遍；内存越大，趟数越少。B = 335 时一趟就排完（内存装得下整张表）')
+    M = 5 * round(len(big) / N)
+    for name, rows, k in [('按得分（乱的）', big, key), ('按局号（本来就排好了）', big, lambda r: r[0]),
+                          ('按局号倒过来', big[::-1], lambda r: r[0])]:
+        lens = replacement_runs(rows, M, k)
+        print('置换选择，内存放 %d 行，%s：%d 个顺串，平均每个 %.0f 行（普通办法每个 %d 行，%d 个）' %
+              (M, name, len(lens), sum(lens) / len(lens), M, math.ceil(len(rows) / M)))
+    import sqlite3
+    con = sqlite3.connect(':memory:')
+    con.execute('CREATE TABLE g (id INT, player INT, day INT, score INT, steps INT)')
+    con.executemany('INSERT INTO g VALUES (?,?,?,?,?)', big)
+    ref = con.execute('SELECT * FROM g ORDER BY score, id').fetchall()
+    print('和 SQLite 的 ORDER BY score, id 对答案：%s' % ('一样' if ref == want else '不一样'))
+
+
+def demo():
+    demo15()
+
+# 第 16 步：连接算法。games（三千局）和 digs（六千条挖矿记录，每条记着是第几局挖的）按局号连起来。
+# 同一个结果，五种算法，读的页数差几百倍。
+
+
+def more_digs(n=6000, seed=16):
+    """挖矿记录：编号, 第几局, x, y, 挖到什么（物品编号）。按编号存，局号是乱的"""
+    rnd = random.Random(seed)
+    return [(i + 1, rnd.randint(1, 3000), rnd.randint(0, 15), rnd.randint(0, 9), rnd.choice([1, 1, 1, 2, 2, 3, 8, 10]))
+            for i in range(n)]
+
+
+def join_block_nl(disk, R, S, B, ra, sb, out):
+    """块嵌套循环：B − 2 页装外表 R 的一块（建一个小散列表），1 页读内表 S，1 页输出。
+    B = 3 时就是“一页一页”的嵌套循环"""
+    NR = disk.npages(R)
+    for i in range(0, NR, B - 2):
+        block = {}
+        for j in range(i, min(i + B - 2, NR)):
+            for r in disk.read_page(R, j):
+                block.setdefault(r[ra], []).append(r)
+        for s in disk.rows(S):
+            for r in block.get(s[sb], ()):
+                out.append(r + s)
+
+
+def join_index_nl(disk, R, S, tree, ra, out):
+    """索引嵌套循环：外表每一行，到内表的 B+ 树索引里找（碰几个结点算几页），
+    每找到一条，再按行号去内表读那一页（没有聚簇，最坏每条一页）"""
+    for r in disk.rows(R):
+        for (k, sid), (pno, slot) in tree.range((r[ra], 0), (r[ra], 10 ** 9)):
+            row = disk.read_page(S, pno)[slot]
+            out.append(r + row)
+
+
+def join_sort_merge(disk, R, S, B, ra, sb, out):
+    """排序归并：两边都按连接列外部排序，再像拉拉链一样一起往前走"""
+    r_s, _, _ = ext_sort(disk, R, B, key=lambda r: r[ra])
+    s_s, _, _ = ext_sort(disk, S, B, key=lambda s: s[sb])
+    ri, si = disk.rows(r_s), disk.rows(s_s)
+    r, s = next(ri, None), next(si, None)
+    while r is not None and s is not None:
+        if r[ra] < s[sb]:
+            r = next(ri, None)
+        elif r[ra] > s[sb]:
+            s = next(si, None)
+        else:
+            k, rs, ss = r[ra], [], []
+            while r is not None and r[ra] == k:
+                rs.append(r); r = next(ri, None)
+            while s is not None and s[sb] == k:
+                ss.append(s); s = next(si, None)
+            out.extend(x + y for x in rs for y in ss)
+
+
+def join_grace_hash(disk, R, S, B, ra, sb, out, stat=None):
+    """格雷斯散列连接：先用同一个散列函数把两边各分成 B − 1 份写回磁盘，
+    再一份一份地：R 的这一份在内存里建散列表（要放得进 B − 2 页），S 的同一份来探。
+    R 的某一份还是太大，就换一个散列函数把这一份再分一次（递归分区）"""
+    k = B - 1
+    stat = stat if stat is not None else {}
+    def part(T, c, salt):
+        ws = [Writer(disk, disk.new('part')) for _ in range(k)]
+        for r in disk.rows(T):
+            ws[hkey((salt, r[c])) % k].add(r)
+        return [w.close() for w in ws]
+    def go(a, b, depth):
+        if disk.npages(a) <= B - 2 or depth > 4:
+            stat['最深'] = max(stat.get('最深', 0), depth)
+            table = {}
+            for r in disk.rows(a):
+                table.setdefault(r[ra], []).append(r)
+            for s in disk.rows(b):
+                for r in table.get(s[sb], ()):
+                    out.append(r + s)
+            return
+        pa, pb = part(a, ra, depth), part(b, sb, depth)
+        for x, y in zip(pa, pb):
+            go(x, y, depth + 1)
+    go(R, S, 0)
+    return stat
+
+
+def demo16():
+    games, digs = more_games(3000), more_digs()
+    disk = Disk()
+    R, S = write_table(disk, games, 'games'), write_table(disk, digs, 'digs')
+    M, N = disk.npages(R), disk.npages(S)
+    pr, ps = len(games), len(digs)
+    B = 12
+    print('games：%d 行 %d 页（M）；digs：%d 行 %d 页（N）；内存 B = %d 页' % (pr, M, ps, N, B))
+    print('SELECT * FROM games g JOIN digs d ON g.id = d.game\n')
+    import sqlite3
+    con = sqlite3.connect(':memory:')
+    con.execute('CREATE TABLE g (id INT, player INT, day INT, score INT, steps INT)')
+    con.execute('CREATE TABLE d (id INT, game INT, x INT, y INT, item INT)')
+    con.executemany('INSERT INTO g VALUES (?,?,?,?,?)', games)
+    con.executemany('INSERT INTO d VALUES (?,?,?,?,?)', digs)
+    ref = sorted(con.execute('SELECT * FROM g JOIN d ON g.id = d.game').fetchall())
+    items = sorted(((s[1], s[0]), (n, i)) for n in range(N) for i, s in enumerate(disk.read_page(S, n)))
+    tree = bulk_load(items)
+    disk.reads = disk.writes = 0
+    print('  %-22s %10s   %s' % ('算法', '读写页数', '公式'))
+    print('  %-22s %10s   M + 行数(R) × N = %d（没真跑：要比较 1800 万对）' % ('一行一行的嵌套循环', '—', M + pr * N))
+    rows = [
+        ('一页一页的嵌套循环', lambda o: join_block_nl(disk, R, S, 3, 0, 1, o), 'M + M × N = %d' % (M + M * N)),
+        ('块嵌套循环（B = 12）', lambda o: join_block_nl(disk, R, S, B, 0, 1, o), 'M + ⌈M/(B−2)⌉ × N = %d' % (M + math.ceil(M / (B - 2)) * N)),
+        ('索引嵌套循环', lambda o: join_index_nl(disk, R, S, tree, 0, o), 'M + 行数(R) × (树高 + 匹配数)'),
+        ('排序归并（B = 12）', lambda o: join_sort_merge(disk, R, S, B, 0, 1, o), '两边排序 + (M + N)'),
+        ('格雷斯散列（B = 12）', lambda o: join_grace_hash(disk, R, S, B, 0, 1, o), '分两次才放得下：约 5(M + N) = %d' % (5 * (M + N))),
+        ('格雷斯散列（B = 24）', lambda o: join_grace_hash(disk, R, S, 24, 0, 1, o), '分一次就放得下：约 3(M + N) = %d' % (3 * (M + N))),
+    ]
+    for name, f, formula in rows:
+        disk.reads = disk.writes = 0
+        tree.visits = 0
+        out = []
+        f(out)
+        assert sorted(out) == ref, name
+        extra = tree.visits
+        print('  %-22s %10d   %s' % (name, disk.reads + disk.writes + extra, formula))
+    print('\n五种算法连出来都是 %d 行，和 SQLite 一样。' % len(ref))
+    print('格雷斯散列：B = 12 时 games 分成 11 份，每份约 %d 页，放不进 10 页，只好每份再分一次；'
+          'B = 24 时分成 23 份，每份约 %d 页，放得下（要 B − 2 ≥ M/(B − 1)，大约 B ≥ √M）' % (round(M / 11), round(M / 23)))
+    print('索引的树高 %d；平均每局挖了 %.1f 次，所以索引嵌套循环大约每局碰 %d 个结点 + %.0f 页' %
+          (tree.height(), ps / pr, tree.height(), ps / pr))
+    print('如果内存有 %d 页（装得下整个 games），直接在内存里建散列表：只读 M + N = %d 页' % (M + 2, M + N))
+
+
+def demo():
+    demo16()
+
+if __name__ == '__main__':
+    demo()

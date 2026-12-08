@@ -1,0 +1,42 @@
+games 放在磁盘上：334 页；B+ 树索引：id（高 3）、score（高 3）；缓冲池 4 页，每条查询从空的开始
+
+SELECT * FROM games WHERE id = 1234
+  岛库的计划：SEARCH games USING INTEGER PRIMARY KEY (id=?)（估 4 页）→ 实际读 4 页；1 行，和 SQLite 一样
+  要是硬扫全表：读 334 页
+  SQLite 的计划：SEARCH games USING INTEGER PRIMARY KEY (rowid=?)
+
+SELECT * FROM games WHERE id BETWEEN 100 AND 400
+  岛库的计划：SEARCH games USING INTEGER PRIMARY KEY (id>? AND id<?)（估 37 页）→ 实际读 45 页；301 行，和 SQLite 一样
+  要是硬扫全表：读 334 页
+  SQLite 的计划：SEARCH games USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+
+SELECT * FROM games WHERE score >= 99
+  岛库的计划：SEARCH games USING INDEX idx_score (score>? AND score<?)（估 62 页）→ 实际读 76 页；75 行，和 SQLite 一样
+  要是硬扫全表：读 334 页
+  SQLite 的计划：SEARCH games USING INDEX idx_score (score>?)
+
+SELECT * FROM games WHERE score >= 80
+  岛库的计划：SCAN games（估 334 页）→ 实际读 334 页；623 行，和 SQLite 一样
+  SQLite 的计划：SEARCH games USING INDEX idx_score (score>?)
+
+SELECT * FROM games WHERE day = 7 AND score = 100
+  岛库的计划：SEARCH games USING INDEX idx_score (score=?)（估 33 页）→ 实际读 42 页；1 行，和 SQLite 一样
+  要是硬扫全表：读 334 页
+  SQLite 的计划：SEARCH games USING INDEX idx_score (score=?)
+
+SELECT * FROM games WHERE steps < 25
+  岛库的计划：SCAN games（估 334 页）→ 实际读 334 页；87 行，和 SQLite 一样
+  SQLite 的计划：SCAN games
+
+得分下限越来越低，走索引什么时候不划算了？（每找到一行最坏读一页）
+  条件                 行数        走索引        扫全表   岛库挑
+  score >= 100       40         42        334   索引
+  score >= 98       107        108        334   索引
+  score >= 96       157        158        334   索引
+  score >= 94       223        223        334   索引
+  score >= 92       284        281        334   索引
+  score >= 90       349        344        334   索引
+  score >= 88       404        399        334   全表
+  score >= 85       490        483        334   全表
+
+按局号查两千次：每次重新分析 SQL 54 毫秒；预编译（分析一次，以后只换参数）25 毫秒

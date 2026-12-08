@@ -1,0 +1,265 @@
+<section class="chap" id="c16" data-vol="卷五 · 执行 · 连">
+  <div class="chead">
+    <div class="big">连</div>
+    <div>
+      <div class="no">卷五 · 第十六章</div>
+      <h2>连接算法</h2>
+      <dl><dt>讲什么</dt><dd>连接就是配对；最笨的嵌套循环；一次拿一块的块嵌套循环；借索引去找的索引嵌套循环；两边排好、像拉拉链一样的排序归并；建一张散列表来对号的散列连接；内存放不下时先分份的格雷斯散列；谁当外表、谁建散列表；不等号的连接只能用嵌套循环；五种算法的读写页数</dd><dt>装置</dt><dd>拉拉链；散列连接一步一步；五种连接比一比</dd></dl>
+      <div class="crs" data-c="数据库 结构 系统"></div>
+      <div class="lvs"><a data-l="1" href="#c16-1">第一层 · 35 分钟</a><a data-l="2" href="#c16-2">第二层 · 55 分钟</a><a data-l="3" href="#c16-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>三千局，六千条挖矿记录，要找出每条记录是哪一局的。一条一条去翻？</span></div>
+    <div class="l"><i class="j">舅</i><span>那得翻一千八百万次。今天讲五种配对的办法，最快的和最慢的差两百倍。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出“连接”是在给两张表的行配对。</li>
+      <li><span class="lg lg1">一</span>用自己的话讲清楚嵌套循环、排序归并、散列连接三种配对办法。</li>
+      <li><span class="lg lg1">一</span>看懂主线里五种算法读写页数的表，说出为什么差这么多。</li>
+      <li><span class="lg lg2">二</span>用 M、N、B 写出每种算法的读写页数；知道外表该选哪一边、散列表该建在哪一边；知道格雷斯散列要多少内存；做两道算代价的典型题。</li>
+      <li><span class="lg lg3">三</span>说出各个数据库支持哪几种连接、散列连接的来历、多表连接的“最坏情况最优”算法。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c16-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第四章的 JOIN，第十五章第一层</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>连接就是配对</h3>
+      <p>第四章写过 <code>games g JOIN digs d ON g.id = d.game</code>：digs 里每一条挖矿记录都写着“第几局挖的”，要把它和那一局的战绩（谁玩的、哪一天、多少分）拼成一行。这就是<b>连接</b>：把两张表里“对得上号”的行配成对。</p>
+      <p>主线第 16 步里，games 有 3000 行、放在 <b>334 页</b>上；digs 有 6000 行、<b>667 页</b>；书桌（内存）放 12 页。五种办法连出来都是 6000 行，可读写的页数差得很远。</p>
+      <h3>办法一：一个一个找（嵌套循环）</h3>
+      <p>最笨的办法：拿出 games 的第 1 局，把 digs 从头翻到尾，看哪些记录是第 1 局的；再拿第 2 局，再从头翻一遍……这叫<b>嵌套循环</b>，像小蟒里一个 for 里面套一个 for。</p>
+<pre class="code">for g in games:          # 外面这张叫“外表”
+    for d in digs:       # 里面这张叫“内表”，每次都从头翻
+        if g.id == d.game:
+            配成一对</pre>
+      <p>按“行”来翻，digs 要翻 3000 遍，读 200 万页。聪明一点，一次拿 games 的一<b>页</b>（9 局），把 digs 翻一遍，一起对 9 局：只要翻 334 遍，读 22 万页。再聪明一点，书桌放得下 10 页 games，就一次拿 10 页、翻一遍 digs，只翻 34 遍：<b>23012</b> 页。这叫<b>块嵌套循环</b>。</p>
+      <div class="mc"><b>你见过的</b>开家长会，老师手里一摞学生名单，门口站着六千个家长。一个学生一个学生地喊，每喊一个让全体家长过一遍，要过三千遍；一次念十页名单，让家长过一遍，就只要过几十遍。</div>
+      <h3>办法二：查目录（索引嵌套循环）</h3>
+      <p>要是 digs 在 <code>game</code> 这一列上有 B+ 树索引（第十一章），就不用从头翻：拿出一局，到索引里查“第几局”在哪几行，直接去那几页拿。每局查一次树（3 层）再读两页左右，主线是 <b>15553</b> 页。</p>
+      <h3>办法三：都排好，拉拉链（排序归并）</h3>
+      <p>先把两张表都按局号排好（第十五章的外部排序），然后两边各放一根手指，从头一起往下走：</p>
+      <ul class="plain">
+        <li>左边的局号小，左手指往下走；右边的小，右手指往下走。</li>
+        <li>一样大，就配成一对（同一个局号的几行都要配上），再一起往下走。</li>
+      </ul>
+      <p>两边都只从头走到尾一遍，像拉拉链。主线里两边排序花 6006 页，拉拉链再读 1001 页，一共 <b>7007</b> 页。</p>
+      <div class="fig" id="zipFig">
+        <div class="fig-label">装置 · 第十六章 · 一</div>
+        <h4>拉拉链</h4>
+        <p class="how">左边是排好的几局，右边是按局号排好的挖矿记录。点“下一步”：谁小谁往下走，一样就配对。看看两根手指是不是都只走了一遍。</p>
+        <div class="row"><button class="btn pri" data-x="next">下一步</button><button class="btn" data-x="all">走到底</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="twocol" data-k="view"></div>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+      <h3>办法四：先做一张对号表（散列连接）</h3>
+      <p>拿 games 建一张<b>散列表</b>（《链与树》<a href="../tree/four.html#c23">第二十三章</a>：用局号算出抽屉号，把这一局放进那个抽屉）。然后把 digs 从头读一遍，每条记录用它的局号算出抽屉号，到那个抽屉里一找就配上了。两张表都只读一遍：要是书桌放得下整个 games，只读 334 + 667 = <b>1001</b> 页。</p>
+      <p>书桌放不下怎么办？先用同一个算抽屉号的办法，把两张表都<b>分成几份</b>写回磁盘：games 的第 3 份只可能和 digs 的第 3 份配对。然后一份一份来，每份小到能放进书桌。这叫<b>格雷斯散列连接</b>（Grace 是最早做它的一台日本数据库机器的名字）。主线里书桌 24 页时分一次就够，读写 <b>3043</b> 页；书桌只有 12 页时，每份还是太大，只好再分一次，<b>5237</b> 页。</p>
+      <div class="fig" id="hjFig">
+        <div class="fig-label">装置 · 第十六章 · 二</div>
+        <h4>散列连接一步一步</h4>
+        <p class="how">先“建”：把 6 局按局号除以 4 的余数放进 4 个抽屉。再“探”：挖矿记录一条一条来，算出抽屉号，只在那一个抽屉里找。数一数一共比了几次，和嵌套循环比一比。</p>
+        <div class="row"><button class="btn pri" data-x="next">下一步</button><button class="btn" data-x="all">走到底</button><button class="btn" data-x="reset">重来</button></div>
+        <div data-k="view"></div>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+      <h3>主线的成绩单</h3>
+      <table class="t tt">
+        <tr><th>办法</th><th>读写多少页</th></tr>
+        <tr><td>一行一行的嵌套循环</td><td>约 2001334（太慢，没真跑）</td></tr>
+        <tr><td>一页一页的嵌套循环</td><td>223112</td></tr>
+        <tr><td>块嵌套循环（书桌 12 页）</td><td>23012</td></tr>
+        <tr><td>索引嵌套循环</td><td>15553</td></tr>
+        <tr><td>排序归并（书桌 12 页）</td><td>7007</td></tr>
+        <tr><td>格雷斯散列（书桌 12 页，要分两次）</td><td>5237</td></tr>
+        <tr><td>格雷斯散列（书桌 24 页）</td><td>3043</td></tr>
+      </table>
+      <p>同一个答案，最慢的是最快的几百倍。那是不是永远用散列连接？不是。条件要是 <code>g.score &gt; d.x</code> 这种“大于”，散列和拉拉链都用不上，只能嵌套循环；只要连很少几行时，索引嵌套循环最快；数据本来就排好序时，排序归并不用排。挑哪一种，是第十九章优化器的活。</p>
+      <div class="fig" id="joinCostFig">
+        <div class="fig-label">装置 · 第十六章 · 三</div>
+        <h4>五种连接比一比</h4>
+        <p class="how">拖动滑块改两张表的页数和书桌大小，看五种办法各要读写多少页（按第二层的公式算；横条按对数画）。</p>
+        <div class="row"><label>外表 M <input type="range" id="jcM" min="0" max="14" value="6"></label><b id="jcMO"></b></div>
+        <div class="row"><label>内表 N <input type="range" id="jcN" min="0" max="14" value="7"></label><b id="jcNO"></b></div>
+        <div class="row"><label>书桌 B <input type="range" id="jcB" min="0" max="12" value="4"></label><b id="jcBO"></b></div>
+        <div class="hbars" data-k="bars"></div>
+        <div class="say"></div>
+      </div>
+
+      <div class="task" data-id="db-t16a">
+        <div class="th"><b>两种配对，各走一遍</b></div>
+        <div class="tb"><p>在“拉拉链”里走到底，数左手指和右手指各走了几步；在“散列连接一步一步”里走到底，记下一共比了几次，再算一算嵌套循环要比几次（6 × 10）。在“五种连接比一比”里，把书桌从 12 页拖到 100 页，看哪几种变快了，哪几种没变。</p></div>
+      </div>
+      <div class="pass" data-id="db-q16a">
+        <div class="qq" data-a="1"><p>“连接”在做什么？</p><ol><li>把两张表拼成一张更长的表，一行接一行</li><li>把两张表里对得上号的行配成对</li><li>删掉两张表里一样的行</li></ol><p class="ex">按连接条件配对。</p></div>
+        <div class="qq" data-a="0"><p>嵌套循环连接，内表要被读几遍？</p><ol><li>外表有几份（行、页或块）就读几遍</li><li>只读一遍</li><li>不用读</li></ol><p class="ex">每拿一份外表，内表从头翻一遍。</p></div>
+        <div class="qq" data-a="2"><p>排序归并连接在“拉拉链”之前要做什么？</p><ol><li>建散列表</li><li>建索引</li><li>两边都按连接列排好</li></ol><p class="ex">排好了才能谁小谁走。</p></div>
+        <div class="qq" data-a="1"><p>散列连接的“建”这一步，通常拿哪张表建散列表？</p><ol><li>大的那张</li><li>小的那张</li><li>随便</li></ol><p class="ex">小的才容易放进内存。</p></div>
+        <div class="qq" data-a="0"><p>连接条件是 g.score &gt; d.x，能用哪种？</p><ol><li>嵌套循环</li><li>散列连接</li><li>都不行</li></ol><p class="ex">“大于”没法算抽屉号，也没法拉拉链对上号。</p></div>
+        <div class="qq" data-in="1001"><p>games 334 页、digs 667 页，书桌放得下整个 games，散列连接只读多少页？</p><p class="ex">两张表各读一遍。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c16-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照“查询处理 · 连接”</span><span class="tm">约 55 分钟</span><span class="sum">记号 M、N、p<sub>R</sub>、B；四种嵌套循环的公式和谁当外表；排序归并的代价、重复键和“最后一趟和连接合并”；散列连接：内存、格雷斯、混合，B ≥ √M；不等值连接和外连接；两道原创典型题；SQLite 只有嵌套循环。</span></div>
+    <div class="lyb">
+      <h3>记号</h3>
+      <p>外表 R 有 M 页、p<sub>R</sub> 行；内表 S 有 N 页；内存 B 页。只数读写磁盘的页数，<b>不算写出连接结果</b>（每种算法写的结果都一样多）。主线：R = games，M = 334，p<sub>R</sub> = 3000；S = digs，N = 667；B = 12。</p>
+      <table class="t tt">
+        <tr><th>算法</th><th>读写页数</th><th>主线</th></tr>
+        <tr><td>按行的嵌套循环</td><td>M + p<sub>R</sub> · N</td><td>2001334</td></tr>
+        <tr><td>按页的嵌套循环</td><td>M + M · N</td><td>223112</td></tr>
+        <tr><td>块嵌套循环</td><td>M + ⌈M/(B − 2)⌉ · N</td><td>23012</td></tr>
+        <tr><td>索引嵌套循环</td><td>M + p<sub>R</sub> · (找索引的代价 + 取匹配行的代价)</td><td>15553</td></tr>
+        <tr><td>排序归并</td><td>排 R + 排 S + M + N</td><td>2004 + 4002 + 1001 = 7007</td></tr>
+        <tr><td>格雷斯散列</td><td>约 3(M + N)（每份放得下时）</td><td>B = 24：3043</td></tr>
+      </table>
+      <h3>嵌套循环：谁当外表</h3>
+      <p>块嵌套循环里，B − 2 页装外表的一块，1 页读内表，1 页输出；每一块在内存里通常再建个小散列表，免得块内一行一行比。外表读一遍，内表读 ⌈M/(B − 2)⌉ 遍。所以<b>小表当外表</b>：换成 digs 当外表是 667 + ⌈667/10⌉ × 334 = 23045，比 23012 稍多。外表能整个放进 B − 2 页时，内表只读一遍，代价就是 M + N。</p>
+      <p><b>索引嵌套循环</b>的代价取决于内表上的索引：找到叶子要树高那么几页（上面几层常在缓冲池里，可以少算）；取匹配行时，聚簇索引里匹配的行挨在一起，约读 1 页；非聚簇索引最坏每个匹配一页。主线是非聚簇的：3000 局 × (3 个结点 + 平均 2 页) ≈ 15000，加上读外表 334。外表很小（比如先筛成几行）时，它是最快的。</p>
+      <h3>排序归并</h3>
+      <p>两边按连接列外部排序，再一起扫一遍。要注意<b>重复键</b>：左边有 a 行、右边有 b 行的局号相同，要配出 a × b 对，右边那一段可能要“退回去”重读；重复很多时最坏会退化成嵌套循环。主线里 games 的局号不重复，所以一次走完。</p>
+      <p>省一趟的办法：两边都只生成顺串，不做最后一趟归并，而是把 R 和 S 的所有顺串<b>一起</b>归并，边归并边连接。条件是两边的顺串总数不超过 B − 1，粗略地 B &gt; √(较大的表)，这时代价约 <b>3(M + N)</b>：生成顺串读写一遍、最后读一遍。输入已经排好（比如来自聚簇索引或上一个排序）时，排序那部分直接省掉。</p>
+      <h3>散列连接</h3>
+      <ul class="plain">
+        <li><b>内存散列连接</b>：小的一边（建表端，build）整个放进内存建散列表，大的一边（探测端，probe）读一遍。代价 M + N。条件：建表端放得下。</li>
+        <li><b>格雷斯散列连接</b>：第一阶段用散列函数 h<sub>1</sub> 把 R、S 各分成 B − 1 份写回磁盘（读写各一遍：2(M + N)）；第二阶段每一对 (R<sub>i</sub>, S<sub>i</sub>)，用另一个散列函数 h<sub>2</sub> 给 R<sub>i</sub> 在内存里建表，读 S<sub>i</sub> 来探（再读一遍：M + N）。条件：每份 R<sub>i</sub> 约 M/(B − 1) 页要放进 B − 2 页，所以 <b>B 大约要 √M</b>（M 取较小的那张表）。主线 √334 ≈ 18.3：B = 24 时每份约 15 页，分一次就够；B = 12 时每份约 30 页，放不下，只好每份<b>再分一次</b>（递归分区），多读写一遍，5237 页。</li>
+        <li><b>倾斜</b>：某个键特别多（比如一大半挖矿记录都属于同一局），它所在那一份怎么分都分不小。真实系统会对这种键单独处理，或者退回到块嵌套循环。</li>
+        <li><b>混合散列连接</b>：第一阶段分份时，把第 0 份 R<sub>0</sub> 直接留在内存里建好表，S 读到属于第 0 份的行当场就探，不写回磁盘。内存比 √M 大很多时能省不少。</li>
+      </ul>
+      <div class="pit"><b>易错</b>一，h<sub>1</sub> 和 h<sub>2</sub> 要不一样：同一份里所有行的 h<sub>1</sub> 都相同，再用 h<sub>1</sub> 建表就全挤进一个桶了。二，“散列表建在小表上”比的是分区以后要建表的那一份，所以上面的条件写成 √M 而不是 √N。三，散列连接和排序归并都只能做<b>等值</b>连接（条件里有 =）；θ 连接（&lt;、&gt;、≠、BETWEEN）只能用嵌套循环，或者用 B+ 树索引做范围查找的索引嵌套循环。</div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>R 有 1000 页（每页 10 行），S 有 500 页，做 R ⋈<sub>R.a = S.b</sub> S，内存 B = 52 页，两边都没有索引、没有排序。不算写结果，分别求：（1）按页的嵌套循环，R 当外表和 S 当外表；（2）块嵌套循环，两种外表；（3）排序归并（不做优化）和“最后一趟和连接合并”的版本；（4）格雷斯散列。哪个最好？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）R 外：1000 + 1000 × 500 = 501000；S 外：500 + 500 × 1000 = <b>500500</b>。</p>
+          <p>（2）R 外：1000 + ⌈1000/50⌉ × 500 = 11000；S 外：500 + ⌈500/50⌉ × 1000 = <b>10500</b>。小表当外表。</p>
+          <p>（3）排 R：⌈1000/52⌉ = 20 个顺串 ≤ 51，两趟，4000；排 S：10 个顺串，两趟，2000；再读 1500，共 <b>7500</b>。合并版：20 + 10 = 30 ≤ 51 个顺串可以一起归并，3 × 1500 = <b>4500</b>。</p>
+          <p>（4）分成 51 份，S 的每份约 10 页 ≤ 50，放得下（用 S 建表）；3 × 1500 = <b>4500</b>。</p>
+          <p>散列和合并版排序归并都是 4500；如果结果还要按 a 排序，选排序归并（输出已经有序），否则通常选散列（对内存要求只看较小的表，CPU 也更省）。</p>
+        </div></details>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>下面四种情况，各选哪种连接算法，为什么？（1）先用 <code>WHERE p.name = '豆子'</code> 把 players 筛成 1 行，再和 games 连接，games.player 上有索引。（2）games 和 digs 都很大，内存只有几页，连接条件是 <code>g.id = d.game</code>，查询最后要 <code>ORDER BY g.id</code>。（3）连接条件是 <code>g.score BETWEEN d.x AND d.x + 5</code>。（4）两张都很大，内存约为较小表的平方根两倍，不要求有序。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）<b>索引嵌套循环</b>：外表只有 1 行，到索引里查一次。（2）<b>排序归并</b>：输出本来就按 id 有序，后面的 ORDER BY 不用再排。（3）不是等值条件：<b>嵌套循环</b>（块嵌套循环），或者在 g.score 上有 B+ 树时做范围查找的索引嵌套循环。（4）<b>散列连接</b>（格雷斯或混合），约 3(M + N)。</p>
+        </div></details>
+      </div>
+      <h3>外连接和半连接</h3>
+      <p>四种算法都能改成外连接：嵌套循环里，外表的一行配不上任何内表的行时补 NULL 输出（所以 LEFT JOIN 的“左边”通常要当外表）；散列连接里，探测端配不上的行补 NULL 输出，建表端配不上的行要在表上做个标记、最后再扫一遍补出来。<code>EXISTS</code>、<code>IN</code> 子查询常被改成<b>半连接</b>：每一行找到第一个配对就停，不输出重复。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：SQLite 只用嵌套循环</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+          <p>SQLite 的连接全都是嵌套循环，它靠索引让内层循环变快。建两张表（数是随便造的）：</p>
+<pre class="sh">% sqlite3 :memory:</pre>
+<pre class="code">CREATE TABLE games(id INTEGER PRIMARY KEY, player INT, day INT, score INT, steps INT);
+CREATE TABLE digs(id INTEGER PRIMARY KEY, game INT, x INT, y INT, item INT);
+WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i&lt;3000)
+INSERT INTO games SELECT i, i%5+1, i%60+1, (i*37)%101, (i*13)%181 FROM n;
+WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i&lt;6000)
+INSERT INTO digs SELECT i, (i*7919)%3000+1, i%16, i%10, i%5+1 FROM n;
+EXPLAIN QUERY PLAN SELECT * FROM games g JOIN digs d ON g.id = d.game;
+EXPLAIN QUERY PLAN SELECT * FROM digs d JOIN games g ON g.player = d.item;
+CREATE INDEX idx_game ON digs(game);
+EXPLAIN QUERY PLAN SELECT * FROM games g JOIN digs d ON g.id = d.game WHERE g.day = 7;</pre>
+<pre class="out">QUERY PLAN
+|--SCAN d
+`--SEARCH g USING INTEGER PRIMARY KEY (rowid=?)
+QUERY PLAN
+|--SCAN d
+|--BLOOM FILTER ON g (player=?)
+`--SEARCH g USING AUTOMATIC COVERING INDEX (player=?)
+QUERY PLAN
+|--SCAN g
+`--SEARCH d USING INDEX idx_game (game=?)</pre>
+          <p>第一句：外层扫 digs，内层用 games 的主键一查就到，这是索引嵌套循环，SQLite 自己把 digs 放到了外面。第二句：player 上没有索引，SQLite 就<b>临时建一个</b>（automatic index），再配一个布隆过滤器（第十三章）先挡掉配不上的；这其实和“先建一张对号表再来查”的散列连接很像。第三句：先用 day = 7 把 games 筛小，它就成了外表。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“散列连接和排序归并连接各在什么时候更好？”</p>
+        <details><summary>看要点</summary><div><p>都只做等值连接，代价在内存足够时都约 3(M + N)。散列连接：内存要求只看较小的一边（约 √小表），不关心输入顺序，CPU 开销通常更小；怕键倾斜，怕建表端估小了导致溢出；输出无序。排序归并：输入已经有序（聚簇索引、前面有排序）时代价只剩一次扫描；输出有序，能顺便满足 ORDER BY、GROUP BY 或下一个归并连接；对倾斜不敏感（但大量重复键要回退）；内存要求看较大的一边。还可以提：索引嵌套循环在外表很小时最好；不等值连接只能嵌套循环；分布式里散列连接按连接键重新分区（第二十六章）。</p></div></details>
+      </div>
+      <div class="pass" data-id="db-q16b">
+        <div class="qq" data-in="23012"><p>M = 334、N = 667、B = 12，块嵌套循环（games 当外表）读多少页？</p><p class="ex">334 + ⌈334/10⌉ × 667。</p></div>
+        <div class="qq" data-a="0"><p>块嵌套循环里，为什么通常让小表当外表？</p><ol><li>内表被读的遍数 ⌈M/(B−2)⌉ 跟外表大小成正比</li><li>小表更容易排序</li><li>内表必须有索引</li></ol><p class="ex">外表小，内表读的遍数少。</p></div>
+        <div class="qq" data-a="2"><p>格雷斯散列连接要求内存大约多大？</p><ol><li>大于两张表之和</li><li>大于较大的表</li><li>约为较小表页数的平方根</li></ol><p class="ex">每一份要放进 B − 2 页。</p></div>
+        <div class="qq" data-a="1"><p>格雷斯散列第二阶段建表时为什么要换一个散列函数？</p><ol><li>为了更快</li><li>同一份里所有行的 h₁ 都一样，再用 h₁ 会全挤进一个桶</li><li>为了排序</li></ol><p class="ex">h₂ ≠ h₁。</p></div>
+        <div class="qq" data-a="0"><p>“最后一趟和连接合并”的排序归并，代价约是？</p><ol><li>3(M + N)</li><li>M · N</li><li>M + N</li></ol><p class="ex">生成顺串读写一遍，再读一遍。</p></div>
+        <div class="qq" data-a="1"><p>SQLite 的连接算法是？</p><ol><li>散列连接和排序归并</li><li>只有嵌套循环（靠索引和临时索引加速）</li><li>只有排序归并</li></ol><p class="ex">EXPLAIN QUERY PLAN 里只有 SCAN 和 SEARCH。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c16-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">连接算法在真实系统里</span><span class="tm">约 15 分钟</span><span class="sum">System R 的两种连接；GRACE 数据库机和混合散列；各系统支持哪些连接；按 CPU 缓存分区的散列连接；多表连接和“最坏情况最优”算法。</span></div>
+    <div class="lyb">
+      <h3>来历</h3>
+      <p>1970 年代的 System R 只实现了嵌套循环（含索引嵌套循环）和排序归并，它 1979 年那篇优化器论文就是在这两种之间挑。散列连接是 1980 年代的事：东京大学喜连川优（Masaru Kitsuregawa）等人为数据库机器 GRACE 设计了先分区再连接的办法（1983 年前后发表），德威特（David DeWitt）等人 1984 年提出了混合散列连接，并比较了几种算法在不同内存下的表现。“格雷斯”这个名字就来自那台机器。</p>
+      <h3>各家支持什么</h3>
+      <ul class="plain">
+        <li><b>SQLite</b>：只有嵌套循环，靠索引、自动建的临时索引和布隆过滤器加速。它面对的多是小数据和有索引的查询，这样代码简单。</li>
+        <li><b>MySQL</b>：很长时间里也只有嵌套循环（加上块嵌套循环），8.0.18 版（2019 年）起才有散列连接。</li>
+        <li><b>PostgreSQL</b>：嵌套循环、归并连接、散列连接都有，EXPLAIN 里叫 Nested Loop、Merge Join、Hash Join。</li>
+        <li>大多数分析型数据库以散列连接为主力，并做了大量针对多核和 CPU 缓存的优化。</li>
+      </ul>
+      <h3>内存里的散列连接也要分区</h3>
+      <p>即使整张表都在内存里，一张很大的散列表也装不进 CPU 缓存，每次探测都是一次缓存缺失（《芯》<a href="../chip/two.html#c11">第十一章</a>）。<b>基数分区</b>的散列连接（radix join）先按散列值的几位把两边分成许多小份，让每份的散列表能放进缓存，再逐份连接。分区本身要额外读写一遍内存，划不划算取决于硬件，学界对此争论过好几轮。</p>
+      <h3>三张表以上</h3>
+      <p>一次连两张表的做法，碰上“三角形”这种查询（R(a, b) ⋈ S(b, c) ⋈ T(a, c)，比如找三个两两是朋友的人）时，中间结果可能比最终结果大得多。2012 年前后，Ngo、Porat、Ré、Rudra 等人和 Veldhuizen 的 Leapfrog Triejoin 给出了“最坏情况最优”的多路连接算法：几张表的变量一个一个地对齐，中间结果不超过理论上最坏情况的输出大小（AGM 界）。它们在图数据库和一些分析系统里开始被使用。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>P. G. Selinger 等, “Access Path Selection in a Relational Database Management System”, SIGMOD 1979。</li>
+          <li>M. Kitsuregawa, H. Tanaka, T. Moto-oka, “Application of Hash to Data Base Machine and Its Architecture”, New Generation Computing 1983。</li>
+          <li>D. J. DeWitt 等, “Implementation Techniques for Main Memory Database Systems”, SIGMOD 1984；L. D. Shapiro, “Join Processing in Database Systems with Large Main Memories”, TODS 1986。</li>
+          <li>C. Balkesen 等, “Main-Memory Hash Joins on Multi-Core CPUs: Tuning to the Underlying Hardware”, ICDE 2013。</li>
+          <li>H. Q. Ngo, E. Porat, C. Ré, A. Rudra, “Worst-case Optimal Join Algorithms”, PODS 2012；T. L. Veldhuizen, “Leapfrog Triejoin”, ICDT 2014。</li>
+          <li>SQLite 文档（The SQLite Query Optimizer Overview：Automatic Indexes、Bloom filters）；MySQL 8.0 文档（Hash Join Optimization）；PostgreSQL 文档（Using EXPLAIN）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q16c">
+        <div class="qq" data-a="1"><p>System R（1979）实现了哪几种连接？</p><ol><li>只有散列连接</li><li>嵌套循环和排序归并</li><li>三种都有</li></ol><p class="ex">散列连接是 1980 年代才流行的。</p></div>
+        <div class="qq" data-a="0"><p>“格雷斯散列连接”的名字来自哪里？</p><ol><li>一台日本的数据库机器</li><li>一位叫格雷斯的程序员</li><li>英文“优雅”</li></ol><p class="ex">东京大学的 GRACE。</p></div>
+        <div class="qq" data-a="2"><p>内存里的散列连接为什么有时还要先分区？</p><ol><li>为了排序</li><li>为了省磁盘</li><li>让每份散列表放进 CPU 缓存，减少缓存缺失</li></ol><p class="ex">基数分区散列连接。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="16">
+    <div class="mh"><b>主线 · 第 16 步</b><span>连接</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>五种连接算法：三种嵌套循环、索引嵌套循环、排序归并、格雷斯散列</i></p>
+      <p>多造一张 <code>digs</code>（六千次挖掘，667 页），把它和 <code>games</code> 连起来。一页一页的嵌套循环读写 223112 页，块嵌套循环（B = 12）23012 页，索引嵌套循环 15553 页，排序归并 7007 页，格雷斯散列 5237 页；B = 24 时散列只要 3043 页。B = 12 时每份约 30 页放不进内存，<code>join_grace_hash</code> 会用另一个散列函数再分一次。五种算法连出来都是 6000 行，和 SQLite 一样。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>给连接算法加上“左外连接”：没配上的行补空值，哪几种算法改起来容易？把散列连接改成“混合散列”：第一份留在内存里不写回磁盘，数一数省了多少页。用 <code>timeit</code> 量一量五种算法在内存里各要多久，和读写页数的排名比一比。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>连接 <span class="en" data-say="join">join</span></b>把两张表对得上号的行配成对。</div>
+    <div data-l="1"><b>嵌套循环连接 <span class="en" data-say="nested loop join">nested loop join</span></b>外表每一份，把内表从头翻一遍。</div>
+    <div data-l="1"><b>外表 / 内表 <span class="en" data-say="outer, inner">outer / inner</span></b>外层循环的表和内层循环的表。</div>
+    <div data-l="1"><b>排序归并连接 <span class="en" data-say="sort-merge join">sort-merge join</span></b>两边排好，像拉拉链一样对上。</div>
+    <div data-l="1"><b>散列连接 <span class="en" data-say="hash join">hash join</span></b>一边建散列表，另一边来探。</div>
+    <div data-l="2"><b>建表端 / 探测端 <span class="en" data-say="build side, probe side">build / probe</span></b>建散列表的一边和来查的一边。</div>
+    <div data-l="2"><b>格雷斯散列连接 <span class="en" data-say="Grace hash join">Grace hash join</span></b>先把两边分成几份写回磁盘，再一份一份连接。</div>
+    <div data-l="2"><b>θ 连接 <span class="en" data-say="theta join">theta join</span></b>条件不是等号的连接。</div>
+    <div data-l="2"><b>半连接 <span class="en" data-say="semi-join">semi-join</span></b>只问“有没有配得上的”，找到一个就停。</div>
+    <div data-l="3"><b>最坏情况最优连接 <span class="en" data-say="worst-case optimal join">worst-case optimal join</span></b>多张表一起连、中间结果不超过最坏输出的算法。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>连接就是配对；嵌套循环最笨，一次拿一块能好很多；有索引就去查目录；两边排好可以拉拉链；小的一边建散列表最快，放不下就先分份；同一个答案，读写的页数能差几百倍。</div>
+    <div><i>第二层带走</i>块嵌套循环 M + ⌈M/(B − 2)⌉N，小表当外表；排序归并约 3(M + N)（B &gt; √大表）；格雷斯散列约 3(M + N)（B ≥ √小表），h₂ ≠ h₁，怕倾斜；不等值只能嵌套循环。</div>
+    <div><i>第三层带走</i>System R 只有两种，散列连接来自 1980 年代的数据库机；SQLite 至今只有嵌套循环，MySQL 2019 年才有散列连接；内存里也要按缓存分区；三张以上的表有最坏情况最优算法。</div>
+  </div>
+</section>

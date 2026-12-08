@@ -1,0 +1,218 @@
+<section class="chap" id="c10" data-vol="卷三 · 页 · 堆">
+  <div class="chead">
+    <div class="big">堆</div>
+    <div>
+      <div class="no">卷三 · 第十章</div>
+      <h2>堆文件和系统目录</h2>
+      <dl><dt>讲什么</dt><dd>一张表是一串页；行没有顺序，哪里有空放哪里；行号；全表扫描；空闲空间；变长了要搬家；数据库自己的“户口本”；四种文件组织和代价表；空闲页链表和空闲空间表；转发指针；系统目录；PostgreSQL 的堆和清理；按主键组织的表</dd><dt>装置</dt><dd>一堆页；数据库自己的表</dd></dl>
+      <div class="crs" data-c="数据库 系统"></div>
+      <div class="lvs"><a data-l="1" href="#c10-1">第一层 · 30 分钟</a><a data-l="2" href="#c10-2">第二层 · 45 分钟</a><a data-l="3" href="#c10-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>三千局的战绩，一页放不下吧？</span></div>
+    <div class="l"><i class="j">舅</i><span>放不下就用三百多页。一张表就是一摞页，今天看看这一摞怎样管。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出“堆文件”是什么意思，一行的地址（页号, 槽号）怎样用。</li>
+      <li><span class="lg lg1">一</span>说出为什么在堆文件里找“得分 ≥ 95”只能把每一页都读一遍。</li>
+      <li><span class="lg lg1">一</span>说出删掉的地方怎样再用、一行变长了放不下怎么办；说出数据库怎样记住自己有哪些表。</li>
+      <li><span class="lg lg2">二</span>比较堆文件、顺序文件、散列文件、按索引组织的文件，用页数算出扫描、等值查找、范围查找、插入、删除的代价；说出两种管理空闲空间的办法、转发指针的利弊，查系统目录。</li>
+      <li><span class="lg lg3">三</span>说出 PostgreSQL 的空闲空间表、可见性表、HOT 更新和清理，InnoDB 和 SQLite 的“表就是一棵树”，以及系统目录怎样描述它自己。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c10-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第八章第一层</span><span class="tm">约 30 分钟</span></div>
+    <div class="lyb">
+      <h3>一摞页</h3>
+      <p>战绩表有三千局，一页放不下，就用很多页：第 0 页、第 1 页、第 2 页……主线第 10 步把三千局放进 <code>games.tbl</code>，一共 334 页。</p>
+      <p>最简单的放法是：<b>哪里有空就放哪里</b>，不管顺序。新的一局来了，找一页还有空地的放进去；没有就在文件末尾加一页。这样的一摞页叫<b>堆文件</b>，“堆”就是一堆东西随手放的意思，不是《链与树》第十二章那个堆。</p>
+      <p>每一行有一个地址：<b>（页号, 槽号）</b>，也叫<b>行号</b>。知道行号，就能直接去那一页、看那个槽，只读一页就拿到这一行。主线里，第 1234 局的行号是 (137, 0)，取它只读了 1 页。</p>
+
+      <h3>找东西只能全读一遍</h3>
+      <p>可是我们平时不是按行号找的，而是按条件找：“得分 ≥ 95 的局有哪些？”堆文件里的行没有顺序，高分的局可能在任何一页里，只能从第 0 页读到最后一页，一页都不能漏。这叫<b>全表扫描</b>。主线里找出了 194 局，读了全部 334 页。</p>
+      <p>三百多页还好，三亿页呢？下一卷的<b>索引</b>就是为了不读全部的页。</p>
+
+      <div class="fig" id="heapFig">
+        <div class="fig-label">装置 · 第十章 · 一</div>
+        <h4>一堆页</h4>
+        <p class="how">这张小表放在几页里，每页有 4 格，一局占 1 格（改长了占 2 格）。下面“空闲空间表”记着每一页还能放几行。试试：放进几局、删掉几局（点一行选中）、把一局改长；最后点“找得分 ≥ 15”，看要读几页。</p>
+        <div class="row"><button class="btn pri" data-x="add">放进一局</button><button class="btn" data-x="del">删掉选中的</button><button class="btn" data-x="grow">把选中的改长</button><button class="btn" data-x="scan">找得分 ≥ 15</button><button class="btn" data-x="reset">重来</button></div>
+        <div class="dbts" data-k="pages"></div>
+        <div class="kv" data-k="fsm"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>删掉的地方再用</h3>
+      <p>删掉一行，那一页就多出一点空地（第八章说过，挤一挤就能用上）。下次放新行时，数据库会先去有空地的页里放，而不是一直往文件后面加页。主线里删掉一千局、再放进五百局，文件还是 334 页。</p>
+      <p>为了不用一页一页去看“哪一页有空”，数据库专门记一张小表：每一页还剩多少空。这叫<b>空闲空间表</b>。</p>
+
+      <h3>变长了，搬家</h3>
+      <p>如果把一局的记录改长了（比如加一段备注），原来那一页放不下，只好把它<b>搬</b>到别的页去。可是别处记着它原来的行号，怎么办？两种办法：一是在原地留一张“搬到第几页第几槽了”的纸条；二是把所有记着旧行号的地方都改掉。主线用的是第二种：改一行的函数会返回新的行号。</p>
+
+      <h3>数据库自己的户口本</h3>
+      <p>数据库里有哪些表？每张表有哪些列、什么类型、从第几页开始？这些信息也要存起来，而且数据库把它们也存成<b>表</b>，叫<b>系统目录</b>。就像我的世界存档里的 <code>level.dat</code>，记着这个世界叫什么、种子是多少、玩家在哪儿；没有它，一堆区块文件就没人认得。</p>
+      <div class="fig" id="catFig">
+        <div class="fig-label">装置 · 第十章 · 二</div>
+        <h4>数据库自己的表</h4>
+        <p class="how">下面多了两张“目录表”：<code>tables</code> 记着每张表的名字、几行、占几页；<code>columns</code> 记着每一列。它们和别的表一样，可以用 SQL 问。点一个例子，或者自己写。</p>
+        <div class="scroll-x" data-k="tbl"></div>
+        <textarea class="sql" spellcheck="false" aria-label="写一句 SQL">SELECT * FROM tables</textarea>
+        <div class="row"><button class="btn pri" data-x="run">问一问</button></div>
+        <div class="row" data-k="ex"></div>
+        <div class="sqlout scroll-x"></div>
+      </div>
+      <div class="mc">
+        <h5>你见过的</h5>
+        <p>电脑的文件夹也是这样：《调度》第二十二章说过，目录本身也是一个文件，里面记着“名字 → 在哪儿”。数据库的系统目录，就是表的目录。</p>
+      </div>
+
+      <div class="task" data-id="db-t10a">
+        <div class="th"><b>让一页装满再空出来</b></div>
+        <div class="tb"><p>在“一堆页”里：（1）一直点“放进一局”，直到现有的页都满了，再放一局，看发生了什么；（2）删掉第 1 页里的两局，再放进一局，它去了哪一页？（3）选一局改长，看它的行号变成了什么。在“数据库自己的表”里写一句 SQL，查出哪张表的列最多。</p></div>
+      </div>
+      <div class="pass" data-id="db-q10a">
+        <div class="qq" data-a="1"><p>堆文件里的行按什么顺序放？</p><ol><li>按主键从小到大</li><li>没有顺序，哪里有空放哪里</li><li>按插入时间从后往前</li></ol><p class="ex">“堆”就是随手放。</p></div>
+        <div class="qq" data-a="0"><p>知道一行的行号，取它要读几页？</p><ol><li>1 页</li><li>一半的页</li><li>全部的页</li></ol><p class="ex">直接去那一页、看那个槽。</p></div>
+        <div class="qq" data-a="2"><p>在堆文件里找“得分 ≥ 95”的局，为什么要读全部的页？</p><ol><li>因为页太小</li><li>因为要先排序</li><li>因为高分的局可能在任何一页里</li></ol><p class="ex">所以需要索引。</p></div>
+        <div class="qq" data-a="1"><p>空闲空间表记的是？</p><ol><li>哪些行被删了</li><li>每一页还剩多少空</li><li>每张表叫什么</li></ol><p class="ex">放新行时不用一页一页去看。</p></div>
+        <div class="qq" data-a="0"><p>系统目录里存的是？</p><ol><li>有哪些表、每张表有哪些列、放在哪儿</li><li>每个用户的密码</li><li>缓冲池里的页</li></ol><p class="ex">数据库自己的户口本，也存成表。</p></div>
+        <div class="qq" data-in="334"><p>主线第 10 步里，三千局一共放了几页？</p><p class="ex">一页约 9 局。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c10-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照“文件组织”</span><span class="tm">约 45 分钟</span><span class="sum">四种文件组织；用页数估代价的模型和代价表；空闲页链表和页目录；行号和转发指针；系统目录和 information_schema；一道代价计算题；自增主键的面试题。</span></div>
+    <div class="lyb">
+      <h3>四种文件组织</h3>
+      <ul class="plain">
+        <li><b>堆文件</b>：无序。插入最便宜，找东西靠扫描。</li>
+        <li><b>顺序文件</b>（有序文件）：按某个键排好序存。可以二分查找、范围查找；插入要挪动后面的行，常用“溢出页 + 定期重组”缓解。</li>
+        <li><b>散列文件</b>：按键的散列值决定放进哪个桶（第十二章）。等值查找一两页，范围查找要扫全部。</li>
+        <li><b>按索引组织</b>（聚簇）：整张表就是一棵 B+ 树，行按主键放在叶子上（第十一章）。InnoDB 和 SQLite 的普通表就是这样。</li>
+      </ul>
+      <h3>代价模型</h3>
+      <p>估算时只数<b>读写了几页</b>（每次一页一次读写），忽略内存里的计算。设表有 B 页，查找键唯一，等值查找平均要读一半的页才找到：</p>
+      <table class="t tt">
+        <tr><th>操作</th><th>堆文件</th><th>按键排好序的文件</th></tr>
+        <tr><td>全表扫描</td><td>B</td><td>B</td></tr>
+        <tr><td>等值查找（键唯一）</td><td>平均 B/2，找不到要 B</td><td>log₂B</td></tr>
+        <tr><td>范围查找</td><td>B</td><td>log₂B + 符合条件的页数</td></tr>
+        <tr><td>插入</td><td>2（读最后一页、写回）</td><td>查找 + 挪动后半张表：约 log₂B + B</td></tr>
+        <tr><td>删除（已知键）</td><td>查找 + 1 次写</td><td>查找 + 挪动：约 log₂B + B</td></tr>
+      </table>
+      <p>没有哪一种全面最好：堆文件插入便宜、查找贵；有序文件查找便宜、改动贵。索引（第十一、十二章）就是想两头都要：数据随便放，另外维护一份有序（或散列）的“目录”。</p>
+      <h3>空闲空间的两种管法</h3>
+      <ul class="plain">
+        <li><b>空闲页链表</b>：文件头记两条链表的头，一条是“满的页”，一条是“还有空的页”。插入时从后一条拿；一页满了挪到前一条。缺点是一行要多大的空，得沿链表一页一页去看。</li>
+        <li><b>页目录</b>（空闲空间表）：专门几页，每个数据页一项，记着它还剩多少空（可以只记个大概，比如一个字节表示 0—255 档）。插入时在目录里找够大的。PostgreSQL 的 FSM 就是这一种。</li>
+      </ul>
+      <h3>行号和搬家</h3>
+      <p>索引里记的是行号。行在页内移动不改行号（槽页的好处，第八章）；搬到别的页就要选：</p>
+      <ul class="plain">
+        <li><b>转发指针</b>：原槽留一个“已搬到 (p, s)”的指针。索引不用改；代价是以后每次经过旧地址都多读一页，搬了又搬会成链。</li>
+        <li><b>改索引</b>：拿到新行号后改所有索引里的项。读不受影响，写更贵。</li>
+        <li><b>不用物理行号</b>：二级索引里记主键而不是行号（InnoDB），行怎么搬都不用改二级索引，代价是每次通过二级索引找行都要再查一次主键索引（第十一章的“回表”）。</li>
+      </ul>
+      <h3>系统目录</h3>
+      <p>系统目录（数据字典）记着：表、列（名字、类型、默认值、能否为空）、约束、索引（建在哪几列上、根在第几页）、视图的定义、用户和权限、统计信息（第十九章优化器要用）。它本身也是表，所以可以用 SQL 查：</p>
+<pre class="code">-- 标准的写法（PostgreSQL、MySQL 都有）
+SELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_name = 'players';
+-- SQLite：所有表、索引、视图的定义都在 sqlite_schema 里（3.33 以前叫 sqlite_master）
+SELECT type, name, rootpage, sql FROM sqlite_schema;
+-- PostgreSQL 自己的目录表
+SELECT relname, relpages, reltuples FROM pg_class WHERE relname = 'players';</pre>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>战绩表 games 有 1,200,000 行，一页放 40 行，id 唯一。分别对“堆文件”和“按 id 排好序的文件”估算读写的页数：（1）全表扫描；（2）<code>WHERE id = 777</code>；（3）<code>WHERE id BETWEEN 1000 AND 4999</code>；（4）插入一行；（5）若要把 id 改成按 score 排序，<code>WHERE score = 50</code> 有 12,000 行符合，有序文件要读几页？</p>
+        <details><summary>看解答</summary><div>
+          <p>B = 1,200,000 / 40 = 30,000 页，log₂30000 ≈ 14.9，取 15。</p>
+          <p>（1）都是 <b>30,000</b>。（2）堆文件平均 <b>15,000</b>（id 唯一，找到就停）；有序文件约 <b>15</b>。（3）4000 行占 100 页。堆文件 <b>30,000</b>（不知道哪些页有）；有序文件约 15 + 100 = <b>115</b>。（4）堆文件 <b>2</b>；有序文件找位置 15 次读，再把后面平均一半的页各读写一次，约 15 + 30,000 = <b>30,015</b>，所以真实系统不这样直接插。（5）12,000 行挨在一起，占 300 页：15 + 300 = <b>315</b>。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：查 SQLite 的系统目录</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+          <p>用第八章建好的 <code>sq.db</code>：</p>
+<pre class="sh">% sqlite3 sq.db</pre>
+<pre class="code">.mode box
+SELECT type, name, tbl_name, rootpage FROM sqlite_schema;
+SELECT * FROM pragma_table_info('players');
+SELECT * FROM pragma_index_list('players');</pre>
+          <p>第一句列出每张表和每个索引从第几页开始（<code>rootpage</code>）；players 的主键（写成 <code>INT PRIMARY KEY</code> 而不是 <code>INTEGER PRIMARY KEY</code>，所以不是 rowid 的别名）和 name 的 UNIQUE 约束，会让 SQLite 自动建两个索引：<code>sqlite_autoindex_players_1</code> 和 <code>_2</code>。第二句是列的信息，第三句是这张表上的索引。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“InnoDB 为什么建议用自增整数做主键，不用随机的 UUID？”</p>
+        <details><summary>看要点</summary><div><p>InnoDB 的表按主键组织成一棵 B+ 树，行按主键顺序放在叶子页里。自增主键每次都插在最右边的叶子，页按顺序写满，几乎不分裂；随机 UUID 会插在树的任意位置，频繁分裂页，页平均只有一半到七成满，索引更大，缓冲池命中率下降，写也变成随机写。另外主键会被复制进每个二级索引，16 字节的 UUID 比 8 字节的整数更占地方。要用 UUID 时，可以选按时间递增的版本（比如 UUIDv7）。</p></div></details>
+      </div>
+      <div class="pass" data-id="db-q10b">
+        <div class="qq" data-a="1"><p>堆文件插入一行大约读写几页？</p><ol><li>B 页</li><li>常数页（比如读最后一页、写回）</li><li>log₂B 页</li></ol><p class="ex">哪里有空放哪里。</p></div>
+        <div class="qq" data-in="15000"><p>堆文件 30000 页，键唯一，等值查找平均读几页？</p><p class="ex">平均一半。</p></div>
+        <div class="qq" data-a="2"><p>有序文件的哪种操作最贵？</p><ol><li>等值查找</li><li>范围查找</li><li>插入和删除</li></ol><p class="ex">要挪动后面的行。</p></div>
+        <div class="qq" data-a="0"><p>转发指针的代价是？</p><ol><li>经过旧地址的读要多读一页</li><li>所有索引都要改</li><li>不能删除</li></ol><p class="ex">好处是索引不用改。</p></div>
+        <div class="qq" data-a="1"><p>SQLite 里记着所有表定义的是？</p><ol><li>information_schema</li><li>sqlite_schema（旧名 sqlite_master）</li><li>pg_class</li></ol><p class="ex">放在第 1 页。</p></div>
+        <div class="qq" data-a="2"><p>InnoDB 的二级索引里记的是？</p><ol><li>物理行号</li><li>整行的拷贝</li><li>主键</li></ol><p class="ex">所以行搬家不用改二级索引。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c10-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实系统的表</span><span class="tm">约 20 分钟</span><span class="sum">PostgreSQL 的堆：空闲空间表、可见性表、HOT 更新、清理和填充因子；InnoDB、SQLite 的表就是一棵树；Oracle 的行迁移；系统目录怎样描述它自己。</span></div>
+    <div class="lyb">
+      <h3>PostgreSQL 的堆</h3>
+      <p>PostgreSQL 的表是真正的堆文件：每张表一个（或几个 1 GB 一段的）文件，旁边还有两个小文件。<b>空闲空间表</b>（FSM）每页一个字节，记着大约还有多少空；它组织成一棵小树，插入时能很快找到够大的页。<b>可见性表</b>（VM）每页两位，标出“这一页的行对所有事务都可见”“这一页的行都冻结了”，清理和只读索引的扫描靠它跳过整页。</p>
+      <p>PostgreSQL 的 UPDATE 不是原地改，而是写一行新的版本、把旧的标为过期（第二十三章的多版本）。如果没有改被索引的列、而且同一页里有空，新版本就放在同一页，旧版本指向新版本，索引不用改，这叫 <b>HOT</b>（heap-only tuple）更新。为了给 HOT 留地方，可以把表的 <code>fillfactor</code> 设小一点（比如 90，每页先只装九成）。过期的行要等 <b>VACUUM</b> 清理才能腾出空间；清理跟不上，表就“膨胀”。</p>
+      <h3>表就是一棵树</h3>
+      <p>InnoDB 和 SQLite 走的是另一条路：表本身就是一棵按主键（SQLite 是 rowid）排序的 B+ 树，行就在叶子里，没有单独的堆文件。好处是按主键找、按主键范围扫都很快，行在树里挪动由树自己管；代价是二级索引要记主键、多查一次。SQLite 的 <code>WITHOUT ROWID</code> 表直接用你声明的主键当树的键。Oracle 默认用堆，另有“索引组织表”可选；它的堆里一行变长后搬家叫<b>行迁移</b>，一行比一页还长、跨好几页叫<b>行链接</b>。</p>
+      <h3>目录描述它自己</h3>
+      <p>系统目录是表，那“记着系统目录有哪些列”的信息放在哪儿？这是一个先有鸡还是先有蛋的问题。各家的办法都是在程序里<b>写死</b>几张最基本的目录表的位置和格式：SQLite 的 <code>sqlite_schema</code> 永远从第 1 页开始，格式是固定的五列；PostgreSQL 的 <code>pg_class</code>、<code>pg_attribute</code> 这几张表的结构编译在源码里，启动时先读它们，再从它们里面读出其余的一切，而 <code>pg_class</code> 里也有一行描述 <code>pg_class</code> 自己。《翻译》<a href="../lang/four.html#c26">第二十六章</a>的自举是同一种味道。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>R. Ramakrishnan, J. Gehrke,《数据库管理系统原理与设计》第 8、9 章（文件组织和代价模型）。</li>
+          <li>PostgreSQL 文档：“Free Space Map”“Visibility Map”“Heap-Only Tuples (HOT)”“Routine Vacuuming”；“System Catalogs”。</li>
+          <li>SQLite 文档：“The Schema Table”“Clustered Indexes and the WITHOUT ROWID Optimization”。</li>
+          <li>MySQL 文档：“Clustered and Secondary Indexes”。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q10c">
+        <div class="qq" data-a="0"><p>PostgreSQL 的 HOT 更新省掉了什么？</p><ol><li>修改索引</li><li>写日志</li><li>新版本的空间</li></ol><p class="ex">新版本在同一页、没改索引列时才行。</p></div>
+        <div class="qq" data-a="2"><p>把 fillfactor 设成 90 的意思是？</p><ol><li>九成的行要压缩</li><li>只扫描九成的页</li><li>插入时每页先只装九成，留空给以后的更新</li></ol><p class="ex">给 HOT 留地方。</p></div>
+        <div class="qq" data-a="1"><p>SQLite 的普通表在磁盘上是？</p><ol><li>一个堆文件</li><li>一棵按 rowid 排序的 B 树</li><li>一个散列文件</li></ol><p class="ex">WITHOUT ROWID 表按声明的主键。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="10">
+    <div class="mh"><b>主线 · 第 10 步</b><span>堆文件</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>RID、空闲空间、插入删除修改、全表扫描</i></p>
+      <p><code>HeapFile</code> 让一张表成为一串页：插入时找一页够空的放进去，返回地址 RID（页号, 槽号）；按 RID 取一行只读一页；删掉的空间下次插入时再用；修改放得下就原地改，放不下就搬家换新的 RID。找“得分 ≥ 95”只能整表扫一遍，和 SQLite 的答案一样。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>现在找“哪一页够空”是一页一页看过去的。改成真正的空闲空间表（每页用 1 个字节记大约还剩几成），量一量插入一万行快了多少。搬家的行留一个“转发地址”（PostgreSQL 叫 HOT 链、MySQL 叫行迁移，可以查一查），让旧的 RID 还能找到它。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>堆文件 <span class="en" data-say="heap file">heap file</span></b>行没有顺序、哪里有空放哪里的一摞页。</div>
+    <div data-l="1"><b>全表扫描 <span class="en" data-say="full table scan">full table scan</span></b>从第一页读到最后一页。</div>
+    <div data-l="1"><b>空闲空间表 <span class="en" data-say="free space map">free space map</span></b>记着每页还剩多少空。</div>
+    <div data-l="1"><b>系统目录 <span class="en" data-say="system catalog">system catalog</span></b>数据库记着自己有哪些表的表。</div>
+    <div data-l="2"><b>文件组织 <span class="en" data-say="file organization">file organization</span></b>堆、有序、散列、按索引组织。</div>
+    <div data-l="2"><b>转发指针 <span class="en" data-say="forwarding pointer">forwarding pointer</span></b>行搬家后留在原地的纸条。</div>
+    <div data-l="3"><b>清理 <span class="en" data-say="vacuum">VACUUM</span></b>PostgreSQL 回收过期行版本的操作。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>一张表是一摞页；行号（页号, 槽号）一读就到；按条件找只能全表扫描；删出来的空会再用；数据库自己的信息也存成表。</div>
+    <div><i>第二层带走</i>按页数估代价：堆文件插入便宜查找贵，有序文件反过来；空闲空间用链表或页目录管；行搬家用转发指针或改索引；系统目录可以用 SQL 查。</div>
+    <div><i>第三层带走</i>PostgreSQL 用真正的堆加 FSM、VM、HOT 和清理；InnoDB、SQLite 的表就是主键树；目录表靠写死在程序里的几张表自举。</div>
+  </div>
+</section>

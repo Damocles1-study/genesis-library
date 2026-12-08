@@ -1,0 +1,223 @@
+<section class="chap" id="c12" data-vol="卷四 · 索引 · 散">
+  <div class="chead">
+    <div class="big">散</div>
+    <div>
+      <div class="no">卷四 · 第十二章</div>
+      <h2>散列索引</h2>
+      <dl><dt>讲什么</dt><dd>算出抽屉号，一步就到；桶就是页；桶满了怎么办；静态散列和溢出链；可扩展散列：目录翻倍；线性散列：一桶一桶轮着分裂；为什么散列不会找范围；什么时候用散列、什么时候用树；散列函数的质量；PostgreSQL 的散列索引和 InnoDB 的自适应散列</dd><dt>装置</dt><dd>目录翻倍；一桶一桶轮着分</dd></dl>
+      <div class="crs" data-c="数据库 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c12-1">第一层 · 35 分钟</a><a data-l="2" href="#c12-2">第二层 · 45 分钟</a><a data-l="3" href="#c12-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>B+ 树找一局要走三层。能不能一步就到？</span></div>
+    <div class="l"><i class="j">舅</i><span>能，用《链与树》里那个“算出抽屉号”的办法。代价是：它只会找“等于”。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出散列索引怎样一步找到一行，为什么它不会找“10 到 30”。</li>
+      <li><span class="lg lg1">一</span>在装置里看可扩展散列的目录怎样翻倍、线性散列怎样一桶一桶分裂。</li>
+      <li><span class="lg lg1">一</span>说出什么时候用散列，什么时候用 B+ 树。</li>
+      <li><span class="lg lg2">二</span>写出静态散列、可扩展散列、线性散列的插入规则；手算全局深度、局部深度和目录；手算线性散列的分裂指针和地址；比较三种散列和 B+ 树。</li>
+      <li><span class="lg lg3">三</span>说出两种散列的来历、PostgreSQL 散列索引的故事、InnoDB 的自适应散列索引，以及散列函数的质量为什么重要。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c12-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：《链与树》第二十三章第一层（散列）</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>算出抽屉号</h3>
+      <p>《链与树》<a href="../tree/four.html#c23">第二十三章</a>讲过散列：把名字丢进一个函数，算出一个数，当作抽屉号；找的时候再算一遍，直接打开那个抽屉。数据库的<b>散列索引</b>也是这样，只是每个“抽屉”是磁盘上的一页，叫一个<b>桶</b>。</p>
+      <p>找第 1234 局：算出它在第 17 号桶，读第 17 页，找到。只读一页！主线第 12 步里，三千局放进 128 个桶，找哪一局都只读 1 页（桶的目录放在内存里）。</p>
+      <h3>它不会找范围</h3>
+      <p>散列函数故意把挨着的数打散：1234 在第 17 号桶，1235 可能在第 90 号桶。所以想找“局号 1000 到 1010”，散列索引帮不上忙，只能把每一桶都看一遍。主线里线性散列要读全部 128 页，B+ 树只要三页左右。</p>
+      <p>所以散列只适合“等于”：<code>WHERE id = 1234</code>、<code>WHERE name = '豆子'</code>。要找范围、要排序，就得用 B+ 树。</p>
+      <h3>桶满了怎么办</h3>
+      <p>一个桶就是一页，装满了怎么办？</p>
+      <ul class="plain">
+        <li><b>挂一页</b>：在满的桶后面再接一页，叫<b>溢出页</b>。接多了，找东西就要沿着一串页往下读，又慢了。</li>
+        <li><b>全部重来</b>：把桶的个数翻倍，所有的行重新算一遍抽屉号、搬一遍。表很大时，搬一次要很久，搬的时候还没法用。</li>
+      </ul>
+      <p>能不能只搬一点点？有两个聪明的办法。</p>
+      <h3>办法一：目录翻倍（可扩展散列）</h3>
+      <p>先看散列值最后几位（二进制）。比如只看最后 1 位：最后一位是 0 的进 0 号桶，是 1 的进 1 号桶。前面放一张小小的<b>目录</b>，记着“最后几位是多少 → 哪个桶”。</p>
+      <ul class="plain">
+        <li>一个桶满了，就把它<b>劈成两个</b>，按再往前一位重新分：那一位是 0 的留下，是 1 的去新桶。只有这一个桶里的东西要搬。</li>
+        <li>如果目录分得不够细，分不出这两个新桶，就把<b>目录翻倍</b>：看的位数多一位。目录很小，翻倍很快；桶本身不用动。</li>
+      </ul>
+      <div class="fig" id="extFig">
+        <div class="fig-label">装置 · 第十二章 · 一</div>
+        <h4>目录翻倍</h4>
+        <p class="how">为了看得清，这里的“散列函数”就是这个数本身，看它二进制的最后几位。每个桶最多放 2 个数。左边是目录（全局深度 = 看最后几位），右边是桶（局部深度 = 这个桶分到了几位）。写一个数点“放进去”，或者点“放一串”。</p>
+        <div class="row"><input data-k="key" type="number" value="6" aria-label="一个数" style="width:6em"><button class="btn pri" data-x="put">放进去</button><button class="btn" data-x="seq">放一串：6 13 9 10 7 4 15 12</button><button class="btn" data-x="reset">清空</button></div>
+        <div class="scroll-x"><svg class="tree" data-k="svg" viewBox="0 0 640 260"></svg></div>
+        <div class="say"></div>
+      </div>
+      <h3>办法二：轮着分（线性散列）</h3>
+      <p>另一个办法连目录都不要：桶从 0 号开始，<b>按顺序一个一个分裂</b>，不管满的是哪一个。有一根“分裂指针”指着下一个要分的桶。哪个桶装满了，先在它后面挂一页溢出页，同时把指针指着的那个桶分成两半，指针往后挪一格。分完一轮，桶的个数正好翻了一倍，指针回到 0，再来一轮。</p>
+      <p>满的桶不一定马上被分，可是指针迟早会转到它；整体上桶的个数跟着数据一起慢慢长，每次只搬一个桶。</p>
+      <div class="fig" id="linFig">
+        <div class="fig-label">装置 · 第十二章 · 二</div>
+        <h4>一桶一桶轮着分</h4>
+        <p class="how">一开始 2 个桶，每桶 2 格，放不下的挂在下面（溢出）。哪个桶溢出了，就分裂“指针”指着的那个桶。看看满的桶和被分的桶是不是同一个。</p>
+        <div class="row"><input data-k="key" type="number" value="6" aria-label="一个数" style="width:6em"><button class="btn pri" data-x="put">放进去</button><button class="btn" data-x="seq">放一串：6 13 9 10 7 4 15 12</button><button class="btn" data-x="reset">清空</button></div>
+        <div class="scroll-x" data-k="buckets"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>树还是散列</h3>
+      <table class="t tt">
+        <tr><th></th><th>B+ 树</th><th>散列</th></tr>
+        <tr><td>找一个（等于）</td><td>走三四层</td><td>一两页</td></tr>
+        <tr><td>找一段（范围）</td><td>很快，顺着叶子链走</td><td>不行，只能全看</td></tr>
+        <tr><td>排好序输出</td><td>叶子本来就有序</td><td>不行</td></tr>
+        <tr><td>找“石”开头的名字</td><td>能</td><td>不行</td></tr>
+      </table>
+      <p>所以数据库默认建的都是 B+ 树；散列用在只需要“等于”的地方，比如第十六章的散列连接、内存里的临时查找。</p>
+
+      <div class="task" data-id="db-t12a">
+        <div class="th"><b>先猜再放</b></div>
+        <div class="tb"><p>在“目录翻倍”里清空，先把 6、13、9、10 依次放进去，每放一个之前先猜：会不会劈桶？目录会不会翻倍？然后放 7，在纸上写出目录和每个桶。最后放 14（二进制 1110），看看为什么这次目录又翻倍了。在“一桶一桶轮着分”里放同一串数，找出哪一次“溢出的桶”和“被分裂的桶”不是同一个。</p></div>
+      </div>
+      <div class="pass" data-id="db-q12a">
+        <div class="qq" data-a="0"><p>散列索引里一个“桶”通常是？</p><ol><li>磁盘上的一页</li><li>一行</li><li>一张表</li></ol><p class="ex">找一个数，读那一页就到。</p></div>
+        <div class="qq" data-a="2"><p>散列索引为什么不会找“局号 1000 到 1010”？</p><ol><li>数太大了</li><li>桶太少了</li><li>散列把挨着的数打散到各个桶里</li></ol><p class="ex">只能每一桶都看。</p></div>
+        <div class="qq" data-a="1"><p>可扩展散列里，一个桶满了要劈开，目录分得不够细时会？</p><ol><li>把所有桶都劈开</li><li>目录翻倍，多看一位</li><li>报错</li></ol><p class="ex">目录很小，翻倍很快。</p></div>
+        <div class="qq" data-a="0"><p>线性散列每次分裂哪一个桶？</p><ol><li>分裂指针指着的那一个，按顺序轮</li><li>最满的那一个</li><li>随便挑一个</li></ol><p class="ex">满的桶先挂溢出页，等指针转过来。</p></div>
+        <div class="qq" data-a="1"><p>想按得分从高到低列出排行榜，该用？</p><ol><li>散列索引</li><li>B+ 树索引</li><li>都一样</li></ol><p class="ex">叶子本来就排好了序。</p></div>
+        <div class="qq" data-in="1"><p>数字 13 的二进制是 1101，只看最后 1 位，它进几号桶？</p><p class="ex">最后一位是 1。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c12-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照“散列索引”</span><span class="tm">约 45 分钟</span><span class="sum">静态散列和溢出链；可扩展散列的全局深度、局部深度、分裂和目录翻倍；删除和合并；数据倾斜；线性散列的级、分裂指针、两个散列函数和分裂时机；三种散列和 B+ 树的比较；两道手算题。</span></div>
+    <div class="lyb">
+      <h3>静态散列</h3>
+      <p>桶的个数 N 固定，键 k 放进第 h(k) mod N 号桶，桶满了接溢出页。数据量增长到桶数的好几倍时，平均溢出链变长，找一个键要读好几页；重新散列（换一个更大的 N，全部搬一遍）代价是全表读写一次，而且期间要停用。适合大小基本不变的数据。</p>
+      <h3>可扩展散列</h3>
+      <ul class="plain">
+        <li><b>目录</b>：2<sup>d</sup> 项，d 叫<b>全局深度</b>；键 k 看 h(k) 的最后 d 位（本书和多数教材用最低位，也有教材用最高位，道理一样），查目录得到桶。</li>
+        <li><b>桶</b>：每个桶有一个<b>局部深度</b> d′ ≤ d，表示这个桶里的键最后 d′ 位都相同。有 2<sup>d − d′</sup> 个目录项指向它。</li>
+        <li><b>插入</b>：桶没满，放进去。桶满了：若 d′ &lt; d，把桶劈成两个（局部深度都变成 d′ + 1，按第 d′ + 1 位分），改指向它的那一半目录项；若 d′ = d，先把目录翻倍（d 加一，新的一半复制旧的一半），再劈。劈完若新桶还是满的（键都分到了一边），继续劈。</li>
+        <li><b>删除</b>：桶空了（或和“兄弟桶”合起来放得下），且两者局部深度相同，就合并，局部深度减一；所有桶的局部深度都小于 d 时，目录可以减半。很多实现为了简单不做合并。</li>
+        <li><b>代价</b>：目录在内存里时，找一个键读 1 页；目录太大放不下时 2 页。</li>
+        <li><b>倾斜</b>：很多键散列值的最后几位相同（或者干脆是同一个键重复很多次），桶会一劈再劈、目录一翻再翻还分不开（主线第 12 步最后：三个键最低 10 位相同，目录翻到 2048 项）。重复键超过一个桶的容量时永远分不开，必须挂溢出页。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>可扩展散列，每个桶容量 2，h(k) = k，按最低位。开始时全局深度 0，一个空桶。依次插入 6、13、9、10、7、4、15、12（二进制 110、1101、1001、1010、111、100、1111、1100）。（1）写出最后的目录和每个桶（含局部深度）。（2）目录在哪几次插入时翻倍？（3）接着插入 14（1110），会发生什么？</p>
+        <details><summary>看解答</summary><div>
+          <p>过程：6、13 放进唯一的桶；9 时桶满且 d′ = d = 0，目录翻倍成 2 项，按最低位劈：0 → [6]，1 → [13, 9]；10 进 0 号桶 [6, 10]；7（最低位 1）时 [13, 9] 满且 d′ = d = 1，目录翻倍成 4 项，按第 2 位劈：01 → [13, 9]（13 = 1101、9 = 1001，倒数第二位都是 0），11 → [7]；00 和 10 仍指向 [6, 10]（局部深度 1）。4（100，最低两位 00）时 [6, 10] 满，d′ = 1 &lt; d = 2，不用翻倍，劈开：00 → [4]，10 → [6, 10]（局部深度都是 2）。15 进 11 → [7, 15]；12（1100）进 00 → [4, 12]。</p>
+          <p>（1）全局深度 2：00 → [4, 12]，01 → [13, 9]，10 → [6, 10]，11 → [7, 15]，四个桶局部深度都是 2。（2）插入 <b>9</b> 和 <b>7</b> 时。（3）14 最低两位 10，桶 [6, 10] 满且 d′ = d = 2，目录翻倍成 8 项，按第 3 位劈：6 = 110、14 = 1110 第 3 位是 1，10 = 1010 是 0，于是 010 → [10]，110 → [6, 14]，其余六个新目录项指向原来的桶。可以在装置里逐步核对。</p>
+        </div></details>
+      </div>
+      <h3>线性散列</h3>
+      <ul class="plain">
+        <li>开始有 N₀ 个桶，<b>级</b> L = 0，<b>分裂指针</b> p = 0。用两个散列函数 h<sub>L</sub>(k) = h(k) mod (N₀ · 2<sup>L</sup>) 和 h<sub>L+1</sub>(k) = h(k) mod (N₀ · 2<sup>L+1</sup>)。</li>
+        <li><b>找地址</b>：先算 i = h<sub>L</sub>(k)；若 i &lt; p（这个桶这一轮已经分过了），改用 h<sub>L+1</sub>(k)。</li>
+        <li><b>分裂</b>：触发时，把 p 号桶的键用 h<sub>L+1</sub> 重新分到 p 号和 p + N₀ · 2<sup>L</sup> 号（新加在最后）两个桶里，p 加一；p 到达 N₀ · 2<sup>L</sup> 时，L 加一、p 回到 0。</li>
+        <li><b>什么时候分</b>：常见两种规则：任何一个桶产生溢出时就分一次（本章装置和典型题）；或者装填因子（键数 ÷ 总容量）超过阈值时分（主线第 12 步用 0.8，更省空间）。</li>
+        <li>没有目录，桶号连续，可以直接按桶号算出它在文件里的位置；代价是满的桶要等指针转过来，中间靠溢出页，数据倾斜时溢出链可能很长。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>线性散列，N₀ = 2，每桶容量 2，h(k) = k，任何一桶溢出时分裂一次（分裂指针指着的桶）。依次插入 6、13、9、10、7、4、15、12。写出每次分裂发生在哪一步、分的是哪一桶，以及最后的 L、p 和各桶。</p>
+        <details><summary>看解答</summary><div>
+          <p>L = 0 时用 mod 2。6 → 0；13 → 1；9 → 1（桶 1 = [13, 9]）；10 → 0（桶 0 = [6, 10]）。</p>
+          <p>插入 <b>7</b>：7 mod 2 = 1，桶 1 溢出（[13, 9] + 溢出页 [7]）。分裂 p = 0 号桶（不是溢出的 1 号！）：6 mod 4 = 2，10 mod 4 = 2，都去新的 2 号桶；桶 0 空了。p = 1。</p>
+          <p>插入 4：4 mod 2 = 0 &lt; p = 1，改用 mod 4 = 0，进桶 0。插入 <b>15</b>：15 mod 2 = 1，不小于 p，进桶 1，又溢出。分裂 p = 1 号桶：13、9 mod 4 = 1 留下，7、15 mod 4 = 3 去新的 3 号桶，溢出页没了。p = 2 = N₀ · 2⁰，于是 L = 1、p = 0。插入 12：12 mod 4 = 0，进桶 0。</p>
+          <p>最后 L = 1，p = 0：桶 0 = [4, 12]，1 = [13, 9]，2 = [6, 10]，3 = [7, 15]。和可扩展散列最后的四个桶一样，只是走的路不同。</p>
+        </div></details>
+      </div>
+      <h3>比较</h3>
+      <table class="t tt">
+        <tr><th></th><th>静态散列</th><th>可扩展散列</th><th>线性散列</th><th>B+ 树</th></tr>
+        <tr><td>等值查找</td><td>1 页 + 溢出链</td><td>1 页（目录在内存）</td><td>1 页 + 溢出链，平均很短</td><td>树高，3—4 页</td></tr>
+        <tr><td>范围查找</td><td colspan="3">全部的桶</td><td>树高 + 符合的叶子</td></tr>
+        <tr><td>增长</td><td>整体重新散列</td><td>劈一个桶，偶尔目录翻倍</td><td>每次分一个桶，不要目录</td><td>分裂一页</td></tr>
+        <tr><td>倾斜时</td><td>溢出链长</td><td>目录可能暴涨</td><td>溢出链长</td><td>不受影响</td></tr>
+      </table>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：散列为什么不会找范围</b><span class="tm">5 分钟</span></div>
+        <div class="tb">
+          <p>在终端运行 <code>python3</code>，看相邻的数散列以后落到哪儿（主线用 crc32，因为 Python 自带的 <code>hash</code> 对文字每次运行都不一样）：</p>
+<pre class="code">import zlib
+for k in range(1000, 1011):
+    print(k, zlib.crc32(repr(k).encode()) % 128)</pre>
+          <p>十一个挨着的局号，落在十一个毫无规律的桶里。再试 <code>hash(1000)</code>、<code>hash(1001)</code>：Python 对小整数的 hash 就是它自己，挨着的数进挨着的桶，这对散列表其实不好（第三层）。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“MySQL 里有散列索引吗？什么时候会用到散列？”</p>
+        <details><summary>看要点</summary><div><p>InnoDB 不让你直接建散列索引（建索引时写 USING HASH 会被当成 B+ 树），但它有“自适应散列索引”：发现某些索引页被频繁地按等值访问时，自动在内存里给它们建一个散列表，跳过从根往下走的几层（第三层）。MEMORY 存储引擎支持散列索引。查询执行时，MySQL 8.0.18 起支持散列连接（第十六章），GROUP BY、DISTINCT 也常用内存散列表。散列不支持范围、排序和最左前缀。</p></div></details>
+      </div>
+      <div class="pass" data-id="db-q12b">
+        <div class="qq" data-in="4"><p>可扩展散列全局深度 3，一个桶局部深度 1，有几个目录项指向它？</p><p class="ex">2^(3 − 1)。</p></div>
+        <div class="qq" data-a="1"><p>可扩展散列里，满的桶局部深度小于全局深度时，插入会？</p><ol><li>目录翻倍</li><li>只劈这个桶，改一半指向它的目录项</li><li>挂溢出页</li></ol><p class="ex">相等时才要翻倍。</p></div>
+        <div class="qq" data-a="2"><p>同一个键重复了 1000 次，桶容量 50，可扩展散列会？</p><ol><li>分成 20 个桶</li><li>自动合并</li><li>怎么劈都分不开，只能挂溢出页</li></ol><p class="ex">散列值完全一样。</p></div>
+        <div class="qq" data-in="5"><p>线性散列 N₀ = 4，L = 0，p = 2。键的散列值 h = 13，它在几号桶？</p><p class="ex">13 mod 4 = 1，比 p = 2 小，说明 1 号桶这一轮已经分过了，改用 13 mod 8 = 5。</p></div>
+        <div class="qq" data-a="0"><p>线性散列不需要什么？</p><ol><li>目录</li><li>散列函数</li><li>溢出页</li></ol><p class="ex">桶号连续，直接算位置。</p></div>
+        <div class="qq" data-a="1"><p>哪种查询散列索引帮不上忙？</p><ol><li>WHERE id = 7</li><li>WHERE score &gt; 90</li><li>WHERE name = '豆子'</li></ol><p class="ex">范围要 B+ 树。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c12-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">散列在真实系统里</span><span class="tm">约 15 分钟</span><span class="sum">可扩展散列和线性散列的论文；PostgreSQL 的散列索引十年不推荐；InnoDB 的自适应散列索引；散列函数的质量和散列洪水。</span></div>
+    <div class="lyb">
+      <h3>两篇论文</h3>
+      <p>可扩展散列出自 1979 年费金、尼弗格尔特、皮彭格、斯特朗（Fagin, Nievergelt, Pippenger, Strong）的论文；线性散列出自 1980 年利特温（Witold Litwin）在 VLDB 的论文。两者都想解决同一个问题：让散列文件随数据平滑地长大，而不是隔一阵子停下来整体重建。线性散列后来被用在很多内存散列表和文件系统里，因为它不需要目录、每次只搬一点。</p>
+      <h3>PostgreSQL 的散列索引</h3>
+      <p>PostgreSQL 很早就支持 <code>CREATE INDEX … USING hash</code>，可是在 10 版（2017 年）以前，散列索引的修改<b>不写日志</b>：崩溃以后索引可能坏掉，要手动重建，也不能复制到备库。所以文档多年来一直劝大家别用。10 版补上了日志，也改进了性能，现在它是一个能用的选项，在只做等值查找、键很长的列上可能比 B 树更小更快；但默认仍是 B 树。</p>
+      <h3>InnoDB 的自适应散列</h3>
+      <p>InnoDB 会观察 B+ 树的访问：如果某些页总是被同样的等值条件访问，就在内存里为这些页的键建一个散列表，下次直接从散列表跳到叶子里的那一行，省掉从根往下的几层。它完全自动，可以用 <code>innodb_adaptive_hash_index</code> 关掉；在高并发、访问模式变化大的负载下，维护它的锁有时反而成了瓶颈。</p>
+      <h3>散列函数的质量</h3>
+      <p>本章装置用“这个数本身”当散列值是为了好算；真实系统必须用打得够散的函数，否则有规律的键（比如都是 4 的倍数）会挤进少数几个桶。数据库常用 CRC、MurmurHash、xxHash 这类快速函数。如果攻击者能故意构造大量同一桶的键，散列表就退化成链表，这叫<b>散列洪水</b>（《链与树》<a href="../tree/four.html#c23">第二十三章</a>第三层），对策是带随机种子的散列（如 SipHash）。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>R. Fagin, J. Nievergelt, N. Pippenger, H. R. Strong, “Extendible Hashing — A Fast Access Method for Dynamic Files”, ACM TODS 1979。</li>
+          <li>W. Litwin, “Linear Hashing: A New Tool for File and Table Addressing”, VLDB 1980。</li>
+          <li>PostgreSQL 文档：“Hash Indexes”；PostgreSQL 10 发布说明。</li>
+          <li>MySQL 文档：“Adaptive Hash Index”“Hash Join Optimization”。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q12c">
+        <div class="qq" data-a="2"><p>PostgreSQL 10 以前不推荐用散列索引，主要因为？</p><ol><li>太慢</li><li>不支持文字</li><li>修改不写日志，崩溃后可能要重建</li></ol><p class="ex">10 版补上了。</p></div>
+        <div class="qq" data-a="0"><p>InnoDB 的自适应散列索引是？</p><ol><li>引擎自动在内存里为热点页建的散列表</li><li>用户手动建的散列索引</li><li>一种磁盘上的文件格式</li></ol><p class="ex">省掉从根往下的几层。</p></div>
+        <div class="qq" data-a="1"><p>对付散列洪水的常见办法是？</p><ol><li>把桶容量加大</li><li>用带随机种子的散列函数</li><li>不用散列</li></ol><p class="ex">攻击者猜不到种子。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="12">
+    <div class="mh"><b>主线 · 第 12 步</b><span>散列索引</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>可扩展散列、线性散列、等值快、范围慢</i></p>
+      <p><code>Extendible</code> 有一张目录，按散列值的低几位找到桶；桶满了就分裂，桶的局部深度追上全局深度时目录翻倍。<code>Linear</code> 不要目录，装填因子超过 0.8 就按顺序分裂下一桶，满了的桶先挂溢出页。找某一局只读 1 页；找一段连续的局号，就只能每一桶都看。最后看最坏的情况：三个键的散列值低位一样，目录要翻到两千多格。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>给可扩展散列加上删除和桶合并（两个兄弟桶都很空、局部深度相同时合成一个，必要时目录减半）。数一数线性散列的溢出页最长挂了几页，把装填因子从 0.8 改成 0.5 和 0.95 再数。查一查 PostgreSQL 的散列索引为什么很多年都不推荐用（提示：和崩溃恢复有关）。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>散列索引 <span class="en" data-say="hash index">hash index</span></b>算出桶号直接找，只会找“等于”。</div>
+    <div data-l="1"><b>桶 <span class="en" data-say="bucket">bucket</span></b>散列索引里的一个“抽屉”，通常是一页。</div>
+    <div data-l="1"><b>溢出页 <span class="en" data-say="overflow page">overflow page</span></b>桶放不下时挂在后面的页。</div>
+    <div data-l="1"><b>可扩展散列 <span class="en" data-say="extendible hashing">extendible hashing</span></b>桶满了劈开，必要时目录翻倍。</div>
+    <div data-l="1"><b>线性散列 <span class="en" data-say="linear hashing">linear hashing</span></b>没有目录，桶按顺序一个一个分裂。</div>
+    <div data-l="2"><b>全局深度 <span class="en" data-say="global depth">global depth</span></b>目录看散列值的最后几位。</div>
+    <div data-l="2"><b>局部深度 <span class="en" data-say="local depth">local depth</span></b>一个桶分到了几位。</div>
+    <div data-l="2"><b>分裂指针 <span class="en" data-say="split pointer">split pointer</span></b>线性散列里下一个要分的桶。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>散列算出桶号，一两页就找到；它把挨着的数打散，所以不会找范围、不会排序；桶满了：目录翻倍只劈一个桶，或者按顺序一个一个分。</div>
+    <div><i>第二层带走</i>会手算可扩展散列的全局深度、局部深度和目录，知道什么时候翻倍；会手算线性散列的级、指针和地址；倾斜是散列的软肋；默认用 B+ 树，只等值时才考虑散列。</div>
+    <div><i>第三层带走</i>两种动态散列都在 1979—1980 年诞生；PostgreSQL 散列索引因为不写日志十年不被推荐；InnoDB 自动给热点建散列；散列函数要打得散、还要防洪水。</div>
+  </div>
+</section>

@@ -1,0 +1,246 @@
+<section class="chap" id="c13" data-vol="卷四 · 索引 · 层">
+  <div class="chead">
+    <div class="big">层</div>
+    <div>
+      <div class="no">卷四 · 第十三章</div>
+      <h2>LSM 树</h2>
+      <dl><dt>讲什么</dt><dd>写得多的时候 B+ 树为什么吃力；先记在内存里，攒满了一口气写成一个排好序的文件；文件只写一次、从来不改；读的时候从新往旧找；删除是写一块“墓碑”；文件多了在后台合并；布隆过滤器帮读的时候少看文件；分层合并和分级合并；写放大、读放大、空间放大；RUM 猜想；从 1996 年的论文到 LevelDB 和 RocksDB</dd><dt>装置</dt><dd>一层一层往下合；布隆过滤器</dd></dl>
+      <div class="crs" data-c="数据库 结构 系统"></div>
+      <div class="lvs"><a data-l="1" href="#c13-1">第一层 · 35 分钟</a><a data-l="2" href="#c13-2">第二层 · 50 分钟</a><a data-l="3" href="#c13-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>要是全岛一千个人同时在挖方块，每挖一块都要改 B+ 树的一页，硬盘忙得过来吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>忙不过来。那就别急着改：先在本子上记一笔，记满一页，一口气抄进去。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出 LSM 树怎样写、怎样读、怎样删，为什么它写得快。</li>
+      <li><span class="lg lg1">一</span>在装置里看文件怎样一层一层往下合并，数出“写放大”。</li>
+      <li><span class="lg lg1">一</span>说出布隆过滤器为什么说“没有”就一定没有。</li>
+      <li><span class="lg lg2">二</span>画出写路径和读路径；说出 SSTable 的结构；比较分层合并和分级合并的写放大、读放大、空间放大；手算布隆过滤器的误报率和最合适的散列个数；做一道带墓碑的读和合并题。</li>
+      <li><span class="lg lg3">三</span>说出 LSM 树的来历、它在哪些系统里、RUM 猜想、合并带来的毛刺，以及键值分离这类改进。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c13-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第八章、第十一章第一层</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>改一页，要写一整页</h3>
+      <p>B+ 树里改一个键，要把它所在的那一页读进内存、改掉、再把整页写回去。一页 4 KB 或 16 KB，改的可能只有 20 个字节。写得少的时候没关系；可要是每秒有成千上万次写，而且东一个西一个（随机写），硬盘就一直在“读一页、写一页”，大部分力气花在了没改的字节上。</p>
+      <div class="mc"><b>你见过的</b>老师批作业：要是每交来一本就马上翻到那一页改，一节课都在翻本子。不如先把要改的记在一张纸上，攒够了按页码顺序一次改完。</div>
+      <h3>先记在内存里</h3>
+      <p><b>LSM 树</b>（日志结构合并树）就是这样做的：</p>
+      <ul class="plain">
+        <li><b>写</b>：先放进内存里的一张排好序的小表，叫<b>内存表</b>。（为了断电不丢，同时在日志文件末尾追加一行，第二十四章细讲。）</li>
+        <li><b>攒满了</b>：把内存表按顺序一口气写成磁盘上的一个文件，叫 <b>SSTable</b>（排好序的表）。这是一次大的顺序写，硬盘最喜欢。</li>
+        <li><b>文件写好就不再改</b>：再改同一个键？不去找旧文件，只在新的内存表里再记一笔。新的盖住旧的。</li>
+      </ul>
+      <h3>读：从新往旧找</h3>
+      <p>找一个键：先看内存表，没有就看最新的文件，再看旧一点的……第一个找到的就是最新的值。所以 LSM 树写得快、读得慢一点：一个键可能要翻好几个文件。</p>
+      <h3>删：写一块墓碑</h3>
+      <p>文件不能改，那怎么删？写一条特殊的记录：“这个键删掉了”，叫<b>墓碑</b>。读的时候先碰到墓碑，就知道它没了，不再往旧文件里找。</p>
+      <h3>文件多了就合并</h3>
+      <p>文件越来越多，读就越来越慢，旧值和墓碑也白占地方。所以后台会把几个文件<b>合并</b>成一个：像《链与树》<a href="../tree/four.html#c27">第二十七章</a>的归并排序那样，几个排好序的文件一起往前走，同一个键只留最新的那一条。合并出来的文件放到下一层，下一层更大；下一层满了再往下合。这就是“一层一层”的样子。</p>
+      <div class="fig" id="lsmFig">
+        <div class="fig-label">装置 · 第十三章 · 一</div>
+        <h4>一层一层往下合</h4>
+        <p class="how">内存表最多放 4 个键。写一个键和值点“写”，写好的值会盖住旧的；点“删”写一块墓碑（✕）；点“找”看看要翻哪几个地方。下面两种合并办法可以切换：“分层”每层只留一个大文件，一满就和下一层合；“分级”每层攒够 3 个文件，再一起合成一个放到下一层。看看谁的“写放大”大。</p>
+        <div class="row"><input data-k="key" value="7" aria-label="键" style="width:4em"><input data-k="val" value="a" aria-label="值" style="width:4em"><button class="btn pri" data-x="put">写</button><button class="btn" data-x="del">删</button><button class="btn" data-x="get">找</button></div>
+        <div class="row"><button class="btn" data-x="rnd">随便写 10 个</button><button class="btn" data-x="flush">现在就写盘</button><button class="btn" data-x="reset">清空</button><span data-k="mode"></span></div>
+        <div data-k="view"></div>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+      <p>主线第 13 步里，随机写了三万次。用户写了 30000 条，合并时反复抄，一共写进文件 118741 条，<b>写放大</b>大约 4 倍。听起来更多了？可这些全是整块的顺序写；同样的写入换成 B+ 树，每写一个键平均要写好几百字节的随机页，LSM 平均只写 79 字节左右。</p>
+      <h3>布隆过滤器：先问门卫</h3>
+      <p>读的时候最怕“找一个根本不存在的键”：每个文件都得翻一遍，最后才知道没有。办法是给每个文件配一个<b>布隆过滤器</b>：一排小格子（每格是 0 或 1）。</p>
+      <ul class="plain">
+        <li><b>放进去</b>：一个键用几个不同的散列函数算出几个格子号，把这几格都涂成 1。</li>
+        <li><b>问一问</b>：同样算出几格。只要有一格是 0，这个键<b>一定没有</b>（真有的话，那格早被涂了）；全是 1，<b>可能有</b>：也许是别的键恰好把这几格都涂了。</li>
+      </ul>
+      <p>它会冤枉人（说“可能有”结果没有），但从不漏掉。“可能有”才去翻文件。主线里给每个键 10 个格子，找 2000 个不存在的键，有过滤器只读了 39 块，没有过滤器要读 4000 块。</p>
+      <div class="fig" id="bloomFig">
+        <div class="fig-label">装置 · 第十三章 · 二</div>
+        <h4>布隆过滤器</h4>
+        <p class="how">一共 32 格，每个词用 3 个散列函数涂 3 格。先放几个词，再问一个没放过的词。放的词越多，格子越满，越容易冤枉人。</p>
+        <div class="row"><input data-k="w" value="豆子" aria-label="一个词" style="width:7em"><button class="btn pri" data-x="add">放进去</button><button class="btn" data-x="ask">问一问</button><button class="btn" data-x="many">放 5 个岛上的词</button><button class="btn" data-x="reset">清空</button></div>
+        <div class="pagev" data-k="bits"></div>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+      <p>布隆过滤器在《算筹》<a href="../math/three.html#c17">第十七章</a>第三层出现过，那里算过它的误报率。</p>
+
+      <div class="task" data-id="db-t13a">
+        <div class="th"><b>数一数抄了几遍</b></div>
+        <div class="tb"><p>在“一层一层往下合”里选“分层”，清空，点 6 次“随便写 10 个”，记下写放大；再清空，选“分级”，同样点 6 次，比一比。然后写键 7 值 a，再删掉 7，点“找”看看是在哪里停下的。在布隆过滤器里放 5 个岛上的词，再问几个没放过的词（比如“天空”“月亮”“竹子”“地图”），看看谁被冤枉了。</p></div>
+      </div>
+      <div class="pass" data-id="db-q13a">
+        <div class="qq" data-a="1"><p>LSM 树写一个键时，先写到哪里？</p><ol><li>直接改磁盘上那一页</li><li>内存里排好序的内存表（同时追加日志）</li><li>布隆过滤器</li></ol><p class="ex">攒满了再一次写盘。</p></div>
+        <div class="qq" data-a="0"><p>写到磁盘上的 SSTable 文件，以后会怎样？</p><ol><li>不再修改，只会被合并成新文件再删掉</li><li>每次改键都打开改</li><li>每天重写一遍</li></ol><p class="ex">写好就不改。</p></div>
+        <div class="qq" data-a="2"><p>LSM 树怎样删除一个键？</p><ol><li>找到旧文件把它擦掉</li><li>什么也不做</li><li>写一条“墓碑”记录</li></ol><p class="ex">读到墓碑就知道它没了。</p></div>
+        <div class="qq" data-a="1"><p>读一个键时，先看哪里？</p><ol><li>最旧的文件</li><li>内存表，然后从新到旧看文件</li><li>随便哪个文件</li></ol><p class="ex">第一个找到的就是最新的。</p></div>
+        <div class="qq" data-a="0"><p>布隆过滤器说“没有”，那么？</p><ol><li>一定没有</li><li>可能有</li><li>一定有</li></ol><p class="ex">说“可能有”才可能是假的。</p></div>
+        <div class="qq" data-in="4"><p>用户写了 100 条，合并时反复抄，一共写进文件 400 条。写放大是几倍？</p><p class="ex">400 ÷ 100。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c13-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照“存储引擎”</span><span class="tm">约 50 分钟</span><span class="sum">写路径和读路径；SSTable 的数据块、索引块、过滤器块；合并：分层和分级；三种放大的估算；墓碑什么时候能扔；布隆过滤器的误报率公式和最合适的 k；范围查找；一道墓碑题和一道估算题。</span></div>
+    <div class="lyb">
+      <h3>写路径</h3>
+      <ol class="steps">
+        <li>把这次写追加到<b>预写日志</b>（WAL）末尾，按需刷盘（第二十四章）。</li>
+        <li>插入内存表（通常是跳表或平衡树，按键有序）。</li>
+        <li>内存表到达大小上限时变成<b>只读内存表</b>，另开一张新的继续接写；后台线程把只读内存表按顺序写成第 0 层的一个 SSTable，写完后对应的日志就可以删掉。</li>
+        <li>后台按规则<b>合并</b>（compaction）：读几个 SSTable，多路归并，同一个键只留最新版本，写出新的 SSTable，删掉旧的。</li>
+      </ol>
+      <h3>读路径</h3>
+      <p>点查：内存表 → 只读内存表 → 第 0 层各个文件（它们的键范围可能重叠，要从新到旧逐个看）→ 第 1 层、第 2 层……（分层合并时每层内部文件不重叠，二分找到唯一可能的那个）。每个文件先问布隆过滤器，“可能有”才用稀疏索引定位到一块，读这一块。范围查：每一层（每个有序段）开一个迭代器，像归并一样一起往前走，跳过被新版本盖住的和墓碑。</p>
+      <h3>SSTable 里面</h3>
+      <ul class="plain">
+        <li><b>数据块</b>：键值按键排好，每块几 KB（主线一块 32 个键），块内可以前缀压缩。</li>
+        <li><b>索引块</b>：每个数据块的第一个键（或分隔键）和它的位置，稀疏索引，读进内存二分查找。</li>
+        <li><b>过滤器块</b>：这个文件所有键的布隆过滤器。</li>
+        <li><b>尾部</b>：索引块和过滤器块的位置、魔数。文件只追加写一次，之后只读。</li>
+      </ul>
+      <h3>两种合并</h3>
+      <table class="t tt">
+        <tr><th></th><th>分层合并（leveled）</th><th>分级合并（tiered / size-tiered）</th></tr>
+        <tr><td>每层</td><td>一个有序段（多个不重叠文件），容量是上一层的 T 倍</td><td>最多 T 个有序段，段之间键范围重叠</td></tr>
+        <tr><td>何时合并</td><td>这一层超过容量，挑一部分和下一层重叠的文件合并</td><td>这一层攒够 T 个段，一起合成一个放到下一层</td></tr>
+        <tr><td>写放大</td><td>大（每下一层，一个键平均被重写约 T/2 到 T 次）</td><td>小（每层大约写一次）</td></tr>
+        <tr><td>点查读放大</td><td>小（每层最多看一个文件）</td><td>大（每层最多 T 个段）</td></tr>
+        <tr><td>空间放大</td><td>小（约 1 + 1/T）</td><td>大（同一个键可能在一层的好几个段里各有一份，合并时还要临时双份空间）</td></tr>
+        <tr><td>代表</td><td>LevelDB、RocksDB 默认</td><td>Cassandra 的 STCS、RocksDB 的 universal</td></tr>
+      </table>
+      <p>设共 L 层、相邻层大小比 T。粗略估算（不算日志那一次）：分层合并写放大约 1 + L·T（最坏）或 1 + L·T/2（平均）；分级合并约 1 + L。点查没有过滤器时，分层要看约 L 个文件（加第 0 层的几个），分级约 L·T 个段；有了每键 10 位的过滤器，每个“不该看”的文件只有约 1% 的机会被误看，真正读盘的通常只有 1 块。</p>
+      <div class="pit"><b>易错</b>本章装置为了看得清，分层模式是“整层和下一层合并”，真实的分层合并每次只挑上一层的一个文件和下一层与它键范围重叠的几个文件合并，所以一次合并的量很小。主线第 13 步也是整层合并的简化版。</div>
+      <h3>墓碑什么时候能扔</h3>
+      <p>墓碑要一直盖住更旧层里的旧值。只有当合并的输出已经是<b>最底层</b>（或者能确认更下面的层里没有这个键）时，墓碑和被它盖住的值才能一起扔掉。删得多的负载里，墓碑会让范围查找变慢（要跳过一大串墓碑），这是 LSM 的一个经典麻烦。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>某 LSM 树内存表为空，第 0 层有两个文件，新的是 F2 = {b: 7, d: ✕}，旧的是 F1 = {a: 1, d: 4, e: 5}；第 1 层（最底层）是 G = {a: 0, b: 2, c: 3, d: 1}（✕ 是墓碑）。（1）get(a)、get(b)、get(c)、get(d)、get(f) 各返回什么，各看了哪几个文件（不考虑布隆过滤器）？（2）只把 F2 和 F1 合并成第 0 层的一个文件，结果是什么？（3）把 F2、F1、G 一起合并成新的第 1 层，结果是什么？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）a：F2 没有，F1 有 a = 1，返回 1（看 F2、F1）。b：F2 有 7，返回 7（只看 F2）。c：F2、F1 都没有，G 有 3，返回 3（三个都看）。d：F2 里是墓碑，返回“不存在”（只看 F2，不再往下）。f：三个都看过，不存在。</p>
+          <p>（2）{a: 1, b: 7, d: ✕, e: 5}。墓碑<b>必须留下</b>：G 里还有 d = 1，扔掉墓碑 d 就“活”过来了。</p>
+          <p>（3）{a: 1, b: 7, c: 3, e: 5}。输出已是最底层，墓碑 d 和被它盖住的 d = 4、d = 1 一起扔掉。</p>
+        </div></details>
+      </div>
+      <h3>布隆过滤器的数学</h3>
+      <p>m 位、k 个散列函数、放了 n 个键。某一位在放完以后仍是 0 的概率约为 (1 − 1/m)<sup>kn</sup> ≈ e<sup>−kn/m</sup>。一个没放过的键被误报，要求它的 k 位都是 1，概率约为</p>
+      <p class="eq">p ≈ (1 − e<sup>−kn/m</sup>)<sup>k</sup></p>
+      <p>固定每键位数 m/n，对 k 求最小，得 k = (m/n) · ln 2，此时 p ≈ 0.6185<sup>m/n</sup>。每键 10 位、k = 7，p ≈ 0.82%（主线实测 0.85%）；每键 5 位，k 取 3 或 4，p 约 9.2%。每多给每个键 4.8 位左右，误报率降为十分之一。布隆过滤器不能删除（一位可能被好几个键共用），所以它和 SSTable 正好配：文件不改，过滤器也不用改。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>一个 LSM 树用分层合并，相邻层大小比 T = 10，内存表 64 MB，最底层约 640 GB。（1）第 0 层以下大约有几层？（2）粗略估算写放大（最坏、平均），并和 T = 10 的分级合并比较。（3）每个文件每键 10 位、k = 7 的布隆过滤器，查一个不存在的键，平均大约要读几块数据块？（第 0 层按 4 个文件算。）</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）第 1 层取 640 MB，往下依次 6.4 GB、64 GB、640 GB，共 <b>4 层</b>。</p>
+          <p>（2）分层：最坏约 1 + 4 × 10 = 41 倍，平均约 1 + 4 × 5 = 21 倍（加上日志各再多 1）。分级：约 1 + 4 = 5 倍。这就是“分层写得多、读得少；分级写得少、读得多”。</p>
+          <p>（3）要问 4 + 4 = 8 个文件的过滤器，每个约 0.82% 误报，平均读 8 × 0.0082 ≈ <b>0.07 块</b>。没有过滤器要读 8 块。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：少给过滤器几位</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+          <p>下载主线第 13 步的程序 <code>s13.py</code>（本章末尾的主线框里有），在同一个文件夹里新建 <code>try13.py</code>：</p>
+<pre class="code">import random
+from s13 import LSM          # 只拿定义，不会跑示例
+for bits in (10, 5, 2, 0):
+    db = LSM(bits=bits)
+    r = random.Random(13)
+    for i in range(30000):
+        db.put(r.randint(1, 8000), i)
+    st = {'跳过': 0, '读块': 0}
+    for k in range(8001, 10001):
+        db.get(k, st)
+    print('每键', bits, '位：', st)</pre>
+<pre class="sh">% python3 try13.py</pre>
+<pre class="out">每键 10 位： {'跳过': 3961, '读块': 39}
+每键 5 位： {'跳过': 3649, '读块': 351}
+每键 2 位： {'跳过': 2440, '读块': 1560}
+每键 0 位： {'跳过': 0, '读块': 4000}</pre>
+          <p>2000 个不存在的键 × 2 个文件 = 4000 次询问。每键 10 位时误报约 1%（39 次），5 位约 9%，和公式对得上。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“为什么很多写多读少的系统用 LSM 树而不是 B+ 树？它的代价是什么？”</p>
+        <details><summary>看要点</summary><div><p>LSM 把随机的小写变成内存里的有序插入加上大块顺序写，写吞吐高，写入量也小（不用为改 20 字节写一整页），压缩率通常更好（文件不改、可以压得很紧，没有页内空洞）。代价：读要看多个层，靠布隆过滤器和缓存弥补，范围查要归并多个有序段；合并占用后台的磁盘带宽和 CPU，会造成延迟毛刺；墓碑让删除后的范围查变慢；参数（层数、大小比、合并方式）要调。读多写少、要稳定低延迟的场景，B+ 树往往更合适。</p></div></details>
+      </div>
+      <div class="pass" data-id="db-q13b">
+        <div class="qq" data-a="1"><p>分层合并和分级合并相比？</p><ol><li>分层写放大小、读放大大</li><li>分层写放大大、读放大小</li><li>两者一样</li></ol><p class="ex">分层每层只一个有序段，读得少；为了保持这一点要反复重写。</p></div>
+        <div class="qq" data-a="2"><p>墓碑什么时候可以被扔掉？</p><ol><li>写进第 0 层时</li><li>任何一次合并时</li><li>合并输出到最底层时（更下面不再有这个键）</li></ol><p class="ex">否则旧值会“复活”。</p></div>
+        <div class="qq" data-in="7"><p>布隆过滤器每键 10 位，最合适的散列函数个数约是几个（取整）？</p><p class="ex">10 × ln 2 ≈ 6.9。</p></div>
+        <div class="qq" data-a="0"><p>标准布隆过滤器为什么不能删除一个键？</p><ol><li>一位可能被好几个键共用，清掉会误伤</li><li>散列函数不可逆</li><li>位数不够</li></ol><p class="ex">删除要计数型过滤器之类的变种。</p></div>
+        <div class="qq" data-a="1"><p>第 0 层的文件为什么要逐个看？</p><ol><li>它们没有排序</li><li>它们是内存表直接写出来的，彼此键范围重叠</li><li>它们没有过滤器</li></ol><p class="ex">第 1 层起（分层合并）每层内部不重叠。</p></div>
+        <div class="qq" data-in="5"><p>分级合并，第 0 层以下共 4 层，粗略估算写放大约几倍（不算日志）？</p><p class="ex">1 + L。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c13-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">LSM 在真实系统里</span><span class="tm">约 15 分钟</span><span class="sum">1996 年的论文；Bigtable、LevelDB、RocksDB 和一长串后来者；RUM 猜想；合并毛刺和限速；键值分离；按层分配过滤器位数。</span></div>
+    <div class="lyb">
+      <h3>来历</h3>
+      <p>LSM 树出自 1996 年奥尼尔（Patrick O'Neil）等人在 Acta Informatica 的论文，当时的动机是银行流水这类“写很多、偶尔查”的负载。它真正流行起来是因为谷歌 2006 年的 Bigtable 论文（内存表、SSTable、合并这些词都来自那里）。2011 年谷歌开源了单机版的 LevelDB；2012 年起脸书在它的基础上做了 RocksDB，加了多线程合并、多种合并方式和大量可调参数。今天用 LSM 思路的系统很多：Cassandra、HBase、ScyllaDB，以及 TiDB 的存储层 TiKV 和 CockroachDB 早期都用 RocksDB（CockroachDB 后来换成了自己写的 Pebble），MySQL 也有基于 RocksDB 的 MyRocks 引擎。</p>
+      <h3>RUM 猜想</h3>
+      <p>2016 年阿萨纳索利斯（Manos Athanassoulis）等人提出 RUM 猜想：读开销（Read）、改开销（Update）、额外空间（Memory）三者，一个存储结构最多同时把两样做到最好。B+ 树偏向读；LSM 偏向写；只追加不合并的日志写最快但读最慢、空间也最大。分层和分级合并是在同一条曲线上挪位置。它是一个经验性的猜想，不是定理。</p>
+      <h3>合并的毛刺</h3>
+      <p>合并在后台占用磁盘带宽。写入太快、合并跟不上时，第 0 层文件堆积，读越来越慢，RocksDB 这类引擎会主动<b>放慢甚至暂停写入</b>（write stall）。所以生产环境要给合并限速、留带宽，监控“待合并的字节数”。</p>
+      <h3>两个改进方向</h3>
+      <ul class="plain">
+        <li><b>键值分离</b>：值很大时，反复合并主要在搬值。WiscKey（2016）把值写进单独的日志，LSM 里只存键和值的位置，合并只搬小小的键。代价是范围查要随机去日志里取值，还要单独回收日志里的旧值。</li>
+        <li><b>过滤器位数按层分</b>：Monkey（2017）指出，每层给同样多的位不是最优：最底层键最多，给它少几位、上面几层多给几位，在同样内存下能让总的误报读盘次数显著变少。</li>
+      </ul>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>P. O'Neil, E. Cheng, D. Gawlick, E. O'Neil, “The Log-Structured Merge-Tree (LSM-Tree)”, Acta Informatica 1996。</li>
+          <li>F. Chang 等, “Bigtable: A Distributed Storage System for Structured Data”, OSDI 2006。</li>
+          <li>B. H. Bloom, “Space/Time Trade-offs in Hash Coding with Allowable Errors”, CACM 1970。</li>
+          <li>M. Athanassoulis 等, “Designing Access Methods: The RUM Conjecture”, EDBT 2016。</li>
+          <li>L. Lu 等, “WiscKey: Separating Keys from Values in SSD-conscious Storage”, FAST 2016；N. Dayan 等, “Monkey: Optimal Navigable Key-Value Store”, SIGMOD 2017。</li>
+          <li>LevelDB、RocksDB 文档与维基（“Compaction”“Write Stalls”）。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q13c">
+        <div class="qq" data-a="1"><p>让 LSM 树流行起来的是哪篇论文？</p><ol><li>1970 年布隆的论文</li><li>2006 年谷歌的 Bigtable</li><li>1979 年的可扩展散列</li></ol><p class="ex">内存表、SSTable 这些词都来自那里。</p></div>
+        <div class="qq" data-a="2"><p>RUM 猜想里的三样是？</p><ol><li>行、列、块</li><li>随机、顺序、混合</li><li>读开销、改开销、额外空间</li></ol><p class="ex">最多同时把两样做到最好。</p></div>
+        <div class="qq" data-a="0"><p>键值分离主要省的是什么？</p><ol><li>合并时反复搬大值的写入</li><li>布隆过滤器的内存</li><li>日志</li></ol><p class="ex">只搬小小的键。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="13">
+    <div class="mh"><b>主线 · 第 13 步</b><span>LSM 树</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>内存表、排好序的文件、分层合并、墓碑、布隆过滤器</i></p>
+      <p><code>LSM</code> 写的时候只写内存表，满了一次性写成一个排好序的文件 <code>SSTable</code>（每 32 个键一块，带稀疏索引和布隆过滤器）；第 0 层文件多了就合进下一层，删除写一个“墓碑”，合到最底层才真的扔掉。读的时候从新到旧一个个找，布隆过滤器说“没有”的文件直接跳过。实测误报率和公式对得上。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>把分层合并换成“分级合并”（每层攒够 T 个文件再一起合），比较写放大、读要看的文件数和占的空间。改每个键的位数 4、8、16，画一画误报率。查一查 RocksDB 文档里“写放大、读放大、空间放大”三者为什么不能同时变小。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>LSM 树 <span class="en" data-say="log-structured merge tree">log-structured merge tree</span></b>先写内存、攒满写成有序文件、后台合并的存储结构。</div>
+    <div data-l="1"><b>内存表 <span class="en" data-say="memtable">memtable</span></b>内存里接收新写入的有序小表。</div>
+    <div data-l="1"><b>SSTable <span class="en" data-say="sorted string table">sorted string table</span></b>排好序、写好就不再改的文件。</div>
+    <div data-l="1"><b>墓碑 <span class="en" data-say="tombstone">tombstone</span></b>表示“这个键删掉了”的记录。</div>
+    <div data-l="1"><b>合并 <span class="en" data-say="compaction">compaction</span></b>把几个文件归并成一个，只留最新版本。</div>
+    <div data-l="1"><b>布隆过滤器 <span class="en" data-say="Bloom filter">Bloom filter</span></b>说“没有”一定没有、说“可能有”偶尔是假的一排位。</div>
+    <div data-l="1"><b>写放大 <span class="en" data-say="write amplification">write amplification</span></b>实际写进磁盘的量是用户写入量的几倍。</div>
+    <div data-l="2"><b>分层合并 <span class="en" data-say="leveled compaction">leveled compaction</span></b>每层一个有序段，读得少、写得多。</div>
+    <div data-l="2"><b>分级合并 <span class="en" data-say="tiered compaction">tiered compaction</span></b>每层攒够几个段再一起合，写得少、读得多。</div>
+    <div data-l="3"><b>写停顿 <span class="en" data-say="write stall">write stall</span></b>合并跟不上时引擎主动放慢写入。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>先记在内存里，攒满了一口气顺序写成排好序的文件；文件不改，新的盖旧的，删除写墓碑；读从新往旧找；文件多了就合并；布隆过滤器说“没有”就一定没有。</div>
+    <div><i>第二层带走</i>能画写路径和读路径；分层合并写放大约 L·T、读得少，分级合并写放大约 L、读得多；墓碑要等到最底层才能扔；p ≈ (1 − e<sup>−kn/m</sup>)<sup>k</sup>，k = (m/n) ln 2，每键 10 位约 1%。</div>
+    <div><i>第三层带走</i>1996 年的论文、2006 年的 Bigtable 让它流行；读、改、空间三样难以兼得；合并要限速，否则写停顿；大值可以和键分开放，过滤器位数可以按层分。</div>
+  </div>
+</section>

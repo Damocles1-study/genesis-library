@@ -1851,6 +1851,1210 @@ def demo7():
 def demo():
     demo7()
 
+#>> 8
+# 第 8 步：页。数据库不是一行一行地读写磁盘，而是一页一页地读写。
+# 这里一页 512 字节（真实的数据库常用 4 KB、8 KB 或 16 KB；页小一点，例子里才看得清）。
+import struct
+from bisect import bisect_left, bisect_right
+PAGE = 512
+HDR = 8          # 页头：类型 1 字节、留空 1 字节、槽数 2 字节、空闲区开头 2 字节、空闲区结尾 2 字节
+
+
+def encode_row(row):
+    """一行变成一串字节：先写列数，每一列先写一个类型标记"""
+    out = bytearray(struct.pack('<H', len(row)))
+    for v in row:
+        if v is None:
+            out += b'N'
+        elif isinstance(v, int):
+            out += b'I' + struct.pack('<q', v)
+        elif isinstance(v, float):
+            out += b'R' + struct.pack('<d', v)
+        else:
+            b = str(v).encode('utf-8')
+            out += b'T' + struct.pack('<H', len(b)) + b
+    return bytes(out)
+
+
+def decode_row(b):
+    n = struct.unpack_from('<H', b, 0)[0]
+    i, row = 2, []
+    for _ in range(n):
+        t = b[i:i + 1]
+        i += 1
+        if t == b'N':
+            row.append(None)
+        elif t == b'I':
+            row.append(struct.unpack_from('<q', b, i)[0]); i += 8
+        elif t == b'R':
+            row.append(struct.unpack_from('<d', b, i)[0]); i += 8
+        else:
+            m = struct.unpack_from('<H', b, i)[0]
+            row.append(bytes(b[i + 2:i + 2 + m]).decode('utf-8')); i += 2 + m
+    return tuple(row)
+
+
+class Page:
+    """带槽的页：页头后面是槽目录（从前往后长），记录从页尾往前放，中间是空闲区"""
+    def __init__(self, data=None, kind=1):
+        if data is None:
+            self.b = bytearray(PAGE)
+            struct.pack_into('<BBHHH', self.b, 0, kind, 0, 0, HDR, PAGE)
+        else:
+            self.b = bytearray(data)
+
+    def hdr(self):
+        return struct.unpack_from('<BBHHH', self.b, 0)
+
+    def set_hdr(self, n, fs, fe):
+        struct.pack_into('<HHH', self.b, 2, n, fs, fe)
+
+    @property
+    def nslots(self):
+        return self.hdr()[2]
+
+    def free(self):
+        _, _, n, fs, fe = self.hdr()
+        return fe - fs
+
+    def slot(self, i):
+        return struct.unpack_from('<HH', self.b, HDR + 4 * i)
+
+    def insert(self, rec):
+        """放进一条记录，返回槽号；放不下返回 None。删掉的行留下的空槽可以再用"""
+        _, _, n, fs, fe = self.hdr()
+        reuse = next((i for i in range(n) if self.slot(i)[1] == 0), None)
+        need = len(rec) + (0 if reuse is not None else 4)
+        if fe - fs < need:
+            if self.holes() + fe - fs >= need:      # 空洞加起来够，就先挤一挤
+                self.compact()
+                return self.insert(rec)
+            return None
+        fe -= len(rec)
+        self.b[fe:fe + len(rec)] = rec
+        i = reuse if reuse is not None else n
+        struct.pack_into('<HH', self.b, HDR + 4 * i, fe, len(rec))
+        if reuse is None:
+            n += 1
+            fs += 4
+        self.set_hdr(n, fs, fe)
+        return i
+
+    def get(self, i):
+        if i >= self.nslots:
+            return None
+        off, ln = self.slot(i)
+        return None if ln == 0 else bytes(self.b[off:off + ln])
+
+    def delete(self, i):
+        """删除只是把槽清零，记录占的地方变成“空洞”，等挤一挤的时候才收回"""
+        off, ln = self.slot(i)
+        struct.pack_into('<HH', self.b, HDR + 4 * i, 0, 0)
+        return ln
+
+    def holes(self):
+        _, _, n, fs, fe = self.hdr()
+        used = sum(self.slot(i)[1] for i in range(n))
+        return PAGE - fe - used
+
+    def compact(self):
+        """把记录挤到页尾，空洞并进空闲区；槽号不变，外面记着的（页号, 槽号）照样有效"""
+        _, _, n, fs, _ = self.hdr()
+        recs = [(i, self.get(i)) for i in range(n)]
+        fe = PAGE
+        for i, r in recs:
+            if r is None:
+                continue
+            fe -= len(r)
+            self.b[fe:fe + len(r)] = r
+            struct.pack_into('<HH', self.b, HDR + 4 * i, fe, len(r))
+        self.b[fs:fe] = bytes(fe - fs)
+        self.set_hdr(n, fs, fe)
+
+    def rows(self):
+        out = []
+        for i in range(self.nslots):
+            r = self.get(i)
+            if r is not None:
+                out.append((i, decode_row(r)))
+        return out
+
+
+class Pager:
+    """管一个文件：第 n 页放在第 n × PAGE 个字节处。记下读了几页、写了几页"""
+    def __init__(self, path, fresh=False):
+        self.path = path
+        if fresh and os.path.exists(path):
+            os.remove(path)
+        self.f = open(path, 'r+b' if os.path.exists(path) else 'w+b')
+        self.reads = self.writes = 0
+
+    def npages(self):
+        self.f.seek(0, 2)
+        return self.f.tell() // PAGE
+
+    def read(self, n):
+        self.reads += 1
+        self.f.seek(n * PAGE)
+        return self.f.read(PAGE)
+
+    def write(self, n, data):
+        assert len(data) == PAGE
+        self.writes += 1
+        self.f.seek(n * PAGE)
+        self.f.write(data)
+
+    def allocate(self):
+        n = self.npages()
+        self.write(n, bytes(Page().b))
+        return n
+
+    def close(self):
+        self.f.flush()
+        self.f.close()
+
+
+def hexdump(b, start=0, n=PAGE, mark=()):
+    """像 xxd 那样每行 16 个字节"""
+    lines = []
+    for o in range(start, start + n, 16):
+        chunk = b[o:o + 16]
+        h = ' '.join('%02x' % x for x in chunk)
+        lines.append('    %04x  %-47s' % (o, h))
+    return '\n'.join(lines)
+
+
+def more_games(n, seed=8):
+    """一张大一点的战绩表：n 局，按天排好（第 1 天到第 60 天），给后面几步用"""
+    rnd = random.Random(seed)
+    rows = []
+    for i in range(n):
+        day = 1 + i * 60 // n
+        player = rnd.choice([1, 1, 2, 2, 3, 3, 4, 5])
+        rows.append((i + 1, player, day, rnd.randint(0, 100), rnd.randint(20, 200)))
+    return rows
+
+
+def pack_table(rows):
+    """把一串行塞进页里：一页放满了就开新的一页"""
+    pages = [Page()]
+    for r in rows:
+        if pages[-1].insert(encode_row(r)) is None:
+            pages.append(Page())
+            assert pages[-1].insert(encode_row(r)) is not None
+    return pages
+
+
+def demo8():
+    rec = encode_row(PLAYERS[1])
+    print('一行变成字节：', PLAYERS[1], '→', len(rec), '个字节')
+    print('   ', ' '.join('%02x' % x for x in rec))
+    print('   ', decode_row(rec), '← 读回来一模一样')
+    p = Page()
+    for r in PLAYERS:
+        p.insert(encode_row(r))
+    _, _, n, fs, fe = p.hdr()
+    print('\nplayers 五行放进一页：%d 个槽，空闲区从第 %d 字节到第 %d 字节，还剩 %d 字节' % (n, fs, fe, fe - fs))
+    print('  页头和槽目录（前 32 字节）：')
+    print(hexdump(p.b, 0, 32))
+    print('  页尾（最后放进去的记录在前面）：')
+    print(hexdump(p.b, PAGE - 64, 64))
+    print('  槽目录：', [p.slot(i) for i in range(n)], '← (记录从第几字节开始, 多长)')
+    p.delete(3)
+    print('\n删掉 4 号阿木（槽 3）：槽清零，记录还在原地，变成 %d 字节的空洞；空闲区还是 %d 字节' % (p.holes(), p.free()))
+    p.compact()
+    print('挤一挤以后：空洞没了，空闲区 %d 字节；其余几行的槽号不变：' % p.free(), [r[1][1] for r in p.rows()])
+    print('再放一行，用的是空出来的槽：', p.insert(encode_row((6, '小满', 20, '2026-03-01'))))
+
+    path = os.path.join(DATA, 'island.db')
+    pg = Pager(path, fresh=True)
+    where = {}
+    for name, rows in [('players', PLAYERS), ('items', ITEMS), ('inv', INV), ('recipes', RECIPES),
+                       ('games', GAMES), ('tiles', tiles_rows()), ('games3000', more_games(3000))]:
+        pages = pack_table(rows)
+        first = pg.npages()
+        for pp in pages:
+            pg.write(pg.npages(), bytes(pp.b))
+        where[name] = (first, len(pages), len(rows))
+    pg.close()
+    print('\n写进 %s：%d 页，共 %d 字节' % (path, sum(v[1] for v in where.values()), os.path.getsize(path)))
+    for name, (first, k, nr) in where.items():
+        print('  %-10s 第 %3d 页起，%3d 页，%4d 行，平均一页 %.1f 行' % (name, first, k, nr, nr / k))
+    pg = Pager(path)
+    first, k, _ = where['players']
+    back = Page(pg.read(first)).rows()
+    print('关掉文件再打开，读第 %d 页：' % first, [r[1][1] for r in back], '← 断电重启也还在')
+    first, k, nr = where['games3000']
+    pg.reads = 0
+    total = sum(r[3] for i in range(first, first + k) for _, r in Page(pg.read(i)).rows())
+    print('把 3000 局的得分加起来：读了 %d 页，总分 %d（和 Python 直接加的 %d 一样）' % (pg.reads, total, sum(r[3] for r in more_games(3000))))
+    print('只想改一局的得分，也要读一整页、写一整页：磁盘不会只写 8 个字节。')
+    pg.close()
+
+
+def demo():
+    demo8()
+
+#>> 9
+# 第 9 步：缓冲池。内存里留几格“页框”，读过的页先放着；下次再要，就不用去磁盘了。
+class BufferPool:
+    """frames 个页框。policy：LRU（最久没用的出去）、FIFO、CLOCK（转圈给第二次机会）、MRU、LRU2（看倒数第二次访问）"""
+    def __init__(self, pager, frames, policy='LRU'):
+        self.pager, self.cap, self.policy = pager, frames, policy
+        self.pages = {}          # 页号 → Page（模拟时是 None）
+        self.dirty, self.pins = set(), {}
+        self.t = 0
+        self.last = {}           # 页号 → 最近一次访问的时刻
+        self.hist = {}           # 页号 → 最近两次访问的时刻（LRU2 用）
+        self.loaded = {}         # 页号 → 调进来的时刻（FIFO 用）
+        self.ring, self.ref, self.hand = [], {}, 0   # CLOCK：一圈页框、引用位、指针
+        self.hits = self.misses = self.flushes = 0
+
+    def victim(self):
+        cand = [n for n in self.pages if not self.pins.get(n)]
+        if not cand:
+            raise RuntimeError('所有页框都被钉住了，没法腾地方')
+        if self.policy == 'LRU':
+            return min(cand, key=lambda n: self.last[n])
+        if self.policy == 'MRU':
+            return max(cand, key=lambda n: self.last[n])
+        if self.policy == 'FIFO':
+            return min(cand, key=lambda n: self.loaded[n])
+        if self.policy == 'LRU2':      # 只来过一次的先走；都来过两次，倒数第二次最早的走
+            return min(cand, key=lambda n: (self.hist[n][0] if len(self.hist[n]) > 1 else -1, self.last[n]))
+        if self.policy == 'CLOCK':
+            while True:
+                n = self.ring[self.hand]
+                if self.pins.get(n):
+                    pass
+                elif self.ref[n]:
+                    self.ref[n] = 0
+                else:
+                    return n
+                self.hand = (self.hand + 1) % len(self.ring)
+        raise ValueError(self.policy)
+
+    def evict(self, n):
+        if n in self.dirty:
+            self.pager.write(n, bytes(self.pages[n].b))
+            self.dirty.discard(n)
+            self.flushes += 1
+        del self.pages[n]
+        if self.policy == 'CLOCK':
+            i = self.ring.index(n)
+            self.ring.pop(i)
+            if self.hand > i:
+                self.hand -= 1
+            if self.ring:
+                self.hand %= len(self.ring)
+
+    def get(self, n, pin=False):
+        self.t += 1
+        if n in self.pages:
+            self.hits += 1
+        else:
+            self.misses += 1
+            if len(self.pages) >= self.cap:
+                self.evict(self.victim())
+            self.pages[n] = Page(self.pager.read(n)) if self.pager else None
+            self.loaded[n] = self.t
+            if self.policy == 'CLOCK':
+                self.ring.insert(self.hand, n)
+                self.hand = (self.hand + 1) % len(self.ring)
+        self.last[n] = self.t
+        self.hist[n] = (self.hist.get(n, ()) + (self.t,))[-2:]
+        self.ref[n] = 1
+        if pin:
+            self.pins[n] = self.pins.get(n, 0) + 1
+        return self.pages[n]
+
+    def unpin(self, n, dirty=False):
+        self.pins[n] -= 1
+        if dirty:
+            self.dirty.add(n)
+
+    def mark_dirty(self, n):
+        self.dirty.add(n)
+
+    def flush_all(self):
+        for n in sorted(self.dirty):
+            self.pager.write(n, bytes(self.pages[n].b))
+            self.flushes += 1
+        self.dirty.clear()
+
+    def rate(self):
+        return self.hits / max(1, self.hits + self.misses)
+
+
+def opt_hits(trace, frames):
+    """最理想的替换（OPT）：赶走“以后最晚才会再用到”的那一页。要知道未来，只能拿来当标尺"""
+    nxt, pos = [0] * len(trace), {}
+    for i in range(len(trace) - 1, -1, -1):
+        nxt[i] = pos.get(trace[i], 10 ** 9)
+        pos[trace[i]] = i
+    have, hits = {}, 0
+    for i, n in enumerate(trace):
+        if n in have:
+            hits += 1
+        elif len(have) >= frames:
+            out = max(have, key=lambda k: have[k])
+            del have[out]
+        have[n] = nxt[i]
+    return hits / len(trace)
+
+
+def traces():
+    rnd = random.Random(9)
+    hot = [rnd.choice(range(10)) if rnd.random() < 0.8 else rnd.choice(range(10, 200)) for _ in range(6000)]
+    scan = list(range(200, 300)) * 6
+    mix = []
+    for k in range(6):                    # 点查询里时不时夹一次全表扫描
+        mix += [rnd.choice(range(10)) if rnd.random() < 0.8 else rnd.choice(range(10, 200)) for _ in range(800)]
+        mix += list(range(200, 300))
+    return {'八成访问落在 10 页上': hot, '反复扫描 100 页': scan, '点查询中间夹着扫描': mix}
+
+
+def demo9():
+    print('三种访问模式，20 个页框，各种替换策略的命中率：')
+    pols = ['FIFO', 'LRU', 'CLOCK', 'LRU2', 'MRU']
+    print('  %-20s' % '' + ''.join('%8s' % p for p in pols) + '     OPT')
+    for name, tr in traces().items():
+        rates = []
+        for pol in pols:
+            bp = BufferPool(None, 20, pol)
+            for n in tr:
+                bp.get(n)
+            rates.append(bp.rate())
+        print('  %-20s' % name + ''.join('%7.1f%%' % (100 * r) for r in rates) + '  %6.1f%%' % (100 * opt_hits(tr, 20)))
+    print('  ← 扫描 100 页、页框只有 20 个时，LRU 每次都刚好把下一页赶走（顺序洪泛），命中率是 0；')
+    print('    LRU2 不让“只来过一次”的扫描页挤走热页；MRU 专治反复扫描，但平时很差。')
+
+    path = os.path.join(DATA, 'island.db')
+    pg = Pager(path)
+    bp = BufferPool(pg, 4, 'LRU')
+    p = bp.get(0, pin=True)
+    rows = p.rows()
+    i = next(s for s, r in rows if r[0] == 2)
+    p.delete(i)
+    p.insert(encode_row((2, '豆豆', 18, '2026-01-05')))
+    bp.unpin(0, dirty=True)
+    print('\n改了第 0 页（豆子改名），只改了内存里的那一份，磁盘还没变：写了 %d 页' % pg.writes)
+    for n in range(1, 6):
+        bp.get(n)
+    print('又读了 5 页，第 0 页被挤出去，这时才写回磁盘：写了 %d 页；读了 %d 页' % (pg.writes, pg.reads))
+    for n in range(4):
+        bp.get(10 + n, pin=True)
+    try:
+        bp.get(20)
+    except RuntimeError as e:
+        print('四个页框都被钉住（正在用）时再要一页：', e)
+    pg.close()
+    pg = Pager(path)
+    print('重新打开，第 0 页里的名字：', [r[1] for _, r in Page(pg.read(0)).rows()])
+    pg.close()
+
+
+def demo():
+    demo9()
+
+#>> 10
+# 第 10 步：堆文件。一张表 = 一串页，行没有顺序，哪里有空放哪里；每一行有一个地址 RID =（页号, 槽号）。
+class HeapFile:
+    """每张表一个文件。打开时扫一遍每页的页头，记下还剩多少空（真实的数据库把它存成“空闲空间表”）"""
+    def __init__(self, path, frames=8, policy='LRU', fresh=False):
+        self.pager = Pager(path, fresh=fresh)
+        self.bp = BufferPool(self.pager, frames, policy)
+        self.free = {}
+        for n in range(self.pager.npages()):
+            self.free[n] = Page(self.pager.read(n)).free()
+
+    def insert(self, row):
+        rec = encode_row(row)
+        need = len(rec) + 4
+        n = next((k for k, f in self.free.items() if f >= need), None)
+        if n is None:
+            n = self.pager.allocate()
+        p = self.bp.get(n, pin=True)
+        s = p.insert(rec)
+        if s is None:                     # 记的空闲数是估计（槽可能复用），真放不下就开新页
+            self.bp.unpin(n)
+            n = self.pager.allocate()
+            p = self.bp.get(n, pin=True)
+            s = p.insert(rec)
+        self.free[n] = p.free()
+        self.bp.unpin(n, dirty=True)
+        return (n, s)
+
+    def get(self, rid):
+        n, s = rid
+        r = self.bp.get(n).get(s)
+        return None if r is None else decode_row(r)
+
+    def delete(self, rid):
+        n, s = rid
+        p = self.bp.get(n, pin=True)
+        p.delete(s)
+        self.free[n] = p.free() + p.holes()
+        self.bp.unpin(n, dirty=True)
+
+    def update(self, rid, row):
+        """放得下就原地改（槽号不变）；放不下就搬走，返回新的 RID（索引要跟着改）"""
+        n, s = rid
+        p = self.bp.get(n, pin=True)
+        p.delete(s)
+        rec = encode_row(row)
+        if p.free() + p.holes() >= len(rec):
+            s2 = p.insert(rec)
+            self.free[n] = p.free()
+            self.bp.unpin(n, dirty=True)
+            return (n, s2)
+        self.free[n] = p.free() + p.holes()
+        self.bp.unpin(n, dirty=True)
+        return self.insert(row)
+
+    def scan(self):
+        for n in range(self.pager.npages()):
+            for s, r in self.bp.get(n).rows():
+                yield (n, s), r
+
+    def close(self):
+        self.bp.flush_all()
+        self.pager.close()
+
+
+def demo10():
+    path = os.path.join(DATA, 'games.tbl')
+    big = more_games(3000)
+    h = HeapFile(path, fresh=True)
+    rids = [h.insert(r) for r in big]
+    h.close()
+    print('3000 局放进 games.tbl：%d 页；前三行的 RID：' % (os.path.getsize(path) // PAGE), rids[:3], '…… 最后一行：', rids[-1])
+    h = HeapFile(path, frames=8)
+    h.pager.reads = 0
+    print('按 RID', rids[1233], '取第 1234 局：', h.get(rids[1233]), '读了 %d 页' % h.pager.reads)
+    h.pager.reads = 0
+    cnt, tot = 0, 0
+    for rid, r in h.scan():
+        if r[3] >= 95:
+            cnt += 1
+            tot += r[3]
+    print('找出得分 ≥ 95 的局：%d 局；可是行没有顺序，只能整张表扫一遍，读了 %d 页' % (cnt, h.pager.reads))
+    import sqlite3
+    con = sqlite3.connect(':memory:')
+    con.execute('CREATE TABLE g (id INT, player INT, day INT, score INT, steps INT)')
+    con.executemany('INSERT INTO g VALUES (?,?,?,?,?)', big)
+    print('  和 SQLite 对答案：', (cnt, tot) == con.execute('SELECT COUNT(*), SUM(score) FROM g WHERE score >= 95').fetchone())
+    gone = rids[::3]
+    for rid in gone:
+        h.delete(rid)
+    before = h.pager.npages()
+    for i in range(500):
+        h.insert((3001 + i, 1, 61, 50, 99))
+    print('删掉三分之一（1000 局），再放进 500 局：文件还是 %d 页（原来 %d 页），新行填进了删出来的空' % (h.pager.npages(), before))
+    r0 = rids[1]
+    r1 = h.update(r0, (2, 1, 1, 77, 88))
+    r2 = h.update(r1, (2, 1, 1, 77, 88, '这一局有一段很长很长的备注' * 3))
+    print('改一行：放得下原地改', r0, '→', r1, '；变长了放不下就搬家', r1, '→', r2, '（指向它的索引都要改）')
+    h.close()
+    h = HeapFile(path)
+    n = sum(1 for _ in h.scan())
+    print('关掉再打开，扫一遍：%d 行（3000 − 1000 + 500）' % n)
+    h.close()
+
+
+def demo():
+    demo10()
+
+#>> 11
+# 第 11 步：B+ 树索引。一个结点就是一页：512 字节能放约 40 个键，三层就能管六万多行。
+FANOUT = (PAGE - HDR - 4) // 12          # 一个键 8 字节 + 一个指针 4 字节：41 个孩子
+
+
+class Node:
+    __slots__ = ('leaf', 'keys', 'vals', 'kids', 'next')
+
+    def __init__(self, leaf):
+        self.leaf, self.keys, self.vals, self.kids, self.next = leaf, [], [], [], None
+
+
+class BPTree:
+    """m 是一个结点最多几个孩子（叶子最多 m − 1 个键）。visits 数一数碰了几个结点（几页）"""
+    def __init__(self, m=FANOUT):
+        self.m = m
+        self.root = Node(True)
+        self.visits = 0
+        self.splits = 0
+
+    def _leaf(self, key):
+        n = self.root
+        self.visits += 1
+        while not n.leaf:
+            i = bisect_right(n.keys, key)
+            n = n.kids[i]
+            self.visits += 1
+        return n
+
+    def search(self, key):
+        n = self._leaf(key)
+        i = bisect_left(n.keys, key)
+        return n.vals[i] if i < len(n.keys) and n.keys[i] == key else None
+
+    def range(self, lo, hi):
+        n = self._leaf(lo)
+        i = bisect_left(n.keys, lo)
+        out = []
+        while n:
+            while i < len(n.keys):
+                if n.keys[i] > hi:
+                    return out
+                out.append((n.keys[i], n.vals[i]))
+                i += 1
+            n, i = n.next, 0
+            if n:
+                self.visits += 1
+        return out
+
+    def insert(self, key, val):
+        res = self._ins(self.root, key, val)
+        if res:
+            k, right = res
+            r = Node(False)
+            r.keys, r.kids = [k], [self.root, right]
+            self.root = r
+
+    def _ins(self, n, key, val):
+        if n.leaf:
+            i = bisect_left(n.keys, key)
+            if i < len(n.keys) and n.keys[i] == key:
+                n.vals[i] = val
+                return None
+            n.keys.insert(i, key)
+            n.vals.insert(i, val)
+            if len(n.keys) < self.m:
+                return None
+            self.splits += 1
+            h = len(n.keys) // 2
+            r = Node(True)
+            r.keys, r.vals, n.keys, n.vals = n.keys[h:], n.vals[h:], n.keys[:h], n.vals[:h]
+            r.next, n.next = n.next, r
+            return r.keys[0], r                 # 叶子分裂：右边第一个键“复制”上去
+        i = bisect_right(n.keys, key)
+        res = self._ins(n.kids[i], key, val)
+        if not res:
+            return None
+        k, right = res
+        n.keys.insert(i, k)
+        n.kids.insert(i + 1, right)
+        if len(n.kids) <= self.m:
+            return None
+        self.splits += 1
+        h = len(n.keys) // 2
+        up = n.keys[h]
+        r = Node(False)
+        r.keys, r.kids = n.keys[h + 1:], n.kids[h + 1:]
+        n.keys, n.kids = n.keys[:h], n.kids[:h + 1]
+        return up, r                            # 内部结点分裂：中间的键“挪”上去
+
+    def delete(self, key):
+        found = self._del(self.root, key)
+        if not self.root.leaf and len(self.root.kids) == 1:
+            self.root = self.root.kids[0]       # 根只剩一个孩子：树矮一层
+        return found
+
+    def _min_keys(self, n):
+        return (self.m + 1) // 2 - 1            # 除了根，每个结点至少 ⌈m/2⌉ 个孩子，即 ⌈m/2⌉ − 1 个键
+
+    def _del(self, n, key):
+        if n.leaf:
+            i = bisect_left(n.keys, key)
+            if i < len(n.keys) and n.keys[i] == key:
+                n.keys.pop(i)
+                n.vals.pop(i)
+                return True
+            return False
+        i = bisect_right(n.keys, key)
+        c = n.kids[i]
+        found = self._del(c, key)
+        if len(c.keys) >= self._min_keys(c):
+            return found
+        left = n.kids[i - 1] if i > 0 else None
+        right = n.kids[i + 1] if i + 1 < len(n.kids) else None
+        if left and len(left.keys) > self._min_keys(left):          # 向左兄弟借一个
+            if c.leaf:
+                c.keys.insert(0, left.keys.pop())
+                c.vals.insert(0, left.vals.pop())
+                n.keys[i - 1] = c.keys[0]
+            else:
+                c.keys.insert(0, n.keys[i - 1])
+                n.keys[i - 1] = left.keys.pop()
+                c.kids.insert(0, left.kids.pop())
+        elif right and len(right.keys) > self._min_keys(right):     # 向右兄弟借一个
+            if c.leaf:
+                c.keys.append(right.keys.pop(0))
+                c.vals.append(right.vals.pop(0))
+                n.keys[i] = right.keys[0]
+            else:
+                c.keys.append(n.keys[i])
+                n.keys[i] = right.keys.pop(0)
+                c.kids.append(right.kids.pop(0))
+        else:                                                         # 借不到：和兄弟合并
+            if left:
+                a, b, j = left, c, i - 1
+            else:
+                a, b, j = c, right, i
+            if a.leaf:
+                a.keys += b.keys
+                a.vals += b.vals
+                a.next = b.next
+            else:
+                a.keys += [n.keys[j]] + b.keys
+                a.kids += b.kids
+            n.keys.pop(j)
+            n.kids.pop(j + 1)
+        return found
+
+    def height(self):
+        h, n = 1, self.root
+        while not n.leaf:
+            n, h = n.kids[0], h + 1
+        return h
+
+    def nodes(self):
+        out, todo = [], [self.root]
+        while todo:
+            n = todo.pop()
+            out.append(n)
+            if not n.leaf:
+                todo += n.kids
+        return out
+
+    def check(self):
+        """检查四条规矩：键有序、叶子一样深、结点不太满也不太空、叶子链表连着全部的键"""
+        depth = set()
+
+        def walk(n, lo, hi, d):
+            assert n.keys == sorted(n.keys)
+            assert all((lo is None or k >= lo) and (hi is None or k < hi) for k in n.keys)
+            if n is not self.root:
+                assert len(n.keys) >= self._min_keys(n), '结点太空'
+            if n.leaf:
+                assert len(n.keys) < self.m
+                depth.add(d)
+                return
+            assert len(n.kids) == len(n.keys) + 1 <= self.m
+            for i, c in enumerate(n.kids):
+                walk(c, n.keys[i - 1] if i else lo, n.keys[i] if i < len(n.keys) else hi, d + 1)
+        walk(self.root, None, None, 0)
+        assert len(depth) <= 1
+        n = self.root
+        while not n.leaf:
+            n = n.kids[0]
+        ks = []
+        while n:
+            ks += n.keys
+            n = n.next
+        assert ks == sorted(ks)
+        return len(ks)
+
+    def fill(self):
+        leaves = [n for n in self.nodes() if n.leaf]
+        return sum(len(n.keys) for n in leaves) / (len(leaves) * (self.m - 1))
+
+
+def bulk_load(items, m=FANOUT, fill=1.0):
+    """已经排好序的一大批键：从下往上一层一层直接搭，叶子按 fill 装满，不用一个一个插"""
+    t = BPTree(m)
+    per = max((m + 1) // 2 - 1, int((m - 1) * fill))
+    level = []
+    for i in range(0, len(items), per):
+        n = Node(True)
+        n.keys = [k for k, v in items[i:i + per]]
+        n.vals = [v for k, v in items[i:i + per]]
+        if level:
+            level[-1].next = n
+        level.append(n)
+    if len(level) > 1 and len(level[-1].keys) < (m + 1) // 2 - 1:      # 最后一个太空，和前一个匀一匀
+        a, b = level[-2], level[-1]
+        ks, vs = a.keys + b.keys, a.vals + b.vals
+        if len(ks) <= m - 1:                      # 合成一个装得下，就合成一个
+            a.keys, a.vals, a.next = ks, vs, None
+            level.pop()
+        else:
+            h = len(ks) // 2
+            a.keys, a.vals, b.keys, b.vals = ks[:h], vs[:h], ks[h:], vs[h:]
+    firsts = [n.keys[0] for n in level]
+    while len(level) > 1:
+        up, fk = [], []
+        per2 = max((m + 1) // 2, int(m * fill))
+        groups = [list(range(i, min(i + per2, len(level)))) for i in range(0, len(level), per2)]
+        if len(groups) > 1 and len(groups[-1]) < (m + 1) // 2:
+            allg = groups[-2] + groups[-1]
+            h = len(allg) // 2
+            groups[-2:] = [allg] if len(allg) <= m else [allg[:h], allg[h:]]
+        for g in groups:
+            n = Node(False)
+            n.kids = [level[j] for j in g]
+            n.keys = [firsts[j] for j in g[1:]]
+            up.append(n)
+            fk.append(firsts[g[0]])
+        level, firsts = up, fk
+    t.root = level[0] if level else Node(True)
+    return t
+
+
+def demo11():
+    print('一页 %d 字节，一个键 8 字节 + 一个指针 4 字节，一个结点最多 %d 个孩子' % (PAGE, FANOUT))
+    for h in (1, 2, 3, 4):
+        print('  %d 层的 B+ 树最多管 %s 个键' % (h, format((FANOUT - 1) * FANOUT ** (h - 1), ',')))
+    rnd = random.Random(11)
+    t, ref = BPTree(5), {}
+    for step in range(4000):
+        k = rnd.randint(1, 600)
+        if rnd.random() < 0.6:
+            t.insert(k, 'v%d' % k)
+            ref[k] = 'v%d' % k
+        else:
+            assert t.delete(k) == (k in ref)
+            ref.pop(k, None)
+        if step % 97 == 0:
+            assert t.check() == len(ref)
+    assert t.check() == len(ref) and all(t.search(k) == v for k, v in ref.items())
+    print('\n5 阶的小树随机插入、删除 4000 次，每隔一会儿检查四条规矩，最后和字典逐个对答案：都对')
+    small = BPTree(4)
+    for k in [5, 15, 25, 35, 45, 55, 65, 75]:
+        small.insert(k, k)
+
+    def show(n, d=0):
+        print('    ' + '  ' * d + ('叶 ' if n.leaf else '内 ') + str(n.keys))
+        if not n.leaf:
+            for c in n.kids:
+                show(c, d + 1)
+    print('4 阶的树依次插入 5 15 25 35 45 55 65 75：')
+    show(small.root)
+
+    h = HeapFile(os.path.join(DATA, 'games.tbl'), fresh=True)
+    big = more_games(3000)
+    rids = {r[0]: h.insert(r) for r in big}
+    h.close()
+    idx = BPTree()
+    for r in big:
+        idx.insert((r[3], r[0]), rids[r[0]])       # 键是（得分, 局号），这样同分的也不重复
+    idx.check()
+    print('\n给 3000 局按得分建索引：%d 层，%d 个结点，叶子平均装满 %.0f%%' % (idx.height(), len(idx.nodes()), 100 * idx.fill()))
+    h = HeapFile(os.path.join(DATA, 'games.tbl'))
+    idx.visits = 0
+    h.pager.reads = 0
+    hits = idx.range((95, 0), (100, 10 ** 9))
+    rows = [h.get(rid) for _, rid in hits]
+    print('得分 ≥ 95：索引碰了 %d 个结点，找到 %d 个 RID，再回堆文件取行读了 %d 页；不用索引要读 %d 页' %
+          (idx.visits, len(hits), h.pager.reads, h.pager.npages()))
+    assert all(r[3] >= 95 for r in rows) and len(rows) == sum(1 for r in big if r[3] >= 95)
+    idx.visits = 0
+    print('得分恰好是 37 的第一局：', idx.range((37, 0), (37, 10 ** 9))[0][0], '碰了 %d 个结点' % idx.visits)
+    h.close()
+    keys = list(range(20000))
+    for name, order in [('按顺序插', keys), ('乱序插', random.Random(3).sample(keys, len(keys)))]:
+        t = BPTree()
+        for k in order:
+            t.insert(k, k)
+        print('%s 2 万个键：%d 层，叶子平均装满 %.0f%%，分裂了 %d 次' % (name, t.height(), 100 * t.fill(), t.splits))
+    for f in (1.0, 0.7):
+        t = bulk_load([(k, k) for k in keys], fill=f)
+        assert t.check() == len(keys)
+        print('排好序一次搭起来（装满 %d%%）：%d 层，%d 个结点' % (100 * f, t.height(), len(t.nodes())))
+
+
+def demo():
+    demo11()
+
+#>> 12
+# 第 12 步：散列索引。算一下键的散列值，直接跳到那一桶：等值查找一两页就到，可是不能按范围找。
+import zlib
+
+
+def hkey(k):
+    """固定的散列函数（Python 自带的 hash 每次运行都不一样，存到磁盘上不能用）"""
+    return zlib.crc32(repr(k).encode('utf-8'))
+
+
+class Extendible:
+    """可扩展散列：目录有 2^全局深度 格，指向桶；桶满了就分裂，必要时目录翻倍"""
+    def __init__(self, cap):
+        self.cap, self.gd = cap, 0
+        self.dir = [{'ld': 0, 'items': {}}]
+        self.splits = self.doubles = 0
+
+    def _b(self, k):
+        return self.dir[hkey(k) & ((1 << self.gd) - 1)]
+
+    def get(self, k):
+        return self._b(k)['items'].get(k)
+
+    def put(self, k, v):
+        b = self._b(k)
+        if k in b['items'] or len(b['items']) < self.cap:
+            b['items'][k] = v
+            return
+        if b['ld'] == self.gd:                    # 桶的深度追上目录了：目录翻倍
+            self.dir = self.dir + self.dir
+            self.gd += 1
+            self.doubles += 1
+        b0, b1 = {'ld': b['ld'] + 1, 'items': {}}, {'ld': b['ld'] + 1, 'items': {}}
+        bit = 1 << b['ld']
+        for kk, vv in b['items'].items():
+            (b1 if hkey(kk) & bit else b0)['items'][kk] = vv
+        for i in range(len(self.dir)):
+            if self.dir[i] is b:
+                self.dir[i] = b1 if i & bit else b0
+        self.splits += 1
+        self.put(k, v)
+
+    def buckets(self):
+        return len({id(b) for b in self.dir})
+
+
+class Linear:
+    """线性散列：桶按顺序一个一个分裂（分裂指针 p），不管满的是哪一桶；溢出的先挂在溢出页上"""
+    def __init__(self, cap, n0=4):
+        self.cap, self.n0, self.level, self.p = cap, n0, 0, 0
+        self.b = [[] for _ in range(n0)]
+        self.count = 0
+
+    def _i(self, k):
+        h = hkey(k)
+        i = h % (self.n0 << self.level)
+        if i < self.p:
+            i = h % (self.n0 << (self.level + 1))
+        return i
+
+    def get(self, k):
+        return next((v for kk, v in self.b[self._i(k)] if kk == k), None)
+
+    def put(self, k, v):
+        self.b[self._i(k)].append((k, v))
+        self.count += 1
+        if self.count > 0.8 * self.cap * len(self.b):          # 装填因子超过 0.8 就分裂一桶
+            old = self.b[self.p]
+            self.b.append([])
+            self.b[self.p] = []
+            self.p += 1
+            if self.p == self.n0 << self.level:
+                self.level += 1
+                self.p = 0
+            for kk, vv in old:
+                self.b[self._i(kk)].append((kk, vv))
+
+    def pages(self):
+        return sum(max(1, -(-len(x) // self.cap)) for x in self.b)
+
+
+def demo12():
+    e = Extendible(2)
+    print('桶里最多放 2 个键，依次放进 8 个名字：')
+    for name in ['小格', '豆子', '舅舅', '阿木', '米粒', '小满', '大块头', '小雨']:
+        e.put(name, 1)
+        print('  放进 %-4s 全局深度 %d，目录 %d 格，%d 个桶' % (name, e.gd, len(e.dir), e.buckets()))
+    print('  目录：', ' '.join('%s:%s' % (format(i, '0%db' % e.gd), '/'.join(e.dir[i]['items'])) for i in range(len(e.dir))))
+    big = more_games(3000)
+    e = Extendible(36)
+    for r in big:
+        e.put(r[0], r)
+    assert all(e.get(r[0]) == r for r in big)
+    print('\n3000 局按局号放进可扩展散列（一桶一页，36 个键）：全局深度 %d，目录 %d 格，%d 个桶，平均装满 %.0f%%' %
+          (e.gd, len(e.dir), e.buckets(), 100 * 3000 / (36 * e.buckets())))
+    print('  找第 1234 局：目录在内存里，只读 1 页：', e.get(1234))
+    lin = Linear(36)
+    for r in big:
+        lin.put(r[0], r)
+    assert all(lin.get(r[0]) == r for r in big)
+    print('线性散列：%d 个桶，加上溢出页一共 %d 页；它不需要目录，一次只分裂一桶' % (len(lin.b), lin.pages()))
+    print('  找“局号 1000 到 1010”：散列把相邻的键打散到各处，只能每一桶都看：', lin.pages(), '页（B+ 树只要 3 页左右）')
+    bad = [k for k in range(100000) if hkey(k) & 1023 == hkey(0) & 1023][:3]
+    worst = Extendible(2)
+    for k in bad:
+        worst.put(k, 1)
+    print('  最坏的情况：三个键 %s 的散列值最低 10 位都一样，桶里只能放 2 个，' % bad)
+    print('  于是分裂 %d 次、目录翻到 %d 格才分开（都是同一个键时永远分不开，只能挂溢出页）' % (worst.splits, len(worst.dir)))
+
+
+def demo():
+    demo12()
+
+#>> 13
+# 第 13 步：LSM 树。写的时候不去改磁盘上的页，先记在内存里，攒满了一次性顺序写成一个排好序的文件；
+# 文件多了在后台合并。写得快，读的时候要多看几个文件，靠布隆过滤器少看几个。
+import hashlib
+TOMB = '__删掉了__'
+
+
+class Bloom:
+    """布隆过滤器：m 位、k 个散列。说“没有”就一定没有，说“可能有”有时是假的"""
+    def __init__(self, n, bits_per_key=10):
+        self.m = max(8, n * bits_per_key)
+        self.k = max(1, round(bits_per_key * math.log(2)))
+        self.bits = bytearray((self.m + 7) // 8)
+
+    def _hs(self, key):
+        d = hashlib.blake2b(repr(key).encode('utf-8'), digest_size=16).digest()
+        a, b = int.from_bytes(d[:8], 'little'), int.from_bytes(d[8:], 'little') | 1
+        return [(a + i * b) % self.m for i in range(self.k)]
+
+    def add(self, key):
+        for h in self._hs(key):
+            self.bits[h >> 3] |= 1 << (h & 7)
+
+    def may(self, key):
+        return all(self.bits[h >> 3] >> (h & 7) & 1 for h in self._hs(key))
+
+
+class SSTable:
+    """排好序、写好就不再改的一个文件：每 BLOCK 个键一块，另有每块第一个键的“稀疏索引”和布隆过滤器"""
+    BLOCK = 32
+
+    def __init__(self, items, bits=10):
+        self.items = items
+        self.fence = [items[i][0] for i in range(0, len(items), self.BLOCK)]
+        self.bloom = Bloom(len(items), bits) if bits else None
+        if self.bloom:
+            for k, _ in items:
+                self.bloom.add(k)
+
+    def get(self, key, stats):
+        if self.bloom and not self.bloom.may(key):
+            stats['跳过'] += 1
+            return None
+        b = bisect_right(self.fence, key) - 1
+        if b < 0:
+            return None
+        stats['读块'] += 1
+        blk = self.items[b * self.BLOCK:(b + 1) * self.BLOCK]
+        i = bisect_left(blk, (key,))
+        if i < len(blk) and blk[i][0] == key:
+            return blk[i][1]
+        return None
+
+
+def merge(runs):
+    """几个排好序的文件合成一个：同一个键，新的盖旧的（runs 从新到旧）"""
+    out = {}
+    for run in reversed(runs):
+        for k, v in run.items:
+            out[k] = v
+    return sorted(out.items())
+
+
+class LSM:
+    """分层合并：内存表满了写成第 0 层的一个文件；第 0 层超过 4 个文件就整层合进第 1 层；
+    第 i 层（i ≥ 1）只有一个排好序的大文件，容量是上一层的 T 倍，满了就合进下一层"""
+    def __init__(self, mem=256, T=4, bits=10):
+        self.mem_cap, self.T, self.bits = mem, T, bits
+        self.mem = {}
+        self.l0 = []                 # 新的在前
+        self.levels = []             # levels[0] 是第 1 层
+        self.user = self.written = 0
+
+    def put(self, k, v):
+        self.user += 1
+        self.mem[k] = v
+        if len(self.mem) >= self.mem_cap:
+            self.flush()
+
+    def delete(self, k):
+        self.put(k, TOMB)
+
+    def flush(self):
+        if not self.mem:
+            return
+        t = SSTable(sorted(self.mem.items()), self.bits)
+        self.written += len(t.items)
+        self.l0.insert(0, t)
+        self.mem = {}
+        if len(self.l0) > 4:
+            self.compact(0)
+
+    def compact(self, i):
+        if i == 0:
+            src = self.l0
+            self.l0 = []
+        else:
+            src = [self.levels[i - 1]]
+            self.levels[i - 1] = None
+        if len(self.levels) <= i:
+            self.levels.append(None)
+        dst = self.levels[i]
+        items = merge(src + ([dst] if dst else []))
+        if i + 1 == len(self.levels) and all(x is None for x in self.levels[i + 1:]):
+            items = [(k, v) for k, v in items if v != TOMB]    # 最底层：墓碑可以扔掉了
+        t = SSTable(items, self.bits)
+        self.written += len(items)
+        self.levels[i] = t
+        if len(items) > self.mem_cap * 4 * self.T ** (i + 1):
+            self.compact(i + 1)
+
+    def get(self, k, stats=None):
+        stats = stats if stats is not None else {'跳过': 0, '读块': 0}
+        if k in self.mem:
+            v = self.mem[k]
+            return None if v == TOMB else v
+        for t in self.l0 + [x for x in self.levels if x]:
+            v = t.get(k, stats)
+            if v is not None:
+                return None if v == TOMB else v
+        return None
+
+    def files(self):
+        return len(self.l0) + sum(1 for x in self.levels if x)
+
+
+def demo13():
+    n, bpk = 20000, 10
+    bl = Bloom(n, bpk)
+    for i in range(n):
+        bl.add(('有', i))
+    fp = sum(bl.may(('没有', i)) for i in range(20000)) / 20000
+    print('布隆过滤器：%d 个键，每个键 %d 位，%d 个散列函数' % (n, bpk, bl.k))
+    print('  实测误报率 %.2f%%，公式 (1 − e^(−kn/m))^k 算出来 %.2f%%' % (100 * fp, 100 * (1 - math.exp(-bl.k * n / bl.m)) ** bl.k))
+    rnd = random.Random(13)
+    db, ref = LSM(), {}
+    for i in range(30000):
+        k = rnd.randint(1, 8000)
+        if rnd.random() < 0.05:
+            db.delete(k)
+            ref.pop(k, None)
+        else:
+            db.put(k, i)
+            ref[k] = i
+    assert all(db.get(k) == ref.get(k) for k in range(1, 8001))
+    print('\n随机写 3 万次（8000 个不同的键，5% 是删除）：和字典逐个对答案，都对')
+    print('  现在：内存表 %d 个键，第 0 层 %d 个文件，下面各层：%s' %
+          (len(db.mem), len(db.l0), [len(x.items) if x else 0 for x in db.levels]))
+    print('  用户写了 %d 个键值，实际写进文件 %d 个：写放大 %.1f 倍（但全是顺序写、整块写）' % (db.user, db.written, db.written / db.user))
+    for bits in (10, 0):
+        d2 = LSM(bits=bits)
+        r2 = random.Random(13)
+        for i in range(30000):
+            d2.put(r2.randint(1, 8000), i)
+        st = {'跳过': 0, '读块': 0}
+        for k in range(8001, 10001):
+            d2.get(k, st)
+        print('  找 2000 个不存在的键，%s：读了 %d 块，%d 次被过滤器挡掉' % ('有布隆过滤器' if bits else '没有过滤器', st['读块'], st['跳过']))
+    t = BPTree()
+    bp = BufferPool(None, 16, 'LRU')
+    leaf_of = {}
+    r3 = random.Random(13)
+    writes = 0
+    for i in range(30000):
+        k = r3.randint(1, 8000)
+        t.insert(k, i)
+        n = t._leaf(k)
+        pid = id(n)
+        if pid not in leaf_of:
+            leaf_of[pid] = len(leaf_of)
+        before = bp.misses
+        bp.get(leaf_of[pid])
+        if bp.misses > before:
+            writes += 1
+    print('同样的写入换成 B+ 树、只有 16 个页框：大约要写 %d 页、每页 %d 字节，平均写一个键值写了 %.0f 字节（都是随机写）' %
+          (writes, PAGE, writes * PAGE / 30000))
+    print('LSM 写一个键值平均写 %.0f 字节（一个键值约 20 字节 × 写放大）' % (20 * db.written / db.user))
+
+
+def demo():
+    demo13()
+
+#>> 14
+# 第 14 步：列存储。同一列的值放在一起：只读要用的列，而且同一列的值很像，压缩得很小。
+def rle(vals):
+    """游程编码：连着一样的值记成（值, 几个）"""
+    out = []
+    for v in vals:
+        if out and out[-1][0] == v:
+            out[-1][1] += 1
+        else:
+            out.append([v, 1])
+    return out
+
+
+def bits_for(n):
+    return max(1, (n).bit_length())
+
+
+def dict_encode(vals):
+    d = sorted(set(vals))
+    pos = {v: i for i, v in enumerate(d)}
+    return d, [pos[v] for v in vals]
+
+
+def column_bytes(name, vals):
+    """一列的几种存法各要多少字节"""
+    raw = 8 * len(vals)
+    lo, hi = min(vals), max(vals)
+    packed = (bits_for(hi - lo) * len(vals) + 7) // 8 + 8           # 减去最小值后按位挤紧
+    runs = rle(vals)
+    r = len(runs) * (8 + 4)
+    deltas = [vals[0]] + [b - a for a, b in zip(vals, vals[1:])]
+    dr = len(rle(deltas)) * (8 + 4)
+    d, codes = dict_encode(vals)
+    de = len(d) * 8 + (bits_for(len(d) - 1) * len(vals) + 7) // 8
+    best = min([('挤紧', packed), ('游程', r), ('差值再游程', dr), ('字典', de)], key=lambda x: x[1])
+    return raw, packed, r, dr, de, best
+
+
+class ColumnStore:
+    """每 BLOCK 行一段；每段每列单独存，并记下这一段的最小值和最大值（区间图）"""
+    BLOCK = 128
+
+    def __init__(self, cols, rows):
+        self.cols = cols
+        self.data = {c: [r[i] for r in rows] for i, c in enumerate(cols)}
+        self.n = len(rows)
+        self.zone = {c: [(min(v[i:i + self.BLOCK]), max(v[i:i + self.BLOCK])) for i in range(0, self.n, self.BLOCK)]
+                     for c, v in self.data.items()}
+
+    def sum_where(self, want, col, lo, hi):
+        """SELECT SUM(want) WHERE lo <= col <= hi：先看区间图跳过整段，只读用得到的段和列"""
+        read, total = 0, 0
+        for b, (mn, mx) in enumerate(self.zone[col]):
+            if mx < lo or mn > hi:
+                continue
+            s = slice(b * self.BLOCK, (b + 1) * self.BLOCK)
+            cv, wv = self.data[col][s], self.data[want][s]
+            read += 2 * len(cv)
+            total += sum(w for c, w in zip(cv, wv) if lo <= c <= hi)
+        return total, read
+
+
+def demo14():
+    big = more_games(3000)
+    cols = ['id', 'player', 'day', 'score', 'steps']
+    row_bytes = sum(len(encode_row(r)) + 4 for r in big)
+    print('3000 局按行存：%d 字节（%d 页）' % (row_bytes, len(pack_table(big))))
+    print('\n按列存，每一列几种存法（字节）：')
+    print('  %-7s %8s %8s %8s %10s %8s   最好的' % ('列', '原样', '挤紧', '游程', '差值再游程', '字典'))
+    tot = 0
+    for i, c in enumerate(cols):
+        raw, packed, r, dr, de, best = column_bytes(c, [x[i] for x in big])
+        tot += best[1]
+        print('  %-7s %8d %8d %8d %10d %8d   %s %d' % (c, raw, packed, r, dr, de, best[0], best[1]))
+    print('  每列挑最好的，加起来 %d 字节，是按行存的 %.0f 分之一' % (tot, row_bytes / tot))
+    print('  ← id 一个比一个大 1，差值全是 1，游程编码只要一条；day 已经排好序，游程也很短；player 只有 5 种，3 位就够')
+    cs = ColumnStore(cols, big)
+    s, read = cs.sum_where('score', 'day', 20, 22)
+    import sqlite3
+    con = sqlite3.connect(':memory:')
+    con.execute('CREATE TABLE g (id INT, player INT, day INT, score INT, steps INT)')
+    con.executemany('INSERT INTO g VALUES (?,?,?,?,?)', big)
+    ref = con.execute('SELECT SUM(score) FROM g WHERE day BETWEEN 20 AND 22').fetchone()[0]
+    print('\nSELECT SUM(score) FROM games WHERE day BETWEEN 20 AND 22')
+    print('  按行存：每一页都要读（每一行的五列一起读进来），%d 个值' % (3000 * 5))
+    print('  按列存 + 区间图：只看 day 和 score 两列，跳过不可能的段，读了 %d 个值；结果 %d，SQLite 说 %d' % (read, s, ref))
+    s2, read2 = cs.sum_where('score', 'score', 90, 100)
+    print('  换成按得分筛（得分没有排序，每一段里都有高分）：区间图一段也跳不过，读了 %d 个值' % read2)
+
+
+def demo():
+    demo14()
+
 #>> 0
 if __name__ == '__main__':
     demo()

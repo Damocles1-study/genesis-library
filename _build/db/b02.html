@@ -1,0 +1,236 @@
+<section class="chap" id="c9" data-vol="卷三 · 页 · 缓">
+  <div class="chead">
+    <div class="big">缓</div>
+    <div>
+      <div class="no">卷三 · 第九章</div>
+      <h2>缓冲池</h2>
+      <dl><dt>讲什么</dt><dd>书桌和书架；命中和不命中；改过的页要写回；正在用的页不能拿走；先进先出、最久没用、时钟；反复扫描把书桌冲空；缓冲池的结构和三步操作；最优替换当标尺；LRU-K 和 2Q；为什么数据库不全靠操作系统；PostgreSQL 和 InnoDB 的做法</dd><dt>装置</dt><dd>书桌上放几本书；扫一遍会冲掉谁</dd></dl>
+      <div class="crs" data-c="数据库 系统"></div>
+      <div class="lvs"><a data-l="1" href="#c9-1">第一层 · 35 分钟</a><a data-l="2" href="#c9-2">第二层 · 45 分钟</a><a data-l="3" href="#c9-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>每查一次都去磁盘读页，好慢。读过的页能不能先放着？</span></div>
+    <div class="l"><i class="j">舅</i><span>能，可是内存放不下所有的页。放满了，请谁出去，这是一门学问。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出缓冲池是什么，什么叫命中。</li>
+      <li><span class="lg lg1">一</span>用先进先出、最久没用、时钟三种办法，手算一串访问里哪些页命中。</li>
+      <li><span class="lg lg1">一</span>说出“改过的页”和“正在用的页”为什么要特别对待；说出反复扫描时“最久没用”为什么会全军覆没。</li>
+      <li><span class="lg lg2">二</span>画出缓冲池的结构（页框、页表、钉住计数、脏位），写出取页、放页、刷页三步；手算 FIFO、LRU、CLOCK、OPT 的命中次数；说出 LRU-K、MRU 各适合什么访问模式；说出数据库自己管缓冲的理由。</li>
+      <li><span class="lg lg3">三</span>说出 PostgreSQL 的时钟扫描和缓冲环、InnoDB 的中点插入、ARC 的故事，以及用 mmap 做数据库缓冲的问题。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c9-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第八章第一层</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>书桌和书架</h3>
+      <p>想象你在图书馆写作业。书架上有很多书（磁盘），可是走过去拿一趟很慢；书桌上只能摊开几本（内存）。聪明的办法是：用过的书先别还，留在桌上，下次要用伸手就拿到。</p>
+      <p>数据库在内存里留出一块地方，分成几个格子，每个格子放一页，叫<b>缓冲池</b>。要读某一页时，先看缓冲池里有没有：</p>
+      <ul class="plain">
+        <li>有，叫<b>命中</b>：直接用，不用去磁盘。</li>
+        <li>没有，叫<b>不命中</b>：去磁盘读进来，放进一个空格子。</li>
+        <li>格子都满了：只好请一页出去，腾出地方。</li>
+      </ul>
+      <p>请谁出去？这就是这一章的问题。《调度》<a href="../sched/three.html#c20">第二十章</a>用过同一个书桌的比方，讲操作系统怎样换内存页；数据库面对的是同一道题，只是它更清楚自己接下来要读什么。</p>
+
+      <h3>三种请人出去的办法</h3>
+      <ul class="plain">
+        <li><b>先进先出</b>（FIFO）：谁最早来的，谁先走。简单，可是最早来的可能正是最常用的。</li>
+        <li><b>最久没用</b>（LRU）：谁最久没被用过，谁走。“刚用过的，很可能马上又要用”，大多数时候这个猜法很准。</li>
+        <li><b>时钟</b>（CLOCK）：每一页有一个小旗子，用过就举起来。要请人出去时，一根指针绕着格子转：旗子举着的，把旗子放下，给它第二次机会；旗子放着的，请它出去。它和“最久没用”差不多准，可是省事得多。</li>
+      </ul>
+      <div class="fig" id="bufFig">
+        <div class="fig-label">装置 · 第九章 · 一</div>
+        <h4>书桌上放几本书</h4>
+        <p class="how">上面一排是要读的页（可以自己改），选一种办法和格子数，点“下一步”一页一页地走，或者点“走完”。绿色是命中，红色是不命中；被请出去的页写在下面。时钟办法里，页号右上角的 <b>*</b> 是举起的旗子，▲ 是指针。</p>
+        <div class="row"><input data-k="seq" value="1 3 1 2 4 1 5 3 1 2 3 4" aria-label="访问的页" style="flex:1;min-width:12em;font-family:var(--f-mono)"></div>
+        <div class="row" data-k="pol"></div>
+        <label class="lab">书桌上有几个格子：<b id="bufNO"></b></label><input type="range" id="bufN" min="2" max="6" step="1" value="3">
+        <div class="row"><button class="btn pri" data-x="step">下一步</button><button class="btn" data-x="all">走完</button><button class="btn" data-x="reset">从头</button></div>
+        <div class="chipline" data-k="trace"></div>
+        <div class="scroll-x" data-k="frames"></div>
+        <div class="say"></div>
+      </div>
+
+      <h3>改过的页，正在用的页</h3>
+      <p>有两种页要特别对待：</p>
+      <ul class="plain">
+        <li><b>改过的页</b>（叫<b>脏页</b>）：你在桌上那本书的复印件上改了字，还它之前得先把改动抄回书架上的原书，不然就丢了。数据库请一页脏页出去之前，要先把它<b>写回</b>磁盘。所以改数据的时候，数据库常常只改内存里的那一份，等它要被请出去时才写回去。主线第 9 步里，豆子改名以后，磁盘上一页也没写，直到那一页被挤出去。</li>
+        <li><b>正在用的页</b>：有人正在读这本书，你不能从他手里抽走。数据库给正在用的页<b>钉</b>上一颗钉子（钉住），用完再拔掉；钉着的页不能被请出去。要是所有格子都被钉住，就谁也请不出去了。</li>
+      </ul>
+
+      <h3>扫一遍，书桌就空了</h3>
+      <p>“最久没用”有一个大弱点。假设书桌上有 20 个格子，你要从头到尾翻一套 100 本的书，翻完再翻一遍。读第 21 本时，最久没用的是第 1 本，请它出去；读第 22 本，请第 2 本出去……等你翻第二遍、要读第 1 本时，它早就不在了，而且每次都是“刚好把下一本要读的请走”。一次也命中不了！这叫<b>顺序洪泛</b>：一次大扫描像洪水一样把缓冲池冲空，连平时常用的页也被冲走了。</p>
+      <div class="fig" id="floodFig">
+        <div class="fig-label">装置 · 第九章 · 二</div>
+        <h4>扫一遍会冲掉谁</h4>
+        <p class="how">选一种读页的样子，拖滑块改格子数，看五种办法的命中率。“最优”是知道未来才能做到的成绩，只用来当标尺。</p>
+        <div class="row" data-k="pat"></div>
+        <label class="lab">缓冲池有几个格子：<b id="floodNO"></b></label><input type="range" id="floodN" min="5" max="120" step="5" value="20">
+        <div class="hbars" data-k="bars"></div>
+        <div class="say"></div>
+      </div>
+      <p>办法有几种：看到是大扫描，就只给它几个格子轮流用（PostgreSQL 的做法）；或者记下一页<b>最近两次</b>是什么时候被用的，只被用过一次的页先走（叫 LRU-2）；扫描页只来一次，就挤不走常用页了。</p>
+
+      <div class="task" data-id="db-t9a">
+        <div class="th"><b>和缓冲池比一比</b></div>
+        <div class="tb"><p>在“书桌上放几本书”里，用默认的访问串和 3 个格子，先在本子上自己算：先进先出、最久没用、时钟三种办法各命中几次？再在装置里走一遍对答案。然后把访问串改成 <code>1 2 3 4 1 2 3 4 1 2 3 4</code>，格子数还是 3：哪种办法最惨？</p></div>
+      </div>
+      <div class="pass" data-id="db-q9a">
+        <div class="qq" data-a="0"><p>缓冲池“命中”是指？</p><ol><li>要的页已经在内存里了</li><li>要的页在磁盘上找到了</li><li>写回磁盘成功</li></ol><p class="ex">命中就不用去磁盘。</p></div>
+        <div class="qq" data-a="1"><p>“最久没用”请谁出去？</p><ol><li>最早进来的</li><li>最久没被用过的</li><li>用得最多的</li></ol><p class="ex">刚用过的很可能马上又要用。</p></div>
+        <div class="qq" data-a="2"><p>请一页脏页出去之前要？</p><ol><li>把它擦掉</li><li>把它钉住</li><li>先写回磁盘</li></ol><p class="ex">不然改动就丢了。</p></div>
+        <div class="qq" data-a="1"><p>被钉住的页？</p><ol><li>永远留在内存里</li><li>正在被用，这时不能请出去</li><li>已经写回了磁盘</li></ol><p class="ex">用完拔掉钉子就可以了。</p></div>
+        <div class="qq" data-a="0"><p>时钟办法里，指针遇到旗子举着的页会？</p><ol><li>放下旗子，跳过它，给第二次机会</li><li>马上请它出去</li><li>停下来不动</li></ol><p class="ex">旗子放着的才请出去。</p></div>
+        <div class="qq" data-in="0|0%|零"><p>20 个格子，用“最久没用”反复从头到尾读 100 页，第二遍起命中率是多少？</p><p class="ex">每次都刚好把下一页请走。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c9-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照“缓冲区管理”</span><span class="tm">约 45 分钟</span><span class="sum">缓冲池的结构：页框、页表、钉住计数、脏位；取页、放页、刷页；替换策略和手算题；最优替换；访问模式和 LRU-K、MRU；数据库为什么自己管缓冲；和恢复的关系。</span></div>
+    <div class="lyb">
+      <h3>结构</h3>
+      <ul class="plain">
+        <li><b>页框</b>：一块连续内存切成 N 格，每格正好一页。</li>
+        <li><b>页表</b>：散列表，页号 → 在哪个页框（注意它和操作系统的“页表”不是一回事）。</li>
+        <li>每个页框的<b>元数据</b>：装的是哪一页、<b>钉住计数</b>（几个人正在用）、<b>脏位</b>（改过没写回）、替换策略要的信息（最近访问时间、引用位等）。</li>
+      </ul>
+      <h3>三步操作</h3>
+      <ol class="plain">
+        <li><b>取页</b>（fetch/pin）：页表里有 → 钉住计数加一，返回；没有 → 选一个钉住计数为 0 的页框当牺牲者，若它脏就先写回，从页表删掉它；从磁盘读进新页，登记进页表，钉住计数置 1。</li>
+        <li><b>放页</b>（unpin）：用完时钉住计数减一；如果改过，顺便把脏位置 1。</li>
+        <li><b>刷页</b>（flush）：把脏页写回磁盘，清脏位。检查点和关库时会刷一遍（第二十四章）。</li>
+      </ol>
+      <p>“钉住计数为 0”是能被替换的前提；所有页框都被钉住时取页失败，所以用完一定要放页，忘了放页就像忘了关文件，是数据库里常见的一类漏洞。</p>
+      <h3>替换策略</h3>
+      <table class="t tt">
+        <tr><th>策略</th><th>赶走谁</th><th>要记什么</th><th>特点</th></tr>
+        <tr><td>FIFO</td><td>最早调进来的</td><td>调入顺序</td><td>不看访问，常用页也会被赶走</td></tr>
+        <tr><td>LRU</td><td>最久没访问的</td><td>每次访问的时刻（或一条链表）</td><td>对局部性好的负载很准；怕顺序洪泛；每次命中都要改链表，并发时要加锁</td></tr>
+        <tr><td>CLOCK</td><td>指针转到的、引用位为 0 的</td><td>每页一个引用位、一根指针</td><td>近似 LRU，命中时只置一位，便宜</td></tr>
+        <tr><td>LRU-K</td><td>倒数第 K 次访问最早的（不足 K 次的优先）</td><td>每页最近 K 次访问时刻</td><td>能分清“偶尔扫到一次”和“经常用”，K 常取 2</td></tr>
+        <tr><td>MRU</td><td>最近刚访问的</td><td>同 LRU</td><td>只适合反复的顺序扫描</td></tr>
+        <tr><td>OPT</td><td>以后最晚才再用的</td><td>未来的访问串</td><td>做不到，只当标尺（贝拉迪 1966）</td></tr>
+      </table>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>缓冲池有 3 个页框，开始为空。依次访问页 1 3 1 2 4 1 5 3 1 2 3 4。分别用 FIFO、LRU、CLOCK（新调入的页引用位置 1、指针移到下一格；命中时置 1）和 OPT，求命中次数和最后留在缓冲池里的页。</p>
+        <details><summary>看解答</summary><div>
+          <p>用 H 表示命中，m 表示不命中：</p>
+<pre class="out">         1 3 1 2 4 1 5 3 1 2 3 4   命中  最后
+FIFO     m m H m m m m m H m H m    3    2 3 4
+LRU      m m H m m H m m H m H m    4    2 3 4
+CLOCK    m m H m m m m m H m H m    3    2 3 4
+OPT      m m H m m H m H H m H m    5    （不唯一）</pre>
+          <p>LRU 在第 6 次（又一次访问 1）命中，因为第 5 次访问 4 时它赶走的是最久没用的 3，而 FIFO 赶走的是最早进来的 1。CLOCK 在这一串上和 FIFO 一样：访问 4 时三页的旗子都举着，指针转一圈全部放下，回到起点赶走 1。OPT 访问 4 时赶走以后最晚才用的 2，访问 5 时赶走以后不再用的 4，于是第 8 次的 3 也命中了。可以在装置里逐步核对。</p>
+        </div></details>
+      </div>
+      <h3>访问模式</h3>
+      <p>没有一种策略对所有负载都最好。数据库的优势是：它知道每次读页是为了什么。顺序扫描大表、索引的根结点、日志页、临时排序页，访问模式完全不同。于是真实系统常常<b>分开对待</b>：大扫描只用一小圈页框（缓冲环），索引上层的页让它多留一会儿，排序和散列连接各自申请自己的内存。主线第 9 步的三种模式里，LRU-2 在“点查询中间夹着扫描”时比 LRU 好，MRU 只在“反复扫描”时最好。</p>
+      <h3>为什么不全靠操作系统</h3>
+      <p>操作系统本来就有页缓存（《调度》<a href="../sched/four.html#c24">第二十四章</a>的块缓存），数据库为什么还要自己再做一个？</p>
+      <ul class="plain">
+        <li><b>写回的顺序</b>：恢复要求“日志先于数据页写到磁盘”（第二十四章），操作系统不知道这条规矩，可能先把数据页写下去。</li>
+        <li><b>替换策略</b>：操作系统猜不到数据库下一步读什么，数据库知道。</li>
+        <li><b>预读</b>：数据库知道要扫哪几页，可以提前读。</li>
+        <li><b>两份拷贝</b>：数据既在操作系统缓存又在数据库缓存里，浪费内存。所以很多数据库用直接读写（Linux 的 <code>O_DIRECT</code>）绕过系统缓存；PostgreSQL 是例外，它一直同时依赖系统缓存。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>一条查询顺序扫描一张 1000 页的表，缓冲池有 100 个页框，用 LRU，开始时缓冲池里装满了另一个程序常用的 100 页。（1）扫描结束后，那 100 个常用页还剩几页？（2）同一条查询马上再执行一次，命中几页？（3）怎样改进？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）扫描读进 1000 个新页，每次都赶走最久没用的，常用页最先被赶完，<b>一页不剩</b>；缓冲池里是表的最后 100 页（901—1000）。（2）第二次从第 1 页开始读，第 1 页不在，赶走最久没用的 901……每次都赶走马上要读到的页，到第 901 页时它早被赶走了，<b>0 次命中</b>。（3）大扫描只用一个小的缓冲环（比如 32 页）循环使用，不碰其余页框；或者用 LRU-2 / 2Q，只来一次的页放在“试用区”，很快被赶走；或者对已知会重复的扫描用 MRU。</p>
+        </div></details>
+      </div>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：看 SQLite 的缓存命中</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+          <p>主线第 9 步自己数命中；也可以让 Python 自带的 SQLite 告诉你它的页缓存有多大、用了多少：</p>
+<pre class="code">import sqlite3, random
+con = sqlite3.connect('big.db')
+con.execute('CREATE TABLE IF NOT EXISTS g (id INTEGER PRIMARY KEY, score INT, note TEXT)')
+con.executemany('INSERT INTO g (score, note) VALUES (?, ?)',
+                [(random.randint(0, 100), 'x' * 200) for _ in range(200000)])
+con.commit()
+print(con.execute('PRAGMA page_size').fetchone(), con.execute('PRAGMA page_count').fetchone())
+print(con.execute('PRAGMA cache_size').fetchone())   # 负数表示 KB，默认 -2000 即约 2 MB</pre>
+          <p>表有一万多页，默认缓存只有约 2 MB（几百页）。用 Python 的 <code>time</code> 量一量：先 <code>SELECT SUM(score) FROM g</code> 两次，再 <code>PRAGMA cache_size = -100000</code>（约 100 MB）以后再量两次，第二次快了吗？（操作系统的页缓存也在帮忙，所以差别可能比想象的小，这正好说明“两层缓存”的存在。）</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“MySQL 的 Buffer Pool 是干什么的？为什么全表扫描会让线上查询变慢？”</p>
+        <details><summary>看要点</summary><div><p>Buffer Pool 是 InnoDB 在内存里缓存数据页和索引页的地方，命中就不用读磁盘；改动先改它，再由后台按日志规则刷盘。全表扫描会读进大量只用一次的页，朴素 LRU 会把热点页挤出去，之后的正常查询全部不命中。InnoDB 的对策是中点插入：新读进来的页先放在链表的“老区”，在老区里待够一段时间（默认 1 秒）后再次被访问才进“新区”，一次性扫描的页在老区就被淘汰了。</p></div></details>
+      </div>
+      <div class="pass" data-id="db-q9b">
+        <div class="qq" data-a="2"><p>缓冲池的“页表”记的是？</p><ol><li>虚拟地址到物理地址</li><li>每一页的空闲空间</li><li>页号到页框号</li></ol><p class="ex">一个散列表。</p></div>
+        <div class="qq" data-a="0"><p>能被替换的页框必须？</p><ol><li>钉住计数为 0</li><li>脏位为 0</li><li>引用位为 1</li></ol><p class="ex">脏的也能替换，只是要先写回。</p></div>
+        <div class="qq" data-in="4"><p>3 个页框，访问 1 3 1 2 4 1 5 3 1 2 3 4，LRU 命中几次？</p><p class="ex">第 3、6、9、11 次。</p></div>
+        <div class="qq" data-in="5"><p>同一串用 OPT 命中几次？</p><p class="ex">比 LRU 多出第 8 次的 3。</p></div>
+        <div class="qq" data-a="1"><p>LRU-2 对付顺序洪泛靠的是？</p><ol><li>把扫描到的页钉住</li><li>只被访问过一次的页优先被赶走</li><li>把缓冲池加倍</li></ol><p class="ex">扫描页只来一次。</p></div>
+        <div class="qq" data-a="2"><p>数据库自己管缓冲最重要的理由之一？</p><ol><li>操作系统没有缓存</li><li>自己写的更省电</li><li>要控制写盘顺序：日志必须先于数据页落盘</li></ol><p class="ex">第二十四章的先写日志。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c9-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">真实系统的缓冲</span><span class="tm">约 20 分钟</span><span class="sum">PostgreSQL 的时钟扫描、使用计数和缓冲环；InnoDB 的老区新区；LRU-K、2Q、ARC 和一段专利往事；用 mmap 做数据库的问题。</span></div>
+    <div class="lyb">
+      <h3>PostgreSQL：时钟扫描</h3>
+      <p>PostgreSQL 的共享缓冲用的是时钟的一个变体：每个页框有一个<b>使用计数</b>（最大 5），被访问一次加一；指针转过时减一，减到 0 而且没被钉住的才被替换。常用的页计数高，要被转好几圈才会走。对超过缓冲池四分之一的大表做顺序扫描时，它不用公共的页框，而是用一个 256 KB 的<b>缓冲环</b>反复利用，清理（VACUUM）和批量写也各有自己的小环，这样一次大扫描冲不掉别人的热点页。</p>
+      <h3>InnoDB：老区和新区</h3>
+      <p>InnoDB 的缓冲池是一条 LRU 链表，切成两段：后 3/8 是<b>老区</b>，前 5/8 是<b>新区</b>。新读进来的页插在老区的头上（中点），而不是整条链表的头上；只有在老区里待了超过 <code>innodb_old_blocks_time</code>（默认 1000 毫秒）以后又被访问，才升到新区。全表扫描读一页、马上又读同一页里的下一行，这几次访问都挤在 1 秒以内，所以升不上去，很快从老区尾巴被淘汰。</p>
+      <h3>LRU-K、2Q 和 ARC</h3>
+      <p>1993 年奥尼尔夫妇和魏库姆（O'Neil, O'Neil, Weikum）提出 LRU-K，专门为数据库缓冲设计；1994 年约翰逊和沙沙（Johnson, Shasha）提出更便宜的 2Q：先进“试用队列”，再来一次才进主队列。2003 年 IBM 的梅吉多和莫达（Megiddo, Modha）提出 ARC，自动在“最近”和“经常”之间调整两段的大小。PostgreSQL 8.0 用过 ARC，因为它受专利保护，很快换成了别的算法，8.1 起改成上面的时钟扫描（细节见 PostgreSQL 的发布说明）。</p>
+      <h3>用 mmap 行不行</h3>
+      <p>把整个数据库文件用 <code>mmap</code> 映射进内存，让操作系统管缓冲，看起来省掉了一大块代码。2022 年 Crotty、Leis、Pavlo 的论文列出了它的问题：无法保证写盘顺序（事务安全难做）、读页缺页时整个线程卡住且没法报错、页表和快表击落（《调度》<a href="../sched/three.html#c17">第十七章</a>）在多核上很贵、出了错只能收到一个信号。所以多数数据库还是自己管；用 mmap 的（比如 LMDB、早期的 MongoDB 存储引擎）各有取舍，后者后来换掉了。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>E. J. O'Neil, P. E. O'Neil, G. Weikum, “The LRU-K Page Replacement Algorithm for Database Disk Buffering”, SIGMOD 1993。</li>
+          <li>T. Johnson, D. Shasha, “2Q: A Low Overhead High Performance Buffer Management Replacement Algorithm”, VLDB 1994；N. Megiddo, D. S. Modha, “ARC: A Self-Tuning, Low Overhead Replacement Cache”, FAST 2003。</li>
+          <li>PostgreSQL 源码 <code>src/backend/storage/buffer/README</code>；MySQL 文档“Making the Buffer Pool Scan Resistant”。</li>
+          <li>A. Crotty, V. Leis, A. Pavlo, “Are You Sure You Want to Use MMAP in Your Database Management System?”, CIDR 2022。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q9c">
+        <div class="qq" data-a="1"><p>PostgreSQL 顺序扫描大表时用缓冲环，是为了？</p><ol><li>扫描得更快</li><li>不让一次大扫描冲掉公共缓冲里的热点页</li><li>省磁盘空间</li></ol><p class="ex">只用 256 KB 循环利用。</p></div>
+        <div class="qq" data-a="0"><p>InnoDB 新读进来的页插在哪儿？</p><ol><li>老区的头上（链表的中点附近）</li><li>新区的头上</li><li>链表的尾巴</li></ol><p class="ex">待够一秒再被访问才升新区。</p></div>
+        <div class="qq" data-a="2"><p>用 mmap 做数据库缓冲的主要问题之一？</p><ol><li>读不了大文件</li><li>不能用 Python</li><li>无法控制脏页写回磁盘的时机和顺序</li></ol><p class="ex">恢复要求日志先落盘。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="9">
+    <div class="mh"><b>主线 · 第 9 步</b><span>缓冲池</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>页框、钉住和脏页、五种替换策略、OPT 作标尺</i></p>
+      <p><code>BufferPool</code> 在内存里留几个页框：要一页先看页框里有没有，有就算命中；没有就挑一页赶出去（脏的先写回磁盘）。替换策略有 FIFO、LRU、CLOCK、LRU2、MRU 五种，<code>opt_hits</code> 是知道未来才能做到的最好成绩。三种访问模式比下来：反复扫描一百页、页框只有二十个时，LRU 一次也命中不了。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>写一个 2Q 或 ARC 策略加进去比一比。把“点查询中间夹着扫描”里的扫描次数调大，看哪一种策略掉得最多。再查一查 PostgreSQL 的“缓冲环”（大表顺序扫描只用一小圈页框）是为了对付哪一种情况。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>缓冲池 <span class="en" data-say="buffer pool">buffer pool</span></b>内存里放页的格子。</div>
+    <div data-l="1"><b>命中 <span class="en" data-say="hit">hit</span></b>要的页已经在缓冲池里。</div>
+    <div data-l="1"><b>脏页 <span class="en" data-say="dirty page">dirty page</span></b>改过、还没写回磁盘的页。</div>
+    <div data-l="1"><b>钉住 <span class="en" data-say="pin">pin</span></b>正在用的页，不许请出去。</div>
+    <div data-l="1"><b>最久没用 <span class="en" data-say="least recently used">LRU</span></b>赶走最久没被用过的页。</div>
+    <div data-l="2"><b>页框 <span class="en" data-say="frame">frame</span></b>缓冲池里放一页的一格。</div>
+    <div data-l="2"><b>顺序洪泛 <span class="en" data-say="sequential flooding">sequential flooding</span></b>大扫描把缓冲池冲空。</div>
+    <div data-l="3"><b>缓冲环 <span class="en" data-say="ring buffer">ring buffer</span></b>只给大扫描用的一小圈页框。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>缓冲池是内存里的书桌；命中就不去磁盘；脏页走之前要写回，钉住的页不能走；最久没用通常很准，可是一次大扫描能把它冲空。</div>
+    <div><i>第二层带走</i>页框 + 页表 + 钉住计数 + 脏位；取页、放页、刷页；会手算 FIFO、LRU、CLOCK、OPT；按访问模式分开对待；数据库自己管缓冲是为了控制写盘顺序。</div>
+    <div><i>第三层带走</i>PostgreSQL 用带计数的时钟和缓冲环，InnoDB 用中点插入；LRU-K、2Q、ARC 都在区分“最近”和“经常”；mmap 省代码，代价是失去控制。</div>
+  </div>
+</section>

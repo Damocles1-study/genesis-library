@@ -1,0 +1,268 @@
+<section class="chap" id="c11" data-vol="卷四 · 索引 · 树">
+  <div class="vol-h">
+    <div class="k">卷四 · 索引</div>
+    <h2>不读全部的页</h2>
+    <p>堆文件里找东西只能从头读到尾。这一卷给表做“目录”，也就是<b>索引</b>：B+ 树什么都能找，是几乎所有数据库的默认选择（第十一章）；散列只会找“等于”，可是更快（第十二章）；LSM 树为写得多的程序设计（第十三章）；列存储为“把一列加起来”的报表设计（第十四章）。每一种都是拿一样东西换另一样东西。</p>
+  </div>
+  <div class="chead">
+    <div class="big">树</div>
+    <div>
+      <div class="no">卷四 · 第十一章</div>
+      <h2>B+ 树索引</h2>
+      <dl><dt>讲什么</dt><dd>书后面的索引；又矮又胖的树；查找、插入和分裂、删除和合并；叶子连成一条链；索引帮了多少忙；联合索引和最左前缀；m 阶 B+ 树的规矩和高度；聚簇索引、二级索引、回表、覆盖索引；索引什么时候反而更慢；批量建树；B 树的来历、并发和压缩</dd><dt>装置</dt><dd>会长高的树；联合索引能不能用</dd></dl>
+      <div class="crs" data-c="数据库 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c11-1">第一层 · 45 分钟</a><a data-l="2" href="#c11-2">第二层 · 60 分钟</a><a data-l="3" href="#c11-3">第三层 · 20 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>《链与树》里那棵 B+ 树，原来是给数据库用的？</span></div>
+    <div class="l"><i class="j">舅</i><span>就是它。那时候只看了树的样子，今天把它真的接到岛库的表上。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出索引是什么，为什么 B+ 树又矮又胖。</li>
+      <li><span class="lg lg1">一</span>在装置里插入、删除几个数，看树怎样分裂、合并、长高变矮；沿着树找一个数。</li>
+      <li><span class="lg lg1">一</span>说出叶子连成一条链有什么用；说出“先按姓、再按名”的索引能找什么、不能找什么。</li>
+      <li><span class="lg lg2">二</span>写出 m 阶 B+ 树的规矩，算出高度；手算插入和删除；区分聚簇索引和二级索引，说出回表和覆盖索引；用页数估算走索引和扫全表哪个快；判断联合索引能不能用。</li>
+      <li><span class="lg lg3">三</span>说出 B 树的来历，B-link 树怎样让很多人同时改，前缀压缩、去重和学习型索引的想法。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c11-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第十章第一层；《链与树》第十章第一层（搜索树）</span><span class="tm">约 45 分钟</span></div>
+    <div class="lyb">
+      <h3>书后面的索引</h3>
+      <p>一本厚厚的书，想找讲“红石”的那几页，你不会从第一页翻到最后一页，而是翻到书后面的<b>索引</b>：词按拼音排好序，每个词后面写着页码。找到词，直接翻到那一页。</p>
+      <p>数据库的索引是一样的：把某一列（比如得分）的值<b>排好序</b>，每个值后面写着那一行的行号（页号, 槽号）。要找“得分 ≥ 95”，先在索引里找到 95，往后读，一路拿到行号，再去表里取那几行。</p>
+      <h3>为什么是一棵树</h3>
+      <p>排好序的一长串，可以用《链与树》第二十四章的二分查找，很快。可是表常常要插入新行：往一长串中间插一个，后面的全要往后挪，太慢了。所以把这一长串切成一段一段，每段放一页，再在上面加几层“路标”，就成了一棵树。</p>
+      <p>这棵树和《链与树》第十章的二叉搜索树不一样：二叉树一个结点只有 2 个孩子，一百万个数要二十层；数据库的树<b>一个结点就是一页</b>，一页能放几十到几百个数，所以一个结点有几十到几百个孩子，树就<b>又矮又胖</b>。岛库的一页 512 字节，一个结点最多 41 个孩子：</p>
+      <table class="t tt">
+        <tr><th>几层</th><th>最多管几个数</th></tr>
+        <tr><td>1 层</td><td>40</td></tr>
+        <tr><td>2 层</td><td>1,640</td></tr>
+        <tr><td>3 层</td><td>67,240</td></tr>
+        <tr><td>4 层</td><td>2,756,840</td></tr>
+      </table>
+      <p>找一个数，从最上面的<b>根</b>往下走，每层读一页，三四层就到最下面的<b>叶子</b>。真的数据库一页 8 KB 或 16 KB，一个结点几百个孩子，三四层就能管上亿行。这就是 <b>B+ 树</b>。</p>
+      <h3>树怎样长大</h3>
+      <ul class="plain">
+        <li><b>找</b>：在根里看这个数落在哪两个路标之间，往那个孩子走，一直走到叶子。</li>
+        <li><b>插入</b>：先找到该放进哪个叶子，按顺序放进去。叶子装满了，就从中间<b>劈成两半</b>，右半边的第一个数抄一份到上一层当路标。上一层也满了，就接着往上劈。连根都劈开了，就在上面加一个新根，<b>树长高一层</b>。</li>
+        <li><b>删除</b>：从叶子里拿掉。叶子太空了（不到一半），先向旁边的兄弟<b>借一个</b>；兄弟也不富裕，就和兄弟<b>合并</b>成一个。合并到根只剩一个孩子时，<b>树变矮一层</b>。</li>
+      </ul>
+      <p>树永远从上面长高、从上面变矮，所以所有的叶子<b>一样深</b>：找任何一个数，走的层数都一样。</p>
+      <div class="fig" id="bptFig">
+        <div class="fig-label">装置 · 第十一章 · 一</div>
+        <h4>会长高的树</h4>
+        <p class="how">在框里写一个数，点“插入”“删除”或“找”。也可以点“插入 1 到 20”“随便插 10 个”。阶数 m 是一个结点最多几个孩子（叶子最多放 m − 1 个数）。叶子之间的箭头是那条链。</p>
+        <div class="row"><input data-k="key" type="number" value="42" aria-label="一个数" style="width:6em"><button class="btn pri" data-x="ins">插入</button><button class="btn" data-x="del">删除</button><button class="btn" data-x="find">找</button></div>
+        <div class="row"><button class="btn" data-x="seq">插入 1 到 20</button><button class="btn" data-x="rnd">随便插 10 个</button><button class="btn" data-x="range">找 10 到 30</button><button class="btn" data-x="clear">清空</button></div>
+        <div class="row" data-k="m"></div>
+        <div class="scroll-x"><svg class="tree" data-k="svg" viewBox="0 0 700 220"></svg></div>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+      <h3>叶子连成一条链</h3>
+      <p>B+ 树的叶子从左到右排好了序，每个叶子还指着右边的下一个叶子。要找“得分 10 到 30”，先往下找到 10 所在的叶子，然后<b>顺着链往右走</b>，走到超过 30 为止，不用再回到上面。这是 B+ 树比普通搜索树更适合数据库的地方：范围查找、排好序输出，都很快。</p>
+
+      <h3>索引帮了多少忙</h3>
+      <p>主线第 11 步给三千局的得分建了索引：3 层，112 个结点。找“得分 ≥ 95”，索引只碰了 10 个结点，找到 194 个行号。可是接下来还要去堆文件里一行一行取，这 194 局散在各处，读了 187 页；不用索引是 334 页。只省了不到一半！</p>
+      <p>道理是：索引帮你<b>找到行号</b>很快，可是<b>按行号取行</b>每次可能读一页。要的行很少（比如只找得分恰好是 37 的那一局：碰 4 个结点，再读 1 页），索引快得多；要的行很多，就不如老老实实从头读到尾。数据库会自己算一算再决定（第十九章）。</p>
+
+      <h3>先按姓，再按名</h3>
+      <p>索引也可以建在好几列上，叫<b>联合索引</b>。就像电话簿：先按姓排，姓一样的再按名排。</p>
+      <ul class="plain">
+        <li>找所有姓“张”的：能，它们挨在一起。</li>
+        <li>找姓“张”名“伟”的：能，更快。</li>
+        <li>找所有名叫“伟”的：<b>不能</b>，名叫“伟”的散在每个姓里，只能从头翻到尾。</li>
+      </ul>
+      <p>这叫<b>最左前缀</b>：联合索引 (A, B) 只能从最左边的 A 开始用。</p>
+      <div class="fig" id="prefixFig">
+        <div class="fig-label">装置 · 第十一章 · 二</div>
+        <h4>联合索引能不能用</h4>
+        <p class="how">战绩表上建了一个联合索引 (player, day)：先按玩家排，玩家一样的再按第几天排，每一项后面是局号（指向表里那一行）。点一个查询，看索引里要读哪一段（标黄），还是只能整个读一遍。</p>
+        <div class="row" data-k="qs"></div>
+        <pre class="code" data-k="sql"></pre>
+        <div class="twocol"><div class="scroll-x" data-k="idx"></div><div data-k="note"></div></div>
+      </div>
+
+      <div class="task" data-id="db-t11a">
+        <div class="th"><b>看着树长大</b></div>
+        <div class="tb"><p>在“会长高的树”里选 3 阶，点“插入 1 到 20”：最后几层？再清空，换 5 阶，插入同样的 20 个数：几层？然后一个一个删掉 1、2、3、4、5，看哪一次发生了“借”，哪一次发生了“合并”。最后点“找 10 到 30”，数一数顺着叶子链走了几个叶子。</p></div>
+      </div>
+      <div class="pass" data-id="db-q11a">
+        <div class="qq" data-a="1"><p>B+ 树为什么又矮又胖？</p><ol><li>因为数据很少</li><li>一个结点就是一页，能放很多个数，有很多孩子</li><li>因为它是二叉树</li></ol><p class="ex">几十到几百个孩子，三四层就够。</p></div>
+        <div class="qq" data-a="0"><p>叶子装满了再插入，会？</p><ol><li>从中间劈成两半，一个数抄到上一层</li><li>把最老的数扔掉</li><li>插不进去，报错</li></ol><p class="ex">一路劈到根，树就长高一层。</p></div>
+        <div class="qq" data-a="2"><p>B+ 树的叶子为什么都一样深？</p><ol><li>每次都从叶子长高</li><li>运气好</li><li>树只在根那里长高和变矮</li></ol><p class="ex">所以找任何数走的层数都一样。</p></div>
+        <div class="qq" data-a="1"><p>叶子连成一条链有什么用？</p><ol><li>省地方</li><li>范围查找时顺着链往右走，不用回到上面</li><li>让树长得更快</li></ol><p class="ex">“10 到 30”一路往右读。</p></div>
+        <div class="qq" data-a="2"><p>要找的行很多时，走索引为什么不一定快？</p><ol><li>索引会坏掉</li><li>索引里的数没排序</li><li>每个行号可能都要去表里读一页，加起来比整表读一遍还多</li></ol><p class="ex">数据库会自己算一算。</p></div>
+        <div class="qq" data-a="0"><p>联合索引 (player, day) 能帮上 <code>WHERE day = 4</code> 吗？</p><ol><li>不能，第 4 天的局散在每个玩家里</li><li>能，而且最快</li><li>只在周末能</li></ol><p class="ex">最左前缀：要从 player 开始。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c11-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照“索引与 B+ 树”；《链与树》第十五章</span><span class="tm">约 60 分钟</span><span class="sum">m 阶 B+ 树的定义、插入、删除和高度；稠密索引和稀疏索引；聚簇索引和二级索引；回表和覆盖索引；走索引还是扫全表的代价计算；联合索引和最左前缀；索引失效的常见写法；批量建树；三道典型题和两道面试题。</span></div>
+    <div class="lyb">
+      <h3>定义回顾</h3>
+      <p>《链与树》<a href="../tree/two.html#c15">第十五章</a>讲过 B 树和 B+ 树的定义和 408 的约定，这里只回顾数据库常用的一种（叶子存“键 + 行号”，内部结点存“路标 + 孩子指针”）：m 阶 B+ 树里，</p>
+      <ul class="plain">
+        <li>每个内部结点最多 m 个孩子，除根以外至少 ⌈m/2⌉ 个孩子；有 k 个孩子就有 k − 1 个路标。根如果不是叶子，至少 2 个孩子。</li>
+        <li>每个叶子最多 m − 1 个键，除根以外至少 ⌈m/2⌉ − 1 个键（本书主线的约定；也有教材让叶子的容量单独规定）。</li>
+        <li>所有叶子同一层；叶子按键从小到大连成链。</li>
+        <li>路标 kᵢ 满足：第 i 个孩子里的键都 &lt; kᵢ ≤ 第 i + 1 个孩子里的键。</li>
+      </ul>
+      <p>插入：叶子满（到 m 个）就从中间分裂，右半第一个键<b>复制</b>到父结点；内部结点满（到 m + 1 个孩子）就分裂，中间的路标<b>上移</b>（不留在下面）。删除：叶子不足下限时先向左或右兄弟借一个（同时改父结点的路标），借不到就和兄弟合并（父结点删掉一个路标；内部结点合并时父结点的路标要拉下来）。合并可能一路传到根，根只剩一个孩子时，孩子成为新根。</p>
+      <h3>高度</h3>
+      <p>设一个结点最多 f 个孩子（扇出），叶子最多放 L 个键，共有 N 个键。最矮时每个结点都满：叶子 ⌈N/L⌉ 个，高度约 1 + ⌈log_f(N/L)⌉。最高时每个结点只有下限那么多：扇出 ⌈f/2⌉、叶子半满。实际的树在两者之间，随机插入时结点平均约 69% 满（理论值 ln 2 ≈ 0.69；主线第 11 步实测乱序插入 69%，按顺序插入只有 50%）。</p>
+      <h3>几种索引的叫法</h3>
+      <ul class="plain">
+        <li><b>稠密索引</b>：每一行在索引里都有一项。<b>稀疏索引</b>：只给每一页（或每一块）的第一行建一项，前提是表本身按这个键排好了序。B+ 树的内部结点就是叶子的稀疏索引。</li>
+        <li><b>主索引</b>（primary index）在不同教材里有两种意思：建在主键上的索引，或者“表按它排序”的索引。为免混淆，下面用聚簇和二级。</li>
+        <li><b>聚簇索引</b>：表里的行按这个索引的顺序存放（或者表就是这棵树，叶子里放整行，InnoDB 和 SQLite 的主键）。一张表只能有一个。按它做范围查找时，符合条件的行挨在一起，读几页就够。</li>
+        <li><b>二级索引</b>（非聚簇）：叶子里放“键 + 行号”（PostgreSQL）或“键 + 主键”（InnoDB）。按它找到之后，还要去表里（或主键树里）再找一次整行，叫<b>回表</b>。符合条件的行散在各处，每行可能一次随机读。</li>
+        <li><b>覆盖索引</b>：查询要的列全在索引里，不用回表。比如有索引 (player, day)，<code>SELECT day FROM games WHERE player = 1</code> 只读索引就够了。</li>
+      </ul>
+      <h3>走索引还是扫全表</h3>
+      <p>设表 B 页，每页 R 行，共 N = B × R 行；二级索引高 h，叶子每页放 L 项；条件选中比例为 s（选择率）。</p>
+      <ul class="plain">
+        <li>扫全表：B 页，顺序读。</li>
+        <li>聚簇索引：h + s × B 页（符合条件的行挨在一起）。</li>
+        <li>二级索引：h + s × N / L（读叶子）+ s × N（每行回表一次，最坏情况）。</li>
+      </ul>
+      <p>二级索引最后一项是关键：s × N &gt; B 时，也就是 s &gt; 1/R，走索引就比扫全表读的页还多，而且全是随机读。一页放 100 行时，选中超过 1% 左右，扫全表常常就更划算了。改进办法：先把行号收集起来排好序，按页号顺序去取，同一页只读一次（PostgreSQL 的位图堆扫描、MySQL 的 MRR）。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>一张表有 1 亿行，页大小 8 KB。在一个 8 字节整数列上建 B+ 树二级索引，每个索引项（键 8 字节 + 指针 8 字节）16 字节，忽略页头。（1）每个结点最多多少个孩子（叶子最多多少项）？（2）所有结点都装满时树有几层？（3）所有结点都只装 2/3 时呢？（4）根常驻内存时，等值查找一个键要读几页索引？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）8192 / 16 = <b>512</b>。（2）叶子 1 亿 / 512 ≈ 195,313 个；上一层 195,313 / 512 ≈ 382 个；再上一层 1 个（根）。共 <b>3 层</b>。（3）每个结点约 341 项：叶子约 293,256 个，上一层约 860，再上一层约 3，再加一个根，共 <b>4 层</b>。（4）满的情况下 2 页（第二层、叶子），2/3 满时 3 页；再加回表 1 页。几亿行的表，找一行通常只要读三四页，这就是 B+ 树的威力。</p>
+        </div></details>
+      </div>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>接上题，表本身是堆文件，每页放 50 行，共 200 万页。条件 <code>WHERE x BETWEEN …</code> 选中 1% 的行。（1）扫全表要读几页？（2）走二级索引（根在内存，高 3 层，叶子满）最坏读几页？（3）选中 0.01% 呢？（4）选择率多少时两者差不多？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）<b>2,000,000</b> 页，顺序读。（2）选中 100 万行：索引内部 1 页 + 叶子 100 万 / 512 ≈ 1954 页 + 回表 100 万页 ≈ <b>1,001,955</b> 页，而且回表全是随机读，实际比扫全表慢得多。（3）选中 1 万行：1 + 20 + 10,000 ≈ <b>10,021</b> 页，比扫全表少两百倍。（4）回表的页数 s × 10⁸ 约等于 2 × 10⁶ 时，s ≈ <b>2%</b>（= 1/R）；考虑到随机读比顺序读贵得多，真实的分界点还要低得多，常在百分之一以下。</p>
+        </div></details>
+      </div>
+      <h3>联合索引</h3>
+      <p>索引 (a, b, c) 按 a 排序，a 相同再按 b，再按 c。能用上它的条件：<code>a = ?</code>；<code>a = ? AND b = ?</code>；<code>a = ? AND b &gt; ?</code>；<code>a = ? AND b = ? AND c = ?</code>；<code>a &gt; ?</code>。<code>b = ?</code>、<code>c = ?</code>、<code>b = ? AND c = ?</code> 用不上（没有最左的 a）。<code>a = ? AND c = ?</code> 只能用 a 这一段（有的数据库能在扫描这一段时顺便用 c 过滤，MySQL 叫索引下推）。<code>a &gt; ? AND b = ?</code>：范围条件之后的列不能再缩小范围。WHERE 里条件的书写顺序无所谓，优化器会重排。设计时把等值条件最常用、区分度高的列放前面。</p>
+      <h3>索引失效的常见写法</h3>
+      <ul class="plain">
+        <li>对列做运算或函数：<code>WHERE score + 1 = 20</code>、<code>WHERE lower(name) = 'x'</code>。索引里排的是 score 本身，不是 score + 1（可以建“表达式索引”）。</li>
+        <li>隐式类型转换：列是文字，条件写成数字，有的数据库会对列做转换，于是不能用索引。</li>
+        <li><code>LIKE '%石'</code>：开头是通配符，不知道从哪儿开始找；<code>LIKE '石%'</code> 可以。</li>
+        <li><code>OR</code> 两边有一边没索引：只能扫全表（有的数据库能把两个索引的结果合并）。</li>
+        <li>选择率太高：优化器认为扫全表更快，就不用（这不是“失效”，是正确的选择）。</li>
+      </ul>
+      <h3>批量建树</h3>
+      <p>给已有的大表建索引，一个一个插入会频繁分裂、随机写。更好的办法是先把所有（键, 行号）排好序（第十五章的外部排序），再<b>从下往上</b>一层一层直接搭：叶子按顺序装满到指定比例，每个叶子的第一个键交给上一层……主线 <code>bulk_load</code> 两万个键装满 100% 只要 514 个结点，一个一个按顺序插入要分裂 1045 次。留一点空（比如装 70% 或 90%）是为了以后插入时不马上分裂。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：看 SQLite 用没用索引</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+<pre class="sh">% sqlite3 sq.db</pre>
+<pre class="code">EXPLAIN QUERY PLAN SELECT * FROM games WHERE score &gt;= 20;
+CREATE INDEX g_score ON games(score);
+EXPLAIN QUERY PLAN SELECT * FROM games WHERE score &gt;= 20;
+EXPLAIN QUERY PLAN SELECT score FROM games WHERE score &gt;= 20;
+CREATE INDEX g_pd ON games(player, day);
+EXPLAIN QUERY PLAN SELECT * FROM games WHERE day = 4;
+EXPLAIN QUERY PLAN SELECT * FROM games WHERE player = 1 AND day &gt; 2;
+EXPLAIN QUERY PLAN SELECT * FROM games WHERE score + 1 = 20;</pre>
+<pre class="out">QUERY PLAN
+`--SCAN games
+QUERY PLAN
+`--SEARCH games USING INDEX g_score (score&gt;?)
+QUERY PLAN
+`--SEARCH games USING COVERING INDEX g_score (score&gt;?)
+……</pre>
+          <p>SCAN 是全表扫描，SEARCH 是用索引；COVERING INDEX 是覆盖索引，不用回表。看看 <code>day = 4</code> 和 <code>score + 1 = 20</code> 两句是 SCAN 还是 SEARCH。（表只有 12 行时，SQLite 也照样按规则选；真正的优化器还会看统计信息，第十九章。）</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“数据库索引为什么用 B+ 树，不用二叉搜索树、红黑树、B 树或者散列表？”</p>
+        <details><summary>看要点</summary><div><p>（1）二叉树和红黑树一个结点只放一个键，树高 log₂N，每层一次磁盘读，一亿行要二十多次；B+ 树一个结点一页，扇出几百，三四层。（2）B 树的内部结点也放数据，扇出小一些，范围查找要在树里来回走；B+ 树数据全在叶子、叶子成链，内部结点只放路标，扇出更大，范围扫描和顺序输出是一条链走到底。（3）散列表等值查找更快，但不支持范围、排序、前缀匹配，扩容时要重新散列（第十二章）。数据库的查询大量是范围和排序，所以默认用 B+ 树。</p></div></details>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“什么是回表？怎样避免？”</p>
+        <details><summary>看要点</summary><div><p>在 InnoDB 里，二级索引的叶子只存索引列和主键；按二级索引找到主键后，要再到聚簇索引（主键树）里找整行，这一步叫回表。避免办法：让查询需要的列都在索引里（覆盖索引），比如把 <code>SELECT name FROM t WHERE age = ?</code> 的索引建成 (age, name)；只取需要的列，不写 <code>SELECT *</code>。代价是索引更大、写入时维护的列更多。</p></div></details>
+      </div>
+      <div class="pass" data-id="db-q11b">
+        <div class="qq" data-in="2"><p>5 阶 B+ 树，除根外的内部结点至少几个路标？</p><p class="ex">至少 ⌈5/2⌉ = 3 个孩子，2 个路标。</p></div>
+        <div class="qq" data-a="1"><p>叶子分裂时，右半第一个键会？</p><ol><li>上移到父结点，从叶子里拿走</li><li>复制一份到父结点，叶子里还留着</li><li>扔掉</li></ol><p class="ex">内部结点分裂才是上移。</p></div>
+        <div class="qq" data-in="3"><p>扇出 512，1 亿个键，所有结点装满，B+ 树几层？</p><p class="ex">195,313 个叶子 → 382 → 1。</p></div>
+        <div class="qq" data-a="2"><p>一张表最多能有几个聚簇索引？</p><ol><li>想建几个建几个</li><li>每列一个</li><li>一个</li></ol><p class="ex">行只能按一种顺序放。</p></div>
+        <div class="qq" data-a="0"><p>索引 (a, b)，下面哪个条件能用上它？</p><ol><li>WHERE a = 1 AND b &gt; 5</li><li>WHERE b = 5</li><li>WHERE a + 1 = 2</li></ol><p class="ex">最左前缀，列上不能做运算。</p></div>
+        <div class="qq" data-a="1"><p>每页 100 行，二级索引最坏每行回表一次。选中比例超过多少时，回表的页数会超过全表的页数？</p><ol><li>10%</li><li>1%</li><li>50%</li></ol><p class="ex">s × N &gt; B 即 s &gt; 1/R。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c11-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">B 树的历史和工程</span><span class="tm">约 20 分钟</span><span class="sum">拜尔和麦克雷特的 B 树；“无处不在的 B 树”；很多人同时改一棵树：锁耦合和 B-link 树；前缀压缩、后缀截断和去重；写放大和日志结构的树；学习型索引。</span></div>
+    <div class="lyb">
+      <h3>B 树的来历</h3>
+      <p>B 树是鲁道夫·拜尔（Rudolf Bayer）和爱德华·麦克雷特（Edward McCreight）1970 年在波音的研究实验室提出的，1972 年正式发表。“B”代表什么，两位作者自己也没给过定论（波音、平衡、拜尔都有人猜）。1979 年道格拉斯·科默（Douglas Comer）写了一篇综述，题目就叫《无处不在的 B 树》，B+ 树的叫法也是那时流行起来的。四十多年后，几乎所有关系数据库、很多文件系统（APFS、NTFS、Btrfs）里都有它。</p>
+      <h3>很多人同时改一棵树</h3>
+      <p>插入可能一路分裂到根。如果一个人正在往下找，另一个人在他脚下把结点劈开了，他就可能走错。最简单的办法是<b>锁耦合</b>（像螃蟹走路）：先锁住父结点，再锁孩子，确认孩子不会分裂或合并（“安全”）以后才放开父结点。更巧的是 1981 年莱曼和姚（Lehman, Yao）的 <b>B-link 树</b>：每个结点都多一个指向右兄弟的指针和一个“高键”。读的人发现要找的键比当前结点的高键还大，说明结点刚被劈开了，就顺着右指针往右走一步，读的时候几乎不用加锁。PostgreSQL 的 B 树就是按这篇论文实现的。</p>
+      <h3>压得更小</h3>
+      <ul class="plain">
+        <li><b>前缀压缩</b>：一页里的键往往有共同的开头（比如都是“2026-11-”），只存一次。</li>
+        <li><b>后缀截断</b>：内部结点的路标只需要能区分左右两边，不必是完整的键。“Gross”和“Gruber”之间，路标写“Gru”就够了。路标越短，扇出越大，树越矮。</li>
+        <li><b>去重</b>：同一个键重复很多次（比如性别、状态），只存一次键加一串行号。PostgreSQL 13 起 B 树默认去重。</li>
+      </ul>
+      <h3>写放大</h3>
+      <p>B+ 树改一个键要重写整页（8 KB 或 16 KB），还要写日志，随机写多。写特别多的系统于是改用第十三章的 LSM 树，或者 Bw 树这类“把修改先记成增量、攒多了再合并”的结构。</p>
+      <h3>学习型索引</h3>
+      <p>2018 年克拉斯卡（Kraska）等人提出：索引本质上是一个函数，输入键，输出位置；如果数据的分布有规律，可以用一个小模型（甚至几段直线）来“预测”位置，再在附近小范围查一下，比 B+ 树更小更快。它在只读、分布平滑的数据上效果很好；插入、删除和最坏情况的保证仍然是难题，争论还在继续。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>R. Bayer, E. McCreight, “Organization and Maintenance of Large Ordered Indices”, Acta Informatica 1972（1970 年先有技术报告）；D. Comer, “The Ubiquitous B-Tree”, ACM Computing Surveys 1979。</li>
+          <li>P. L. Lehman, S. B. Yao, “Efficient Locking for Concurrent Operations on B-Trees”, ACM TODS 1981；PostgreSQL 源码 <code>src/backend/access/nbtree/README</code>。</li>
+          <li>G. Graefe, “Modern B-Tree Techniques”, Foundations and Trends in Databases 2011。</li>
+          <li>T. Kraska et al., “The Case for Learned Index Structures”, SIGMOD 2018。</li>
+          <li>SQLite 文档：“EXPLAIN QUERY PLAN”“Query Planning”。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q11c">
+        <div class="qq" data-a="1"><p>B-link 树里，读的人发现要找的键比结点的高键还大，会？</p><ol><li>从根重新找</li><li>顺着右兄弟指针往右走</li><li>报错</li></ol><p class="ex">说明结点刚被劈开。</p></div>
+        <div class="qq" data-a="0"><p>后缀截断让内部结点的路标变短，好处是？</p><ol><li>一页放更多路标，扇出更大，树更矮</li><li>查找结果更准</li><li>不用写日志</li></ol><p class="ex">路标只需能区分左右。</p></div>
+        <div class="qq" data-a="2"><p>学习型索引的基本想法是？</p><ol><li>让用户自己学会建索引</li><li>每天重建一次索引</li><li>用一个小模型从键预测位置，再在附近查</li></ol><p class="ex">索引是“键 → 位置”的函数。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="11">
+    <div class="mh"><b>主线 · 第 11 步</b><span>B+ 树索引</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>插入和分裂、删除和借位合并、范围扫描、批量建树</i></p>
+      <p><code>BPTree</code> 的每个结点是一页，一页能放 41 个孩子，三层就能管六万多个键。插入时叶子满了从中间劈开，右边第一个键复制上去；删除时结点太空先向兄弟借，借不到就合并。<code>check</code> 每隔一会儿检查四条规矩。给三千局按（得分, 局号）建索引，找“得分 ≥ 95”只碰 10 个结点。<code>bulk_load</code> 把排好序的键从下往上一层层搭起来。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>按顺序插入时叶子只装满一半：改成“最右边的叶子满了不对半劈，只劈出一个新叶子”，再量装满率。把结点真的存进 <code>Pager</code> 的页里（序列化键和孩子页号），让索引关掉再打开还在。自己推一推：m 阶 B+ 树存 N 个键，最多几层？</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>索引 <span class="en" data-say="index">index</span></b>按某一列排好序、指向行的“目录”。</div>
+    <div data-l="1"><b>B+ 树 <span class="en" data-say="B plus tree">B+ tree</span></b>一个结点一页、又矮又胖、叶子成链的树。</div>
+    <div data-l="1"><b>分裂 <span class="en" data-say="split">split</span></b>结点满了从中间劈成两个。</div>
+    <div data-l="1"><b>合并 <span class="en" data-say="merge">merge</span></b>结点太空了和兄弟合成一个。</div>
+    <div data-l="1"><b>联合索引 <span class="en" data-say="composite index">composite index</span></b>建在好几列上的索引，要从最左边的列开始用。</div>
+    <div data-l="2"><b>聚簇索引 <span class="en" data-say="clustered index">clustered index</span></b>行按它的顺序存放的索引，一张表一个。</div>
+    <div data-l="2"><b>覆盖索引 <span class="en" data-say="covering index">covering index</span></b>查询要的列都在索引里，不用回表。</div>
+    <div data-l="2"><b>选择率 <span class="en" data-say="selectivity">selectivity</span></b>条件选中的行占全部的比例。</div>
+    <div data-l="3"><b>扇出 <span class="en" data-say="fan-out">fan-out</span></b>一个结点有几个孩子。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>索引是排好序的目录；B+ 树一个结点一页，又矮又胖，满了劈开、空了合并，只在根上长高；叶子成链方便范围查找；要的行多时索引不一定快；联合索引从最左边用起。</div>
+    <div><i>第二层带走</i>会算扇出和树高，会手算插入删除；分清聚簇和二级、回表和覆盖；用 h + s·N/L + s·N 对比 B 估算该不该走索引；记住最左前缀和几种失效写法；大表建索引用批量建树。</div>
+    <div><i>第三层带走</i>B 树 1970 年诞生、无处不在；B-link 树让读几乎不加锁；前缀压缩、后缀截断、去重让树更矮；写多了换 LSM；学习型索引把索引看成一个函数。</div>
+  </div>
+</section>

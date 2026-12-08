@@ -1,0 +1,249 @@
+<section class="chap" id="c14" data-vol="卷四 · 索引 · 列">
+  <div class="chead">
+    <div class="big">列</div>
+    <div>
+      <div class="no">卷四 · 第十四章</div>
+      <h2>列存储</h2>
+      <dl><dt>讲什么</dt><dd>两种问题：找一局的全部，和算所有局的平均；按行存和按列存；只读用得到的列；同一列的值很像，所以压得很小：挤紧、游程、差值、字典；位图索引；区间图跳过整段；晚一点再拼成行；列存储怎样写入；行列混合的页；C-Store、MonetDB、Parquet、DuckDB</dd><dt>装置</dt><dd>一行一行还是一列一列；压一列</dd></dl>
+      <div class="crs" data-c="数据库 组成 结构"></div>
+      <div class="lvs"><a data-l="1" href="#c14-1">第一层 · 35 分钟</a><a data-l="2" href="#c14-2">第二层 · 45 分钟</a><a data-l="3" href="#c14-3">第三层 · 15 分钟</a></div>
+    </div>
+  </div>
+
+  <div class="desk">
+    <div class="l"><i class="g">格</i><span>我想知道这三千局里，第 20 天到第 22 天一共得了多少分。数据库要把每一局都读一遍吗？</span></div>
+    <div class="l"><i class="j">舅</i><span>你只要“天”和“得分”两样。要是同一样东西都放在一起，别的就不用碰了。</span></div>
+  </div>
+
+  <div class="goal">
+    <h5>学完这一章，你能……</h5>
+    <ul>
+      <li><span class="lg lg1">一</span>说出按行存和按列存各适合哪种问题。</li>
+      <li><span class="lg lg1">一</span>在装置里数一数两种存法各要读几页。</li>
+      <li><span class="lg lg1">一</span>用游程、差值、字典三种办法压缩一列数，说出为什么列存储压得小。</li>
+      <li><span class="lg lg2">二</span>比较 OLTP 和 OLAP；手算行存和列存要读的页数；写出几种列编码和位图索引；说出区间图、晚物化、向量化执行和列存储的写入办法；说出 PAX 页。</li>
+      <li><span class="lg lg3">三</span>说出列存储的来历和几个代表系统，Parquet 这类文件格式，以及“一个系统同时做两种事”的尝试。</li>
+    </ul>
+  </div>
+
+  <section class="ly" data-l="1" id="c14-1">
+    <div class="lyh"><b>第一层 · 入门</b><span class="tg">要会：第八章第一层</span><span class="tm">约 35 分钟</span></div>
+    <div class="lyb">
+      <h3>两种问题</h3>
+      <p>对着战绩表，人们会问两种很不一样的问题：</p>
+      <ul class="plain">
+        <li><b>“第 7 局是谁打的，得了几分，走了几步？”</b>只要一行，可是这一行的每一列都要。游戏每存一次档、每挖一块方块，问的都是这种：一次碰很少几行。这叫<b>事务处理</b>（OLTP）。</li>
+        <li><b>“所有局的平均分是多少？”</b>每一行都要看，可是只要“得分”这一列。老师做统计、公司看报表，问的都是这种：一次扫很多行、只用几列。这叫<b>分析处理</b>（OLAP）。</li>
+      </ul>
+      <h3>按行存，还是按列存</h3>
+      <p>第八章的页是<b>按行存</b>：一行的五个值挨在一起，再放下一行。找一局全部的信息，读一页就够；可要算平均分，每一页都得读进来，其中五分之四是用不着的 id、玩家、天、步数。</p>
+      <p><b>按列存</b>反过来：所有局的 id 放在一起，所有局的得分放在一起……算平均分只读“得分”那一串；找第 7 局的全部，却要到五个地方各取一个值。</p>
+      <div class="mc"><b>你见过的</b>班级的成绩单可以一个人一张卡片（按行），也可以一门课一张表（按列）。家长会上找“小格的所有成绩”，翻卡片快；数学老师算“全班数学平均分”，拿数学那张表快。</div>
+      <div class="fig" id="rowcolFig">
+        <div class="fig-label">装置 · 第十四章 · 一</div>
+        <h4>一行一行还是一列一列</h4>
+        <p class="how">上面是岛上 12 局的战绩表。下面一长条是它在磁盘上的样子，每 8 格是一页。先选存法，再选一个问题：要用的格子会亮起来，碰到的页会框起来。数一数要读几页。</p>
+        <div class="row" data-k="lay"></div>
+        <div class="row" data-k="q"></div>
+        <div data-k="tbl"></div>
+        <div class="scroll-x" data-k="disk"></div>
+        <div class="kv" data-k="kv"></div>
+        <div class="say"></div>
+      </div>
+      <p>主线第 14 步拿三千局来比：算“第 20 天到第 22 天的总分”，按行存每一页都要读，等于读了 15000 个值；按列存只读“天”和“得分”两列，还能跳过不可能的段（下面讲），只读了 512 个值。结果都是 7737，和 SQLite 算的一样。</p>
+      <h3>同一列的值很像</h3>
+      <p>按列存还有一个大好处：一列里的值<b>是同一种东西</b>，往往很像，可以压得很小。主线里的五列：</p>
+      <ul class="plain">
+        <li><b>id</b>：1、2、3、4……一个比一个大 1。记“从 1 开始，每次加 1，一共 3000 个”就行。这叫<b>差值编码</b>：只记和前一个差多少。</li>
+        <li><b>天</b>：已经排好序，1 1 1 … 2 2 2 …，一样的连成一串。记“1 有 50 个，2 有 50 个……”。这叫<b>游程编码</b>。</li>
+        <li><b>玩家</b>：只有 5 个人。给每人一个小号码 0—4，每个值只要 3 位，不用 8 个字节。这叫<b>字典编码</b>。</li>
+        <li><b>得分</b>：0 到 100，乱七八糟。可是 0—100 用 7 位就够，把每个值挤紧到 7 位放，也比 8 个字节省得多。这叫<b>挤紧</b>（位打包）。</li>
+      </ul>
+      <p>每一列挑最好的办法，三千局一共只要 7506 字节，按行存要 153000 字节，差了二十倍。</p>
+      <div class="fig" id="encFig">
+        <div class="fig-label">装置 · 第十四章 · 二</div>
+        <h4>压一列</h4>
+        <p class="how">选一列数，或者自己写一串（用空格或逗号隔开）。下面算出每种存法要多少字节，规则和主线第 14 步一样：原样每个值 8 字节；挤紧先减去最小值，再按需要的位数挤；游程每一串记“值 + 几个”共 12 字节；差值先换成和前一个的差再做游程；字典每种值 8 字节，再加每个值的小号码。</p>
+        <div class="row" data-k="pre"></div>
+        <div class="row"><input data-k="vals" style="flex:1;min-width:12em" aria-label="一串数"><button class="btn pri" data-x="go">算一算</button></div>
+        <div data-k="out"></div>
+        <div class="say"></div>
+      </div>
+      <h3>区间图：整段跳过</h3>
+      <p>列存储把一列切成一段一段（主线每段 128 个值），每段记下<b>最小值和最大值</b>，叫<b>区间图</b>。要找第 20 到 22 天：某一段的“天”在 1 到 3 之间，不可能有，整段跳过，连读都不读。“天”是排好序的，所以几乎所有段都能跳过。可要是按得分找 90 分以上，每一段里都有高分，一段也跳不过（主线读了 6000 个值）。所以数据按什么顺序放，很要紧。</p>
+      <h3>那为什么不全用列存？</h3>
+      <p>因为写起来麻烦：新加一局，按行存只是在一页末尾添一行；按列存要往五串数里各插一个，压得紧紧的数据还得解开重压。所以游戏存档、网店下单这种又多又碎的写，用按行存；统计报表、数据分析，用按列存。很多公司两样都有：白天的生意记在行存的数据库里，每晚抄一份到列存的“数据仓库”里做分析。</p>
+
+      <div class="task" data-id="db-t14a">
+        <div class="th"><b>两种问题各读几页</b></div>
+        <div class="tb"><p>在“一行一行还是一列一列”里，对四个问题分别看“按行存”和“按列存”各读几页，填一张 4 × 2 的小表。哪两个问题按行存赢，哪两个按列存赢？在“压一列”里分别选五列，看看哪种办法赢；再自己写一串“5 5 5 5 5 5 5 5”，猜猜游程编码要几个字节。</p></div>
+      </div>
+      <div class="pass" data-id="db-q14a">
+        <div class="qq" data-a="1"><p>“所有局的平均分”这种问题，用哪种存法更快？</p><ol><li>按行存</li><li>按列存</li><li>一样</li></ol><p class="ex">只读得分那一列。</p></div>
+        <div class="qq" data-a="0"><p>“第 7 局的全部信息”这种问题，用哪种存法更快？</p><ol><li>按行存</li><li>按列存</li><li>一样</li></ol><p class="ex">一行挨在一起，一页就够。</p></div>
+        <div class="qq" data-a="2"><p>1 1 1 2 2 3 3 3 3 这样连着一样的值，最适合哪种编码？</p><ol><li>字典</li><li>差值</li><li>游程</li></ol><p class="ex">记成 (1,3)(2,2)(3,4)。</p></div>
+        <div class="qq" data-a="1"><p>id 是 1001、1002、1003、1004……最适合哪种编码？</p><ol><li>字典</li><li>差值</li><li>原样</li></ol><p class="ex">差值全是 1，再做游程只要一条。</p></div>
+        <div class="qq" data-a="0"><p>区间图记的是每一段的？</p><ol><li>最小值和最大值</li><li>平均值</li><li>行数</li></ol><p class="ex">要找的范围和它不重叠，整段跳过。</p></div>
+        <div class="qq" data-in="3"><p>玩家只有 5 种，字典编码时每个值至少要几位？</p><p class="ex">2 位只能表示 4 种。</p></div>
+      </div>
+    </div>
+  </section>
+  <div class="stop"><b>第一层到这里结束。</b>往下是第二层（本科）和第三层（深入），先跳过完全没关系。</div>
+
+  <section class="ly" data-l="2" id="c14-2">
+    <div class="lyh"><b>第二层 · 本科</b><span class="tg">对照“数据仓库与列存储”</span><span class="tm">约 45 分钟</span><span class="sum">OLTP 和 OLAP 的对照；NSM、DSM 和 PAX；手算读页数；轻量编码；位图索引和位运算；区间图；早物化和晚物化；向量化执行；列存储的写入：增量区和合并；一道读页题、一道编码与位图题。</span></div>
+    <div class="lyb">
+      <h3>两种负载</h3>
+      <table class="t tt">
+        <tr><th></th><th>OLTP（事务处理）</th><th>OLAP（分析处理）</th></tr>
+        <tr><td>典型操作</td><td>按主键读写几行</td><td>扫描、过滤、分组、聚合大量行</td></tr>
+        <tr><td>每次用到的列</td><td>一行的大部分列</td><td>少数几列</td></tr>
+        <tr><td>写入</td><td>频繁、零碎、要立即可见</td><td>批量导入为主</td></tr>
+        <tr><td>瓶颈</td><td>随机 I/O、并发控制、日志</td><td>扫描带宽、CPU</td></tr>
+        <tr><td>常见存法</td><td>行存（NSM）+ B+ 树</td><td>列存（DSM）+ 压缩 + 区间图</td></tr>
+      </table>
+      <h3>三种页的排法</h3>
+      <ul class="plain">
+        <li><b>NSM</b>（n-ary storage model，按行）：第八章的分槽页，一页里是若干完整的行。</li>
+        <li><b>DSM</b>（decomposition storage model，按列）：每列单独存成一串，第 i 个值属于第 i 行（行号隐含在位置里，不用另存）；要拼回一行，就按同一个位置去各列取值。</li>
+        <li><b>PAX</b>（partition attributes across）：一页里放若干完整的行（和 NSM 一样，取一行只碰一页），但页内按列分成几个小区，同一列的值挨在一起（扫描一列时缓存友好、便于压缩）。Parquet 的“行组 + 列块”是同样的思路放大到文件。</li>
+      </ul>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>一张表 100 万行、20 列，每列定长 8 字节；页大小 8 KB（8192 字节），不考虑页头。（1）按行存要多少页？按列存每列多少页？（2）<code>SELECT SUM(c3) FROM t WHERE c7 &gt; 100</code> 没有索引，两种存法各读多少页？（3）按主键找一行的全部 20 列（已知它的位置），两种存法各读几页？（4）若列存每列压缩到原来的四分之一，（2）变成多少页？</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）一行 160 字节，一页放 ⌊8192 / 160⌋ = 51 行，⌈1000000 / 51⌉ = <b>19608 页</b>。按列存每列 8000000 字节，⌈8000000 / 8192⌉ = <b>977 页</b>。</p>
+          <p>（2）行存全表扫描 19608 页；列存只读 c3、c7 两列，977 × 2 = <b>1954 页</b>，约十分之一。</p>
+          <p>（3）行存 <b>1 页</b>；列存每列各 1 页，<b>20 页</b>。</p>
+          <p>（4）每列约 245 页，两列约 <b>490 页</b>，是行存的四十分之一。</p>
+        </div></details>
+      </div>
+      <h3>轻量编码</h3>
+      <ul class="plain">
+        <li><b>游程编码</b>（RLE）：连续相同的值记成（值，长度）。列排过序时效果最好。</li>
+        <li><b>位打包</b>（bit-packing）：值域小，就用 ⌈log₂(max − min + 1)⌉ 位存 v − min（参考值 min 叫“框架”，所以也叫 FOR，frame of reference）。</li>
+        <li><b>差值编码</b>（delta）：存相邻两个值的差；递增的 id、时间戳差值很小，再做位打包或游程。</li>
+        <li><b>字典编码</b>：不同的值编号，列里存号码（再位打包）。适合重复多的文字列。字典排了序时，<code>name &lt; 'M'</code> 这样的比较可以直接在号码上做。</li>
+      </ul>
+      <p>这些编码“轻”在：解码只要几条加法和移位，很多操作（比较、计数、求和）甚至可以<b>不解压直接在编码上做</b>：游程上的 SUM 是 Σ 值 × 长度，COUNT 是 Σ 长度。之后通常再套一层通用压缩（如 LZ4、Zstandard），但通用压缩看不出“每次加 1”这种结构（见下面的试一试）。</p>
+      <h3>位图索引</h3>
+      <p>对一列的每个不同取值建一串位，第 i 位为 1 表示第 i 行是这个值。条件里的 AND、OR、NOT 变成整串位的与、或、非，一次处理 64 位（《地基》<a href="../base/index.html#c7">第七章</a>的位运算）。取值种类少（性别、省份、玩家）时很省；种类多时位串大多是 0，要再用游程压缩（WAH、Roaring 等）。位图索引更新代价大，多用在数据仓库里。</p>
+      <div class="exam">
+        <div class="eh">典型题 · 原创</div>
+        <p>一列按顺序是：玩家 = 豆子、小格、豆子、阿团、小格、豆子；天 = 1、1、1、2、2、3；局号 = 1001、1002、1003、1005、1006、1007。（1）“天”做游程编码，“局号”做差值编码。（2）“玩家”按第一次出现编号做字典编码，每个号码至少几位？一共几位？（3）给“玩家”建位图索引，并用它算 <code>玩家 = '豆子' OR 玩家 = '阿团'</code>。（4）不解压，用（1）的游程算“天”这一列的和。</p>
+        <details><summary>看解答</summary><div>
+          <p>（1）天：(1, 3) (2, 2) (3, 1)。局号：1001, +1, +1, +2, +1, +1（再做游程：1001；(+1, 2)；(+2, 1)；(+1, 2)）。</p>
+          <p>（2）豆子 = 0，小格 = 1，阿团 = 2，号码 0 1 0 2 1 0；三种值至少 <b>2 位</b>，6 × 2 = <b>12 位</b>（另存字典）。</p>
+          <p>（3）豆子 101001，小格 010010，阿团 000100。或：101001 | 000100 = <b>101101</b>，即第 1、3、4、6 行。</p>
+          <p>（4）1 × 3 + 2 × 2 + 3 × 1 = <b>10</b>。</p>
+        </div></details>
+      </div>
+      <h3>早物化和晚物化</h3>
+      <p>列存的查询最后总要把几列拼回行（物化）。<b>早物化</b>：一开始就把要用的列拼成行，后面和行存一样处理，简单但白拼了很多马上被过滤掉的行。<b>晚物化</b>：先只在 c7 列上过滤，得到一串“位置”（或一个位图），再只按这些位置去 c3 取值求和；要拼的行越少越划算。</p>
+      <h3>向量化执行</h3>
+      <p>行存引擎常一次处理一行（第十七章的火山模型），每一行都要调几次函数。列存引擎一次处理一批（比如 1024 个值）同一列的值，循环紧凑、分支少，能用上 CPU 的向量指令（《芯》<a href="../chip/four.html#c27">第二十七章</a>弗林分类里的 SIMD）和缓存。这叫<b>向量化执行</b>，第十七章还会讲。</p>
+      <h3>列存储怎样写</h3>
+      <p>直接往压好的列里插值代价很大，所以列存一般把新写入先放进一个<b>写优化的增量区</b>（行存的小表或内存缓冲），查询时把增量区和主列存一起看，攒够了再批量转成列存、重新压缩——和上一章 LSM 的“先记下、后合并”是同一个想法。C-Store 的 WS / RS、很多数据仓库的“增量存储 + 主存储”都是这样。删除通常记一个“删除位图”，合并时再真正去掉。</p>
+      <div class="try">
+        <div class="th"><b>在 Mac 上：通用压缩看不懂“每次加 1”</b><span class="tm">10 分钟</span></div>
+        <div class="tb">
+          <p>下载主线第 14 步的 <code>s14.py</code>，在同一个文件夹里新建 <code>try14.py</code>（导入主线时它会顺手建一个 <code>ku_data</code> 文件夹，不用管）：</p>
+<pre class="code">import zlib
+from s14 import more_games
+games = more_games(3000)
+z = lambda b: len(zlib.compress(b, 9))
+by_row = '\n'.join(','.join(map(str, g)) for g in games).encode()
+cols = [','.join(str(g[i]) for g in games).encode() for i in range(5)]
+print('按行排：', len(by_row), '字节，压缩后', z(by_row))
+print('按列排：', sum(map(len, cols)), '字节，一列一列分别压缩后', sum(map(z, cols)))
+for name, c in zip(['id', 'player', 'day', 'score', 'steps'], cols):
+    print('  ', name, z(c))</pre>
+<pre class="sh">% python3 try14.py</pre>
+<pre class="out">按行排： 47849 字节，压缩后 19108
+按列排： 47845 字节，一列一列分别压缩后 15755
+   id 6469
+   player 1325
+   day 123
+   score 3607
+   steps 4231</pre>
+          <p>同样的文字，按列排、每列单独压，就小了约六分之一。再看 id：zlib 压完还要 6469 字节，主线的“差值再游程”只要 12 字节。通用压缩找的是重复出现的字节串，看不出“每次加 1”；懂得列的含义的编码才能抓住它。</p>
+        </div>
+      </div>
+      <div class="exam iv">
+        <div class="eh">面试题</div>
+        <p>“为什么分析型数据库大多用列存？列存的劣势是什么？”</p>
+        <details><summary>看要点</summary><div><p>分析查询扫描大量行、只用少数列：列存只读用到的列，I/O 降一个数量级；同列数据类型一致、相似度高，压缩率高，还能在编码上直接计算；配合区间图跳过整段、晚物化少拼行、向量化执行用满 CPU。劣势：取整行要访问多处；零碎的插入、更新、删除代价大，需要增量区和后台合并；事务和并发控制更复杂。所以常见做法是 OLTP 用行存，再同步到列存做分析，或者一个系统里两种都有（第三层）。</p></div></details>
+      </div>
+      <div class="pass" data-id="db-q14b">
+        <div class="qq" data-a="2"><p>PAX 页是？</p><ol><li>每列一个文件</li><li>一页一行</li><li>一页里放若干完整的行，页内按列分区</li></ol><p class="ex">取一行仍只碰一页，扫一列又挨在一起。</p></div>
+        <div class="qq" data-in="7"><p>一列值在 1000 到 1100 之间，位打包（减去最小值）每个值至少几位？</p><p class="ex">差最大 100，要表示 0—100 共 101 种，⌈log₂ 101⌉ = 7。</p></div>
+        <div class="qq" data-in="12"><p>游程编码 (5, 2) (7, 1) (1, 3)，不解压算这一列的和。</p><p class="ex">5×2 + 7×1 + 1×3。</p></div>
+        <div class="qq" data-a="0"><p>位图索引最适合哪种列？</p><ol><li>取值种类少、很少更新的列</li><li>每行都不一样的主键</li><li>经常被改的列</li></ol><p class="ex">种类多时位串很稀疏，要另外压缩。</p></div>
+        <div class="qq" data-a="1"><p>晚物化的意思是？</p><ol><li>晚上再算</li><li>先在单列上过滤得到位置，最后只为留下的行拼列</li><li>一开始就拼成行</li></ol><p class="ex">要拼的行越少越划算。</p></div>
+        <div class="qq" data-a="1"><p>列存怎样应付零碎的插入？</p><ol><li>每次重压整列</li><li>先写进写优化的增量区，攒够了批量转成列存</li><li>不允许插入</li></ol><p class="ex">和 LSM 的想法一样。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ly" data-l="3" id="c14-3">
+    <div class="lyh"><b>第三层 · 深入</b><span class="tg">列存在真实系统里</span><span class="tm">约 15 分钟</span><span class="sum">从 1985 年的 DSM 到 MonetDB、C-Store 和 Vertica；Parquet 和 ORC；DuckDB 和 ClickHouse；一个系统同时做两种事。</span></div>
+    <div class="lyb">
+      <h3>来历</h3>
+      <p>按列分解存储的想法在 1985 年科普兰和霍什阿菲安（Copeland, Khoshafian）的 DSM 论文里就系统地提出过。荷兰国家数学与计算机科学研究中心（CWI）从 1990 年代起做 MonetDB，主张列存加整列整列地处理；它的后续 MonetDB/X100（2005）提出了向量化执行，后来成了商业产品 Vectorwise。同年，斯通布雷克（Michael Stonebraker）等人发表 C-Store，把列存、压缩、晚物化、读写分区（WS / RS）放在一起，商业化为 Vertica。2005 年前后，大家意识到“一种系统通吃所有负载”的时代过去了（斯通布雷克等人那年一篇论文的题目，大意是“一种尺寸通吃”的想法已经过时）。</p>
+      <h3>文件格式</h3>
+      <p>Hadoop 生态里，2013 年推特和 Cloudera 推出 Parquet（借鉴了谷歌 Dremel 论文里嵌套数据的列式表示），同年 Hortonworks 推出 ORC。它们是“文件就是列存”：一个文件分成若干行组，每个行组里每列一个列块，块里分页、带编码和最小最大值统计。今天很多数据湖直接把表存成一堆 Parquet 文件，再由不同的引擎去读。</p>
+      <h3>今天的几个例子</h3>
+      <ul class="plain">
+        <li><b>ClickHouse</b>：Yandex 为网站统计做的列存数据库，2016 年开源，靠列存、稀疏索引、向量化和激进压缩扫描得很快。</li>
+        <li><b>DuckDB</b>：CWI 2019 年起做的嵌入式分析数据库，像 SQLite 一样是一个库、不用服务器，但内部是列存和向量化；可以直接查询 Parquet 和 CSV 文件。</li>
+        <li><b>云数据仓库</b>：Snowflake、BigQuery、Redshift 等都以列存为基础。</li>
+      </ul>
+      <h3>两种事放在一个系统里</h3>
+      <p>白天在行存里做生意、晚上抄到列存里分析，总有延迟。于是有了 HTAP（混合事务分析处理）的尝试：SAP HANA 在内存里同时维护行和列；SQL Server 和 Oracle 给行存的表加“列存储索引”或内存列存副本；TiDB 用 TiFlash 把行存数据实时复制成列存副本。难点是两边的数据怎样保持新鲜一致、分析会不会拖慢事务。</p>
+      <div class="read">
+        <h5>出处与延伸</h5>
+        <ul>
+          <li>G. P. Copeland, S. N. Khoshafian, “A Decomposition Storage Model”, SIGMOD 1985。</li>
+          <li>A. Ailamaki 等, “Weaving Relations for Cache Performance”, VLDB 2001（PAX）。</li>
+          <li>M. Stonebraker 等, “C-Store: A Column-oriented DBMS”, VLDB 2005；P. Boncz 等, “MonetDB/X100: Hyper-Pipelining Query Execution”, CIDR 2005。</li>
+          <li>M. Stonebraker, U. Çetintemel, “‘One Size Fits All’: An Idea Whose Time Has Come and Gone”, ICDE 2005。</li>
+          <li>D. Abadi 等, “The Design and Implementation of Modern Column-Oriented Database Systems”, Foundations and Trends in Databases 2013。</li>
+          <li>S. Melnik 等, “Dremel: Interactive Analysis of Web-Scale Datasets”, VLDB 2010；Apache Parquet、ORC、DuckDB、ClickHouse 文档。</li>
+        </ul>
+      </div>
+      <div class="pass" data-id="db-q14c">
+        <div class="qq" data-a="0"><p>向量化执行最早由哪个系统系统地提出？</p><ol><li>MonetDB/X100</li><li>System R</li><li>LevelDB</li></ol><p class="ex">2005 年的 CIDR 论文。</p></div>
+        <div class="qq" data-a="1"><p>Parquet 文件内部大致怎样组织？</p><ol><li>一行一行的文本</li><li>行组，行组里每列一个列块</li><li>一棵 B+ 树</li></ol><p class="ex">“文件就是列存”。</p></div>
+        <div class="qq" data-a="2"><p>DuckDB 像 SQLite 的地方是？</p><ol><li>都是行存</li><li>都要单独的服务器</li><li>都是嵌入在程序里的一个库</li></ol><p class="ex">但 DuckDB 内部是列存。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main" data-step="14">
+    <div class="mh"><b>主线 · 第 14 步</b><span>列存储</span></div>
+    <div class="mb">
+      <p class="part-of">这一步给岛库加上：<i>按列存、游程/字典/挤紧/差值编码、区间图</i></p>
+      <p><code>column_bytes</code> 算出每一列几种存法要多少字节：<code>id</code> 差值全是 1，游程编码只要一条；<code>day</code> 排好序，游程很短；<code>player</code> 只有 5 种，挤成 3 位就够。三千局按列存加起来是按行存的二十分之一。<code>ColumnStore</code> 每 128 行一段，记下每段每列的最小值和最大值，算 <code>SUM(score)</code> 时先看区间图跳过整段。</p>
+      <div class="who1"><b>第一层</b>这一步的代码长：先下载“到这一步的完整文件”运行，看懂输出，再对着“这一步的新代码”读新加的那一段。想挑战就自己打。</div>
+      <div class="who2"><b>第二层</b>把数据按 <code>player</code> 排一次序再算各列的大小，看看哪几列变小了。实现“在压缩数据上直接算”：游程编码的列求和不用解压，值 × 次数加起来。对照 Parquet 的格式说明，找出它的“行组”“列块”“页”分别对应这一步的哪样东西。</div>
+    </div>
+  </div>
+  <div class="words">
+    <div data-l="1"><b>按行存 <span class="en" data-say="row store">row store</span></b>一行的各个值挨在一起。</div>
+    <div data-l="1"><b>按列存 <span class="en" data-say="column store">column store</span></b>同一列的值挨在一起。</div>
+    <div data-l="1"><b>游程编码 <span class="en" data-say="run-length encoding">run-length encoding</span></b>连着一样的值记成“值 + 几个”。</div>
+    <div data-l="1"><b>差值编码 <span class="en" data-say="delta encoding">delta encoding</span></b>只记和前一个差多少。</div>
+    <div data-l="1"><b>字典编码 <span class="en" data-say="dictionary encoding">dictionary encoding</span></b>给每种值一个小号码。</div>
+    <div data-l="1"><b>区间图 <span class="en" data-say="zone map">zone map</span></b>每段记最小值和最大值，用来整段跳过。</div>
+    <div data-l="2"><b>事务处理 <span class="en" data-say="OLTP">OLTP</span></b>一次读写很少几行的负载。</div>
+    <div data-l="2"><b>分析处理 <span class="en" data-say="OLAP">OLAP</span></b>一次扫很多行、只用几列的负载。</div>
+    <div data-l="2"><b>位图索引 <span class="en" data-say="bitmap index">bitmap index</span></b>每种取值一串位，条件变成位运算。</div>
+    <div data-l="2"><b>晚物化 <span class="en" data-say="late materialization">late materialization</span></b>先在单列上过滤，最后才拼成行。</div>
+    <div data-l="3"><b>混合事务分析处理 <span class="en" data-say="HTAP">HTAP</span></b>一个系统里同时做事务和分析。</div>
+  </div>
+  <div class="seal">
+    <div><i>第一层带走</i>找一行的全部，按行存快；扫很多行、只用几列，按列存快；同一列的值很像，游程、差值、字典、挤紧能压到很小；区间图让整段跳过；写起来列存麻烦。</div>
+    <div><i>第二层带走</i>会手算行存和列存要读的页数；会写四种轻量编码和位图索引，并在编码上直接求和；晚物化、向量化执行、增量区加合并是列存引擎的三件套。</div>
+    <div><i>第三层带走</i>1985 年的 DSM、2005 年的 C-Store 和 MonetDB/X100 奠定了列存；Parquet 让文件本身成为列存；DuckDB、ClickHouse 是今天的例子；HTAP 想把两种事放在一个系统里。</div>
+  </div>
+</section>

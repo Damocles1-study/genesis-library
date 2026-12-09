@@ -1835,7 +1835,7 @@ const pad = (s, n, c) => { s = String(s); while (s.length < n) s = (c || '0') + 
 /* ---------- 全书目录（四个网页共用） ---------- */
 const PFILE = ['index', 'two', 'three', 'four'];
 const PAGE = (() => { const m = location.pathname.match(/\/(two|three|four)\.html/); return m ? PFILE.indexOf(m[1]) + 1 : 1; })();
-const READY = 2; // 已经写好的部数
+const READY = 3; // 已经写好的部数
 const MAIN_N = 31; // 主线一共 31 步（第 0—30 步）
 const PURL = {}; PFILE.forEach((f, i) => PURL[i + 1] = i ? f + '.html' : './');
 const PARTS = [
@@ -3419,7 +3419,7 @@ dev('#hungFig', fig => {
   const svg = $('svg', fig);
   const T = [[90, 80], [90, 150], [90, 220]], D = [[230, 95], [215, 150], [300, 200], [260, 255]];
   let gate = 4, drag = -1;
-  const sc = 1 / 25;                         // 一像素 = 4 厘米
+  const sc = 1 / 50;                         // 一像素 = 2 厘米
   function draw(){
     const C = T.map(t => D.map(d => Math.hypot(t[0] - d[0], t[1] - d[1]) * sc));
     const best = bestAssign(C, gate), gr = greedyAssign(C, gate);
@@ -3682,7 +3682,7 @@ dev('#mmFig', fig => {
   const score = (p, h, useH) => IDX.map(q => Math.hypot(q[0] - p[0], q[1] - p[1]) + (useH ? 4 * Math.abs(Math.sin((q[2] - h) / 2)) * Math.max(1, sig) : 0));
   function nearest(p, h, useH){ const d = score(p, h, useH); let k = 0; d.forEach((v, i) => { if (v < d[k]) k = i; }); return IDX[k][3]; }
   function hmm(obs){
-    const cands = obs.map(([p, h]) => { const d = score(p, h, true), best = {}; d.forEach((v, i) => { if (v < 3 * sig + 3) { const id = IDX[i][3]; if (!(id in best) || v < best[id]) best[id] = v; } }); if (!Object.keys(best).length) { let k = 0; d.forEach((v, i) => { if (v < d[k]) k = i; }); best[IDX[k][3]] = d[k]; } return Object.entries(best).map(([id, v]) => [+id, -(v / sig) ** 2 / 2]); });
+    const cands = obs.map(([p, h]) => { const d = score(p, h, true), best = {}; d.forEach((v, i) => { if (v < 3 * sig + 3) { const id = IDX[i][3]; if (!(id in best) || v < best[id]) best[id] = v; } }); if (!Object.keys(best).length) { let k = 0; d.forEach((v, i) => { if (v < d[k]) k = i; }); best[IDX[k][3]] = d[k]; } return Object.entries(best).map(([id, v]) => [+id, -((v / sig) ** 2) / 2]); });
     let V = cands[0].map(c => c[1]); const back = [];
     for (let t = 1; t < cands.length; t++) {
       const nv = [], bk = [];
@@ -3816,7 +3816,7 @@ dev('#avgFig', fig => {
     heads.forEach(q => { h += '<line x1="280" y1="280" x2="' + q[0].toFixed(1) + '" y2="' + q[1].toFixed(1) + '" stroke="var(--main)" stroke-width="2" stroke-dasharray="5 3"/><circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="8" fill="var(--main)"/>'; });
     svg.innerHTML = h;
     const near = heads.map(q => Math.min(...C.map(c => Math.hypot(c[0] - q[0], c[1] - q[1])))).reduce((a, b) => Math.max(a, b), 0);
-    $('.say', fig).textContent = '训练第 ' + steps + ' 轮。' + (mode === 0 ? '一个输出的模型停在了 (' + heads[0][0].toFixed(0) + ', ' + heads[0][1].toFixed(0) + ')：三团终点的平均，在路口中间那片没路的地方。' : (near < 30 ? '三个输出各自找到了一个方向。' : '三个输出正在分开……'));
+    $('.say', fig).textContent = '训练第 ' + steps + ' 轮。' + (steps < 20 ? '正在训练……' : mode === 0 ? '一个输出的模型停在了 (' + heads[0][0].toFixed(0) + ', ' + heads[0][1].toFixed(0) + ')：三团终点的平均，在路口中间那片没路的地方。' : (near < 30 ? '三个输出各自找到了一个方向。' : '三个输出正在分开……'));
   }
   whenVisible(svg, () => { if (steps < 200) { train(); draw(); } });
   draw();
@@ -3878,6 +3878,652 @@ GLOSS.push(
   ['负对数似然', 'NLL', '真实结果在预测分布下的概率取负对数', 'c14']
 );
 dev('#gloss2', box => glossBox(box, [2]));
+
+/* ---------- 第三部公用：车道图上的路线、自行车模型、纯追踪；封面装置 ---------- */
+const WB = 2.7, MAXST = rad(35);
+function townRoute(fromId, goal, turnCost){
+  // 迪杰斯特拉：goal(lane) 为真即到达；代价 = 车道长度 + 转弯罚分
+  const L = TOWN.lanes, dist = new Map([[fromId, 0]]), prev = new Map(), done = new Set();
+  const pq = [[0, fromId]];
+  while (pq.length) {
+    pq.sort((a, b) => a[0] - b[0]);
+    const [d, u] = pq.shift();
+    if (done.has(u)) continue;
+    done.add(u);
+    if (goal(L[u])) { const path = [u]; while (path[0] !== fromId) path.unshift(prev.get(path[0])); return path; }
+    for (const v of L[u].nexts) {
+      const nd = d + L[u].length + ((turnCost || {})[v.kind === 'turn' ? v.turn : 'S'] || 0);
+      if (nd < (dist.has(v.id) ? dist.get(v.id) : Infinity)) { dist.set(v.id, nd); prev.set(v.id, u); pq.push([nd, v.id]); }
+    }
+  }
+  return null;
+}
+function pathPts(ids){ const out = []; ids.forEach(i => TOWN.lanes[i].pts.forEach(p => { const q = out[out.length - 1]; if (!q || Math.hypot(q[0] - p[0], q[1] - p[1]) > .3) out.push(p); })); return out; }
+function polyCurv(P){ return P.map((p, i) => { if (i === 0 || i === P.length - 1) return 0; const a = P[i - 1], c = P[i + 1]; const h1 = Math.atan2(p[1] - a[1], p[0] - a[0]), h2 = Math.atan2(c[1] - p[1], c[0] - p[0]); return wrapA(h2 - h1) / Math.max(.5 * (Math.hypot(p[0] - a[0], p[1] - a[1]) + Math.hypot(c[0] - p[0], c[1] - p[1])), 1e-6); }); }
+function speedProfile(P, vset, alat, adec){
+  const k = polyCurv(P), v = k.map(kk => Math.min(vset, Math.sqrt(alat / Math.max(Math.abs(kk), 1e-6))));
+  for (let i = v.length - 2; i >= 0; i--) { const ds = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * adec * ds)); }
+  v[v.length - 1] = 0;
+  for (let i = v.length - 2; i >= Math.max(0, v.length - 30); i--) { const ds = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * adec * ds)); }
+  return v;
+}
+function bikeStep(c, dcmd, acmd, dt){
+  c.q = c.q || []; c.q.push(dcmd);
+  const n = Math.round((c.delay || 0) / dt); let d = 0;
+  while (c.q.length > n) d = c.q.shift();
+  if (c.q.length < n) d = c.delta || 0;
+  d = clamp(d, -MAXST, MAXST);
+  c.delta = (c.delta || 0) + clamp((d - (c.delta || 0)) * dt / .1, -rad(40) * dt, rad(40) * dt);
+  c.v = Math.max(0, c.v + clamp(acmd, -6, 3) * dt);
+  c.x += c.v * Math.cos(c.yaw) * dt; c.y += c.v * Math.sin(c.yaw) * dt;
+  c.yaw = wrapA(c.yaw + c.v * Math.tan(c.delta) / WB * dt);
+}
+function nearestIdx(P, x, y, i0){ let bi = i0, bd = Infinity; for (let i = Math.max(0, i0 - 5); i < Math.min(P.length, i0 + 40); i++) { const d = Math.hypot(P[i][0] - x, P[i][1] - y); if (d < bd) { bd = d; bi = i; } } return bi; }
+function latErr(P, i, x, y){ const j = Math.min(P.length - 1, i + 1), h = Math.atan2(P[j][1] - P[Math.max(0, j - 1)][1], P[j][0] - P[Math.max(0, j - 1)][0]); return -(x - P[i][0]) * Math.sin(h) + (y - P[i][1]) * Math.cos(h); }
+function ppSteerJS(c, P, i, Ld){
+  let j = i, acc = 0;
+  while (j < P.length - 1 && acc < Ld) { acc += Math.hypot(P[j + 1][0] - P[j][0], P[j + 1][1] - P[j][1]); j++; }
+  const al = wrapA(Math.atan2(P[j][1] - c.y, P[j][0] - c.x) - c.yaw);
+  return Math.atan2(2 * WB * Math.sin(al), Ld);
+}
+
+dev('#driveFig', fig => {
+  const svg = $('svg', fig), m = mapper({x0: -14, y0: -14, x1: 134, y1: 134, W: 420, H: 420}), ox = 70;
+  const nodes = []; for (let i = 0; i < GRIDN; i++) for (let j = 0; j < GRIDN; j++) nodes.push([i, j]);
+  let car, P, V, ids, idx, penal = false, trail, errMax, goalN, delay = 0, msg = '';
+  const start = TOWN.roads.find(l => l.sn === '0,0' && l.en === '1,0');
+  function reset(){ const [x, y, h] = lanePose(start, 2); car = {x, y, yaw: h, v: 0, delta: 0, q: [], delay}; P = null; trail = []; errMax = 0; ids = [start.id]; }
+  reset();
+  function plan(n){
+    const here = TOWN.lanes.reduce((b, l) => { const d = Math.min(...l.pts.map(p => Math.hypot(p[0] - car.x, p[1] - car.y) + 3 * Math.abs(Math.sin((Math.atan2(l.pts[Math.min(l.pts.length - 1, 1)][1] - l.pts[0][1], l.pts[Math.min(l.pts.length - 1, 1)][0] - l.pts[0][0]) - car.yaw) / 2)))); return d < b[0] ? [d, l] : b; }, [Infinity, null])[1];
+    const r = townRoute(here.id, l => l.kind === 'road' && l.en === n + '' && l.id !== here.id, penal ? {L: 60} : null);
+    if (!r) { msg = '找不到路线。'; return; }
+    ids = r; P = pathPts(r); V = speedProfile(P, 11, 2.5, 2.0); idx = nearestIdx(P, car.x, car.y, 0); goalN = n; errMax = 0; trail = [];
+    const tn = r.map(i => TOWN.lanes[i]).filter(l => l.kind === 'turn').map(l => ({S: '直行', L: '左转', R: '右转'})[l.turn]);
+    msg = '路线：' + r.length + ' 条车道、' + Math.round(r.reduce((s, i) => s + TOWN.lanes[i].length, 0)) + ' 米，路口依次' + (tn.length ? tn.join('、') : '（不过路口）') + '。';
+  }
+  onDrag(svg, p => { const q = m.inv(p[0] - ox, p[1]); const n = nodes.find(n => Math.hypot(n[0] * BLOCK - q[0], n[1] * BLOCK - q[1]) < 12); if (!n) return false; plan(n); }, () => {}, null);
+  btnRow($('.btns', fig), ['不罚分', '左转加罚分（多算 60 米）', '回到起点'], 0, i => { if (i === 2) { reset(); msg = '回到起点了。点一个路口。'; return; } penal = i === 1; if (goalN) plan(goalN); });
+  slider('drD', v => (+v).toFixed(2) + ' 秒', v => { delay = +v; car.delay = delay; });
+  let integ = 0;
+  function draw(){
+    let h = '<g transform="translate(' + ox + ',0)">' + townSVG(m, TOWN, {lanes: false});
+    if (P) h += '<polyline points="' + polyStr(m, P) + '" fill="none" stroke="var(--main)" stroke-width="4" opacity=".45"/>';
+    if (trail.length > 1) h += '<polyline points="' + polyStr(m, trail) + '" fill="none" stroke="var(--ter)" stroke-width="1.6"/>';
+    nodes.forEach(n => { h += '<circle cx="' + m.X(n[0] * BLOCK).toFixed(1) + '" cy="' + m.Y(n[1] * BLOCK).toFixed(1) + '" r="9" fill="none" stroke="var(--ink)" stroke-width="' + (goalN && goalN + '' === n + '' ? 3 : 1.4) + '" style="cursor:pointer"/>'; });
+    h += carSVG(m, {x: car.x + Math.cos(car.yaw) * 1.35, y: car.y + Math.sin(car.yaw) * 1.35, yaw: car.yaw, l: 4.5, w: 1.9}, 'var(--main)');
+    h += '</g>';
+    svg.innerHTML = h;
+    $('.say', fig).textContent = (msg || '点一个路口。') + (P ? ' 车速 ' + car.v.toFixed(1) + ' 米/秒，离路线最远 ' + errMax.toFixed(2) + ' 米' + (errMax > 1.5 ? '：在画龙。' : '。') : '');
+  }
+  whenVisible(svg, dt => {
+    if (P && dt > 0) {
+      const sub = 4;
+      for (let k = 0; k < sub; k++) {
+        const h = dt / sub;
+        idx = nearestIdx(P, car.x, car.y, idx);
+        if (idx >= P.length - 2 && car.v < .2) { P = null; msg += ' 到了。'; break; }
+        const Ld = Math.max(3, .8 * car.v);
+        const ev = V[Math.min(V.length - 1, idx + 3)] - car.v;
+        integ = clamp(integ + ev * h, -3, 3);
+        bikeStep(car, ppSteerJS(car, P, idx, Ld), 1.2 * ev + .3 * integ, h);
+        errMax = Math.max(errMax, Math.abs(latErr(P, idx, car.x, car.y)));
+        if (errMax > 6) { P = null; msg = '偏出车道太远，停下了。把延迟调小，再点一次路口。'; car.v = 0; break; }
+      }
+      if (P && (!trail.length || Math.hypot(trail[trail.length - 1][0] - car.x, trail[trail.length - 1][1] - car.y) > .8)) trail.push([car.x, car.y]);
+    }
+    draw();
+  });
+  draw();
+});
+
+/* ---------- 第十五章：跟车、黄灯的两难 ---------- */
+function idmJS(v, v0, gap, dv, T, s0, a, b){ T = T === undefined ? 1.5 : T; s0 = s0 === undefined ? 2 : s0; a = a || 1.5; b = b || 2; const ss = s0 + Math.max(0, v * T + v * dv / (2 * Math.sqrt(a * b))); return a * (1 - (v / v0) ** 4 - (ss / Math.max(gap, .1)) ** 2); }
+dev('#idmFig', fig => {
+  const svg = $('svg', fig);
+  let T = 1.5, D = 0, lead = 6;
+  btnRow($('.btns', fig), ['前车减速 6', '前车减速 8', '前车减速 9（比自车还猛）'], 0, i => { lead = [6, 8, 9][i]; draw(); });
+  function sim(){
+    const dt = .05; let xl = 40 + 4.5, vl = 15, xe = 0, ve = 15; const buf = new Array(Math.round(D / dt)).fill(0);
+    const G = [], A = []; let hit = false, minG = 1e9, maxD = 0;
+    for (let k = 0; k < 400; k++) {
+      const t = k * dt, al = t >= 8 && vl > 0 ? -lead : 0, gap = xl - xe - 4.5;
+      buf.push(idmJS(ve, 15, gap, ve - vl, T)); const a = clamp(buf.shift(), -8, 2);
+      vl = Math.max(0, vl + al * dt); xl += vl * dt; ve = Math.max(0, ve + a * dt); xe += ve * dt;
+      const g = xl - xe - 4.5; G.push(Math.max(g, 0)); A.push(-a); minG = Math.min(minG, g); maxD = Math.max(maxD, -a);
+      if (g <= 0) { hit = true; break; }
+    }
+    return {G, A, hit, minG, maxD};
+  }
+  function draw(){
+    const r = sim(), W = 520, X = i => 42 + i / 400 * (W - 52);
+    const Yg = g => 20 + (1 - g / 45) * 110, Ya = a => 170 + (1 - (a + 2) / 10) * 110;
+    let h = '';
+    [0, 15, 30, 45].forEach(g => { h += '<line x1="42" x2="' + (W - 10) + '" y1="' + Yg(g) + '" y2="' + Yg(g) + '" stroke="var(--rule)"/>' + txt(38, Yg(g) + 4, g + ' 米', {s: 10, a: 'end', c: 'var(--ink-3)', halo: false}); });
+    [-2, 0, 4, 8].forEach(a => { h += '<line x1="42" x2="' + (W - 10) + '" y1="' + Ya(a) + '" y2="' + Ya(a) + '" stroke="' + (a === 8 ? 'var(--red)' : 'var(--rule)') + '"' + (a === 8 ? ' stroke-dasharray="4 3"' : '') + '/>' + txt(38, Ya(a) + 4, a, {s: 10, a: 'end', c: 'var(--ink-3)', halo: false}); });
+    h += txt(48, 16, '两车距离', {s: 11, a: 'start', c: 'var(--ink-3)'}) + txt(48, 166, '自车减速度（米/秒²）', {s: 11, a: 'start', c: 'var(--ink-3)'});
+    h += '<line x1="' + X(160) + '" x2="' + X(160) + '" y1="18" y2="282" stroke="var(--ink-3)" stroke-dasharray="3 3"/>' + txt(X(160) + 4, 296, '第 8 秒前车刹车', {s: 10.5, a: 'start', c: 'var(--ink-3)', halo: false});
+    h += '<polyline points="' + r.G.map((g, i) => X(i).toFixed(1) + ',' + Yg(g).toFixed(1)).join(' ') + '" fill="none" stroke="var(--ter)" stroke-width="2"/>';
+    h += '<polyline points="' + r.A.map((a, i) => X(i).toFixed(1) + ',' + Ya(a).toFixed(1)).join(' ') + '" fill="none" stroke="var(--main)" stroke-width="2"/>';
+    if (r.hit) h += '<circle cx="' + X(r.G.length - 1) + '" cy="' + Yg(0) + '" r="7" fill="var(--red)"/>';
+    svg.innerHTML = h;
+    $('.say', fig).textContent = (r.hit ? '撞上了。' : '没撞，') + '最小车距 ' + Math.max(0, r.minG).toFixed(1) + ' 米，最大减速度 ' + r.maxD.toFixed(1) + ' 米/秒²' + (r.maxD >= 7.9 && !r.hit ? '：刹车踩满了，差一点。' : r.maxD > 5 && !r.hit ? '：刹得很急。' : '。');
+  }
+  slider('imT', v => (+v).toFixed(1) + ' 秒', v => { T = +v; draw(); });
+  slider('imD', v => (+v).toFixed(1) + ' 秒', v => { D = +v; draw(); });
+});
+
+dev('#fsmFig', fig => {
+  const svg = $('svg', fig);
+  let ty = 10, yl = 3;
+  function sim(){
+    const dt = .05, line = 150, bOK = 3; let x = 0, v = 13, dec = null, passed = false, log = [], st = '巡航', X = [], S = [];
+    for (let k = 0; k < 900; k++) {
+      const t = k * dt, cyc = 43, u = ((t - ty + 20) % cyc + cyc) % cyc, ls = u < 20 ? 'g' : u < 20 + yl ? 'y' : 'r';
+      const gl = line - x; let stop = false;
+      if (!passed && gl > 0) { if (ls === 'r') { stop = true; dec = null; } else if (ls === 'y') { if (dec === null) dec = v * v / (2 * bOK) < gl; stop = dec; } else dec = null; }
+      const a = clamp(stop ? idmJS(v, 13, gl - 1, v) : idmJS(v, 13, 1e9, 0), -8, 2);
+      let ns = stop ? (v < .3 ? '停车等灯' : '减速停车') : (st === '停车等灯' || (st === '起步' && v < 5)) ? '起步' : '巡航';
+      if (ns !== st) { log.push([t, ns]); st = ns; }
+      v = Math.max(0, v + a * dt); x += v * dt;
+      if (x > line && !passed) { passed = true; log.push([t, '过停止线（灯：' + ({g: '绿', y: '黄', r: '红'})[ls] + '）']); }
+      X.push(x); S.push(ls);
+    }
+    return {log, X, S};
+  }
+  function draw(){
+    const r = sim(), sx = x => 20 + x / 200 * 520;
+    const v0 = 13, zoneA = v0 * v0 / (2 * 3), zoneB = v0 * yl;           // 停不住：离线 < zoneA；过不去：离线 > zoneB
+    let h = '<rect x="20" y="60" width="520" height="34" fill="var(--road)" opacity=".25"/>';
+    if (zoneA > zoneB) h += '<rect x="' + sx(150 - zoneA) + '" y="60" width="' + (sx(150 - zoneB) - sx(150 - zoneA)) + '" height="34" fill="var(--main)" opacity=".25"/>' + txt((sx(150 - zoneA) + sx(150 - zoneB)) / 2, 54, '两难区', {s: 11, c: 'var(--main)'});
+    h += '<line x1="' + sx(150) + '" x2="' + sx(150) + '" y1="56" y2="98" stroke="var(--ink)" stroke-width="3"/>';
+    const k0 = Math.round(ty / .05), xy = r.X[Math.min(r.X.length - 1, k0)];
+    h += '<rect x="' + (sx(xy) - 9) + '" y="70" width="18" height="12" fill="var(--ter)"/>' + txt(sx(xy), 112, '变黄那一刻', {s: 10.5, c: 'var(--ter)'});
+    [0, 50, 100, 150, 200].forEach(x => { h += txt(sx(x), 130, x + ' 米', {s: 10, c: 'var(--ink-3)', halo: false}); });
+    r.log.slice(0, 5).forEach(([t, s], i) => { h += txt(24, 156 + i * 15, t.toFixed(1) + ' 秒　' + s, {s: 11.5, a: 'start'}); });
+    svg.innerHTML = h;
+    const gl = 150 - xy;
+    $('.say', fig).textContent = '变黄时离停止线 ' + gl.toFixed(1) + ' 米：按 3 米/秒² 停车要 ' + zoneA.toFixed(1) + ' 米，' + yl + ' 秒黄灯能开 ' + zoneB.toFixed(1) + ' 米。' + (gl < 0 ? '已经过线了。' : gl >= zoneA ? '停得住，停。' : gl <= zoneB ? '停不住，但黄灯内能过去，过。' : '在两难区里：停不住，黄灯内也过不去。延长黄灯或者提前减速才能消掉它。');
+  }
+  slider('fsY', v => (+v).toFixed(1) + ' 秒', v => { ty = +v; draw(); });
+  slider('fsL', v => (+v).toFixed(1) + ' 秒', v => { yl = +v; draw(); });
+});
+
+/* ---------- 第十六章：混合 A*、Frenet 采样 ---------- */
+function Heap(){ const a = []; return {push(x){ a.push(x); let i = a.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; } }, pop(){ const t = a[0], e = a.pop(); if (a.length) { a[0] = e; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < a.length && a[l][0] < a[m][0]) m = l; if (r < a.length && a[r][0] < a[m][0]) m = r; if (m === i) break; [a[m], a[i]] = [a[i], a[m]]; i = m; } } return t; }, get size(){ return a.length; }}; }
+function lotRects(empty){
+  const R = [[0, 0, 40, .5], [0, 23.5, 40, 24], [0, 0, .5, 24], [39.5, 0, 40, 24], [14, 10.5, 26, 13.5]];
+  for (let k = 0; k < 13; k++) { const x = 2 + k * 2.8; if (!(empty[0] === 0 && empty[1] === k)) R.push([x + .4, .5, x + 2.4, 5.1]); if (!(empty[0] === 1 && empty[1] === k)) R.push([x + .4, 18.9, x + 2.4, 23.5]); }
+  return R;
+}
+function circFree(R, cx, cy, r){ for (const [a, b, c, d] of R) { const dx = Math.max(a - cx, 0, cx - c), dy = Math.max(b - cy, 0, cy - d); if (dx * dx + dy * dy < r * r) return false; } return cx > 0 && cy > 0 && cx < 40 && cy < 24; }
+function carFreeJS(R, x, y, th){ const c = Math.cos(th), s = Math.sin(th); return [-.2, 1.35, 2.9].every(f => circFree(R, x + f * c, y + f * s, 1.05)); }
+function hybridJS(R, st, gl, opt){
+  const step = 1.5, steers = [-MAXST, -MAXST / 2, 0, MAXST / 2, MAXST], key = (x, y, t) => Math.floor(x) + ',' + Math.floor(y) + ',' + ((Math.round(deg(wrapA(t)) / 10) % 36 + 36) % 36);
+  const h = (x, y) => Math.hypot(x - gl[0], y - gl[1]);
+  const H = Heap(), best = new Map(), seen = [];
+  const s0 = {x: st[0], y: st[1], t: st[2], d: 1, g: 0, p: null};
+  H.push([h(st[0], st[1]), s0]); best.set(key(st[0], st[1], st[2]), 0);
+  let n = 0;
+  while (H.size && n < (opt.max || 30000)) {
+    const u = H.pop()[1]; n++;
+    if (n % 3 === 0) seen.push([u.x, u.y]);
+    if (Math.hypot(u.x - gl[0], u.y - gl[1]) < .7 && Math.abs(wrapA(u.t - gl[2])) < rad(10)) { const path = []; let q = u; while (q) { path.unshift(q); q = q.p; } return {path, n, seen}; }
+    for (const d of opt.rev ? [1, -1] : [1]) for (const dl of steers) {
+      let X = u.x, Y = u.y, T = u.t, ok = true;
+      for (let k = 0; k < 3; k++) { X += d * step / 3 * Math.cos(T); Y += d * step / 3 * Math.sin(T); T = wrapA(T + d * step / 3 * Math.tan(dl) / WB); if (!carFreeJS(R, X, Y, T)) { ok = false; break; } }
+      if (!ok) continue;
+      const g = u.g + step * (d > 0 ? 1 : 2) + (d !== u.d ? 5 : 0) + .3 * Math.abs(dl), k = key(X, Y, T);
+      if (g < (best.has(k) ? best.get(k) : Infinity)) { best.set(k, g); H.push([g + (opt.w || 1) * h(X, Y), {x: X, y: Y, t: T, d, g, p: u}]); }
+    }
+  }
+  return {path: null, n, seen};
+}
+dev('#hybFig', fig => {
+  const svg = $('svg', fig), sc = 13, X = x => 20 + x * sc, Y = y => 10 + (24 - y) * sc;
+  const slots = [[0, 10], [0, 3], [1, 6]];
+  let si = 0, rev = true, w = 1;
+  btnRow($('.btns', fig), ['右下的空位', '左下的空位', '上排的空位'], 0, i => { si = i; run(); });
+  btnRow($$('.btns', fig)[1], ['能倒车', '只能往前'], 0, i => { rev = i === 0; run(); });
+  btnRow($$('.btns', fig)[2], ['启发函数 × 1', '× 2（更贪心）'], 0, i => { w = i ? 2 : 1; run(); });
+  function run(){
+    const [row, k] = slots[si], R = lotRects(slots[si]);
+    const cx = 2 + k * 2.8 + 1.4, gl = row === 0 ? [cx, 2.6, Math.PI / 2] : [cx, 21.4, -Math.PI / 2];
+    const t0 = performance.now(), r = hybridJS(R, [4, 9, 0], gl, {rev, w}), ms = performance.now() - t0;
+    let h = '';
+    R.forEach(([a, b, c, d]) => { h += '<rect x="' + X(a) + '" y="' + Y(d) + '" width="' + (c - a) * sc + '" height="' + (d - b) * sc + '" fill="var(--paper-2)" stroke="var(--ink-3)" stroke-width=".8"/>'; });
+    r.seen.forEach(p => { h += '<circle cx="' + X(p[0]).toFixed(1) + '" cy="' + Y(p[1]).toFixed(1) + '" r="1.1" fill="var(--ter)" opacity=".35"/>'; });
+    if (r.path) {
+      r.path.forEach((q, i) => { if (i % 2 === 0 || i === r.path.length - 1) { const c = Math.cos(q.t), s = Math.sin(q.t), pts = [[-.9, -.95], [3.6, -.95], [3.6, .95], [-.9, .95]].map(([a, b]) => [q.x + a * c - b * s, q.y + a * s + b * c]); h += '<polygon points="' + pts.map(p => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ') + '" fill="none" stroke="' + (q.d > 0 ? 'var(--main)' : 'var(--red)') + '" stroke-width=".9" opacity=".7"/>'; } });
+      h += '<polyline points="' + r.path.map(q => X(q.x).toFixed(1) + ',' + Y(q.y).toFixed(1)).join(' ') + '" fill="none" stroke="var(--ink)" stroke-width="1.6"/>';
+    }
+    h += '<circle cx="' + X(gl[0]) + '" cy="' + Y(gl[1]) + '" r="5" fill="none" stroke="var(--ink)" stroke-width="2"/>';
+    svg.innerHTML = h;
+    if (!r.path) { $('.say', fig).textContent = '展开了 ' + r.n + ' 个节点也没找到（' + ms.toFixed(0) + ' 毫秒）。' + (rev ? '' : '只能往前开，车头朝外地停进这个车位做不到：先往前开过去再倒，需要倒车。'); return; }
+    const nr = r.path.filter(q => q.d < 0).length - 0, sw = r.path.slice(2).filter((q, i) => q.d !== r.path[i + 1].d).length;
+    $('.say', fig).textContent = '展开 ' + r.n + ' 个节点（' + ms.toFixed(0) + ' 毫秒）：' + (r.path.length - 1) + ' 段弧，其中倒车 ' + nr + ' 段（红框），换挡 ' + sw + ' 次。蓝点是搜索时看过的地方。' + (w > 1 ? '启发函数放大以后，看的地方少了，路线却可能变长、不再保证最短。' : '');
+  }
+  run();
+});
+
+dev('#latFig', fig => {
+  const svg = $('svg', fig);
+  let obsS = 40, busy = false;
+  function quinticJS(x0, v0, a0, x1, v1, a1, T){ const A = [[T ** 3, T ** 4, T ** 5], [3 * T * T, 4 * T ** 3, 5 * T ** 4], [6 * T, 12 * T * T, 20 * T ** 3]], b = [x1 - (x0 + v0 * T + a0 * T * T / 2), v1 - (v0 + a0 * T), a1 - a0]; const c = solve3(A, b); return [x0, v0, a0 / 2, c[0], c[1], c[2]]; }
+  function solve3(A, b){ const M = A.map((r, i) => r.concat([b[i]])); for (let i = 0; i < 3; i++) { let p = i; for (let k = i + 1; k < 3; k++) if (Math.abs(M[k][i]) > Math.abs(M[p][i])) p = k; [M[i], M[p]] = [M[p], M[i]]; for (let k = 0; k < 3; k++) if (k !== i) { const f = M[k][i] / M[i][i]; for (let j = i; j < 4; j++) M[k][j] -= f * M[i][j]; } } return M.map((r, i) => r[3] / r[i]); }
+  const pe = (c, t, d) => { let s = 0; for (let i = d; i < c.length; i++) { let f = 1; for (let k = 0; k < d; k++) f *= i - k; s += f * c[i] * t ** (i - d); } return s; };
+  function quarticJS(x0, v0, a0, v1, T){ const A = [[3 * T * T, 4 * T ** 3], [6 * T, 12 * T * T]], b = [v1 - (v0 + a0 * T), -a0]; const det = A[0][0] * A[1][1] - A[0][1] * A[1][0]; return [x0, v0, a0 / 2, (b[0] * A[1][1] - A[0][1] * b[1]) / det, (A[0][0] * b[1] - b[0] * A[1][0]) / det, 0]; }
+  btnRow($('.btns', fig), ['左车道没车', '左车道有车从后面超上来'], 0, i => { busy = i === 1; draw(); });
+  function draw(){
+    const obs = [[obsS, 0, 0]].concat(busy ? [[-15, 3.5, 16]] : []), out = [];
+    for (const dT of [0, 1.75, 3.5]) for (const T of [2, 3, 4, 5]) for (const vT of [0, 4, 8, 12]) {
+      const lat = quinticJS(0, 0, 0, dT, 0, 0, T), lon = quarticJS(0, 12, 0, vT, T), pts = [];
+      let why = null, J = 0;
+      for (let t = 0; t <= 5.001; t += .1) {
+        const s = t <= T ? pe(lon, t, 0) : pe(lon, T, 0) + vT * (t - T), d = t <= T ? pe(lat, t, 0) : dT;
+        if (t <= T) { const v = pe(lon, t, 1), a = pe(lon, t, 2); J += (pe(lat, t, 3) ** 2 + pe(lon, t, 3) ** 2) * .1; if (v < -.1 && !why) why = '倒车'; if (Math.abs(a) > 4 && !why) why = '加速度太大'; }
+        pts.push([s, d]);
+        if (!why) for (const [so, dd, vo] of obs) if (Math.abs(s - (so + vo * t)) < 5.5 && Math.abs(d - dd) < 2.3) why = '会撞';
+      }
+      if (!why && dT === 1.75) why = '停在两条车道中间';
+      out.push({pts, why, cost: .1 * J + 2 / T + dT * dT / 3.5 + 1.5 * (12 - vT) ** 2 / 12, dT, T, vT});
+    }
+    const ok = out.filter(c => !c.why), best = ok.sort((a, b) => a.cost - b.cost)[0];
+    const sx = s => 20 + (s + 20) / 100 * 520, sy = d => 150 - d * 22;
+    let h = '<rect x="20" y="' + sy(5.25) + '" width="520" height="' + (sy(-1.75) - sy(5.25)) + '" fill="var(--road)" opacity=".2"/><line x1="20" x2="540" y1="' + sy(1.75) + '" y2="' + sy(1.75) + '" stroke="var(--lane)" stroke-dasharray="8 6"/>';
+    out.forEach(c => { if (c !== best) h += '<polyline points="' + c.pts.map(p => sx(p[0]).toFixed(1) + ',' + sy(p[1]).toFixed(1)).join(' ') + '" fill="none" stroke="' + (c.why ? 'var(--red)' : 'var(--ter)') + '" stroke-width="1" opacity="' + (c.why ? .25 : .7) + '"/>'; });
+    if (best) h += '<polyline points="' + best.pts.map(p => sx(p[0]).toFixed(1) + ',' + sy(p[1]).toFixed(1)).join(' ') + '" fill="none" stroke="var(--main)" stroke-width="3"/>';
+    obs.forEach(([s, d, v]) => { h += '<rect x="' + (sx(s) - 11) + '" y="' + (sy(d) - 4.5) + '" width="22" height="9" fill="' + (v ? 'var(--ink-2)' : 'var(--ink)') + '"/>' + (v ? txt(sx(s), sy(d) - 8, '16 米/秒 →', {s: 10}) : ''); });
+    h += '<rect x="' + (sx(0) - 11) + '" y="' + (sy(0) - 4.5) + '" width="22" height="9" fill="var(--main)"/>';
+    svg.innerHTML = h;
+    const cnt = {}; out.forEach(c => { const k = c.why || '可行'; cnt[k] = (cnt[k] || 0) + 1; });
+    $('.say', fig).textContent = '48 条候选：' + Object.entries(cnt).map(([k, v]) => k + ' ' + v).join('，') + '。' + (best ? '选中（粗线）：终点横向 ' + best.dT + ' 米、' + best.T + ' 秒、终点速度 ' + best.vT + ' 米/秒。' : '没有可行的。');
+  }
+  slider('ltS', v => v + ' 米', v => { obsS = +v; draw(); });
+});
+
+/* ---------- 第十七章：抹平一条路径、S-T 图 ---------- */
+dev('#smFig', fig => {
+  const svg = $('svg', fig);
+  // 一条锯齿路径（像格子 A* 的输出），每 0.5 米一个点，两端固定
+  const raw = [];
+  const corners = [[2, 2], [10, 2], [14, 6], [14, 12], [20, 12], [26, 18], [34, 18]];
+  for (let i = 0; i < corners.length - 1; i++) { const a = corners[i], b = corners[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let s = 0; s < L; s += .5) raw.push([a[0] + (b[0] - a[0]) * s / L, a[1] + (b[1] - a[1]) * s / L]); }
+  raw.push(corners[corners.length - 1]);
+  const n = raw.length;
+  let ws = 10, P = raw.map(p => p.slice()), it = 0, gd = false;
+  function solveExact(){
+    // 五对角矩阵 A = w_s·DᵀD + I，只解内部点；用一般的高斯消元（点数不多）
+    const m = n - 2, A = Array.from({length: m}, () => new Float64Array(m)), B = [new Float64Array(m), new Float64Array(m)];
+    const full = (i, j) => { let v = i === j ? 1 : 0; for (let r = 0; r < n - 2; r++) { const ci = i - r, cj = j - r; const di = ci === 0 ? 1 : ci === 1 ? -2 : ci === 2 ? 1 : 0, dj = cj === 0 ? 1 : cj === 1 ? -2 : cj === 2 ? 1 : 0; v += ws * di * dj; } return v; };
+    for (let i = 1; i < n - 1; i++) for (let j = Math.max(1, i - 2); j <= Math.min(n - 2, i + 2); j++) A[i - 1][j - 1] = full(i, j);
+    for (let k = 0; k < 2; k++) for (let i = 1; i < n - 1; i++) { let b = raw[i][k]; if (i <= 2) b -= full(i, 0) * raw[0][k]; if (i >= n - 3) b -= full(i, n - 1) * raw[n - 1][k]; B[k][i - 1] = b; }
+    for (let i = 0; i < m; i++) for (let k = i + 1; k < Math.min(m, i + 3); k++) { const f = A[k][i] / A[i][i]; for (let j = i; j < Math.min(m, i + 3); j++) A[k][j] -= f * A[i][j]; B[0][k] -= f * B[0][i]; B[1][k] -= f * B[1][i]; }
+    const out = raw.map(p => p.slice());
+    for (let k = 0; k < 2; k++) { const x = new Float64Array(m); for (let i = m - 1; i >= 0; i--) { let v = B[k][i]; for (let j = i + 1; j < Math.min(m, i + 3); j++) v -= A[i][j] * x[j]; x[i] = v / A[i][i]; } for (let i = 0; i < m; i++) out[i + 1][k] = x[i]; }
+    return out;
+  }
+  function gradStep(){
+    const lr = 1 / (1 + 16 * ws), g = P.map(() => [0, 0]);
+    for (let i = 1; i < n - 1; i++) for (let k = 0; k < 2; k++) g[i][k] += P[i][k] - raw[i][k];
+    for (let i = 1; i < n - 1; i++) for (let k = 0; k < 2; k++) { const s = P[i - 1][k] - 2 * P[i][k] + P[i + 1][k]; g[i - 1][k] += ws * s; g[i][k] -= 2 * ws * s; g[i + 1][k] += ws * s; }
+    for (let i = 1; i < n - 1; i++) for (let k = 0; k < 2; k++) P[i][k] -= lr * g[i][k];
+    it++;
+  }
+  const minR = Q => { let k = 0; for (let i = 2; i < Q.length - 2; i++) { const a = Q[i - 2], b = Q[i], c = Q[i + 2]; const h1 = Math.atan2(b[1] - a[1], b[0] - a[0]), h2 = Math.atan2(c[1] - b[1], c[0] - b[0]); k = Math.max(k, Math.abs(wrapA(h2 - h1)) / 2); } return k > 1e-6 ? 1 / k : Infinity; };
+  const X = x => 30 + x * 14, Y = y => 290 - y * 14;
+  btnRow($('.btns', fig), ['一步解出来', '梯度下降：走 50 步', '梯度下降：再走 500 步', '重来'], 0, i => {
+    if (i === 0) { P = solveExact(); gd = false; it = 0; }
+    else if (i === 3) { P = raw.map(p => p.slice()); it = 0; gd = true; }
+    else { gd = true; for (let k = 0; k < (i === 1 ? 50 : 500); k++) gradStep(); }
+    draw();
+  });
+  function draw(){
+    const E = solveExact();
+    let h = '<rect x="' + X(5) + '" y="' + Y(11) + '" width="' + 6.5 * 14 + '" height="' + 6.5 * 14 + '" fill="var(--paper-2)" stroke="var(--ink-3)"/><rect x="' + X(15) + '" y="' + Y(20) + '" width="' + 6.5 * 14 + '" height="' + 5.5 * 14 + '" fill="var(--paper-2)" stroke="var(--ink-3)"/>';
+    h += '<polyline points="' + raw.map(p => X(p[0]) + ',' + Y(p[1])).join(' ') + '" fill="none" stroke="var(--ink-3)" stroke-width="1.4" stroke-dasharray="4 3"/>';
+    if (gd) h += '<polyline points="' + E.map(p => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ') + '" fill="none" stroke="var(--ter)" stroke-width="1" opacity=".6"/>';
+    h += '<polyline points="' + P.map(p => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ') + '" fill="none" stroke="var(--main)" stroke-width="2.4"/>';
+    svg.innerHTML = h;
+    const dev_ = Math.max(...P.map((p, i) => Math.hypot(p[0] - raw[i][0], p[1] - raw[i][1]))), gap = Math.max(...P.map((p, i) => Math.hypot(p[0] - E[i][0], p[1] - E[i][1])));
+    const inObs = P.filter(p => (p[0] > 5 && p[0] < 11.5 && p[1] > 4.5 && p[1] < 11) || (p[0] > 15 && p[0] < 21.5 && p[1] > 14.5 && p[1] < 20)).length;
+    $('.say', fig).textContent = (gd ? '梯度下降第 ' + it + ' 步，离一步解出来的答案（细蓝线）还差 ' + gap.toFixed(2) + ' 米。' : '一步解出来。') + '最小转弯半径约 ' + (isFinite(minR(P)) ? minR(P).toFixed(1) : '∞') + ' 米，离原路径最远 ' + dev_.toFixed(2) + ' 米' + (inObs ? '，有 ' + inObs + ' 个点压进了障碍物。' : '。');
+  }
+  slider('smW', v => (+v).toFixed(v < 1 ? 1 : 0), v => { ws = +v; if (!gd) P = solveExact(); draw(); });
+});
+
+dev('#stFig', fig => {
+  const svg = $('svg', fig);
+  let t0 = 3.3, rule = false, fine = false;
+  btnRow($('.btns', fig), ['只用代价', '加上“遇到行人让行”'], 0, i => { rule = i === 1; draw(); });
+  btnRow($$('.btns', fig)[1], ['每 0.5 秒查一次冲突', '每 0.05 秒查一次'], 0, i => { fine = i === 1; draw(); });
+  function dp(){
+    const dt = .5, T = 8, nt = 17, ns = 111, t1 = t0 + 2, v0 = 12;
+    const blocked = (t, s) => t >= t0 && t <= t1 && s >= 31 && s <= 44;
+    const cost = Array.from({length: nt}, () => new Float64Array(ns).fill(Infinity)), vel = Array.from({length: nt}, () => new Float64Array(ns)), par = Array.from({length: nt}, () => new Int32Array(ns).fill(-1));
+    cost[0][0] = 0; vel[0][0] = v0;
+    for (let i = 1; i < nt; i++) { const t = i * dt; for (let j = 0; j < ns; j++) {
+      if (blocked(t, j)) continue;
+      let best = Infinity, bv = 0, bp = -1;
+      for (let k = Math.max(0, j - 7); k <= j; k++) {
+        if (cost[i - 1][k] === Infinity) continue;
+        const v = (j - k) / dt, a = (v - vel[i - 1][k]) / dt;
+        if (Math.abs(a) > 4) continue;
+        const sub = fine ? 10 : 2; let bad = false;
+        for (let q = 1; q < sub; q++) { const tq = t - dt + dt * q / sub, sq = k + (j - k) * q / sub; if (blocked(tq, sq)) { bad = true; break; } }
+        if (bad) continue;
+        if (rule && a > .5 && t <= t1 + .5 && j <= 44 + 6 && j >= 20) continue;   // 行人附近不许加速去抢
+        const c = cost[i - 1][k] + ((v - 12) ** 2 + 4 * a * a) * dt;
+        if (c < best) { best = c; bv = v; bp = k; }
+      }
+      cost[i][j] = best; vel[i][j] = bv; par[i][j] = bp;
+    } }
+    let j = 0; for (let q = 0; q < ns; q++) if (cost[nt - 1][q] < cost[nt - 1][j]) j = q;
+    const s = [j]; for (let i = nt - 1; i > 0; i--) { j = par[i][j]; s.unshift(j); }
+    return s;
+  }
+  function draw(){
+    const s = dp(), X = t => 50 + t / 8 * 470, Y = v => 200 - v / 110 * 180, t1 = t0 + 2;
+    let h = '<rect x="' + X(t0) + '" y="' + Y(44) + '" width="' + (X(t1) - X(t0)) + '" height="' + (Y(31) - Y(44)) + '" fill="var(--red)" opacity=".25"/>' + txt((X(t0) + X(t1)) / 2, Y(44) - 5, '行人占着（含车身和安全距离）', {s: 10.5, c: 'var(--red)'});
+    [0, 2, 4, 6, 8].forEach(t => { h += txt(X(t), 216, t + ' 秒', {s: 10, c: 'var(--ink-3)', halo: false}); });
+    [0, 40, 80].forEach(v => { h += '<line x1="50" x2="520" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="var(--rule)"/>' + txt(46, Y(v) + 4, v + ' 米', {s: 10, a: 'end', c: 'var(--ink-3)', halo: false}); });
+    h += '<polyline points="' + s.map((v, i) => X(i * .5).toFixed(1) + ',' + Y(v).toFixed(1)).join(' ') + '" fill="none" stroke="var(--main)" stroke-width="2.4"/>';
+    s.forEach((v, i) => { h += '<circle cx="' + X(i * .5).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="2.6" fill="var(--main)"/>'; });
+    const vs = s.slice(1).map((v, i) => (v - s[i]) / .5);
+    h += txt(52, 236, '速度：' + vs.map(v => v.toFixed(0)).join(' '), {s: 10.5, a: 'start', c: 'var(--ink-2)', halo: false});
+    svg.innerHTML = h;
+    let tc = Infinity; for (let i = 1; i < s.length; i++) if (s[i] > 43 && s[i - 1] <= 43) tc = (i - 1) * .5 + (43 - s[i - 1]) / (s[i] - s[i - 1]) * .5;
+    const amax = Math.max(0, ...vs.map((v, i) => (v - (i ? vs[i - 1] : 12)) / .5));
+    const verdict = tc > t1 ? '等人过去再走' : tc < t0 ? (amax > .5 ? '加速抢在人前面' : '在人到之前过去') : '';
+    $('.say', fig).textContent = '第 ' + (isFinite(tc) ? tc.toFixed(2) : '—') + ' 秒过行人那条线（人在 ' + t0.toFixed(1) + '—' + t1.toFixed(1) + ' 秒）。' + (verdict || '人到了以后才冲过去：冲突漏在了检查的格子之间！') + (tc <= t1 && tc >= t0 ? '' : '');
+  }
+  slider('stT', v => (+v).toFixed(1) + ' 秒', v => { t0 = +v; draw(); });
+});
+
+/* ---------- 第十八章：PID、四种横向控制 ---------- */
+dev('#pidFig', fig => {
+  const svg = $('svg', fig);
+  let kp = .5, ki = 0, slope = 1;
+  function draw(){
+    const dt = .02, V = []; let v = 5, I = 0;
+    for (let k = 0; k < 1500; k++) { const e = 10 - v; I += e * dt; const a = clamp(kp * e + ki * I, -6, 3); v += (a - slope) * dt; if (k % 10 === 0) V.push(v); }
+    lineChart(svg, [{v: V, c: 'var(--main)'}, {v: V.map(() => 10), c: 'var(--ink-3)', dash: '4 3', w: 1}], {lo: 0, hi: 14, xl: [[0, '0 秒'], [50, '10 秒'], [100, '20 秒'], [149, '30 秒']], yf: x => x.toFixed(0)});
+    const ov = Math.max(...V) - 10, last = V[V.length - 1];
+    $('.say', fig).textContent = '30 秒后 ' + last.toFixed(2) + ' 米/秒' + (Math.abs(last - 10) > .05 ? '，还差 ' + (10 - last).toFixed(2) + (ki === 0 && slope ? '（只用比例：差值 × kp = 坡的拉力，' + (slope / kp).toFixed(2) + '）' : '') : '，追上了') + '；最多冲过头 ' + Math.max(0, ov).toFixed(2) + ' 米/秒。';
+  }
+  slider('pdP', v => (+v).toFixed(1), v => { kp = +v; draw(); });
+  slider('pdI', v => (+v).toFixed(1), v => { ki = +v; draw(); });
+  btnRow($('.btns', fig), ['上坡（一直往后拉 1 米/秒²）', '平路'], 0, i => { slope = i ? 0 : 1; draw(); });
+});
+
+dev('#ctlFig', fig => {
+  const svg = $('svg', fig);
+  const a = TOWN.roads.find(l => l.sn === '0,0' && l.en === '1,0');
+  const ids = townRoute(a.id, l => l.kind === 'road' && l.sn === '2,1' && l.en === '2,2');
+  const P = pathPts(ids), V = speedProfile(P, 12, 2.5, 2.0).map((v, i, arr) => i > arr.length - 30 ? Math.max(v, 3) : v);
+  const hd = P.map((p, i) => { const j = Math.min(P.length - 1, i + 1), k = Math.max(0, j - 1); return Math.atan2(P[j][1] - P[k][1], P[j][0] - P[k][0]); });
+  const kap = polyCurv(P).map((_, i, K) => { let s = 0, n = 0; for (let j = i - 2; j <= i + 2; j++) if (K[j] !== undefined) { s += K[j]; n++; } return s / n; });
+  let mode = 0, delay = 0, Ld = 0;   // Ld = 0 表示前视 = 0.8 × 速度
+  const m = mapper({x0: -14, y0: -14, x1: 134, y1: 134, W: 300, H: 300});
+  btnRow($('.btns', fig), ['纯追踪', 'Stanley', '模型预测控制', '模型预测（模型里有延迟）'], 0, i => { mode = i; draw(); });
+  function mpcK(v){
+    const dt = .1, A = [[1, v * dt], [0, 1]], B = [0, v * dt / WB], Q = [1, 2], R = 4;
+    let Pm = [[Q[0], 0], [0, Q[1]]], K = [0, 0];
+    for (let n = 0; n < 20; n++) {
+      const PB = [Pm[0][0] * B[0] + Pm[0][1] * B[1], Pm[1][0] * B[0] + Pm[1][1] * B[1]], s = R + B[0] * PB[0] + B[1] * PB[1];
+      const PA = [[Pm[0][0] * A[0][0] + Pm[0][1] * A[1][0], Pm[0][0] * A[0][1] + Pm[0][1] * A[1][1]], [Pm[1][0] * A[0][0] + Pm[1][1] * A[1][0], Pm[1][0] * A[0][1] + Pm[1][1] * A[1][1]]];
+      K = [(B[0] * PA[0][0] + B[1] * PA[1][0]) / s, (B[0] * PA[0][1] + B[1] * PA[1][1]) / s];
+      const ABK = [[A[0][0] - B[0] * K[0], A[0][1] - B[0] * K[1]], [A[1][0] - B[1] * K[0], A[1][1] - B[1] * K[1]]];
+      const N = [[0, 0], [0, 0]];
+      for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { let t = 0; for (let k = 0; k < 2; k++) for (let l = 0; l < 2; l++) t += A[k][i] * Pm[k][l] * ABK[l][j]; N[i][j] = (i === j ? Q[i] : 0) + t; }
+      Pm = N;
+    }
+    return K;
+  }
+  function run(){
+    const dt = .02, car = {x: P[0][0], y: P[0][1], yaw: hd[0], v: V[0], delta: 0, q: [], delay};
+    let i = 0, I = 0, errs = [], tr = [], fail = false;
+    for (let k = 0; k < 6000; k++) {
+      i = nearestIdx(P, car.x, car.y, i);
+      if (i >= P.length - 3) break;
+      const e = latErr(P, i, car.x, car.y);
+      let d;
+      if (mode === 0) d = ppSteerJS(car, P, i, Ld || Math.max(3, .8 * car.v));
+      else if (mode === 1) { const fx_ = car.x + WB * Math.cos(car.yaw), fy_ = car.y + WB * Math.sin(car.yaw), j = nearestIdx(P, fx_, fy_, i); d = wrapA(hd[j] - car.yaw) - Math.atan2(1.5 * latErr(P, j, fx_, fy_), car.v + 1); }
+      else {
+        let g = {x: car.x, y: car.y, yaw: car.yaw}, gi = i;
+        if (mode === 3) { let gd = car.delta; car.q.forEach(qd => { gd += (clamp(qd, -MAXST, MAXST) - gd) * dt / .1; g.x += car.v * Math.cos(g.yaw) * dt; g.y += car.v * Math.sin(g.yaw) * dt; g.yaw = wrapA(g.yaw + car.v * Math.tan(gd) / WB * dt); }); gi = nearestIdx(P, g.x, g.y, i); }
+        const ge = latErr(P, gi, g.x, g.y), K = mpcK(Math.max(car.v, 1)), j = Math.min(P.length - 1, gi + Math.round(Math.max(car.v, 1) * .3));
+        d = Math.atan(WB * kap[j]) - (K[0] * ge + K[1] * wrapA(g.yaw - hd[gi]));
+      }
+      const ev = V[Math.min(V.length - 1, i + 4)] - car.v; I = clamp(I + ev * dt, -5, 5);
+      bikeStep(car, d, ev + .3 * I, dt);
+      errs.push(e); if (k % 5 === 0) tr.push([car.x, car.y]);
+      if (Math.abs(e) > 4) { fail = true; break; }
+    }
+    return {errs, tr, fail};
+  }
+  function draw(){
+    const r = run(), ox = 0;
+    let h = townSVG(m, TOWN, {lanes: false}) + '<polyline points="' + polyStr(m, P) + '" fill="none" stroke="var(--ink-3)" stroke-width="2" stroke-dasharray="4 3"/>';
+    h += '<polyline points="' + polyStr(m, r.tr) + '" fill="none" stroke="var(--main)" stroke-width="1.8"/>';
+    // 右边：横向误差随时间
+    const n = r.errs.length, X = i => 316 + i / Math.max(n, 1) * 230, Y = e => 150 - clamp(e, -2, 2) * 60;
+    h += '<line x1="316" x2="546" y1="150" y2="150" stroke="var(--rule)"/><line x1="316" x2="546" y1="' + Y(1) + '" y2="' + Y(1) + '" stroke="var(--rule)" stroke-dasharray="3 3"/><line x1="316" x2="546" y1="' + Y(-1) + '" y2="' + Y(-1) + '" stroke="var(--rule)" stroke-dasharray="3 3"/>';
+    h += txt(312, Y(1) + 4, '+1 米', {s: 10, a: 'end', c: 'var(--ink-3)', halo: false}) + txt(312, Y(-1) + 4, '−1 米', {s: 10, a: 'end', c: 'var(--ink-3)', halo: false}) + txt(431, 20, '横向误差（左正右负）', {s: 11, c: 'var(--ink-3)'});
+    let pts = ''; for (let i = 0; i < n; i += 4) pts += X(i).toFixed(1) + ',' + Y(r.errs[i]).toFixed(1) + ' ';
+    h += '<polyline points="' + pts + '" fill="none" stroke="var(--main)" stroke-width="1.4"/>';
+    svg.innerHTML = h;
+    const rms = Math.sqrt(r.errs.reduce((s, e) => s + e * e, 0) / Math.max(n, 1)), mx = Math.max(...r.errs.map(Math.abs));
+    $('.say', fig).textContent = ['纯追踪', 'Stanley', '模型预测控制', '模型预测（模型里有延迟）'][mode] + '，方向盘延迟 ' + delay.toFixed(2) + ' 秒：' + (r.fail ? '偏出 4 米以上，停了。' : '横向误差均方根 ' + rms.toFixed(2) + ' 米，最大 ' + mx.toFixed(2) + ' 米。') + ' 网页里的数和主线略有不同（参考速度和细节不完全一样），规律一样。';
+  }
+  slider('ctD', v => (+v).toFixed(2) + ' 秒', v => { delay = +v; draw(); });
+  slider('ctL', v => +v ? v + ' 米' : '0.8 × 车速', v => { Ld = +v; draw(); });
+});
+
+/* ---------- 第十九章：场景仿真（和主线第 19 步同样的规则） ---------- */
+function segHitsBox(p, q, b){
+  const lo = [b.x - b.l / 2, b.y - b.w / 2], hi = [b.x + b.l / 2, b.y + b.w / 2]; let t0 = 0, t1 = 1;
+  for (let k = 0; k < 2; k++) { const d = q[k] - p[k]; if (Math.abs(d) < 1e-9) { if (p[k] < lo[k] || p[k] > hi[k]) return false; continue; } let a = (lo[k] - p[k]) / d, c = (hi[k] - p[k]) / d; if (a > c) [a, c] = [c, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, c); if (t0 > t1) return false; }
+  return true;
+}
+function mkScene(kind, p){
+  if (kind === 'cutin') { const [gap, dv] = p; return {v0: 12, ag: [{kind: 'car', x: gap + 4.5 + 24, y: 3.5, v: 12 - dv, l: 4.5, w: 1.9, vy: 0, mv(a, t, dt){ a.x += a.v * dt; if (t >= 2 && t <= 4) { a.y -= 1.75 * dt; a.vy = -1.75; } else a.vy = 0; }}]}; }
+  if (kind === 'ghost') { const [D, v0] = p; const park = {kind: 'parked', x: 60, y: -2.6, v: 0, l: 4.5, w: 1.9, vy: 0}; const ped = {kind: 'ped', x: 62.85, y: -3.9, v: 0, l: .6, w: .6, vy: 0, go: false, mv(a, t, dt){ if (a.go && a.y < 6) { a.y += 1.4 * dt; a.vy = 1.4; } }}; return {v0, ag: [park, ped], trig(ego){ if (!ped.go && ped.x - ego.x <= D) ped.go = true; }}; }
+  if (kind === 'brake') { const [dec, T] = p; return {v0: 14, ag: [{kind: 'car', x: 4.5 + T * 14, y: 0, v: 14, l: 4.5, w: 1.9, vy: 0, mv(a, t, dt){ if (t >= 3) a.v = Math.max(0, a.v - dec * dt); a.x += a.v * dt; }}]}; }
+  const [v0, busy] = p; const ag = [{kind: 'stopped', x: 70, y: 0, v: 0, l: 4.5, w: 1.9, vy: 0}]; if (busy) ag.push({kind: 'car', x: -20, y: 3.5, v: 16, l: 4.5, w: 1.9, vy: 0}); return {v0, ag};
+}
+function polAcc(pol, ego, ag, vset){
+  if (pol === 'const') return [0, ego.lane];
+  if (pol === 'mimic') return [idmJS(ego.v, ag.some(a => a.kind === 'parked' && a.x - ego.x > 0 && a.x - ego.x < 45) ? 7 : vset, 1e9, 0), ego.lane];
+  const eye = [ego.x + 1.5, ego.y]; let lg = Infinity, lv = 0, tl = ego.lane, vmax = vset;
+  for (const a of ag) {
+    if (a.kind === 'parked') { if (pol === 'careful' && a.x - ego.x > 0 && a.x - ego.x < 45) vmax = Math.min(vmax, 7); continue; }
+    const dx = a.x - ego.x; if (dx < -4.5 || dx > 80) continue;
+    if (ag.some(b => b !== a && b.kind === 'parked' && segHitsBox(eye, [a.x, a.y], b))) continue;
+    let inl = Math.abs(a.y - ego.y) < (1.9 + a.w) / 2 + .3;
+    if (pol === 'careful' && !inl) inl = Math.abs(a.y + a.vy * 1.5 - ego.y) < (1.9 + a.w) / 2 + .3;
+    if (!inl || dx < 0) continue;
+    const gap = dx - (4.5 + a.l) / 2;
+    if (a.kind === 'stopped' && ego.lane === 0 && gap < 50) { if (ag.every(b => b === a || !(Math.abs(b.y - 3.5) < 1.5 && b.x - ego.x > -25 && b.x - ego.x < 30))) { tl = 1; continue; } }
+    if (gap < lg) { lg = gap; lv = a.v; }
+  }
+  return [lg < Infinity ? idmJS(ego.v, vmax, lg, ego.v - lv) : idmJS(ego.v, vmax, 1e9, 0), tl];
+}
+function runScene(kind, p, pol, rec){
+  const S = mkScene(kind, p), dt = .05, ego = {x: 0, y: 0, v: S.v0, lane: 0}, buf = [0, 0, 0, 0];
+  let hit = false, minT = Infinity, frames = [];
+  for (let k = 0; k < 280; k++) {
+    const t = k * dt; if (S.trig) S.trig(ego);
+    const [acc, lane] = polAcc(pol, ego, S.ag, S.v0); ego.lane = lane;
+    buf.push(acc); const a = clamp(buf.shift(), -8, 2);
+    ego.v = Math.max(0, ego.v + a * dt); ego.x += ego.v * dt; ego.y += clamp(3.5 * ego.lane - ego.y, -1.2 * dt, 1.2 * dt);
+    S.ag.forEach(g => { if (g.mv) g.mv(g, t, dt); else g.x += g.v * dt; });
+    if (rec) frames.push({t, ego: {...ego}, ag: S.ag.map(g => ({...g}))});
+    for (const g of S.ag) { const dx = g.x - ego.x, dy = g.y - ego.y; if (Math.abs(dx) < (4.5 + g.l) / 2 && Math.abs(dy) < (1.9 + g.w) / 2) hit = true; if (Math.abs(dy) < (1.9 + g.w) / 2 && dx > 0 && ego.v > g.v + .1) minT = Math.min(minT, Math.max(0, dx - (4.5 + g.l) / 2) / (ego.v - g.v)); }
+    if (hit) break;
+  }
+  return {hit, minT, frames};
+}
+const SC_GRID = {cutin: {xs: [2, 6, 10, 15], ys: [2, 5, 8], xn: '切进来时的车距（米）', yn: '速度差（米/秒）'}, ghost: {xs: [12, 18, 24, 30, 40], ys: [8, 11, 14], xn: '人冒出来时离自车（米）', yn: '自车速度（米/秒）'}, brake: {xs: [4, 6, 8], ys: [.6, 1, 1.5], xn: '前车减速度（米/秒²）', yn: '时距（秒）'}, static: {xs: [10, 14], ys: [0, 1], xn: '自车速度（米/秒）', yn: '左车道有车（0 没有 1 有）'}};
+const SC_NAME = {cutin: '加塞', ghost: '鬼探头', brake: '前车急刹', static: '静止车'}, POL_NAME = {const: '匀速（不管别人）', idm: 'IDM 跟车', careful: 'IDM + 小心'};
+
+dev('#scnFig', fig => {
+  const svg = $('svg', fig);
+  let kind = 'ghost', pol = 'idm', px = 1, py = 1, res, fi = 0;
+  const kinds = ['cutin', 'ghost', 'brake', 'static'], pols = ['const', 'idm', 'careful'];
+  btnRow($('.btns', fig), kinds.map(k => SC_NAME[k]), 1, i => { kind = kinds[i]; px = Math.min(px, SC_GRID[kind].xs.length - 1); py = Math.min(py, SC_GRID[kind].ys.length - 1); run(); });
+  btnRow($$('.btns', fig)[1], pols.map(k => POL_NAME[k]), 1, i => { pol = pols[i]; run(); });
+  function run(){ const g = SC_GRID[kind]; res = runScene(kind, [g.xs[px], kind === 'static' ? !!g.ys[py] : g.ys[py]], pol, true); fi = 0; grid(); }
+  function grid(){
+    const g = SC_GRID[kind], box = $('.scgrid', fig);
+    let h = '<div class="dim" style="font-size:12.5px">' + g.yn + ' ↓　' + g.xn + ' →　（点一格换参数；红 = 撞）</div><table class="t tt"><tr><th></th>' + g.xs.map(x => '<th>' + x + '</th>').join('') + '</tr>';
+    g.ys.forEach((y, j) => { h += '<tr><th>' + y + '</th>' + g.xs.map((x, i) => { const r = runScene(kind, [x, kind === 'static' ? !!y : y], pol); return '<td data-i="' + i + '" data-j="' + j + '" style="cursor:pointer;text-align:center;' + (r.hit ? 'background:var(--red);color:var(--paper)' : '') + (i === px && j === py ? ';outline:2px solid var(--ink)' : '') + '">' + (r.hit ? '撞' : (isFinite(r.minT) ? r.minT.toFixed(1) + ' 秒' : '—')) + '</td>'; }).join('') + '</tr>'; });
+    box.innerHTML = h + '</table><p class="dim" style="font-size:12.5px">没撞的格子写的是最小碰撞时间。</p>';
+    $$('td[data-i]', box).forEach(td => td.onclick = () => { px = +td.dataset.i; py = +td.dataset.j; run(); });
+  }
+  function draw(){
+    if (!res) return;
+    const f = res.frames[Math.min(fi, res.frames.length - 1)], cx = f.ego.x + 20, X = x => 280 + (x - cx) * 6, Y = y => 110 - y * 12;
+    let h = '<rect x="0" y="' + Y(5.25) + '" width="560" height="' + (Y(-1.75) - Y(5.25)) + '" fill="var(--road)" opacity=".2"/><line x1="0" x2="560" y1="' + Y(1.75) + '" y2="' + Y(1.75) + '" stroke="var(--lane)" stroke-dasharray="10 8"/><rect x="0" y="' + Y(-1.75) + '" width="560" height="' + (Y(-4.6) - Y(-1.75)) + '" fill="var(--paper-2)" opacity=".6"/>';
+    const box = (x, y, l, w, c) => '<rect x="' + (X(x - l / 2)).toFixed(1) + '" y="' + Y(y + w / 2).toFixed(1) + '" width="' + (l * 6).toFixed(1) + '" height="' + (w * 12).toFixed(1) + '" fill="' + c + '"/>';
+    f.ag.forEach(g => { h += box(g.x, g.y, g.l, g.w, g.kind === 'ped' ? 'var(--red)' : g.kind === 'parked' || g.kind === 'stopped' ? 'var(--ink-3)' : 'var(--ink-2)'); });
+    h += box(f.ego.x, f.ego.y, 4.5, 1.9, 'var(--main)');
+    const eye = [f.ego.x + 1.5, f.ego.y];
+    f.ag.filter(g => g.kind === 'ped').forEach(g => { const hidden = f.ag.some(b => b.kind === 'parked' && segHitsBox(eye, [g.x, g.y], b)); h += '<line x1="' + X(eye[0]) + '" y1="' + Y(eye[1]) + '" x2="' + X(g.x) + '" y2="' + Y(g.y) + '" stroke="' + (hidden ? 'var(--ink-3)' : 'var(--red)') + '" stroke-dasharray="3 3"/>' + txt(X(g.x), Y(g.y) - 10, hidden ? '看不见' : '看见了', {s: 10.5, c: hidden ? 'var(--ink-3)' : 'var(--red)'}); });
+    h += txt(10, 200, f.t.toFixed(1) + ' 秒　自车 ' + f.ego.v.toFixed(1) + ' 米/秒', {s: 12, a: 'start'});
+    svg.innerHTML = h;
+    $('.say', fig).textContent = SC_NAME[kind] + '，' + POL_NAME[pol] + '：' + (res.hit ? '撞了。' : '没撞，最小碰撞时间 ' + (isFinite(res.minT) ? res.minT.toFixed(1) + ' 秒' : '—') + '。');
+  }
+  whenVisible(svg, dt => { if (res) { fi = fi >= res.frames.length - 1 ? (fi + 1 > res.frames.length + 30 ? 0 : fi + 1) : fi + 1; draw(); } });
+  run(); draw();
+});
+
+/* ---------- 第二十章：流水线的延迟、CAN 帧 ---------- */
+dev('#pipeFig', fig => {
+  const svg = $('svg', fig);
+  let phase = 33, spike = .02;
+  function sim(){
+    // 离散事件：激光每 100 毫秒，检测 40±10 毫秒（偶尔卡 150），跟踪 5 毫秒；规划每 100 毫秒在 phase 毫秒醒；控制每 20 毫秒
+    const r = rng(7), g = () => { let s = 0; for (let i = 0; i < 6; i++) s += r(); return s - 3; };
+    const tracks = [];
+    for (let k = 0; k < 600; k++) { const t = k * 100, d = Math.max(0, 40 + 10 * g() * .7) + (r() < spike ? 150 : 0); tracks.push([t + d + 5, t]); }
+    tracks.sort((a, b) => a[0] - b[0]);
+    const plans = []; let ti = -1;
+    for (let t = phase; t < 60000; t += 100) { while (ti + 1 < tracks.length && tracks[ti + 1][0] <= t) ti++; if (ti >= 0) plans.push([t, tracks[ti][1]]); }
+    const lat = []; let pi = -1;
+    for (let t = 11; t < 60000; t += 20) { while (pi + 1 < plans.length && plans[pi + 1][0] <= t) pi++; if (pi >= 0) lat.push(t - plans[pi][1]); }
+    return {lat: lat.sort((a, b) => a - b), tracks: tracks.slice(0, 6), plans: plans.slice(0, 6)};
+  }
+  function draw(){
+    const s = sim(), q = p => s.lat[Math.floor(p * (s.lat.length - 1))];
+    // 上：前 500 毫秒的时间线
+    const X = t => 20 + t / 600 * 520;
+    let h = '';
+    [['激光', 30], ['跟踪结果', 60], ['规划', 90], ['控制', 120]].forEach(([n, y]) => { h += txt(18, y + 4, n, {s: 10.5, a: 'end', c: 'var(--ink-3)', halo: false}) + '<line x1="20" x2="540" y1="' + y + '" y2="' + y + '" stroke="var(--rule)"/>'; });
+    for (let t = 0; t <= 500; t += 100) h += '<circle cx="' + X(t) + '" cy="30" r="4" fill="var(--ter)"/>';
+    s.tracks.forEach(([ta, src]) => { if (ta < 600) h += '<line x1="' + X(src) + '" y1="30" x2="' + X(ta) + '" y2="60" stroke="var(--ter)" stroke-width="1"/><circle cx="' + X(ta) + '" cy="60" r="3.5" fill="var(--ter)"/>'; });
+    s.plans.forEach(([tp, src]) => { if (tp < 600) h += '<line x1="' + X(src) + '" y1="30" x2="' + X(tp) + '" y2="90" stroke="var(--main)" stroke-width="1" stroke-dasharray="3 2" opacity=".6"/><rect x="' + (X(tp) - 3) + '" y="86" width="6" height="8" fill="var(--main)"/>'; });
+    for (let t = 11; t < 600; t += 20) h += '<line x1="' + X(t) + '" x2="' + X(t) + '" y1="116" y2="124" stroke="var(--ink-2)"/>';
+    [0, 100, 200, 300, 400, 500].forEach(t => { h += txt(X(t), 140, t + ' 毫秒', {s: 9.5, c: 'var(--ink-3)', halo: false}); });
+    // 下：延迟的分布
+    const bins = new Array(36).fill(0); s.lat.forEach(v => bins[Math.min(35, Math.floor(v / 10))]++); const mx = Math.max(...bins);
+    bins.forEach((b, i) => { h += '<rect x="' + (20 + i * 14.4) + '" y="' + (250 - b / mx * 90) + '" width="13" height="' + (b / mx * 90) + '" fill="var(--main)" opacity=".7"/>'; });
+    [0, 100, 200, 300].forEach(v => { h += txt(20 + v / 10 * 14.4, 266, v, {s: 9.5, c: 'var(--ink-3)', halo: false}); });
+    h += txt(300, 156, '从激光采集到控制用上，这份数据有多“老”（毫秒）', {s: 11, c: 'var(--ink-3)'});
+    svg.innerHTML = h;
+    $('.say', fig).textContent = '中位数 ' + q(.5) + ' 毫秒，95% 分位 ' + q(.95) + '，99% 分位 ' + q(.99) + '，最长 ' + s.lat[s.lat.length - 1] + ' 毫秒。' + (phase < 46 ? '规划醒得比跟踪结果早，总是用上一帧。' : '规划在跟踪结果到了以后才醒，少等一帧。');
+  }
+  slider('ppP', v => v + ' 毫秒', v => { phase = +v; draw(); });
+  slider('ppS', v => Math.round(v * 100) + '%', v => { spike = +v; draw(); });
+});
+
+dev('#canFig', fig => {
+  const box = $('.canv', fig);
+  let ang = 12.5, spd = 8.33, cnt = 0, last = null, flip = false, log = [];
+  const enc = (a, v, c) => { let raw = BigInt(Math.round((a + 780) / .1)) | (BigInt(Math.round(v / .01)) << 16n) | (1n << 32n) | (BigInt(c & 15) << 48n); const b = []; for (let i = 0; i < 8; i++) b.push(Number((raw >> BigInt(8 * i)) & 255n)); b[7] = (b.slice(0, 7).reduce((s, x) => s + x, 0) + 0x101) & 255; return b; };
+  function send(drop){
+    const b = enc(ang, spd, cnt);
+    if (flip) { b[1] ^= 0x10; flip = false; }
+    if (drop) { log.unshift('第 ' + cnt + ' 帧在路上丢了'); cnt = (cnt + 1) & 15; show(b); return; }
+    if (((b.slice(0, 7).reduce((s, x) => s + x, 0) + 0x101) & 255) !== b[7]) log.unshift('收到一帧：校验和不对，扔掉，不执行');
+    else {
+      const c = b[6] & 15, a = (b[0] | b[1] << 8) * .1 - 780, v = (b[2] | b[3] << 8) * .01;
+      log.unshift('收到：转角 ' + a.toFixed(1) + '°、车速 ' + v.toFixed(2) + '、计数 ' + c + (last !== null && c !== ((last + 1) & 15) ? '　← 计数从 ' + last + ' 跳到 ' + c + '，中间丢了 ' + ((c - last - 1) & 15) + ' 帧' : ''));
+      last = c;
+    }
+    cnt = (cnt + 1) & 15; show(b);
+  }
+  function show(b){
+    b = b || enc(ang, spd, cnt);
+    box.innerHTML = '<div style="font-family:JetBrains Mono,monospace;font-size:14px;margin:6px 0">ID 0x101　' + b.map((x, i) => '<span title="第 ' + i + ' 字节" style="display:inline-block;padding:2px 5px;margin:1px;border:1px solid var(--rule);background:' + (i < 2 ? 'var(--card)' : i < 4 ? 'var(--paper-2)' : i === 7 ? 'var(--paper-2)' : 'var(--card)') + '">' + x.toString(16).padStart(2, '0') + '</span>').join('') + '</div><div class="dim" style="font-size:12.5px">字节 0—1：转角（×0.1 − 780）；2—3：车速（×0.01）；4：使能；6 低 4 位：滚动计数；7：校验和</div><pre class="out" style="max-height:160px;overflow:auto">' + log.slice(0, 8).join('\n') + '</pre>';
+  }
+  slider('cnA', v => (+v).toFixed(1) + '°', v => { ang = +v; show(); });
+  slider('cnV', v => (+v).toFixed(2) + ' 米/秒', v => { spd = +v; show(); });
+  btnRow($('.btns', fig), ['发一帧', '这一帧丢了', '下一帧翻一位'], -1, i => { if (i === 2) { flip = true; log.unshift('（下一帧在线上会翻掉 1 位）'); show(); } else send(i === 1); });
+  show();
+});
+
+/* ---------- 第二十一章：ASIL 风险图、在场景空间里撒点 ---------- */
+dev('#asilFig', fig => {
+  const box = $('.asv', fig);
+  let S = 3, E = 4, C = 2;
+  const asil = (s, e, c) => ({10: 'D', 9: 'C', 8: 'B', 7: 'A'})[s + e + c] || 'QM';
+  const SD = ['', 'S1 轻到中度伤害', 'S2 重伤，可能危及生命，大概率能救活', 'S3 危及生命，可能致命'];
+  const ED = ['', 'E1 极少遇到', 'E2 少见', 'E3 有时会遇到', 'E4 经常遇到（比如每次开车）'];
+  const CD = ['', 'C1 绝大多数司机能轻松控制住', 'C2 大多数司机能控制住', 'C3 很难或者控制不住'];
+  function draw(){
+    let h = '<div class="scroll-x"><table class="t tt"><tr><th>S' + S + '</th><th>C1</th><th>C2</th><th>C3</th></tr>';
+    for (let e = 1; e <= 4; e++) { h += '<tr><th>E' + e + '</th>'; for (let c = 1; c <= 3; c++) { const a = asil(S, e, c), on = e === E && c === C; h += '<td style="text-align:center;' + (on ? 'outline:2px solid var(--ink);' : '') + (a === 'D' ? 'background:var(--red);color:var(--paper)' : a === 'C' ? 'background:var(--main);color:var(--paper)' : a === 'QM' ? 'color:var(--ink-3)' : '') + '">' + a + '</td>'; } h += '</tr>'; }
+    box.innerHTML = h + '</table></div>';
+    $('.say', fig).textContent = SD[S] + '；' + ED[E] + '；' + CD[C] + ' → ASIL ' + asil(S, E, C) + '。' + (asil(S, E, C) === 'D' ? 'ASIL D 要求最严：开发流程、独立评审、硬件随机失效的指标都最高。' : asil(S, E, C) === 'QM' ? 'QM：按一般的质量管理做就行，不需要额外的功能安全措施。' : '');
+  }
+  btnRow($('.btns', fig), ['S1', 'S2', 'S3'], 2, i => { S = i + 1; draw(); });
+  btnRow($$('.btns', fig)[1], ['E1', 'E2', 'E3', 'E4'], 3, i => { E = i + 1; draw(); });
+  btnRow($$('.btns', fig)[2], ['C1', 'C2', 'C3'], 1, i => { C = i + 1; draw(); });
+  draw();
+});
+
+dev('#soFig', fig => {
+  const svg = $('svg', fig);
+  let pts = [], pol = 'careful', r = rng(21);
+  const X = d => 50 + (d - 8) / 42 * 480, Y = v => 220 - (v - 6) / 10 * 190;
+  function add(n){ for (let i = 0; i < n; i++) { const D = 8 + r() * 42, v = 6 + r() * 10; pts.push([D, v, runScene('ghost', [D, v], pol).hit]); } draw(); }
+  btnRow($('.btns', fig), ['撒 10 个点', '撒 100 个点', '清空'], -1, i => { if (i === 2) { pts = []; r = rng(21); draw(); } else add(i ? 100 : 10); });
+  btnRow($$('.btns', fig)[1], ['IDM + 小心', 'IDM 跟车'], 0, i => { pol = i ? 'idm' : 'careful'; pts = []; r = rng(21); draw(); });
+  function draw(){
+    let h = '<rect x="50" y="30" width="480" height="190" fill="none" stroke="var(--rule)"/>';
+    [10, 20, 30, 40, 50].forEach(d => { h += txt(X(d), 236, d + ' 米', {s: 10, c: 'var(--ink-3)', halo: false}); });
+    [6, 11, 16].forEach(v => { h += txt(46, Y(v) + 4, v, {s: 10, a: 'end', c: 'var(--ink-3)', halo: false}); });
+    h += txt(290, 252, '人冒出来时离自车多远', {s: 11, c: 'var(--ink-3)', halo: false}) + txt(54, 22, '自车速度（米/秒）', {s: 11, a: 'start', c: 'var(--ink-3)', halo: false});
+    pts.forEach(([D, v, hit]) => { h += '<circle cx="' + X(D).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="' + (hit ? 3.6 : 2.4) + '" fill="' + (hit ? 'var(--red)' : 'var(--ter)') + '"/>'; });
+    svg.innerHTML = h;
+    const n = pts.length, k = pts.filter(p => p[2]).length, p = n ? k / n : 0, half = n ? 1.96 * Math.sqrt(Math.max(p * (1 - p), 1e-9) / n) : 0;
+    $('.say', fig).textContent = n ? '撒了 ' + n + ' 个点，撞了 ' + k + ' 个，比例 ' + p.toFixed(3) + '（95% 区间约 ± ' + half.toFixed(3) + '）。' + (k === 0 ? '一个都没撞：按“三的规则”，只能说出事比例大概率低于 3 / ' + n + ' = ' + (3 / n).toFixed(3) + '。' : '红点集中的地方就是“触发条件”。') : '还没撒点。';
+  }
+  draw();
+});
+
+/* ---------- 第三部部末：本部词表 ---------- */
+GLOSS.push(
+  ['路线规划', 'route planning', '在车道图上找走哪几条车道', 'c15'], ['行为规划', 'behavior planning', '决定现在该跟车、停车还是变道', 'c15'], ['时距', 'time headway', '前车过一个点后你过同一点要几秒', 'c15'], ['智能驾驶员模型', 'IDM', '一个公式管加速和跟车', 'c15'],
+  ['碰撞时间', 'TTC', '车距 ÷ 接近速度', 'c15'], ['有限状态机', 'FSM', '状态 + 切换条件', 'c15'], ['两难区', 'dilemma zone', '黄灯时停也难、过也难的距离', 'c15'], ['行为树', 'behavior tree', '把行为组织成一棵可组合的树', 'c15'],
+  ['运动规划', 'motion planning', '画出未来几秒的具体轨迹', 'c16'], ['非完整约束', 'nonholonomic', '车只能沿车头方向开、慢慢转', 'c16'], ['混合 A*', 'Hybrid A*', '在连续状态上用可行的运动扩展', 'c16'], ['运动基元', 'motion primitive', '一小段车能开的动作', 'c16'],
+  ['Frenet 坐标', 'Frenet frame', '沿车道的 s 和横向的 d', 'c16'], ['加加速度', 'jerk', '加速度的变化率', 'c16'], ['代价函数', 'cost function', '给候选打分的公式，等于驾驶风格', 'c16'], ['滚动时域', 'receding horizon', '规划得远、执行得短、反复重来', 'c16'],
+  ['Reeds–Shepp 曲线', 'Reeds–Shepp', '可前进后退的车两点间最短的可行曲线', 'c16'],
+  ['二次规划', 'QP', '二次代价、线性约束的优化', 'c17'], ['梯度下降', 'gradient descent', '沿下降最快的方向一步步走', 'c17'], ['条件数', 'condition number', '越大越难解', 'c17'], ['曲率', 'curvature', '1 / 转弯半径', 'c17'],
+  ['S-T 图', 'S-T graph', '横轴时间、纵轴沿路距离', 'c17'], ['路径—速度解耦', 'path–velocity decomposition', '先定走哪儿，再定何时到', 'c17'], ['凸', 'convex', '只有一个碗底', 'c17'], ['硬约束', 'hard constraint', '不许违反，不是罚分', 'c17'],
+  ['运动学自行车模型', 'kinematic bicycle model', '四轮压成前后两轮的几何模型', 'c18'], ['PID', 'PID', '比例、积分、微分', 'c18'], ['稳态误差', 'steady-state error', '比例控制永远差的那一截', 'c18'], ['积分饱和', 'windup', '执行器饱和时积分越攒越多', 'c18'],
+  ['纯追踪', 'pure pursuit', '追前方一个目标点的圆弧', 'c18'], ['Stanley 方法', 'Stanley', '前轴横向偏差加朝向偏差', 'c18'], ['模型预测控制', 'MPC', '用模型往前推、优化、只执行第一步', 'c18'], ['前馈', 'feedforward', '按已知的需要直接给指令', 'c18'], ['增益调度', 'gain scheduling', '按工况查表换参数', 'c18'],
+  ['开环评测', 'open-loop evaluation', '和录像比误差，世界不随你变', 'c19'], ['闭环评测', 'closed-loop evaluation', '真的去开，选择有后果', 'c19'], ['场景', 'scenario', '带参数、有已知风险的小故事', 'c19'], ['加塞', 'cut-in', '旁边车道的车切进来', 'c19'],
+  ['鬼探头', 'occluded pedestrian', '行人从遮挡物后面突然出现', 'c19'], ['遮挡', 'occlusion', '视线被挡住', 'c19'], ['回归测试', 'regression test', '每次改动后把老场景再跑一遍', 'c19'], ['CARLA', 'CARLA', '开源自动驾驶仿真器', 'c19'], ['OpenSCENARIO', 'OpenSCENARIO', '描述动态场景的标准格式', 'c19'],
+  ['发布—订阅', 'publish–subscribe', '往话题上发，谁要谁订', 'c20'], ['话题', 'topic', '一类消息的名字', 'c20'], ['时间戳', 'timestamp', '数据采集的时刻', 'c20'], ['ROS 2', 'ROS 2', '常用的机器人中间件', 'c20'], ['录包', 'rosbag', '按时间录下所有消息', 'c20'],
+  ['确定性回放', 'deterministic replay', '按录下的顺序和输入精确重放', 'c20'], ['时钟同步', 'PTP', '让各设备的钟对齐', 'c20'], ['算力', 'TOPS', '每秒万亿次运算，口径不一', 'c20'], ['CAN 总线', 'CAN', '车里各控制单元之间的总线', 'c20'], ['DBC', 'DBC', '规定信号在帧里哪几位的文件', 'c20'],
+  ['功能安全', 'functional safety / ISO 26262', '东西坏了怎么办', 'c21'], ['汽车安全完整性等级', 'ASIL', 'A 到 D，越高越严，最低 QM', 'c21'], ['预期功能安全', 'SOTIF / ISO 21448', '没坏也出事的情况', 'c21'], ['触发条件', 'triggering condition', '让系统按设计工作却出事的情况', 'c21'],
+  ['共因失效', 'common cause failure', '同一个原因让冗余一起坏', 'c21'], ['运行设计域', 'ODD', '系统声明能开的条件范围', 'c21'], ['最小风险策略', 'MRM', '没人接手时把车带到最安全的状态', 'c21'], ['安全论证', 'safety case', '主张、证据、前提组成的论证', 'c21'],
+  ['三的规则', 'rule of three', 'n 次无事，上限约 3/n', 'c21'], ['自动驾驶分级', 'SAE J3016', 'L0 到 L5', 'c21']
+);
+dev('#gloss3', box => glossBox(box, [3]));
 
 /* ===== 书房瘦身（_build/slim.js；build.py 自动插进每一本分部的书，别在各书里复制）=====
    分了好几部的书，每一部的封面都有全书目录，右上角的“目录”抽屉里也有一份。

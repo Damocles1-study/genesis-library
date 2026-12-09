@@ -1,0 +1,93 @@
+<section class="chap" id="end3" data-vol="第三部 · 部末">
+<div class="chead"><div class="cap" data-k="end3">手</div><div class="no">第三部 · 部末</div><h2>车自己开起来了</h2><div class="sub">六句话；这一部的作品；这一部做到了多少；本部的词；哪些是真的、哪些存疑、出处</div></div>
+<div class="col">
+
+<p>第三部讲的是“手”：从“去哪儿”一路落到“方向盘转几度”，再把整套东西放进仿真、装上车载计算机、交给安全和法规审视。这一部最常出现的不是某个算法，而是几个<b>会悄悄出错的地方</b>：评测时间不一样长、离散化留下的缝、代价函数管不住交规、延迟没写进模型、定时器的相位、开环分数挑错模型、冗余的共因。它们都不报错，只会让车在某个时刻做出要命的事。</p>
+
+<h3>如果只记六句</h3>
+<ol>
+<li><b>代价函数就是驾驶风格，但管不住交规。</b>路线、轨迹、速度的代价表达偏好；让行这类规矩要写成硬约束。</li>
+<li><b>车不是一个点。</b>有最小转弯半径、有车身，搜索要按车能开的方式扩展；候选要在同样的时间范围里比较。</li>
+<li><b>离散化会留缝。</b>格子之间的冲突、两帧之间的冲突，检查要比规划细。</li>
+<li><b>延迟要写进模型。</b>不知道延迟的控制器会画龙；端到端延迟里排队和相位常比计算多，看 99 分位。</li>
+<li><b>按闭环选模型。</b>开环比像不像，闭环比会不会开，两者可以给出相反的排名。</li>
+<li><b>安全要拆成能验证的主张。</b>坏了归功能安全，没坏也出事归 SOTIF；冗余防共因；ODD 和最小风险策略管退出；路测里程证明不了安全。</li>
+</ol>
+
+<div class="achv"></div>
+
+<div class="work"><b class="t">这一部的作品：一辆在仿真里自己开、知道自己哪里不行的车</b>
+<p>走完第 15 到 21 步，minidrive 多了七个模块，全部只用 numpy：</p>
+<ul>
+<li>车道图路线规划（可调转弯代价）、IDM 跟车和红绿灯行为状态机；</li>
+<li>混合 A* 倒车入位、Frenet 采样规划（含一个修好的评测漏洞）；</li>
+<li>最小二乘路径平滑、曲率限速、S-T 图动态规划（含“抢行人”的反例）；</li>
+<li>自行车模型和六种横向控制器（含延迟补偿的 MPC）、PI 速度控制；</li>
+<li>四类参数化场景的闭环仿真、遮挡、开环和闭环的对比；</li>
+<li>模拟时钟上的发布—订阅总线、延迟分析、时间同步、录包回放、CAN 编解码；</li>
+<li>ASIL 查表、共因冗余、ODD 退出和最小风险策略、场景空间采样找触发条件。</li>
+</ul>
+<p><b>能演示的东西</b>：混合 A* 的路径图（<code>out/hybrid_path.csv</code> 画出来，每隔几步画车身框）、六种控制器在三种延迟下的误差表、场景网格的“撞 / 没撞”热图、端到端延迟的分布图、触发条件的散点图。</p>
+<p><b>写成一行</b>：“实现车道图路线、IDM 与状态机行为、混合 A* 与 Frenet 采样规划、S-T 动态规划速度规划、纯追踪 / Stanley / MPC 控制及延迟补偿、参数化场景闭环仿真、发布—订阅总线与确定性回放、CAN 编解码和 SOTIF 触发条件采样；发现并修复了采样规划的评测时域漏洞、速度规划的离散化冲突漏检，验证了延迟补偿使 MPC 在 0.4 秒延迟下横向误差均方根 0.13 米。”数字一律用你自己跑出来的。</p>
+</div>
+
+<div class="talk"><b class="t">面试时怎样讲这个作品</b>
+<p>挑一两个“不报错的错”讲：</p>
+<p class="say">“我在写速度规划时遇到一个很有代表性的问题：动态规划在一个行人场景里选择了加速抢在行人前面，而且其实是在行人到达后才过线。原因有两个：代价函数只罚慢和急，没有让行的约束；冲突只在 0.5 秒的格子上检查，冲突漏在了格子之间。修法是把让行写成硬约束、把冲突检查加细。另一个是控制：加 0.2 秒方向盘延迟后，不知道延迟的 MPC 直接发散，把延迟写进模型、先预测再控制以后，0.4 秒延迟下误差均方根也只有 0.13 米。这两件事让我养成了习惯：看具体输出，问它为什么这样选，并且在最坏条件下测。”</p>
+</div>
+
+<h3>本部的词</h3>
+<p>第三部出现过的术语。全书的词表在尾声。</p>
+<div class="fig" id="gloss3">
+<div class="glbar"><input type="text" placeholder="搜一个词，比如 IDM、ASIL、纯追踪" aria-label="搜术语"><span class="dim gln" style="font-size:12.5px"></span></div>
+<div class="gl"></div>
+</div>
+
+<div class="pass" data-id="q-end3">
+<div class="qq" data-a="2"><p>采样规划选中了一条“保持车道、保持速度”的轨迹，前面明明有停着的车，最先该查的是：</p><ol><li>代价权重</li><li>车道宽度</li><li>碰撞检查是否对所有候选检查了同样长的时间</li><li>五次多项式的系数</li></ol><p class="ex">第十六章。</p></div>
+<div class="qq" data-a="0"><p>速度规划“加速抢行人”，修法是：</p><ol><li>让行写成硬约束，冲突检查加细</li><li>加大速度的权重</li><li>减小格子</li><li>换成梯度下降</li></ol><p class="ex">第十七章。</p></div>
+<div class="qq" data-a="3"><p>控制器在有延迟时画龙，最根本的修法是：</p><ol><li>加大比例增益</li><li>降低车速</li><li>换一辆车</li><li>把延迟写进模型，先预测再控制</li></ol><p class="ex">第十八章。</p></div>
+<div class="qq" data-a="1"><p>一个模型开环误差更小、闭环撞得更多，应该：</p><ol><li>选它，开环更可信</li><li>按闭环结果选</li><li>两个都不要</li><li>只看平均</li></ol><p class="ex">第十九章。</p></div>
+<div class="qq" data-a="2"><p>计算只要 45 毫秒，端到端延迟却要 191 毫秒，先查：</p><ol><li>检测模型</li><li>CAN 总线</li><li>各模块的触发方式和定时器相位</li><li>显卡</li></ol><p class="ex">第二十章。</p></div>
+<div class="qq" data-a="0"><p>两个相同的相机做冗余，失效概率的估计要加上：</p><ol><li>共因失效</li><li>相机的分辨率</li><li>标定误差</li><li>帧率</li></ol><p class="ex">第二十一章。</p></div>
+</div>
+</div>
+
+<div class="col" id="notes3">
+<h3>哪些是真的</h3>
+<ul>
+<li>停车场、直路、场景、流水线、CAN 帧、所有误差、延迟和撞车次数，都是主线 minidrive 第 15—21 步在合成数据上算出来的，书里引用的每一行输出都能用对应那一步的文件复现（macOS、Python 3.9.6、numpy 2.0）。</li>
+<li>网页里的装置是本书自己写的简化演示：场景仿真（装置 19.1、21.2）和主线第 19 步同样的规则；控制器和流水线的装置是简化版，数字和主线不完全一样，规律一样。</li>
+<li>“信不信”里 AI 说的话是编的，用来练习判断。</li>
+<li>ASIL 示例的评级、冗余的失效率、驶出运行设计域的时间、黄灯和跟车的参数都是本书为了演示假设的，真实项目要按具体的车、功能和法规逐项确定。</li>
+</ul>
+
+<h3>存疑和简化</h3>
+<ul>
+<li>第十五章：IDM 的参数取常见的示例值；驾校“两秒原则”各地说法略有差异；自动紧急制动的碰撞时间阈值各家不同。</li>
+<li>第十六、十七章：混合 A* 按原论文的思路简化（没有 Reeds–Shepp 解析扩展）；Frenet 规划的代价权重是本书随手定的；Apollo 的 EM 规划器按论文概述，后来的版本已有变化。</li>
+<li>第十八章：“斯坦利”的成绩按公开报道（约 212 公里、约 6 小时 54 分）。主线的 MPC 是无约束的简化版。</li>
+<li>第十九章：CARLA 的版本和显存要求按 2026 年 12 月前后官方发布说明概括，以官方文档为准。Waymo 仿真里程的说法按其公开资料概述。</li>
+<li>第二十章：ROS 2 发行版和支持期限按 ROS 官方发布时间表；芯片算力按各家官方资料（征程 6P 的 560 TOPS 官方注明为二分之一稀疏的等效值），不同厂家口径不同，不宜直接比较；2015 年那次远程攻击和召回数量按公开报道。</li>
+<li>第二十一章：中国 L3 准入（2025 年 12 月，新华社报道）、GB 47955-2026（2026 年 6 月批准、2027 年 1 月 1 日起对新申请车型实施，在产车型的过渡安排来自二手报道）、GB 44721-2026（2026 年 7 月发布、2027 年 7 月 1 日实施）按公开报道；有说法称后者会让此前的准入失效，未见官方证实，书里不写。无人出租车的运营规模是二手统计，只写“若干城市”。“2.75 亿英里”来自兰德公司 2016 年报告，基准是当时美国的数据。2018 年亚利桑那事故按美国国家运输安全委员会的调查报告概述。</li>
+</ul>
+
+<h3>出处与延伸阅读</h3>
+<ul>
+<li>M. Treiber, A. Hennecke, D. Helbing, “Congested traffic states in empirical observations and microscopic simulations”, Physical Review E, 2000（IDM）。</li>
+<li>D. Dolgov, S. Thrun, M. Montemerlo, J. Diebel, “Path planning for autonomous vehicles in unknown semi-structured environments”, IJRR, 2010（混合 A*，会议版 2008）。</li>
+<li>M. Werling, J. Ziegler, S. Kammel, S. Thrun, “Optimal trajectory generation for dynamic street scenarios in a Frenét frame”, ICRA 2010。</li>
+<li>H. Fan 等, “Baidu Apollo EM motion planner”, 2018；B. Stellato 等, OSQP, 2020。</li>
+<li>R. C. Coulter, “Implementation of the pure pursuit path tracking algorithm”, CMU-RI-TR-92-01, 1992；S. Thrun 等, “Stanley: The robot that won the DARPA Grand Challenge”, JFR, 2006。</li>
+<li>B. Paden 等, “A survey of motion planning and control techniques for self-driving urban vehicles”, IEEE T-IV, 2016。</li>
+<li>A. Dosovitskiy 等, “CARLA: An open urban driving simulator”, CoRL 2017；H. Caesar 等, nuPlan, 2021；D. Dauner 等, NAVSIM, 2024。</li>
+<li>ROS 2 文档（docs.ros.org）；ISO 11898（CAN）。</li>
+<li>ISO 26262:2018；ISO 21448:2022；ISO/PAS 8800:2024；SAE J3016；UL 4600；联合国 R155、R156、R157、R171。</li>
+<li>N. Kalra, S. M. Paddock, “Driving to safety”, RAND, 2016。</li>
+<li>美国国家运输安全委员会，关于 2018 年 3 月亚利桑那州坦佩市事故的调查报告（HAR-19/03）。</li>
+</ul>
+<p class="note">书房里的另一本书：本部用到的最短路和动态规划在<a href="../tree/">《链与树》</a>第三部；进程、调度和实时性在<a href="../sched/">《调度》</a>；总线、时延和录包回放背后的网络知识在<a href="../net/">《包》</a>。</p>
+</div>
+</section>
+</main>
+<footer class="foot g"><div class="wide">放手 · 自动驾驶，从一辆小车到一个世界模型 · 第三部 · 手 ｜ <a href="../">回到书房</a> ｜ 主线代码在 <code>drive/main/</code>，可以随便用。</div></footer>

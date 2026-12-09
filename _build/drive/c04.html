@@ -1,0 +1,114 @@
+<section class="chap" id="c18" data-vol="卷五 · 规 · 控">
+<div class="chead"><div class="cap" data-k="c18">控</div><div class="no">第十八章 · 卷五 · 规</div><h2>控制</h2><div class="sub">自行车模型；PID 和积分；纯追踪；Stanley；模型预测控制；延迟会让车画龙；把延迟写进模型</div>
+<div class="kit"><span>浏览器</span><span class="d">Mac</span><span>numpy</span><span class="tm">约 80 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>规划给了一条轨迹：每一刻应该在哪、多快。可车不会自己“贴”上去，要有人每几十毫秒算一次：方向盘转多少、油门刹车踩多少。这就是控制。控制看起来是最“底层”、最成熟的一层，可它对延迟、模型误差特别敏感；很多“车在画龙”“刹车一顿一顿”的毛病，最后都查到这一层。</p></div>
+<div class="col">
+
+<h3>车怎样动：运动学自行车模型</h3>
+<p>把四个轮子压扁成前后两个（左右两个轮子合成一个），车就像一辆自行车：后轮只能朝车头方向滚，前轮能转一个角 δ。设 (x, y) 是后轴中心、θ 是朝向、v 是速度、L 是轴距：</p>
+</div>
+
+<div class="math"><b class="t">四行就是一辆车</b>
+<p class="eq">ẋ = v cos θ，　ẏ = v sin θ，　θ̇ = v tan δ / L，　v̇ = a</p>
+<p>这叫<b>运动学</b>模型：只管几何，不管力（轮胎打滑、侧倾）。低速、不急转时它很准，城市里的规划和控制大多用它；高速、急转、湿滑路面要换成考虑轮胎侧偏的<b>动力学</b>模型。主线还给方向盘加了三样真车上都有的东西：一阶滞后（方向盘不会瞬间转到位，时间常数 0.1 秒）、转角速度上限（40°/秒）和纯延迟（指令发出去，过一会儿才开始执行）。</p></div>
+
+<div class="col">
+<h3>纵向：PID 和那一截“永远追不上”</h3>
+<p>速度控制最常用 <b>PID</b>：比例（P，差多少就用多大的力）、积分（I，把过去的差攒起来）、微分（D，看差变化得多快）。主线让车上坡（相当于一直有 1 米/秒² 往后拉），目标 10 米/秒：</p>
+<pre class="out">  只用比例 kp=0.5              30 秒后速度  8.00 米/秒
+  只用比例 kp=2                30 秒后速度  9.50 米/秒
+  比例加积分 kp=0.5 ki=0.3      30 秒后速度 10.00 米/秒，最多冲过头 1.20 米/秒
+  比例加积分 kp=2 ki=3          30 秒后速度 10.00 米/秒，最多冲过头 3.61 米/秒</pre>
+<p>只用比例，永远差一截：车停在“差值 × kp 正好等于坡的拉力”的地方，kp = 0.5 时差 2 米/秒。把 kp 加大能缩小这一截，但不能消掉，而且太大会抖。积分把差值一点点攒起来，攒够了正好抵消坡，于是追平；积分太猛，会冲过头再回来。这一截叫<b>稳态误差</b>，是理解 PID 最重要的一件事。</p>
+</div>
+
+<div class="fig" id="pidFig">
+<h4><span class="k">装置 18.1</span>上坡追速度</h4>
+<p class="lead">目标 10 米/秒（虚线），车从 5 米/秒起步。调比例和积分，看那一截怎样消失、什么时候开始冲过头。</p>
+<svg class="pl" viewBox="0 0 520 200" role="img" aria-label="PID 速度控制"></svg>
+<div class="row"><span>比例 kp</span><input type="range" id="pdP" min="0.1" max="4" step="0.1" value="0.5"><output id="pdPO"></output></div>
+<div class="row"><span>积分 ki</span><input type="range" id="pdI" min="0" max="4" step="0.1" value="0"><output id="pdIO"></output></div>
+<div class="btns" style="margin-top:6px"></div>
+<p class="say"></p>
+</div>
+
+<div class="col">
+<h3>横向：三种经典做法</h3>
+<p><b>纯追踪</b>（pure pursuit，1990 年代卡内基梅隆的报告让它流行起来）：在路径上找一个前方 L<sub>d</sub> 米的“目标点”，算一段正好经过它的圆弧，把这段圆弧对应的转角打过去：δ = atan(2L sin α / L<sub>d</sub>)，α 是目标点相对车头的角度。简单、稳，最大的旋钮是前视距离 L<sub>d</sub>。</p>
+<p><b>Stanley</b>（斯坦福 2005 年 DARPA 沙漠挑战赛冠军车“斯坦利”用的）：看前轴到路径的横向偏差 e 和朝向偏差，δ = 朝向偏差 + atan(k·e / v)。直观：偏了多少就往回打多少，速度越快打得越轻。</p>
+<p><b>模型预测控制</b>（MPC）：用车的模型往前推几秒，在所有可能的转角序列里找让“偏差加转角”的总代价最小的那一串，只执行第一步，下一刻重来。主线写的是不带约束的简化版（等价于有限时域的线性二次调节器），加上按路径曲率算的前馈转角；带约束的完整 MPC 要每一步解一次二次规划（上一章）。</p>
+<pre class="out">  横向控制                       延迟 0 秒             延迟 0.2 秒            延迟 0.4 秒
+  纯追踪（前视 = 0.8 × 速度）     0.14 / 0.47 米        0.46 / 2.05 米        偏出 4 米以上
+  纯追踪（前视固定 3 米）          0.05 / 0.21 米        偏出 4 米以上           偏出 4 米以上
+  纯追踪（前视固定 10 米）         0.66 / 1.48 米        0.52 / 1.49 米        0.57 / 1.56 米
+  Stanley                       0.22 / 0.55 米        偏出 4 米以上           偏出 4 米以上
+  模型预测控制                    0.08 / 0.31 米        偏出 4 米以上           偏出 4 米以上
+  模型预测控制（模型里有延迟）      0.08 / 0.31 米        0.10 / 0.38 米        0.13 / 0.45 米
+  （每格：横向误差均方根 / 最大；路线是第 15 步那条 221 米、三个路口的）</pre>
+<p>没有延迟时，大家都不错，MPC 和短前视的纯追踪最准。<b>加上 0.2 秒的方向盘延迟，几乎全部崩了</b>：车发现偏了，打方向盘，可方向盘 0.2 秒后才动；这期间车继续往外偏，控制器打得更狠；等方向盘终于转过来，车已经冲过了路径，又往反方向打……这就是“画龙”，控制理论里叫延迟引起的振荡。前视 10 米的纯追踪不怕延迟（它看得远、打得轻），代价是平时就切弯，误差 0.66 米。</p>
+<p>最后一行的修法是：<b>把延迟写进模型</b>。控制器知道“我刚发出去的指令还在路上”，先用模型把车往前推 0.2 秒，算出“指令真正生效时车会在哪”，再对那个时刻做控制。延迟 0.4 秒也能稳住。这一招在真车上非常普遍：真实的执行器延迟、通信延迟、感知延迟，都要么补偿、要么写进模型。</p>
+</div>
+
+<div class="fig" id="ctlFig">
+<h4><span class="k">装置 18.2</span>延迟和画龙</h4>
+<p class="lead">左边是第 15 步那条路线（虚线）和车实际开过的轨迹，右边是横向误差随时间。换控制器，调方向盘延迟和纯追踪的前视距离。</p>
+<svg class="pl" viewBox="0 0 560 300" role="img" aria-label="四种横向控制器"></svg>
+<div class="row"><span>方向盘延迟</span><input type="range" id="ctD" min="0" max="0.5" step="0.05" value="0"><output id="ctDO"></output></div>
+<div class="row"><span>纯追踪前视</span><input type="range" id="ctL" min="0" max="15" step="1" value="0"><output id="ctLO"></output></div>
+<div class="btns" style="margin-top:6px"></div>
+<p class="say"></p>
+</div>
+
+<div class="hw"><b class="t">在你的设备上</b>
+<div><i>Mac</i><p>主线第 18 步约一秒。改 <code>Bicycle</code> 的 <code>tau</code>（方向盘滞后），从 0.1 改成 0.3，再跑一遍表格，看哪一行先崩。</p></div>
+<div><i>NVIDIA 笔记本</i><p>下一章的 CARLA 里有现成的车和控制接口（油门、刹车、方向盘），可以把这里的纯追踪和 PID 搬过去控制一辆仿真车；它的车用的是物理引擎，比运动学模型多了轮胎和惯性，参数要重新调。</p></div>
+</div>
+
+<div class="real"><b class="t">真事</b><p>“斯坦利”在 2005 年 DARPA 沙漠挑战赛里用约 6 小时 54 分跑完了约 212 公里的沙漠赛道，拿到 200 万美元奖金（数字按公开报道）。它的横向控制器就是后来以它命名的 Stanley 方法，论文里专门讨论了在高速和沙地上怎样防止振荡。</p></div>
+
+<details class="deep"><summary>为什么不用纯积分消掉所有误差</summary>
+<p>积分会“记仇”：执行器饱和时（油门已经踩到底了），误差还在不停累积，等饱和解除，积分攒的那一大堆会让车猛冲过头，这叫积分饱和（windup）。主线和装置里都给积分加了上下限（防积分饱和的最简单做法）。另一种常见做法是前馈：已知坡度或已知需要的加速度，直接加到指令里，让反馈只负责修正剩下的那一点。MPC 里的“按曲率算的前馈转角”也是这个思路。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“MPC 最先进，所以最好。”</p><p>主线里不知道延迟的 MPC，延迟 0.2 秒就崩了，还不如前视 10 米的纯追踪。好不好取决于模型对不对，尤其是延迟。</p><p class="q">“控制器调好了就不用管了。”</p><p>换一辆车、换一种路面、换一种车速，最好的参数都会变。真实系统常按车速查表调参数，叫增益调度。</p></div>
+
+<div class="ai"><b class="t">让 AI 干活</b><p>让 AI 调控制器参数，很容易得到“在一条测试路线上误差最小”的一组参数，换一条路线就不行。要求它在至少三条路线（直路、连续弯、急弯）、三种车速、三种延迟下都跑一遍，报告最坏的那一格，而不是平均。控制的安全性看的是最坏情况。</p></div>
+
+<div class="claim" data-id="k18">
+<div class="gq" data-a="no"><p class="why">AI 说：“MPC 横向误差均方根 0.08 米，是纯追踪的一半，建议全面替换。”</p><p class="ex">不信。那是没有延迟时的数；主线里加 0.2 秒延迟，这个 MPC 就偏出车道了。替换之前要在有延迟、不同车速下测。</p></div>
+<div class="gq" data-a="yes"><p class="why">AI 说：“在 MPC 里加了延迟补偿：先用自行车模型把车往前推 0.2 秒再算控制。延迟 0、0.2、0.4 秒下均方根分别是 0.08、0.10、0.13 米；不补偿时 0.2 秒就发散。”</p><p class="ex">可以信。对比清楚，三种延迟都报了，而且说了不补偿的结果。</p></div>
+<div class="gq" data-a="re"><p class="why">AI 说：“把纯追踪的前视距离调到 3 米，误差最小，0.05 米。”</p><p class="ex">先复现，并加上延迟：前视 3 米在 0.2 秒延迟下就偏出车道了。误差最小的参数，往往也是最“娇气”的。</p></div>
+</div>
+
+<div class="talk"><b class="t">面试时怎样讲</b><p>“纯追踪、Stanley、MPC 各有什么特点”：</p><p class="say">“纯追踪按前视点算圆弧，简单稳定，前视距离是主要旋钮：短了准但容易振荡，长了稳但切弯；Stanley 用前轴横向偏差加朝向偏差，低速跟踪好，高速要调增益；MPC 显式用模型预测、能处理约束和多目标，但依赖模型准确，尤其是延迟。我做过对比：没有延迟时 MPC 最准，加 0.2 秒方向盘延迟后，不知道延迟的几种方法都振荡发散，只有前视长的纯追踪和做了延迟补偿的 MPC 稳得住。所以实际里延迟要测出来、写进模型。”</p></div>
+
+<div class="task" data-id="t18"><b class="t">找出每种控制器能忍多少延迟</b><p>运行主线第 18 步。写一个循环：对每种横向控制器，延迟从 0 开始每次加 0.05 秒，直到偏出车道，记下“最后一个没偏出的延迟”。画一张“控制器—最大可忍延迟”的表。再把车速上限从 12 改成 8，重做一次，看看能忍的延迟怎样变。</p></div>
+
+<div class="pass" data-id="q18">
+<div class="qq" data-a="2"><p>运动学自行车模型里，朝向的变化率是：</p><ol><li>v sin δ</li><li>v / L</li><li>v tan δ / L</li><li>δ / L</li></ol><p class="ex">θ̇ = v tan δ / L。</p></div>
+<div class="qq" data-a="0"><p>只用比例控制上坡追速度，会：</p><ol><li>永远差一截，差值 × kp 等于坡的拉力</li><li>正好追上</li><li>一定冲过头</li><li>越来越慢</li></ol><p class="ex">稳态误差，要靠积分或前馈消掉。</p></div>
+<div class="qq" data-a="1"><p>纯追踪的前视距离太短，常见的毛病是：</p><ol><li>切弯</li><li>容易振荡，尤其有延迟时</li><li>算得太慢</li><li>速度太低</li></ol><p class="ex">太长则切弯。</p></div>
+<div class="qq" data-a="3"><p>加 0.2 秒延迟后不知道延迟的 MPC 发散，修法是：</p><ol><li>加大积分</li><li>把前视调短</li><li>降低控制频率</li><li>先用模型把车往前推一个延迟，再对那时的车做控制</li></ol><p class="ex">把延迟写进模型。</p></div>
+<div class="qq" data-a="1"><p>Stanley 方法里 atan(k·e / v) 这一项，速度越快：</p><ol><li>打得越狠</li><li>打得越轻</li><li>不变</li><li>变成零</li></ol><p class="ex">高速时同样的偏差，打轻一点更稳。</p></div>
+<div class="qq" data-in="稳态误差"><p>只用比例控制时，“永远追不上的那一截”叫什么？（四个字）</p><p class="ex">稳态误差。</p></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>运动学自行车模型 <span data-say="kinematic bicycle model">kinematic bicycle model</span></dt><dd>四轮压成前后两轮的几何模型</dd>
+<dt>PID <span data-say="P I D">PID</span></dt><dd>比例、积分、微分</dd>
+<dt>稳态误差 <span data-say="steady state error">steady-state error</span></dt><dd>比例控制永远差的那一截</dd>
+<dt>积分饱和 <span data-say="windup">windup</span></dt><dd>执行器饱和时积分越攒越多</dd>
+<dt>纯追踪 <span data-say="pure pursuit">pure pursuit</span></dt><dd>追前方一个目标点的圆弧</dd>
+<dt>前视距离 <span data-say="lookahead distance">lookahead</span></dt><dd>目标点在多远</dd>
+<dt>模型预测控制 <span data-say="model predictive control">MPC</span></dt><dd>用模型往前推、优化、只执行第一步</dd>
+<dt>前馈 <span data-say="feedforward">feedforward</span></dt><dd>按已知的需要直接给指令</dd>
+<dt>增益调度 <span data-say="gain scheduling">gain scheduling</span></dt><dd>按工况查表换参数</dd>
+</dl></div>
+
+<div class="main" data-step="18"><b class="t">主线 · 第 18 步 · 控制器</b>
+<p>写带一阶滞后、转角速度上限和纯延迟的自行车模型 <code>Bicycle</code>；写参考路径 <code>RefPath</code>（曲率、弯道限速、从后往前扫）；写纯追踪、Stanley、无约束 MPC 和带延迟补偿的 MPC；用 PI 控制速度，在第 15 步的路线上比较六种控制器在三种延迟下的横向误差。</p>
+<pre class="out">一、速度控制：上坡相当于一直有 1 米/秒² 的力往后拉，目标 10 米/秒，从 5 米/秒起步</pre>
+<p class="gets"><code>drive_ref</code> 里 <code>mpc_d</code> 那一段只有十来行：把队列里还没执行的指令按模型推一遍。这几行就是“延迟补偿”的全部秘密。</p></div>
+
+<div class="seal"><div><b>技术上带走</b>自行车模型四行；比例控制有稳态误差，积分消掉它但会冲过头；纯追踪看前视、Stanley 看偏差、MPC 看模型；延迟让车画龙，要写进模型。</div><div><b>做法上带走</b>控制看最坏的那一格，不看平均；误差最小的参数往往最娇气。</div></div>
+</section>

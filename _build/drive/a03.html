@@ -1,0 +1,136 @@
+<section class="chap" id="c2" data-vol="卷一 · 看 · 相">
+<div class="chead"><div class="cap" data-k="c2">相</div><div class="no">第二章 · 卷一 · 看</div><h2>相机</h2><div class="sub">针孔模型；内参和外参；畸变；把三维的框投到照片上；棋盘格标定；手机当相机</div>
+<div class="kit"><span>浏览器</span><span class="d">Mac</span><span class="d">iPhone</span><span>numpy</span><span class="tm">约 70 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>大多数量产车上最多的传感器是摄像头：便宜、分辨率高、能看颜色和文字（红绿灯、路牌、车道线）。可一张照片是平的，三维世界被压成了二维，距离信息丢了。你想知道这个“压扁”的过程到底是怎么算的，以及怎样把它反过来用：已知一个三维的框，它在照片上该画在哪。</p></div>
+<div class="col">
+
+<h3>小孔成像</h3>
+<p>在一个黑盒子上扎一个小孔，对面的墙上就会出现外面景物倒立的像。两千多年前的《墨经》就记下了这件事：</p>
+<blockquote>景到，在午有端，与景长，说在端。</blockquote>
+<p>大意是：像是倒的，因为光线在交叉点（小孔）处相交；像的大小与此有关，原因在于那个小孔。今天的相机有镜头、有传感器，但算几何时我们仍然把它当成一个小孔，这叫<b>针孔模型</b>（pinhole model）。</p>
+<p>把小孔放在相机系的原点，成像面放在前方距离 f 处（放到前面只是为了让像不倒过来，算起来一样）。空间里一点 (X, Y, Z)，和小孔连一条线，穿过成像面的地方就是它的像。相似三角形告诉我们：</p>
+<pre class="out">x = f · X / Z
+y = f · Y / Z</pre>
+<p><b>除以 Z</b> 是整件事的核心：越远的东西，像越小。同一辆 1.6 米高的车，在 10 米处如果占 64 个像素，20 米处就只剩 32 个，40 米处 16 个。这也说明了为什么摄像头测距难：照片上一个 32 像素高的车，可能是 20 米外的轿车，也可能是 40 米外的大巴。</p>
+</div>
+
+<div class="fig" id="pinFig">
+<h4><span class="k">装置 2.1</span>远一倍，小一半</h4>
+<p class="lead">侧面看一个针孔相机。拖动滑块改变物体的距离和焦距，看像的高度怎样变。焦距 f 用“像素”做单位，这是视觉里的习惯。</p>
+<svg class="pl" viewBox="0 0 560 240" role="img" aria-label="针孔相机侧视图"></svg>
+<div class="row"><span>距离 Z</span><input type="range" id="pinZ" min="4" max="60" value="10"><output id="pinZO"></output></div>
+<div class="row"><span>焦距 f</span><input type="range" id="pinF" min="200" max="1200" step="50" value="400"><output id="pinFO"></output></div>
+<div class="row"><span>物体高 H</span><input type="range" id="pinH" min="0.5" max="4" step="0.1" value="1.6"><output id="pinHO"></output></div>
+<p class="say"></p>
+</div>
+
+<div class="col">
+<h3>内参：从米到像素</h3>
+<p>传感器上的像素是从左上角开始数的，第 0 列、第 0 行在左上角。所以还要加上“光轴穿过的那个像素”的坐标 (c<sub>x</sub>, c<sub>y</sub>)，通常在照片中心附近。横竖两个方向的焦距也可能略有不同（像素不是正方形，或者镜头有点偏），记作 f<sub>x</sub>、f<sub>y</sub>：</p>
+<pre class="out">u = fx · X / Z + cx
+v = fy · Y / Z + cy</pre>
+<p>这四个数 f<sub>x</sub>、f<sub>y</sub>、c<sub>x</sub>、c<sub>y</sub> 是相机自己的性质，跟它装在哪儿无关，叫<b>内参</b>（intrinsics）。主线里的虚拟相机：640×400 像素，f<sub>x</sub> = f<sub>y</sub> = 400，c<sub>x</sub> = 320，c<sub>y</sub> = 200。焦距 400 像素、宽 640 像素，水平视场角就是 2·arctan(320/400) ≈ 77°。</p>
+<p>而相机装在车上什么位置、朝哪个方向，是<b>外参</b>（extrinsics），也就是上一章的 T_camera_base。完整的投影是：先用外参把点从车身系变到相机系，再用内参变到像素。</p>
+</div>
+
+<div class="math"><b class="t">投影矩阵</b>
+<p>把内参写成一个 3×3 的矩阵 K：</p>
+<p class="eq">K = [ fx &nbsp; 0 &nbsp; cx ; &nbsp; 0 &nbsp; fy &nbsp; cy ; &nbsp; 0 &nbsp; 0 &nbsp; 1 ]</p>
+<p>相机系里的点 (X, Y, Z) 乘上 K，得到 (fx·X + cx·Z, fy·Y + cy·Z, Z)，再把前两个数除以第三个数，就是像素 (u, v)。连外参一起：</p>
+<p class="eq">λ · (u, v, 1)ᵀ = K · [R | t] · (X, Y, Z, 1)ᵀ</p>
+<p>K·[R | t] 是一个 3×4 的矩阵，叫<b>投影矩阵</b> P。它有 12 个数，但整体乘一个常数不改变结果，所以只有 11 个自由度。只要知道 6 个以上已知三维坐标的点和它们的像素位置，就能列方程把 P 解出来（直接线性变换，DLT），再把 P 拆回 K、R、t（主线第 2 步就这样做）。</p>
+<p><b>畸变</b>：真实的镜头会把直线拍弯，越靠近照片边缘越厉害。最常用的模型是在归一化坐标（x = X/Z，y = Y/Z）上乘一个关于半径 r² = x² + y² 的多项式：x′ = x·(1 + k₁r² + k₂r⁴)，y′ 同理。k₁ 为负时边缘往里缩（桶形畸变），广角镜头常见。主线的虚拟相机 k₁ = −0.12，右下角附近的点被挪了 15.6 个像素。</p></div>
+
+<div class="fig" id="camFig">
+<h4><span class="k">装置 2.2</span>从自车上看出去</h4>
+<p class="lead">这是装在自车上的虚拟相机拍到的小镇（和主线同一个相机：640×400，焦距 400 像素，装在车头附近、离地 1.45 米）。拖动下面的俯视小图挪车、转车，或者拧焦距和畸变。打开“三维框”，看每辆车的框投到照片上是什么样。</p>
+<canvas width="640" height="400" aria-label="相机视图"></canvas>
+<div class="grid2" style="margin-top:8px">
+<div><svg class="pl mini" viewBox="0 0 300 300" role="img" aria-label="俯视图，可拖动自车"></svg></div>
+<div>
+<div class="row"><span>焦距</span><input type="range" id="camF" min="200" max="900" step="10" value="400"><output id="camFO"></output></div>
+<div class="row"><span>畸变 k₁</span><input type="range" id="camK" min="-0.4" max="0.2" step="0.02" value="0"><output id="camKO"></output></div>
+<div class="row"><span>俯仰</span><input type="range" id="camP" min="-10" max="15" step="1" value="4"><output id="camPO"></output></div>
+<div class="btns opt" style="margin-top:6px"></div>
+<p class="say"></p>
+</div></div>
+<p class="note">为了在浏览器里画得快，楼、车、树都画成实心的长方体，远的先画、近的后画盖住远的（画家算法）；畸变只挪动多边形的顶点，边仍画成直线，细分过的网格线能看出弯曲。主线的 <code>render</code> 用的是同一套投影公式。</p>
+</div>
+
+<div class="col">
+<h3>标定：把内参量出来</h3>
+<p>厂家给的焦距是毫米，我们要的是像素；c<sub>x</sub>、c<sub>y</sub> 也不一定正好在中心；畸变系数更是每个镜头都不一样。所以要<b>标定</b>（calibration）：拍一块已知尺寸的图案，从照片里找出图案的特征点，反推出内参和畸变。</p>
+<p>最常用的图案是黑白棋盘格。张正友 2000 年发表的方法把这件事变得很平民：打印一张棋盘格贴在硬板上，从不同角度拍十几张，交给程序就行。今天 OpenCV 的 <code>calibrateCamera</code>、MATLAB 的相机标定工具，用的都是这一路思路。</p>
+<p>标定好不好，看<b>重投影误差</b>：用解出来的参数把棋盘格角点重新投到照片上，和实际检测到的角点比，平均差几个像素。主线第 2 步用两块虚拟棋盘格的 96 个角点（加了 0.5 像素的噪声）做 DLT 标定，解出 f<sub>x</sub> = 396.8（真值 400），重投影误差 0.68 像素。好的真实标定一般在 0.1 到 0.5 像素之间；超过 1 像素就该怀疑是不是角点找错了或者镜头没对上焦。</p>
+<div class="warn"><b class="t">重投影误差小 ≠ 标定准</b><p>如果所有照片都是正对着棋盘格、离得差不多远拍的，程序也能把误差压得很小，但焦距和畸变可能都不对，因为这些数据根本“约束”不住它们。照片要覆盖画面的各个角落、要有倾斜、要有远有近。拿一组没参与标定的照片来算误差，才知道它是不是真准。这个道理第七章还会再说一遍：训练集上的误差不算数。</p></div>
+
+<h3>从照片里读出距离</h3>
+<p>单张照片丢了深度，但并非无路可走：</p>
+<ul>
+<li><b>已知大小</b>：知道车大约 1.5 米高，量出它在照片上多少像素，就能反推距离 Z = f·H/h。缺点是车的高度各不相同。</li>
+<li><b>已知地面</b>：假设车停在平地上，知道相机离地多高、朝哪儿，照片上车轮触地点的那一行像素就对应一个距离。坡道和颠簸会让它出错。</li>
+<li><b>两个相机</b>（双目）：同一个点在左右两张照片里错开了 d 个像素（视差），距离 Z = f·B/d，B 是两个相机的间距。越远视差越小，测得越不准。</li>
+<li><b>神经网络</b>：直接从图像学深度，或者像第六章讲的 BEV 方法那样，把多个相机的图像“抬”到俯视图里。纯视觉路线靠的就是这一类方法。</li>
+</ul>
+</div>
+
+<div class="hw"><b class="t">在你的设备上</b>
+<div><i>Mac</i><p>真标定用 OpenCV：<code>python3 -m pip install opencv-python</code>，然后 <code>cv2.findChessboardCorners</code> 找角点、<code>cv2.calibrateCamera</code> 解参数。棋盘格可以在屏幕上全屏显示（平板也行），但屏幕会反光，打印出来贴在硬纸板上更好。</p></div>
+<div><i>iPhone</i><p>手机就是一个很好的相机。标定时注意三件事：锁定对焦和曝光（在相机应用里长按画面）、关掉防抖或用“照片”模式而不是视频（防抖会裁切画面，等于每帧的内参在变）、整个过程不要变焦或切换镜头。手机的每颗镜头内参不同，主摄、超广角要分别标定。能导出深度或位姿的三维扫描类应用，通常会把每帧的内参也写进元数据，可以和你自己标出来的比一比。</p></div>
+<div><i>平板</i><p>全屏显示一张棋盘格当标定板，方便但不够平整，适合练手。</p></div>
+</div>
+
+<div class="real"><b class="t">真事</b><p>张正友的论文《A flexible new technique for camera calibration》2000 年发表在 IEEE TPAMI 上，是计算机视觉里被引用最多的论文之一。在它之前，标定通常要用精密加工的三维标定物；它证明了用一块平面图案、从几个随意的角度拍，就能把内参解出来。</p></div>
+
+<details class="deep"><summary>鱼眼镜头、卷帘快门和 HDR</summary>
+<p>车上常用视场角很大的鱼眼镜头（环视、泊车），它们的畸变大到多项式模型不够用，要换成专门的鱼眼模型（OpenCV 的 <code>cv2.fisheye</code> 用的是等距投影加多项式）。</p>
+<p>大多数便宜的 CMOS 传感器是<b>卷帘快门</b>（rolling shutter）：照片一行一行地曝光，上面一行和下面一行差几十毫秒。车开得快、转得快时，竖直的电线杆会被拍歪。高端的车载相机用全局快门，或者在算法里按行补偿时间差（第四章的“运动畸变”是同一类问题）。</p>
+<p>出隧道、对着太阳时，亮暗差别极大。车载相机多用高动态范围（HDR）传感器，还要处理 LED 交通灯的闪烁：LED 实际上在高频闪烁，曝光太短可能正好拍到它“灭”的那一刻。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“焦距 400 就是 400 毫米。”</p><p>在视觉算法里，焦距通常以像素为单位：f<sub>像素</sub> = f<sub>毫米</sub> ÷ 每个像素的物理尺寸。同一颗镜头，换一个分辨率，像素焦距就变了。</p><p class="q">“照片分辨率越高，测距越准。”</p><p>有帮助，但远处的问题是“除以 Z”：距离翻倍，像就缩一半，误差按距离的平方涨。远距离测距本来就是摄像头的弱项。</p></div>
+
+<div class="ai"><b class="t">让 AI 干活</b><p>让 AI 写一个“把三维框投到图像上”的函数，它多半能写对公式，但常在三个地方翻车：忘了先用外参变到相机系；没有扔掉 Z ≤ 0（在相机背后）的点，于是背后的车被“翻”到照片上；畸变加在了像素坐标上而不是归一化坐标上。验收的办法是：拿一个你知道答案的点（相机正前方 10 米、高度和相机一样的点，应该落在 (c<sub>x</sub>, c<sub>y</sub>)），再拿一个在相机背后的点，看它会不会被画出来。</p></div>
+
+<div class="claim" data-id="k2">
+<div class="gq" data-a="no"><p class="why">AI 说：“标定完成，重投影误差 0.03 像素，标定非常精确。”</p><pre>用了 3 张照片，都是正对着棋盘格、距离约 1 米拍的</pre><p class="ex">不信。三张正对的照片约束不住焦距和畸变，误差小只说明“对这三张照片拟合得好”。要补拍倾斜的、远近不同的、覆盖画面四角的照片，再用没参与标定的照片验证。</p></div>
+<div class="gq" data-a="re"><p class="why">AI 说：“相机焦距 400 像素，所以 1.6 米高的车在 20 米处高 32 像素。”</p><p class="ex">先复现一遍，用 f·H/Z 自己算：400 × 1.6 ÷ 20 = 32，对。这种一行就能算的结论，算一下比问“对不对”快。（主线第 2 步也打印了这一行。）</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“我把激光雷达点投到了图像上，结果看起来很合理，图像下半部分也有一些点，可能是噪声。”</p><pre>for p in points:
+    u = fx * p[0] / p[2] + cx
+    v = fy * p[1] / p[2] + cy</pre><p class="ex">不信。代码直接拿激光雷达系的点去投影：激光雷达系 x 朝前，相机系 z 朝前，没有先变换；也没有扔掉 Z ≤ 0 的点。“看起来合理”加“可能是噪声”，是坐标错误最常见的伪装。</p></div>
+</div>
+
+<div class="talk"><b class="t">面试时怎样讲</b><p>“讲一下相机模型和标定”是很常见的基础题。一个好的回答从公式讲到实践：</p><p class="say">“针孔模型下，相机系的点除以深度、乘焦距、加主点，得到像素坐标，内参就是 fx、fy、cx、cy，外加径向和切向畸变系数。外参是相机相对车身的位姿。标定用棋盘格，多角度拍摄，解出内参和畸变，用重投影误差评估，并且要用没参与标定的图像验证，避免过拟合。上车后还要考虑温度和振动导致的外参漂移，需要在线标定或定期检查。”</p></div>
+
+<div class="task" data-id="t2"><b class="t">标定一次你的手机</b><p>在 Mac 上装好 OpenCV，打印（或在平板上显示）一张 9×6 内角点的棋盘格，用手机锁定对焦后从十五个不同角度拍下来，传到 Mac 上，用 OpenCV 标定。记下 f<sub>x</sub>、f<sub>y</sub>、c<sub>x</sub>、c<sub>y</sub> 和重投影误差。再留三张照片不参与标定，单独算它们的误差，看差多少。</p></div>
+
+<div class="pass" data-id="q2">
+<div class="qq" data-a="1"><p>同一个物体，距离从 15 米变成 30 米，它在照片上的高度会：</p><ol><li>不变</li><li>变成一半</li><li>变成四分之一</li><li>变成两倍</li></ol><p class="ex">像的大小和 1/Z 成正比。</p></div>
+<div class="qq" data-in="32"><p>焦距 400 像素，1.6 米高的车在 20 米处，照片上高多少像素？（只填数字）</p><p class="ex">400 × 1.6 ÷ 20 = 32。</p></div>
+<div class="qq" data-a="3"><p>下面哪一项<b>不是</b>内参？</p><ol><li>fx</li><li>cx</li><li>畸变系数 k₁</li><li>相机离地的高度</li></ol><p class="ex">离地多高、朝哪儿是外参，和相机怎么装有关。</p></div>
+<div class="qq" data-a="0"><p>投影矩阵 P = K[R|t] 有几个自由度？</p><ol><li>11</li><li>12</li><li>9</li><li>6</li></ol><p class="ex">12 个数，整体乘常数不变，所以 11 个。</p></div>
+<div class="qq" data-a="2"><p>标定的重投影误差很小，但所有照片都是正对着棋盘格拍的。最可能的问题是：</p><ol><li>棋盘格太小</li><li>相机分辨率太低</li><li>数据约束不住焦距和畸变，参数可能不准</li><li>没有问题</li></ol><p class="ex">误差小只说明对这些照片拟合得好。</p></div>
+<div class="qq" data-a="1"><p>投影时为什么要扔掉 Z ≤ 0 的点？</p><ol><li>它们太远了</li><li>它们在相机背后，除以负的 Z 会被错误地“翻”到照片上</li><li>它们是地面点</li><li>它们没有颜色</li></ol><p class="ex">在相机背后的点不可能出现在照片里。</p></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>针孔模型 <span data-say="pinhole model">pinhole model</span></dt><dd>把相机当成一个小孔来算投影</dd>
+<dt>内参 <span data-say="intrinsics">intrinsics</span></dt><dd>fx、fy、cx、cy 和畸变，相机自己的性质</dd>
+<dt>主点 <span data-say="principal point">principal point</span></dt><dd>光轴穿过的像素 (cx, cy)</dd>
+<dt>畸变 <span data-say="distortion">distortion</span></dt><dd>镜头把直线拍弯；桶形、枕形</dd>
+<dt>标定 <span data-say="calibration">calibration</span></dt><dd>用已知图案量出相机的参数</dd>
+<dt>重投影误差 <span data-say="reprojection error">reprojection error</span></dt><dd>按参数重新投影的点和实际观测差多少像素</dd>
+<dt>视差 <span data-say="disparity">disparity</span></dt><dd>双目里同一点在左右图上的横向偏移</dd>
+<dt>视场角 <span data-say="field of view">FOV</span></dt><dd>相机能看到的角度范围</dd>
+</dl></div>
+
+<div class="main" data-step="2"><b class="t">主线 · 第 2 步 · 针孔相机和标定</b>
+<p>给自车装上一个虚拟相机：用投影公式把楼、树、车画成一张 640×400 的照片（存成 <code>out/cam.ppm</code>，用“预览”打开），列出照片里看得见的东西和它们的二维框。然后做一次标定：在相机前放两块虚拟棋盘格，角点加上 0.5 像素噪声，用 DLT 解出投影矩阵，再拆出内参。</p>
+<pre class="out">标定：两块棋盘格共 96 个角点，像素噪声 0.5 像素
+  真值   fx=400.0 fy=400.0 cx=320.0 cy=200.0
+  解出来 fx=396.8 fy=396.4 cx=320.9 cy=199.5
+  重投影误差（均方根）0.68 像素</pre>
+<p class="gets">试着把噪声改成 0 再跑：应该能几乎精确地解回 400。改成 2 像素，看焦距会偏多少。这就是“标定质量取决于角点检测精度”的直观感受。</p></div>
+
+<div class="seal"><div><b>技术上带走</b>u = fx·X/Z + cx；远一倍小一半；内参是相机自己的，外参是装在哪；畸变在归一化坐标上算；P 有 11 个自由度。</div><div><b>做法上带走</b>拟合误差小不等于准，要拿没参与拟合的数据验证；能一行算出的结论，自己算。</div></div>
+</section>

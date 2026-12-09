@@ -1,0 +1,147 @@
+<div class="volhead" data-vol="卷一 · 看">
+  <div class="k">VOLUME ONE</div>
+  <h2>卷一 · 看</h2>
+  <p>车上的每个传感器都有自己的“视角”和自己的坐标系。先学会在坐标系之间换算，再分别看相机、激光雷达和毫米波雷达各自看见了什么，最后把它们对齐：空间上对齐叫标定，时间上对齐叫同步。四章。</p>
+</div>
+
+<section class="chap" id="c1" data-vol="卷一 · 看 · 坐">
+<div class="chead"><div class="cap" data-k="c1">坐</div><div class="no">第一章 · 卷一 · 看</div><h2>坐标系和变换</h2><div class="sub">世界系、车身系、传感器系；旋转矩阵和齐次变换；四元数；坐标系树；最常见的错是方向弄反</div>
+<div class="kit"><span>浏览器</span><span class="d">Mac</span><span>numpy</span><span class="tm">约 60 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>激光雷达说“前方 20 米有个东西”，相机说“照片第 300 列有辆车”，地图说“这条车道在东经某某度”。它们说的是不是同一个东西？你得先把三句话翻译成同一种语言，也就是放进同一个坐标系。这一章讲怎样翻译，以及为什么这件事是新手最容易错、错了最难查的地方。</p></div>
+<div class="col">
+
+<h3>每个东西都有自己的“前后左右”</h3>
+<p>你说“那辆车在我左前方十米”，这句话只对你成立；换到路边的人嘴里，就成了“在我正前方三米”。同一个点，从不同的地方、朝不同的方向看，坐标就不一样。<b>坐标系</b>（frame）就是“从哪儿看、朝哪儿算前”的约定。一辆自动驾驶车上至少有这几个：</p>
+<div class="scroll-x"><table class="t">
+<tr><th>坐标系</th><th>原点在哪</th><th>轴朝哪</th><th>主线里叫</th></tr>
+<tr><td>世界系</td><td>地图上某个固定点</td><td>x 朝东、y 朝北、z 朝上（本书的小镇如此）</td><td><code>world</code></td></tr>
+<tr><td>车身系</td><td>车上某个固定点，常取后轴中心</td><td><b>x 朝前、y 朝左、z 朝上</b></td><td><code>base</code></td></tr>
+<tr><td>激光雷达系</td><td>激光雷达的中心</td><td>通常和车身一样：x 前、y 左、z 上</td><td><code>lidar</code></td></tr>
+<tr><td>相机系</td><td>镜头的光心</td><td><b>z 朝前（沿着镜头看出去）、x 朝右、y 朝下</b></td><td><code>camera</code></td></tr>
+</table></div>
+<p>车身系“x 前、y 左、z 上”是机器人领域的通行约定（ROS 的 REP 103 就这样规定）；相机系“z 前、x 右、y 下”是计算机视觉的习惯（OpenCV 这样用），因为照片的像素是从左上角往右、往下数的。两种约定都满足右手定则，但轴的名字不一样：<b>车身系的“前”是 x，相机系的“前”是 z</b>。不注意这一点，后面的一切都会错。</p>
+
+<h3>换一个坐标系 = 先转再挪</h3>
+<p>在平面上，车身系相对世界系，就是“原点挪到 (x, y)，再转一个角度 θ”。车身系里一个点 (u, v)，到世界系里是：</p>
+<pre class="out">X = x + u·cosθ − v·sinθ
+Y = y + u·sinθ + v·cosθ</pre>
+<p>前一半是旋转，后一半加上平移。写成矩阵，旋转部分是一个 2×2 的<b>旋转矩阵</b> R，平移是一个向量 t：p<sub>world</sub> = R·p<sub>base</sub> + t。把 R 和 t 塞进一个 3×3 的矩阵（三维时是 4×4），再给点补一个 1，就能用一次乘法完成“先转再挪”，这叫<b>齐次变换</b>（homogeneous transform）。</p>
+</div>
+
+<div class="math"><b class="t">齐次变换和它的逆</b>
+<p>三维里，一个变换 T 是 4×4 矩阵：左上 3×3 是旋转 R，右边一列是平移 t，最后一行是 0 0 0 1。点写成 (x, y, z, 1)，变换就是一次矩阵乘法：</p>
+<p class="eq">p<sub>a</sub> = T<sub>a←b</sub> · p<sub>b</sub>，&nbsp; T<sub>a←b</sub> = [ R &nbsp; t ; 0 &nbsp; 1 ]</p>
+<p>本书（和主线代码）把 T<sub>a←b</sub> 写作 <code>T_a_b</code>，读作“把 b 系里的点变到 a 系”。好处是链式法则一目了然，<b>中间的字母要能“消掉”</b>：</p>
+<p class="eq">T_world_lidar = T_world_base · T_base_lidar</p>
+<p>反过来变，用逆矩阵。旋转矩阵的逆就是转置（Rᵀ），所以不用真的求逆：</p>
+<p class="eq">T_b_a = T_a_b⁻¹ = [ Rᵀ &nbsp; −Rᵀt ; 0 &nbsp; 1 ]</p>
+<p>线性代数里的矩阵乘法、转置、正交矩阵，在<a href="../math/four.html#c23">《算筹》第二十三章</a>有从直觉讲起的版本。</p></div>
+
+<div class="fig" id="frameFig">
+<h4><span class="k">装置 1.1</span>同一个点，三种说法</h4>
+<p class="lead">拖动橙色的自车（拖车身挪位置，拖车头前面的小圆点转方向），拖动蓝色的那辆车。下面实时给出蓝车中心在三个坐标系里的坐标。再按“把 T 用反”，看用错方向会落到哪儿去。</p>
+<svg class="pl" viewBox="0 0 560 360" role="img" aria-label="俯视图：自车、目标车和坐标轴"></svg>
+<div class="btns" style="margin-top:8px"></div>
+<div class="scroll-x"><table class="t fco" style="margin-top:6px"></table></div>
+<p class="say"></p>
+</div>
+
+<div class="col">
+<h3>旋转的三种写法</h3>
+<p>平面上的旋转只有一个角度。三维里的旋转有三个自由度，常见三种写法：</p>
+<ul>
+<li><b>欧拉角</b>：绕三个轴各转多少度，比如横滚（roll，绕 x）、俯仰（pitch，绕 y）、偏航（yaw，绕 z）。人好懂，但<b>顺序要说清楚</b>：先绕 x 再绕 z，和先绕 z 再绕 x，结果不一样（主线第 1 步会打印出来）。另外在某些角度会“锁死”丢掉一个自由度（万向节锁）。</li>
+<li><b>旋转矩阵</b>：3×3，九个数，各列是新坐标轴在老坐标系里的方向。乘起来就是复合旋转，最适合算。</li>
+<li><b>四元数</b>：四个数 (w, x, y, z)，长度为 1。绕单位轴 n 转 θ 角，就是 w = cos(θ/2)，(x, y, z) = n·sin(θ/2)。不会锁死，插值顺滑，存起来省地方，所以数据集和 ROS 里的姿态几乎都用它。</li>
+</ul>
+<p>四元数有个大坑：<b>四个数的顺序</b>。有的库写 (w, x, y, z)（Eigen 的构造函数、nuScenes 的标注），有的写 (x, y, z, w)（SciPy 的 <code>Rotation.as_quat</code>、ROS 消息的字段顺序）。读别人的数据，第一件事是确认它用哪种顺序。另外，q 和 −q 表示同一个旋转，比较两个四元数时别直接比数字。</p>
+</div>
+
+<div class="fig" id="orderFig">
+<h4><span class="k">装置 1.2</span>先转再挪，还是先挪再转</h4>
+<p class="lead">灰色的箭头是原样。拧两个旋钮，看“先转 θ 再挪 t”（橙）和“先挪 t 再转 θ”（蓝）是不是同一个结果。只有 θ = 0 或 t = 0 时它们才重合。</p>
+<svg class="pl" viewBox="0 0 560 300" role="img" aria-label="两种顺序的变换结果"></svg>
+<div class="row"><span>转 θ</span><input type="range" id="ordA" min="-180" max="180" value="60"><output id="ordAO"></output></div>
+<div class="row"><span>挪 t（向右）</span><input type="range" id="ordT" min="0" max="8" step="0.5" value="4"><output id="ordTO"></output></div>
+<p class="say"></p>
+</div>
+
+<div class="col">
+<h3>坐标系树</h3>
+<p>车上的坐标系一个连一个：世界 → 车身 → 激光雷达，世界 → 车身 → 相机。这些关系画出来是一棵树，每条边存一个变换。要从相机系变到激光雷达系，就沿着树往上走到共同的祖先（车身），再往下走：</p>
+<pre class="out">T_lidar_camera = T_lidar_base · T_base_camera = (T_base_lidar)⁻¹ · T_base_camera</pre>
+<p>ROS 里专门管这件事的库叫 <b>tf</b>（现在是 tf2）：每个模块只要发布自己那条边，谁想要任意两个坐标系之间的变换，问 tf 要就行，它还会按时间插值（第四章）。主线第 1 步写了一个三十行的小 <code>FrameTree</code>，就是 tf 的骨架。</p>
+<p>树里的边分两种：<b>静态</b>的（相机装在车上的位置，出厂标定一次，第四章讲怎么求）和<b>动态</b>的（车在世界里的位置，每时每刻在变，第十章讲怎么估）。</p>
+
+<h3>最常见的错：方向弄反</h3>
+<p>坐标变换的 bug 有个讨厌的特点：程序不报错，数字看着也“差不多”，只是车被画在了马路对面。最常见的几种：</p>
+<ol>
+<li><b>T 用反了</b>：手里是 T_world_base，却拿它去变世界系的点。主线里这样做，车的位置会差出 82.1 米。</li>
+<li><b>轴的约定搞混</b>：把相机系的 z 当成了“上”。</li>
+<li><b>角度单位</b>：度和弧度。numpy 的三角函数只认弧度。</li>
+<li><b>四元数顺序</b>：wxyz 和 xyzw。</li>
+<li><b>左乘还是右乘</b>：有的书把点写成行向量、矩阵乘在右边，公式里的矩阵就全是转置。</li>
+</ol>
+<p>对付它们的办法不是“更小心”，而是<b>写测试</b>：变过去再变回来，误差应该是 10⁻¹⁶ 量级；把一个已知位置的点（比如车头正前方 10 米）变一遍，看结果符不符合直觉；把结果画出来看一眼。</p>
+</div>
+
+<div class="hw"><b class="t">在你的设备上</b>
+<div><i>Mac</i><p>主线第 1 步用 numpy 实现了旋转矩阵、齐次变换、四元数互换和坐标系树。想用现成的库，<code>scipy.spatial.transform.Rotation</code> 能在欧拉角、矩阵、四元数之间互换（注意它的四元数是 xyzw）。</p></div>
+<div><i>iPhone</i><p>用手机的三维扫描类应用（比如能导出带位姿深度帧的那种）录一段，导出的元数据里每一帧都有一个位姿：一个四元数加一个位置。苹果 ARKit 的相机系是 x 朝右、y 朝上、相机看向 −z（和 OpenGL 一样），和本书用的 OpenCV 习惯（z 朝前、y 朝下）差一个绕 x 轴转 180°：把 y 和 z 都取反。第十章会拿这样一段数据来画轨迹。</p></div>
+</div>
+
+<div class="real"><b class="t">真事</b><p>1999 年 9 月，美国航天局的火星气候探测器在进入火星轨道时坠毁。事后调查发现：地面软件按英制单位（磅力·秒）输出推力冲量，导航软件却按公制（牛顿·秒）去读，两边都没报错，探测器的轨道一点点偏低，最后掉进了大气层。坐标系和单位的约定，就是这种“两边都对、合起来错”的典型。</p></div>
+
+<details class="deep"><summary>李群、李代数，以及为什么优化位姿要用它们</summary>
+<p>所有旋转矩阵组成一个集合，叫 SO(3)；所有刚体变换组成 SE(3)。它们不是普通的向量空间：两个旋转矩阵相加，结果不再是旋转矩阵。所以优化位姿时（第十一章的位姿图优化、标定），不能直接对矩阵的九个数求梯度、做加减。</p>
+<p>做法是在当前位姿附近用一个三维（旋转）或六维（旋转加平移）的小向量表示“扰动”，算完再用指数映射把它“卷”回到 SO(3) 或 SE(3) 上。这套工具叫李群和李代数。入门读 Joan Solà 等人的《A micro Lie theory for state estimation in robotics》（2018），写得很短很清楚。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“欧拉角最直观，所以内部也用欧拉角存。”</p><p>欧拉角适合给人看、给人输入。内部计算用矩阵或四元数，否则插值、复合、求逆都麻烦，还有万向节锁。</p><p class="q">“T_world_base 是把世界变成车身。”</p><p>按本书的命名，它把<b>车身系里的点</b>变成<b>世界系里的点</b>，数值上恰好也等于“车身在世界里的位姿”。名字写清楚、读法固定下来，比记方向靠谱。</p></div>
+
+<div class="ai"><b class="t">让 AI 干活</b><p>坐标变换是 AI 写代码时最容易“看起来对”的地方。让它写之前，先把约定写进提示里：“T_a_b 把 b 系的点变到 a 系；车身系 x 前 y 左 z 上；相机系 z 前 x 右 y 下；四元数顺序 wxyz”。写完以后，<b>你自己写</b>两个测试：往返误差小于 1e-9；一个已知的点变换后在已知的位置。测试过了再看代码。</p></div>
+
+<div class="claim" data-id="k1">
+<div class="gq" data-a="no"><p class="why">AI 说：“已经把 nuScenes 的标注读进来了，旋转用 <code>Rotation.from_quat(ann['rotation'])</code> 转成矩阵。”</p><pre>ann['rotation'] = [0.70, 0.0, 0.0, 0.71]   # nuScenes：w, x, y, z</pre><p class="ex">不信。nuScenes 的四元数是 wxyz，SciPy 的 <code>from_quat</code> 默认要 xyzw。直接喂进去，w 被当成了 x，旋转全错，而且不会报错。新版 SciPy 可以传 <code>scalar_first=True</code>，或者自己把顺序调过来。</p></div>
+<div class="gq" data-a="re"><p class="why">AI 说：“我写了从激光雷达系到相机系的变换，测试都通过了。”</p><pre>def test_lidar_to_cam():
+    T = lidar_to_cam()
+    assert T.shape == (4, 4)</pre><p class="ex">先复现一遍，而且先看测试测了什么：它只检查了形状。补一个往返测试和一个已知点的测试（比如激光雷达正前方 10 米的点，在相机系里 z 应该约等于 10 减去两者的前后距离），自己跑一遍再信。</p></div>
+<div class="gq" data-a="yes"><p class="why">AI 说：“往返测试：随机 1000 个点，从车身系变到世界系再变回来，最大误差 2.8e-14 米。”</p><p class="ex">可以信（前提是它真的跑了，你能在终端里看到这一行输出）。往返误差在 1e-14 这个量级，就是浮点数的舍入误差，说明正逆变换是一致的。要更放心，再补一个已知点的测试。</p></div>
+</div>
+
+<div class="talk"><b class="t">面试时怎样讲</b><p>被问到“多传感器的坐标系怎么管理”，讲清楚三件事：</p><p class="say">“第一是约定：每个坐标系的原点和轴向写进文档，变换统一命名成 T_a_b，表示把 b 系的点变到 a 系，乘的时候中间的下标能消掉。第二是结构：用一棵坐标系树管理，静态外参从标定文件读，动态位姿按时间戳插值，像 ROS 的 tf2。第三是验证：每个变换都有往返测试和已知点测试，并且把激光点投到图像上目视检查，因为坐标 bug 通常不报错。”</p><p>如果你踩过坑（比如四元数顺序），讲出来，面试官会很有共鸣。</p></div>
+
+<div class="task" data-id="t1"><b class="t">亲手转一个点</b><p>不用代码，拿纸笔：自车在世界系 (10, 5)，朝向 90°（朝北）。车身系里正前方 3 米的点 (3, 0)，在世界系里是多少？（答案是 (10, 8)。）再算车身系左边 2 米的点 (0, 2)。然后运行主线第 1 步，把它打印的“最近的车”在三个坐标系里的坐标，挑一个自己验算一遍。</p></div>
+
+<div class="pass" data-id="q1">
+<div class="qq" data-a="1"><p>按本书的命名，<code>T_world_lidar</code> 等于什么？</p><ol><li>T_lidar_base · T_base_world</li><li>T_world_base · T_base_lidar</li><li>T_base_lidar · T_world_base</li><li>T_world_base⁻¹ · T_base_lidar</li></ol><p class="ex">中间的 base 要能消掉：world←base←lidar。</p></div>
+<div class="qq" data-a="2"><p>OpenCV 习惯的相机系里，“镜头看出去的方向”是哪个轴？</p><ol><li>x</li><li>y</li><li>z</li><li>−y</li></ol><p class="ex">z 朝前、x 朝右、y 朝下。</p></div>
+<div class="qq" data-in="转置|Rᵀ|R^T|RT|rt|r^t"><p>旋转矩阵 R 的逆矩阵等于它的什么？</p><p class="ex">旋转矩阵是正交矩阵，逆就是转置。</p></div>
+<div class="qq" data-a="0"><p>绕单位轴 n 旋转 θ 角的四元数，w 分量是多少？</p><ol><li>cos(θ/2)</li><li>cos θ</li><li>sin(θ/2)</li><li>θ/2</li></ol><p class="ex">w = cos(θ/2)，(x, y, z) = n·sin(θ/2)。所以转 180° 时 w = 0。</p></div>
+<div class="qq" data-a="3"><p>先绕 x 轴转 90° 再绕 z 轴转 90°，和反过来的顺序比：</p><ol><li>总是一样</li><li>只差一个符号</li><li>只有平移不一样</li><li>一般不一样</li></ol><p class="ex">三维旋转不满足交换律，主线第 1 步打印的就是 False。</p></div>
+<div class="qq" data-a="1"><p>坐标变换写错了，最常见的表现是什么？</p><ol><li>程序立刻报错</li><li>程序不报错，结果看着合理，但东西出现在错的地方</li><li>数字变成 NaN</li><li>运行变慢</li></ol><p class="ex">所以要靠往返测试、已知点测试和画图来查。</p></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>坐标系 <span data-say="frame">frame</span></dt><dd>“从哪儿看、朝哪儿算前”的约定</dd>
+<dt>位姿 <span data-say="pose">pose</span></dt><dd>位置加朝向；也就是一个坐标系相对另一个的变换</dd>
+<dt>旋转矩阵 <span data-say="rotation matrix">rotation matrix</span></dt><dd>3×3，列是新轴的方向，逆等于转置</dd>
+<dt>齐次变换 <span data-say="homogeneous transform">homogeneous transform</span></dt><dd>把旋转和平移放进一个 4×4 矩阵</dd>
+<dt>四元数 <span data-say="quaternion">quaternion</span></dt><dd>用四个数表示旋转，注意 wxyz 和 xyzw</dd>
+<dt>欧拉角 <span data-say="Euler angles">Euler angles</span></dt><dd>roll、pitch、yaw，顺序要说清</dd>
+<dt>外参 <span data-say="extrinsics">extrinsics</span></dt><dd>传感器相对车身的位姿</dd>
+<dt>坐标系树 <span data-say="T F tree">tf tree</span></dt><dd>坐标系之间的关系组成的树，ROS 的 tf2 管它</dd>
+</dl></div>
+
+<div class="main" data-step="1"><b class="t">主线 · 第 1 步 · 坐标系树</b>
+<p>写出平面和三维的旋转、齐次变换、求逆、四元数互换，再写一个小小的坐标系树：世界 → 车身 → 激光雷达、相机。把最近的一辆车的中心在三个坐标系里各说一遍，并且做两个检查：变过去再变回来误差多大，以及把 T 用反会差多远。</p>
+<pre class="out">最近的车 c5 的中心：
+  世界系 (41.88, 58.25, 0.80)
+  车身系 (0.88, 60.00, 0.80)   x 朝前、y 朝左
+  相机系 (-60.00, 0.58, -0.97)   z 朝前、x 朝右、y 朝下
+  从相机系变回世界系，误差 1.1e-16 米
+  把 T 用反了（拿 T_world_base 去变世界系的点），会差 82.1 米</pre>
+<p class="gets">看懂这几行：那辆车在车身系里 y = 60，也就是在自车左边 60 米（自车朝东，它在北边那条路上）；到了相机系，“左边”变成了 x = −60。相机装得略微低头（俯仰 4°），所以 y 和 z 都不是整数。</p></div>
+
+<div class="seal"><div><b>技术上带走</b>T_a_b 把 b 系的点变到 a 系，乘法时中间的下标消掉；逆变换是 [Rᵀ, −Rᵀt]；车身系 x 前，相机系 z 前；四元数先问顺序。</div><div><b>做法上带走</b>坐标 bug 不报错，所以每个变换配一个往返测试和一个已知点测试，再画出来看一眼。</div></div>
+</section>

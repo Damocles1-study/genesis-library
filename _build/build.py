@@ -24,6 +24,7 @@
     python3 _build/build.py lang1 lang2 lang3 lang4       # 一层一层系列 ·《翻译》四部
     python3 _build/build.py db1 db2 db3 db4               # 一层一层系列 ·《表》四部
     python3 _build/build.py enter1 enter2 enter3 enter4   # 《回车》四部（壳 / 史 / 远 / 智）
+    python3 _build/build.py drive1 drive2 drive3 drive4   # 《放手》四部（眼 / 知 / 手 / 学）
 """
 import os, re, sys
 
@@ -133,6 +134,10 @@ BOOKS = {
     'enter2': ('enter', 'enter/two.html', ['top2.html', 'css.html', 'bar.html'] + ['b%02d.html' % i for i in range(9)]),
     'enter3': ('enter', 'enter/three.html', ['top3.html', 'css.html', 'bar.html'] + ['c%02d.html' % i for i in range(9)]),
     'enter4': ('enter', 'enter/four.html', ['top4.html', 'css.html', 'bar.html'] + ['d%02d.html' % i for i in range(10)]),
+    'drive1': ('drive', 'drive/index.html', ['top1.html', 'css.html', 'bar.html'] + ['a%02d.html' % i for i in range(10)]),
+    'drive2': ('drive', 'drive/two.html', ['top2.html', 'css.html', 'bar.html'] + ['b%02d.html' % i for i in range(9)]),
+    'drive3': ('drive', 'drive/three.html', ['top3.html', 'css.html', 'bar.html'] + ['c%02d.html' % i for i in range(9)]),
+    'drive4': ('drive', 'drive/four.html', ['top4.html', 'css.html', 'bar.html'] + ['d%02d.html' % i for i in range(11)]),
 }
 DRAFT = '--draft' in sys.argv  # 写到一半时跳过缺失段落和锚点检查
 

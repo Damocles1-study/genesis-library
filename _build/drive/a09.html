@@ -1,0 +1,96 @@
+<section class="chap" id="end1" data-vol="第一部 · 部末">
+<div class="chead"><div class="cap" data-k="end1">眼</div><div class="no">第一部 · 部末</div><h2>车有了眼睛</h2><div class="sub">六句话；这一部的作品；这一部做到了多少；本部的词；哪些是真的、哪些存疑、出处</div></div>
+<div class="col">
+
+<p>第一部讲感知：车怎样“看见”。从坐标系开始，装上相机和激光雷达，把它们在空间和时间上对齐，再从点云里认出车和人，给结果打分，铺成格子图，最后让一个小网络自己学着认。你手上的 minidrive 已经有了一双眼睛。</p>
+
+<h3>如果只记六句</h3>
+<ol>
+<li><b>坐标 bug 不报错。</b>T_a_b 把 b 系的点变到 a 系；每个变换配一个往返测试和一个已知点测试。</li>
+<li><b>远一倍，小一半。</b>相机的像和距离成反比，所以摄像头测远处的距离天生吃力。</li>
+<li><b>挡住就没有，越远越稀。</b>点云的点数约随距离平方下降，被遮挡的物体一个点都没有。</li>
+<li><b>旋转外参在照片上不随距离变，在三维里随距离放大；时差在转弯时最致命。</b></li>
+<li><b>指标离不开规则。</b>阈值、真值过滤、测试数据，变一样，分数就不能比。</li>
+<li><b>永远先有一个基线。</b>训练调参数、验证做选择、测试只看一次；学出来的不一定赢。</li>
+</ol>
+
+<div class="achv"></div>
+
+<div class="work"><b class="t">这一部的作品：一个能看、能认的小系统</b>
+<p>走完第 0 到 7 步，你手上有一个纯 numpy 写成、一千多行的感知流水线，每一步都能单独运行、能复现书里的每一个数字：</p>
+<ul>
+<li>一个合成的小镇（车道图、楼、树、随机行驶的车和行人）和一棵坐标系树；</li>
+<li>一个能出照片的针孔相机（带畸变）和一次 DLT 标定（重投影误差 0.68 像素）；</li>
+<li>一个 16 线激光雷达和一个毫米波雷达，以及 RANSAC 地面分割；</li>
+<li>外参标定（Kabsch）、外参误差和时间同步的定量分析、点云去畸变；</li>
+<li>一个几何检测器（聚类 + L 形拟合 + 尺寸先验）和一套评测（旋转交并比、AP、按距离拆分）；</li>
+<li>一张对数几率占用栅格和一个以自车为中心的俯视图；</li>
+<li>一个手写反向传播的小网络检测器，和它与几何基线的诚实对比。</li>
+</ul>
+<p><b>能演示的东西</b>：<code>out/cam.ppm</code>（相机照片）、<code>out/occ.pgm</code>（格子地图）、终端里打印的 AP 表和训练记录。把它们和代码一起放进一个公开的代码仓库（《回车》<a href="../enter/two.html#c13">第十三章</a>讲过怎样推到 GitHub），README 里贴上图和表，写清楚怎样一条命令复现。</p>
+<p><b>写成一行</b>：“从零实现多传感器感知流水线（相机投影与标定、激光雷达仿真、RANSAC、Kabsch 外参标定、时间同步分析、几何检测与 AP 评测、占用栅格、numpy 手写网络），在合成数据上定量分析外参误差、时差和尺寸先验对检测精度的影响（如尺寸先验使 AP@0.5 从 0.24 提升到 0.72）。”数字要和你自己跑出来的一致。</p>
+</div>
+
+<div class="talk"><b class="t">面试时怎样讲这个作品</b>
+<p>不要从“我写了很多模块”开始，从一个你发现的问题开始：</p>
+<p class="say">“我想搞清楚感知流水线里哪些环节最影响最终精度，所以自己搭了一个可控的仿真。几个发现：一是激光雷达只看得到车的一两个面，几何拟合的框会偏小，加入尺寸先验后 AP@0.5 从 0.24 提到 0.72；二是外参的旋转误差在图像上的偏移和距离无关，但三维偏移随距离线性增大，60 米处 0.5° 就是半米；三是 100 毫秒的时差在转弯时造成约 14 像素的偏差，按时间戳插值位姿后几乎消除；四是在这个简单场景、小数据下，我手写的小网络没有打过几何基线，我分析了原因……”</p>
+<p>每一个数字，面试官都可能追问“怎么测的”。所以只说你自己跑出来、能复现的数。</p>
+</div>
+
+<h3>本部的词</h3>
+<p>第一部出现过的术语，可以按中文、英文或缩写搜。全书的词表在尾声。</p>
+<div class="fig" id="gloss1">
+<div class="glbar"><input type="text" placeholder="搜一个词，比如 IoU、外参、对数几率" aria-label="搜术语"><span class="dim gln" style="font-size:12.5px"></span></div>
+<div class="gl"></div>
+</div>
+
+<div class="pass" data-id="q-end1">
+<div class="qq" data-a="2"><p>激光点投到照片上，停车时对得很齐，远处近处都齐，一转弯就偏。最该先查什么？</p><ol><li>相机内参</li><li>旋转外参</li><li>时间同步</li><li>激光雷达线数</li></ol><p class="ex">停车时对齐说明外参没大问题，转弯时偏是时差被放大的典型表现（第四章）。</p></div>
+<div class="qq" data-a="0"><p>同一个检测器，AP@0.3 是 0.29，AP@0.5 是 0.24，AP@0.7 是 0.24。这说明：</p><ol><li>它的框大多“差一点”，放宽阈值能多算对一些</li><li>它在变好</li><li>它的召回率是 0.29</li><li>测试数据有错</li></ol><p class="ex">阈值放宽后多出来的真阳性，是那些位置或大小差一点的框（第五章）。</p></div>
+<div class="qq" data-a="3"><p>占用栅格里，被楼挡住的街角应该标成什么？</p><ol><li>空的</li><li>有东西</li><li>车</li><li>不知道</li></ol><p class="ex">没看到不等于没有（第六章）。</p></div>
+<div class="qq" data-a="1"><p>挑选训练第几轮的模型，应该看：</p><ol><li>训练损失</li><li>验证集上真正关心的指标</li><li>测试集</li><li>哪一轮最晚</li></ol><p class="ex">测试集只看一次；损失只是替身（第七章）。</p></div>
+<div class="qq" data-in="T_world_base|T_world_base · T_base_lidar 里的 T_world_base"><p>T_world_lidar = <b>？</b> · T_base_lidar，空着的是什么？（照本书的命名写）</p><p class="ex">中间的 base 要能消掉（第一章）。</p></div>
+<div class="qq" data-a="2"><p>焦距 400 像素，照片上一辆 1.6 米高的车高 16 像素，它大约多远？</p><ol><li>10 米</li><li>20 米</li><li>40 米</li><li>64 米</li></ol><p class="ex">Z = f·H/h = 400 × 1.6 ÷ 16 = 40 米（第二章）。</p></div>
+</div>
+</div>
+
+<div class="col" id="notes1">
+<h3>哪些是真的</h3>
+<ul>
+<li>小镇、车流、行人、所有传感器读数、所有 AP 和误差数字，都是主线 minidrive 在合成数据上算出来的。书里引用的每一行输出，都能用对应那一步的文件复现（在 macOS、Python 3.9.6、numpy 2.0 上运行；不同的 numpy 版本个别小数位可能不同）。</li>
+<li>第七章 PyTorch 的数字来自附加脚本 <code>c7_torch.py</code>，PyTorch 2.8，在一台 Apple 芯片、16 GB 内存的 Mac 上单次运行；你的机器上时间和精度都会不同。</li>
+<li>“信不信”里 AI 说的话是编的，用来练习判断；判断依据是真实的原理和本书的实验。</li>
+<li>网页里的装置是本书自己写的简化演示（平面激光、简化的投影和渲染），和主线的三维计算在细节上不完全一样。</li>
+</ul>
+
+<h3>存疑和简化</h3>
+<ul>
+<li>第零章：行业数字（Waymo 的城市数和单量、萝卜快跑的城市数、特斯拉和 Zoox 的进展、国内组合驾驶辅助的渗透率）来自 2026 年的公司公告和媒体报道的转述，口径不一，只写约数。中国首批 L3 准入试点（2025-12-15）的车型和路段，按新华社等的报道写。两份强制性国家标准（L2 的 GB 47955-2026、L3/L4 的 GB 44721-2026）的实施日期按报道写，以正式发布的标准文本为准，细节见第二十一章。</li>
+<li>第零章：人类驾驶每 1 亿英里 1.09 次死亡是美国 2013 年的数据，兰德公司 2016 年报告引用；三分法则的推导是本书写的，和报告里的算法一致但没有照抄其表格。</li>
+<li>第二章：《墨经》引文按通行本；各家断句和解释略有出入，“大意”是本书的理解。</li>
+<li>第三章：激光雷达价格的“数万美元”和“数百美元的量级”是大致数量级，不同型号差别很大。早期雷达巡航“过滤静止目标”是驾驶辅助系统常见的设计取舍（多家车企的用户手册里都有关于静止车辆的警示），不指具体某一款车。</li>
+<li>第七章：2015 年图像识别比赛的违规事件按当时组委会的公告和媒体报道写，只概述。</li>
+</ul>
+
+<h3>出处与延伸阅读</h3>
+<ul>
+<li>SAE International, <i>J3016: Taxonomy and Definitions for Terms Related to Driving Automation Systems for On-Road Motor Vehicles</i>（2021 年版）；GB/T 40429-2021《汽车驾驶自动化分级》。</li>
+<li>N. Kalra, S. M. Paddock, <i>Driving to Safety</i>, RAND Corporation, 2016.</li>
+<li>ROS REP 103（Standard Units of Measure and Coordinate Conventions）、REP 105（Coordinate Frames for Mobile Platforms）。</li>
+<li>J. Solà, J. Deray, D. Atchuthan, “A micro Lie theory for state estimation in robotics”, 2018.</li>
+<li>Z. Zhang, “A flexible new technique for camera calibration”, IEEE TPAMI, 2000.</li>
+<li>R. Hartley, A. Zisserman, <i>Multiple View Geometry in Computer Vision</i>（第二版，2004）：投影矩阵、DLT。</li>
+<li>M. A. Fischler, R. C. Bolles, “Random Sample Consensus”, Communications of the ACM, 1981.</li>
+<li>W. Kabsch, “A solution for the best rotation to relate two sets of vectors”, Acta Crystallographica, 1976；S. Umeyama, IEEE TPAMI, 1991.</li>
+<li>A. Geiger, P. Lenz, R. Urtasun, “Are we ready for autonomous driving? The KITTI vision benchmark suite”, CVPR 2012.</li>
+<li>H. Caesar 等, “nuScenes: A multimodal dataset for autonomous driving”, CVPR 2020（NDS 的定义和传感器同步方式）。</li>
+<li>H. Moravec, A. Elfes, “High resolution maps from wide angle sonar”, ICRA 1985；S. Thrun, W. Burgard, D. Fox, <i>Probabilistic Robotics</i>（2005）：占用栅格和对数几率。</li>
+<li>J. Amanatides, A. Woo, “A fast voxel traversal algorithm for ray tracing”, Eurographics 1987.</li>
+<li>Y. Zhou, O. Tuzel, VoxelNet（CVPR 2018）；A. Lang 等, PointPillars（CVPR 2019）；T. Yin 等, CenterPoint（CVPR 2021）；J. Philion, S. Fidler, Lift-Splat-Shoot（ECCV 2020）；Z. Li 等, BEVFormer（ECCV 2022）；Z. Liu 等, BEVFusion（2022）。</li>
+<li>T.-Y. Lin 等, “Focal loss for dense object detection”, ICCV 2017.</li>
+</ul>
+<p class="note">书房里的另一本书：本书用到的坐标、概率、矩阵，在<a href="../math/">《算筹》</a>里有从直觉讲起的版本；想先把终端、git 和 Python 环境练熟，读<a href="../enter/">《回车》</a>。</p>
+</div>
+</section>
+</main>
+<footer class="foot g"><div class="wide">放手 · 自动驾驶，从一辆小车到一个世界模型 · 第一部 · 眼 ｜ <a href="../">回到书房</a> ｜ 主线代码在 <code>drive/main/</code>，可以随便用。</div></footer>

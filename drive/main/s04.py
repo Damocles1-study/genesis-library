@@ -1,0 +1,829 @@
+# 第 4 步（共 7 步）的完整代码：包含第 0—4 步
+"""minidrive：一个只用 Python 和 numpy 写成的迷你自动驾驶栈。
+它跑在一个合成的小镇里：3×3 个路口、两车道的路、几栋楼、几棵树、几辆车。
+每一步往这个文件里加一段：先造世界，再给车装上眼睛（相机、激光雷达），
+然后感知、定位、跟踪、预测、规划、控制、仿真、数据、评测，最后学一个会开车的小模型。
+
+运行：python3 s00.py    （需要 numpy：python3 -m pip install numpy）
+输出的图片和数据放在当前文件夹的 out/ 下。
+"""
+import math
+import os
+import warnings
+import numpy as np
+
+# 某些 numpy 2.x 版本在 Apple 芯片上做矩阵乘法时会误报“divide by zero encountered in matmul”，结果是对的，这里把它关掉
+warnings.filterwarnings('ignore', message='.*encountered in matmul')
+
+OUT = 'out'
+
+
+def outpath(name):
+    os.makedirs(OUT, exist_ok=True)
+    return os.path.join(OUT, name)
+
+
+def wrap(a):
+    """把角度折回 (-π, π]。"""
+    return (a + math.pi) % (2 * math.pi) - math.pi
+
+
+# ---------------- 地图：3×3 个路口的小镇 ----------------
+GRID = 3          # 每边 3 个路口
+BLOCK = 60.0      # 路口之间 60 米
+LANE_W = 3.5      # 车道宽 3.5 米
+JUNC = 7.0        # 路口中心到停止线 7 米
+
+
+class Lane:
+    """一条车道：一串中心线上的点（大约每米一个），沿着行驶方向排好。"""
+
+    def __init__(self, lid, pts, kind, turn='S'):
+        self.id, self.kind, self.turn = lid, kind, turn
+        self.pts = np.asarray(pts, float)
+        seg = np.diff(self.pts, axis=0)
+        self.s = np.concatenate([[0.0], np.cumsum(np.hypot(seg[:, 0], seg[:, 1]))])
+        self.length = float(self.s[-1])
+        self.nexts = []          # 接在后面的车道
+        self.start_node = self.end_node = None
+
+    def pose(self, s):
+        """沿车道走 s 米处的 (x, y, 朝向)。"""
+        s = min(max(s, 0.0), self.length)
+        k = int(np.searchsorted(self.s, s, side='right')) - 1
+        k = min(max(k, 0), len(self.pts) - 2)
+        a, b = self.pts[k], self.pts[k + 1]
+        t = (s - self.s[k]) / max(self.s[k + 1] - self.s[k], 1e-9)
+        p = a + t * (b - a)
+        return float(p[0]), float(p[1]), math.atan2(b[1] - a[1], b[0] - a[0])
+
+
+def bezier(p0, p1, p2, step=1.0):
+    approx = np.hypot(*(p1 - p0)) + np.hypot(*(p2 - p1))
+    n = max(4, int(math.ceil(approx / step)))
+    t = np.linspace(0, 1, n + 1)[:, None]
+    return (1 - t) ** 2 * p0 + 2 * (1 - t) * t * p1 + t ** 2 * p2
+
+
+def line_cross(p, d, q, e):
+    """直线 p + a·d 和 q + b·e 的交点；平行时返回 None。"""
+    den = d[0] * e[1] - d[1] * e[0]
+    if abs(den) < 1e-9:
+        return None
+    a = ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / den
+    return p + a * d
+
+
+def build_town():
+    nodes = {(i, j): np.array([i * BLOCK, j * BLOCK]) for i in range(GRID) for j in range(GRID)}
+    lanes = []
+    roads = [((i, j), (i + 1, j)) for i in range(GRID - 1) for j in range(GRID)] + \
+            [((i, j), (i, j + 1)) for i in range(GRID) for j in range(GRID - 1)]
+    for a, b in roads:
+        for u, v in ((a, b), (b, a)):              # 一条路两个方向各一条车道
+            A, B = nodes[u], nodes[v]
+            d = (B - A) / np.linalg.norm(B - A)
+            n = np.array([d[1], -d[0]])            # 靠右行驶：车道在路中心线的右边
+            p0 = A + d * JUNC + n * LANE_W / 2
+            p1 = B - d * JUNC + n * LANE_W / 2
+            k = int(round(np.linalg.norm(p1 - p0)))
+            ln = Lane(len(lanes), np.linspace(p0, p1, k + 1), 'road')
+            ln.start_node, ln.end_node, ln.dir = u, v, d
+            lanes.append(ln)
+    roads_only = list(lanes)
+    for li in roads_only:                          # 在路口里接上直行、左转、右转
+        for lo in roads_only:
+            if lo.start_node != li.end_node or lo.end_node == li.start_node:
+                continue
+            p0, p2 = li.pts[-1], lo.pts[0]
+            c = line_cross(p0, li.dir, p2, lo.dir)
+            p1 = (p0 + p2) / 2 if c is None else c
+            cr = li.dir[0] * lo.dir[1] - li.dir[1] * lo.dir[0]
+            turn = 'S' if abs(cr) < 1e-6 else ('L' if cr > 0 else 'R')
+            cn = Lane(len(lanes), bezier(p0, p1, p2), 'turn', turn)
+            cn.start_node = cn.end_node = li.end_node
+            cn.nexts = [lo]
+            li.nexts.append(cn)
+            lanes.append(cn)
+    return lanes
+
+
+# ---------------- 世界里的东西 ----------------
+class Box:
+    """一个长方体：中心 (x, y)、朝向 yaw、长宽高、底面高度 z0。"""
+
+    def __init__(self, oid, kind, x, y, yaw, l, w, h, z0=0.0):
+        self.id, self.kind = oid, kind
+        self.x, self.y, self.yaw, self.l, self.w, self.h, self.z0 = x, y, yaw, l, w, h, z0
+
+    def corners2d(self):
+        c, s = math.cos(self.yaw), math.sin(self.yaw)
+        dx, dy = self.l / 2, self.w / 2
+        loc = np.array([[dx, dy], [-dx, dy], [-dx, -dy], [dx, -dy]])
+        return loc @ np.array([[c, s], [-s, c]]) + [self.x, self.y]
+
+
+class Car:
+    """沿着车道开的车。v 是速度（米/秒）。"""
+    L, W, H = 4.5, 1.9, 1.6
+
+    def __init__(self, cid, lane, s, v, seed):
+        self.id, self.lane, self.s, self.v = cid, lane, s, v
+        self.rng = np.random.default_rng(seed)
+        self.x, self.y, self.yaw = lane.pose(s)
+        self.hops = 0
+
+    def step(self, dt):
+        self.s += self.v * dt
+        while self.s > self.lane.length:
+            self.s -= self.lane.length
+            nx = self.lane.nexts
+            self.lane = nx[int(self.rng.integers(len(nx)))] if len(nx) > 1 else nx[0]
+            self.hops += 1
+        self.x, self.y, self.yaw = self.lane.pose(self.s)
+
+    def box(self):
+        return Box(self.id, 'car', self.x, self.y, self.yaw, self.L, self.W, self.H)
+
+
+class Ped:
+    """沿人行道来回走的行人：在一条路段右边 3.2 米处，走到头就掉头。"""
+    L, W, H = 0.6, 0.6, 1.75
+
+    def __init__(self, pid, lane, s, v, seed):
+        self.id, self.lane, self.s, self.v = pid, lane, s, v
+        self.dir = 1.0
+        self.hops = 0
+        self.step(0.0)
+
+    def step(self, dt):
+        self.s += self.dir * self.v * dt
+        if self.s > self.lane.length or self.s < 0:
+            self.dir = -self.dir
+            self.s = min(max(self.s, 0.0), self.lane.length)
+        x, y, yaw = self.lane.pose(self.s)
+        self.x, self.y = x + 3.2 * math.sin(yaw), y - 3.2 * math.cos(yaw)
+        self.yaw = yaw if self.dir > 0 else wrap(yaw + math.pi)
+
+    def box(self):
+        return Box(self.id, 'ped', self.x, self.y, self.yaw, self.L, self.W, self.H)
+
+
+class World:
+    def __init__(self, n_cars=6, seed=0, n_peds=0):
+        self.lanes = build_town()
+        self.roads = [l for l in self.lanes if l.kind == 'road']
+        rng = np.random.default_rng(seed)
+        self.t = 0.0
+        self.static = []
+        for i in range(GRID - 1):                  # 每个街区中间一栋楼
+            for j in range(GRID - 1):
+                cx, cy = (i + .5) * BLOCK, (j + .5) * BLOCK
+                self.static.append(Box('b%d%d' % (i, j), 'building', cx, cy, 0.0, 34, 34, 12))
+        for k, ln in enumerate(self.roads[::3]):   # 路边种几棵树（细高的柱子）
+            x, y, yaw = ln.pose(ln.length * 0.5)
+            n = (math.sin(yaw), -math.cos(yaw))
+            self.static.append(Box('t%d' % k, 'tree', x + 4.2 * n[0], y + 4.2 * n[1], 0.0, 0.5, 0.5, 5))
+        self.ego = Car('ego', self.roads[0], 10.0, 8.0, seed=99)
+        self.cars = []
+        used = {self.roads[0].id}
+        picks = rng.permutation(len(self.roads))
+        for p in picks:
+            if len(self.cars) >= n_cars:
+                break
+            ln = self.roads[p]
+            if ln.id in used:
+                continue
+            used.add(ln.id)
+            self.cars.append(Car('c%d' % len(self.cars), ln, float(rng.uniform(5, 35)),
+                                 float(rng.uniform(5, 10)), seed=int(rng.integers(1 << 30))))
+        self.peds = []
+        for k in range(n_peds):
+            ln = self.roads[int(rng.integers(len(self.roads)))]
+            self.peds.append(Ped('p%d' % k, ln, float(rng.uniform(0, ln.length)), float(rng.uniform(1.0, 1.6)), 0))
+
+    def step(self, dt):
+        self.ego.step(dt)
+        for c in self.cars + self.peds:
+            c.step(dt)
+        self.t += dt
+
+    def boxes(self, with_ego=False):
+        out = list(self.static) + [c.box() for c in self.cars] + [p.box() for p in self.peds]
+        if with_ego:
+            out.append(self.ego.box())
+        return out
+
+
+def ascii_map(world, cell=3.0, x0=-12.0, x1=132.0, y0=-12.0, y1=132.0):
+    """俯视图：一个字符 cell 米宽、2·cell 米高。"""
+    cols = int((x1 - x0) / cell)
+    rows = int((y1 - y0) / (2 * cell))
+    allpts = np.concatenate([l.pts for l in world.lanes])
+    out = []
+    for r in range(rows):
+        y = y1 - (r + .5) * 2 * cell
+        row = []
+        for c in range(cols):
+            x = x0 + (c + .5) * cell
+            ch = ' '
+            if np.min(np.hypot(allpts[:, 0] - x, allpts[:, 1] - y)) < LANE_W:
+                ch = '·'
+            for b in world.static:
+                if b.kind == 'building' and abs(x - b.x) < b.l / 2 and abs(y - b.y) < b.w / 2:
+                    ch = '#'
+            row.append(ch)
+        out.append(row)
+
+    def put(x, y, ch):
+        c, r = int((x - x0) / cell), int((y1 - y) / (2 * cell))
+        if 0 <= r < rows and 0 <= c < cols:
+            out[r][c] = ch
+    for b in world.static:
+        if b.kind == 'tree':
+            put(b.x, b.y, 'T')
+    for p in world.peds:
+        put(p.x, p.y, '*')
+    for k, car in enumerate(world.cars):
+        put(car.x, car.y, chr(ord('a') + k))
+    put(world.ego.x, world.ego.y, '@')
+    return '\n'.join(''.join(r).rstrip() for r in out)
+
+
+def demo():
+    w = World(n_cars=10, seed=0, n_peds=4)
+    kinds = {}
+    for l in w.lanes:
+        kinds[l.kind + l.turn] = kinds.get(l.kind + l.turn, 0) + 1
+    print('车道 %d 条：路段 %d，路口里直行 %d、左转 %d、右转 %d' % (
+        len(w.lanes), kinds['roadS'], kinds.get('turnS', 0), kinds.get('turnL', 0), kinds.get('turnR', 0)))
+    print('车道总长 %.0f 米' % sum(l.length for l in w.lanes))
+    print('静止的东西：%d 栋楼、%d 棵树；车 %d 辆（a、b、c……，@ 是我们自己）；行人 %d 个（*）' % (
+        sum(b.kind == 'building' for b in w.static), sum(b.kind == 'tree' for b in w.static), len(w.cars), len(w.peds)))
+    print('\nt = 0 秒')
+    print(ascii_map(w))
+    for _ in range(100):
+        w.step(0.1)
+    print('\nt = %.0f 秒' % w.t)
+    print(ascii_map(w))
+    print('\n十秒里，各车穿过路口的次数：', ' '.join('%s:%d' % (c.id, c.hops) for c in w.cars + [w.ego]))
+
+
+# ---------------- 坐标系和变换 ----------------
+# 约定：世界系 world（地图），车身系 base（后轴中心贴地，x 朝前、y 朝左、z 朝上），
+# 每个传感器有自己的系。T_a_b 是“b 在 a 里的位姿”，它把 b 系里的点变到 a 系：p_a = T_a_b · p_b。
+
+def rot2(yaw):
+    c, s = math.cos(yaw), math.sin(yaw)
+    return np.array([[c, -s], [s, c]])
+
+
+def se2(x, y, yaw):
+    T = np.eye(3)
+    T[:2, :2] = rot2(yaw)
+    T[:2, 2] = (x, y)
+    return T
+
+
+def rotx(a):
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+
+
+def roty(a):
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+
+
+def rotz(a):
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+
+
+def se3(R, t):
+    T = np.eye(4)
+    T[:3, :3] = R
+    T[:3, 3] = t
+    return T
+
+
+def inv(T):
+    """刚体变换的逆：旋转转置，平移反着转回去。比 np.linalg.inv 快，也更准。"""
+    n = T.shape[0] - 1
+    Ti = np.eye(n + 1)
+    R = T[:n, :n]
+    Ti[:n, :n] = R.T
+    Ti[:n, n] = -R.T @ T[:n, n]
+    return Ti
+
+
+def apply(T, pts):
+    """把一组点（N×2 或 N×3）用齐次变换 T 变过去。"""
+    pts = np.asarray(pts, float)
+    n = T.shape[0] - 1
+    return pts @ T[:n, :n].T + T[:n, n]
+
+
+def quat_from_R(R):
+    """旋转矩阵 → 单位四元数 (w, x, y, z)。"""
+    w = math.sqrt(max(0.0, 1 + R[0, 0] + R[1, 1] + R[2, 2])) / 2
+    x = math.copysign(math.sqrt(max(0.0, 1 + R[0, 0] - R[1, 1] - R[2, 2])) / 2, R[2, 1] - R[1, 2])
+    y = math.copysign(math.sqrt(max(0.0, 1 - R[0, 0] + R[1, 1] - R[2, 2])) / 2, R[0, 2] - R[2, 0])
+    z = math.copysign(math.sqrt(max(0.0, 1 - R[0, 0] - R[1, 1] + R[2, 2])) / 2, R[1, 0] - R[0, 1])
+    return np.array([w, x, y, z])
+
+
+def R_from_quat(q):
+    w, x, y, z = q / np.linalg.norm(q)
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+                     [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+                     [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]])
+
+
+# 相机光学系：z 朝前、x 朝右、y 朝下。下面三列是它的三根轴在车身系里的方向。
+R_BASE_OPTICAL = np.array([[0.0, 0.0, 1.0], [-1.0, 0.0, 0.0], [0.0, -1.0, 0.0]])
+
+
+class FrameTree:
+    """一棵坐标系树（ROS 里叫 tf）：每个系记着它的父系和 T_父_子。"""
+
+    def __init__(self):
+        self.parent = {'world': None}
+        self.T = {'world': np.eye(4)}
+
+    def set(self, child, parent, T):
+        self.parent[child], self.T[child] = parent, T
+
+    def to_root(self, f):
+        T = np.eye(4)
+        while f != 'world':
+            T = self.T[f] @ T
+            f = self.parent[f]
+        return T
+
+    def lookup(self, a, b):
+        """T_a_b：b 系里的点变到 a 系。"""
+        return inv(self.to_root(a)) @ self.to_root(b)
+
+    def show(self):
+        kids = {}
+        for c, p in self.parent.items():
+            if p:
+                kids.setdefault(p, []).append(c)
+        lines = []
+
+        def walk(f, d):
+            T = self.T[f]
+            extra = '' if f == 'world' else '  平移 (%.2f, %.2f, %.2f)' % tuple(T[:3, 3])
+            lines.append('  ' * d + f + extra)
+            for c in kids.get(f, []):
+                walk(c, d + 1)
+        walk('world', 0)
+        return '\n'.join(lines)
+
+
+def ego_tree(car):
+    """自车的坐标系树：world → base → lidar / camera。传感器装在哪儿是写死的（外参）。"""
+    ft = FrameTree()
+    ft.set('base', 'world', se3(rotz(car.yaw), (car.x, car.y, 0.0)))
+    ft.set('lidar', 'base', se3(np.eye(3), (1.2, 0.0, 1.9)))
+    ft.set('camera', 'base', se3(R_BASE_OPTICAL @ rotx(math.radians(4)), (1.8, 0.0, 1.45)))
+    return ft
+
+
+def box_corners3d(b):
+    """长方体的 8 个角（世界系）：前 4 个在底面，后 4 个在顶面。"""
+    c2 = b.corners2d()
+    lo = np.c_[c2, np.full(4, b.z0)]
+    hi = np.c_[c2, np.full(4, b.z0 + b.h)]
+    return np.vstack([lo, hi])
+
+
+def demo():
+    w = World(n_cars=20, seed=0, n_peds=6)
+    for _ in range(30):
+        w.step(0.1)
+    e = w.ego
+    ft = ego_tree(e)
+    print('自车在世界系里：x = %.2f  y = %.2f  朝向 %.1f°' % (e.x, e.y, math.degrees(e.yaw)))
+    print('\n坐标系树（括号里是子系原点在父系里的位置）：')
+    print(ft.show())
+    near = min(w.cars, key=lambda c: math.hypot(c.x - e.x, c.y - e.y))
+    p_world = np.array([[near.x, near.y, 0.8]])
+    T_base_world = ft.lookup('base', 'world')
+    p_base = apply(T_base_world, p_world)
+    p_cam = apply(ft.lookup('camera', 'world'), p_world)
+    print('\n最近的车 %s 的中心：' % near.id)
+    print('  世界系 (%.2f, %.2f, %.2f)' % tuple(p_world[0]))
+    print('  车身系 (%.2f, %.2f, %.2f)   x 朝前、y 朝左' % tuple(p_base[0]))
+    print('  相机系 (%.2f, %.2f, %.2f)   z 朝前、x 朝右、y 朝下' % tuple(p_cam[0]))
+    back = apply(ft.lookup('world', 'camera'), p_cam)
+    print('  从相机系变回世界系，误差 %.1e 米' % np.abs(back - p_world).max())
+    wrong = apply(ft.lookup('world', 'base'), p_world)     # 常见错误：方向弄反
+    print('  把 T 用反了（拿 T_world_base 去变世界系的点），会差 %.1f 米' % np.linalg.norm(wrong - p_base))
+    q = quat_from_R(ft.T['camera'][:3, :3])
+    print('\n相机相对车身的旋转，写成四元数 (w, x, y, z) = (%.4f, %.4f, %.4f, %.4f)' % tuple(q))
+    print('四元数变回矩阵，最大误差 %.1e' % np.abs(R_from_quat(q) - ft.T['camera'][:3, :3]).max())
+    R1 = rotz(math.radians(90)) @ rotx(math.radians(90))
+    R2 = rotx(math.radians(90)) @ rotz(math.radians(90))
+    print('先绕 x 转 90° 再绕 z 转 90°，和反过来的顺序，矩阵一样吗？', bool(np.allclose(R1, R2)))
+
+
+# ---------------- 相机：针孔模型 ----------------
+IMG_W, IMG_H = 640, 400
+K_CAM = np.array([[400.0, 0.0, 320.0], [0.0, 400.0, 200.0], [0.0, 0.0, 1.0]])
+DIST = (-0.12, 0.02)       # 径向畸变 k1、k2：广角镜头边上的直线会弯
+
+
+def project(K, pts_cam, dist=None):
+    """相机系里的点 → 像素 (u, v) 和深度 z。z ≤ 0（在相机后面）的点 u、v 记成 nan。"""
+    pts_cam = np.asarray(pts_cam, float)
+    z = pts_cam[:, 2]
+    with np.errstate(divide='ignore', invalid='ignore'):
+        x, y = pts_cam[:, 0] / z, pts_cam[:, 1] / z
+    if dist is not None:
+        r2 = x * x + y * y
+        f = 1 + dist[0] * r2 + dist[1] * r2 * r2
+        x, y = x * f, y * f
+    u = K[0, 0] * x + K[0, 2]
+    v = K[1, 1] * y + K[1, 2]
+    bad = z <= 0.05
+    u[bad] = np.nan
+    v[bad] = np.nan
+    return np.c_[u, v], z
+
+
+def boxes_in_image(world, ft, max_range=80.0):
+    """每个看得见的长方体在图上的二维框（左、上、右、下）和到相机的距离。"""
+    T = ft.lookup('camera', 'world')
+    out = []
+    for b in world.boxes():
+        c = apply(T, box_corners3d(b))
+        if (c[:, 2] < 0.5).any() or np.linalg.norm(c.mean(0)) > max_range:
+            continue
+        uv, _ = project(K_CAM, c)
+        l, t = uv.min(0)
+        r, btm = uv.max(0)
+        if r < 0 or l > IMG_W or btm < 0 or t > IMG_H:
+            continue
+        out.append((b, (max(l, 0), max(t, 0), min(r, IMG_W), min(btm, IMG_H)), float(c[:, 2].mean())))
+    return out
+
+
+FACES = [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+COLORS = {'car': (200, 70, 40), 'building': (150, 140, 120), 'tree': (60, 120, 60), 'ped': (60, 90, 200)}
+
+
+def fill_poly(img, poly, color):
+    """把一个凸多边形涂进图里（逐像素判断在不在多边形内）。"""
+    l, t = np.floor(poly.min(0)).astype(int)
+    r, b = np.ceil(poly.max(0)).astype(int)
+    l, t, r, b = max(l, 0), max(t, 0), min(r, IMG_W - 1), min(b, IMG_H - 1)
+    if l > r or t > b:
+        return
+    yy, xx = np.mgrid[t:b + 1, l:r + 1]
+    inside = np.ones(xx.shape, bool)
+    sign = 0
+    n = len(poly)
+    for i in range(n):
+        x0, y0 = poly[i]
+        x1, y1 = poly[(i + 1) % n]
+        cr = (x1 - x0) * (yy - y0) - (y1 - y0) * (xx - x0)
+        if sign == 0:
+            sign = 1 if np.sum(cr > 0) >= np.sum(cr < 0) else -1
+        inside &= cr * sign >= 0
+    img[yy[inside], xx[inside]] = color
+
+
+def render(world, ft, path=None):
+    """画一张相机照片：地面、车道中心线的点、各个长方体（远的先画，近的盖上去）。"""
+    img = np.zeros((IMG_H, IMG_W, 3), np.uint8)
+    img[:] = (176, 196, 222)                               # 天
+    T = ft.lookup('camera', 'world')
+    Tc = ft.lookup('world', 'camera')
+    vv, uu = np.mgrid[0:IMG_H, 0:IMG_W]                     # 地面：从每个像素射一条线，看它落在哪儿
+    rays = np.stack([(uu - K_CAM[0, 2]) / K_CAM[0, 0], (vv - K_CAM[1, 2]) / K_CAM[1, 1], np.ones_like(uu, float)], -1)
+    dw = rays @ Tc[:3, :3].T
+    oz = Tc[2, 3]
+    with np.errstate(divide='ignore', invalid='ignore'):
+        lam = -oz / dw[..., 2]
+    ground = (lam > 0) & (lam < 400)
+    shade = np.clip(1 - lam / 400, 0.35, 1)
+    img[ground] = (np.array([120, 115, 100]) * shade[ground, None]).astype(np.uint8)
+    pts = np.concatenate([l.pts[::2] for l in world.lanes])
+    pc = apply(T, np.c_[pts, np.zeros(len(pts))])
+    uv, z = project(K_CAM, pc)
+    ok = (z > 1) & (uv[:, 0] >= 0) & (uv[:, 0] < IMG_W - 1) & (uv[:, 1] >= 0) & (uv[:, 1] < IMG_H - 1)
+    for (u, v) in uv[ok].astype(int):
+        img[v:v + 2, u:u + 2] = (235, 215, 120)
+    items = []
+    for b in world.boxes():
+        c = apply(T, box_corners3d(b))
+        if (c[:, 2] < 0.3).any():
+            continue
+        uvc, _ = project(K_CAM, c)
+        for f in FACES:
+            items.append((float(c[list(f), 2].mean()), uvc[list(f)], b.kind, f))
+    items.sort(key=lambda it: -it[0])
+    for depth, poly, kind, f in items:
+        base = np.array(COLORS[kind], float)
+        k = 0.75 if f in ((0, 1, 2, 3), (4, 5, 6, 7)) else (1.0 if f[0] % 2 == 0 else 0.85)
+        fill_poly(img, poly, tuple((base * k).astype(np.uint8)))
+    if path:
+        with open(path, 'wb') as fh:
+            fh.write(b'P6 %d %d 255\n' % (IMG_W, IMG_H) + img.tobytes())
+    return img
+
+
+def calib_points():
+    """一个“标定架”：两块互相垂直的棋盘格，每块 8×6 个角点，格子 0.1 米。"""
+    g = np.array([(i * 0.1, j * 0.1) for j in range(6) for i in range(8)])
+    a = np.c_[g[:, 0], np.zeros(len(g)), g[:, 1]]          # 竖在 x-z 平面
+    b = np.c_[np.zeros(len(g)), g[:, 0] + 0.1, g[:, 1]]    # 竖在 y-z 平面
+    return np.vstack([a, b])
+
+
+def dlt(X, uv):
+    """直接线性变换：由 ≥6 对 三维点↔像素，解出 3×4 投影矩阵 P（差一个比例）。"""
+    rows = []
+    for (x, y, z), (u, v) in zip(X, uv):
+        rows.append([x, y, z, 1, 0, 0, 0, 0, -u * x, -u * y, -u * z, -u])
+        rows.append([0, 0, 0, 0, x, y, z, 1, -v * x, -v * y, -v * z, -v])
+    _, _, Vt = np.linalg.svd(np.array(rows))
+    return Vt[-1].reshape(3, 4)
+
+
+def rq(M):
+    """把 M 分解成 上三角 K × 正交 R（用 QR 倒过来做）。"""
+    P = np.flipud(np.eye(3))
+    Q, U = np.linalg.qr((P @ M).T)
+    K = P @ U.T @ P
+    R = P @ Q.T
+    S = np.diag(np.sign(np.diag(K)))
+    return K @ S, S @ R
+
+
+def calibrate(X, uv):
+    P = dlt(X, uv)
+    K, R = rq(P[:, :3])
+    if np.linalg.det(R) < 0:
+        R, P = -R, -P
+    t = np.linalg.solve(K, P[:, 3])
+    K = K / K[2, 2]
+    return K, R, t
+
+
+def demo():
+    w = World(n_cars=20, seed=0, n_peds=6)
+    for _ in range(30):
+        w.step(0.1)
+    ft = ego_tree(w.ego)
+    img = render(w, ft, outpath('cam.ppm'))
+    print('画了一张 %d×%d 的相机照片：out/cam.ppm（用“预览”就能打开）' % (IMG_W, IMG_H))
+    print('照片里能看到的东西（二维框：左 上 右 下，像素）：')
+    for b, (l, t, r, bt), d in sorted(boxes_in_image(w, ft), key=lambda x: x[2]):
+        print('  %-8s %-6s 距离 %5.1f 米   框 (%3.0f, %3.0f, %3.0f, %3.0f)  高 %3.0f 像素' % (b.kind, b.id, d, l, t, r, bt, bt - t))
+    print('\n同一辆车，离得越远在图上越小：高 1.6 米的车，在 10、20、40 米处有多高？')
+    for z in (10, 20, 40):
+        print('  %2d 米：%.0f 像素' % (z, K_CAM[1, 1] * Car.H / z))
+    corner = np.array([[0.75 * IMG_W / 2 / K_CAM[0, 0] * 6, 0.75 * IMG_H / 2 / K_CAM[1, 1] * 6, 6.0]])
+    a, _ = project(K_CAM, corner)
+    b, _ = project(K_CAM, corner, DIST)
+    print('\n镜头畸变：图像右下角附近的一个点被挪了 %.1f 像素' % np.linalg.norm(a - b))
+    rng = np.random.default_rng(1)
+    X = calib_points()
+    T_cam_board = se3(rotx(math.radians(-100)) @ rotz(math.radians(40)), (-0.3, 0.4, 2.0))
+    Xc = apply(T_cam_board, X)
+    uv, _ = project(K_CAM, Xc)
+    uv_noisy = uv + rng.normal(0, 0.5, uv.shape)
+    K, R, t = calibrate(X, uv_noisy)
+    re, _ = project(K, apply(se3(R, t), X))
+    print('\n标定：两块棋盘格共 %d 个角点，像素噪声 0.5 像素' % len(X))
+    print('  真值   fx=%.1f fy=%.1f cx=%.1f cy=%.1f' % (K_CAM[0, 0], K_CAM[1, 1], K_CAM[0, 2], K_CAM[1, 2]))
+    print('  解出来 fx=%.1f fy=%.1f cx=%.1f cy=%.1f' % (K[0, 0], K[1, 1], K[0, 2], K[1, 2]))
+    print('  重投影误差（均方根）%.2f 像素' % np.sqrt(np.mean(np.sum((re - uv_noisy) ** 2, 1))))
+    print('  相机到标定架的距离：真值 %.3f 米，解出来 %.3f 米' % (np.linalg.norm(T_cam_board[:3, 3]), np.linalg.norm(t)))
+
+
+# ---------------- 激光雷达和毫米波雷达 ----------------
+LIDAR_ELEV = np.radians(np.linspace(-15, 15, 16))     # 16 线，上下各 15 度
+LIDAR_AZ = np.radians(np.arange(0, 360, 0.4))         # 水平每 0.4 度一束
+LIDAR_MAX = 100.0
+
+
+def ray_boxes(o, d, boxes):
+    """一批射线（起点 o、方向 d，都是世界系 N×3）和一批长方体求最近交点。
+    返回每条射线的距离（打不中是 inf）和打中的东西的编号（-1 是没打中）。"""
+    n = len(d)
+    best = np.full(n, np.inf)
+    hit = np.full(n, -1)
+    for k, b in enumerate(boxes):
+        c, s = math.cos(b.yaw), math.sin(b.yaw)
+        ox, oy = o[:, 0] - b.x, o[:, 1] - b.y                 # 变到长方体自己的坐标系里，问题变成“射线和轴对齐的盒子”
+        lo = np.c_[c * ox + s * oy, -s * ox + c * oy, o[:, 2] - b.z0]
+        ld = np.c_[c * d[:, 0] + s * d[:, 1], -s * d[:, 0] + c * d[:, 1], d[:, 2]]
+        bmin = np.array([-b.l / 2, -b.w / 2, 0.0])
+        bmax = np.array([b.l / 2, b.w / 2, b.h])
+        with np.errstate(divide='ignore', invalid='ignore'):
+            t1 = (bmin - lo) / ld
+            t2 = (bmax - lo) / ld
+        tn = np.nanmax(np.minimum(t1, t2), axis=1)
+        tf = np.nanmin(np.maximum(t1, t2), axis=1)
+        ok = (tf >= tn) & (tf > 0) & (tn < best)
+        tn = np.where(tn > 0, tn, tf)
+        upd = ok & (tn < best)
+        best[upd] = tn[upd]
+        hit[upd] = k
+    return best, hit
+
+
+def lidar_rays(T_world_lidar):
+    el, az = np.meshgrid(LIDAR_ELEV, LIDAR_AZ, indexing='ij')
+    d = np.stack([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)], -1).reshape(-1, 3)
+    ring = np.repeat(np.arange(len(LIDAR_ELEV)), len(LIDAR_AZ))
+    dw = d @ T_world_lidar[:3, :3].T
+    o = np.tile(T_world_lidar[:3, 3], (len(d), 1))
+    return o, dw, ring
+
+
+def raycast(o, dw, boxes, noise=0.02, rng=None):
+    rng = rng or np.random.default_rng(0)
+    r, hit = ray_boxes(o, dw, boxes)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        tg = -o[:, 2] / dw[:, 2]                     # 地面 z = 0
+    gnd = (dw[:, 2] < 0) & (tg < r)
+    r = np.where(gnd, tg, r)
+    hit = np.where(gnd, -2, hit)                     # -2 表示打在地上
+    ok = r < LIDAR_MAX
+    r = r + rng.normal(0, noise, len(r))
+    return r, hit, ok
+
+
+def lidar_scan(world, ft, rng=None):
+    """扫一圈。返回激光雷达系里的点 (N×3)、每个点是第几线、打中了谁（-2 地面，其余是 boxes 的下标）。"""
+    T = ft.lookup('world', 'lidar')
+    boxes = world.boxes()
+    o, dw, ring = lidar_rays(T)
+    r, hit, ok = raycast(o, dw, boxes, rng=rng)
+    pw = o[ok] + dw[ok] * r[ok, None]
+    pl = apply(inv(T), pw)
+    return pl, ring[ok], hit[ok], boxes
+
+
+def ransac_plane(P, iters=100, thresh=0.1, rng=None):
+    """随机抽三个点定一个平面，数有多少点离它很近；重复多次，留下最好的。"""
+    rng = rng or np.random.default_rng(0)
+    best, best_in = None, None
+    for _ in range(iters):
+        a, b, c = P[rng.choice(len(P), 3, replace=False)]
+        n = np.cross(b - a, c - a)
+        if np.linalg.norm(n) < 1e-6:
+            continue
+        n = n / np.linalg.norm(n)
+        dist = np.abs((P - a) @ n)
+        inl = dist < thresh
+        if best_in is None or inl.sum() > best_in.sum():
+            best, best_in = (n, -n @ a), inl
+    n, d0 = best                                     # 用所有内点重新拟合一次（最小二乘）
+    Q = P[best_in]
+    cen = Q.mean(0)
+    n = np.linalg.svd(Q - cen)[2][-1]
+    if n[2] < 0:
+        n = -n
+    return n, -n @ cen, best_in
+
+
+def radar_scan(world, ft, rng=None):
+    """毫米波雷达：每个车给一个点，测距离、方位角和径向速度（多普勒）。看前方 ±60°、150 米。"""
+    rng = rng or np.random.default_rng(0)
+    e = world.ego
+    T = ft.lookup('base', 'world')
+    out = []
+    ev = np.array([e.v * math.cos(e.yaw), e.v * math.sin(e.yaw)])
+    for c in world.cars:
+        p = apply(T, np.array([[c.x, c.y, 0.5]]))[0]
+        rr = math.hypot(p[0], p[1])
+        az = math.atan2(p[1], p[0])
+        if rr > 150 or abs(az) > math.radians(60):
+            continue
+        cv = np.array([c.v * math.cos(c.yaw), c.v * math.sin(c.yaw)])
+        los = np.array([c.x - e.x, c.y - e.y]) / max(rr, 1e-6)
+        rate = float((cv - ev) @ los)
+        out.append((c.id, rr + rng.normal(0, 0.3), az + rng.normal(0, math.radians(1)), rate + rng.normal(0, 0.1)))
+    return out
+
+
+def demo():
+    w = World(n_cars=20, seed=0, n_peds=6)
+    for _ in range(30):
+        w.step(0.1)
+    ft = ego_tree(w.ego)
+    rng = np.random.default_rng(3)
+    P, ring, hit, boxes = lidar_scan(w, ft, rng)
+    print('一圈射出 %d 束激光，回来 %d 个点（其余飞出 100 米没碰到东西）' % (len(LIDAR_ELEV) * len(LIDAR_AZ), len(P)))
+    np.save(outpath('scan.npy'), np.c_[P, ring, hit])
+    print('存成 out/scan.npy：每行 x y z 线号 打中了谁')
+    cnt = lambda kind: sum((hit == k).sum() for k, b in enumerate(boxes) if b.kind == kind)
+    print('其中打在地上 %d 个，楼上 %d 个，树上 %d 个，车上 %d 个，人身上 %d 个' % (
+        (hit == -2).sum(), cnt('building'), cnt('tree'), cnt('car'), cnt('ped')))
+    print('\n100 米以内的车和人，身上各落了几个点（越远越少，被挡住就是 0）：')
+    e = w.ego
+    near = sorted((math.hypot(b.x - e.x, b.y - e.y), k, b) for k, b in enumerate(boxes) if b.kind in ('car', 'ped'))
+    for dd, k, b in near:
+        if dd > 100:
+            continue
+        if True:
+            print('  %-4s %s  距离 %5.1f 米  %4d 个点' % ('车' if b.kind == 'car' else '行人', b.id, math.hypot(b.x - e.x, b.y - e.y), (hit == k).sum()))
+    n, d0, inl = ransac_plane(P, rng=np.random.default_rng(4))
+    print('\nRANSAC 找地面：法向量 (%.3f, %.3f, %.3f)，激光雷达离地 %.2f 米（装的时候是 1.90），内点 %d 个' % (n[0], n[1], n[2], d0, inl.sum()))
+    print('\n毫米波雷达（看前方 ±60°）：')
+    for cid, rr, az, rate in radar_scan(w, ft, np.random.default_rng(5)):
+        print('  %s  距离 %5.1f 米  方位 %+5.1f°  径向速度 %+5.1f 米/秒（负数是在靠近）' % (cid, rr, math.degrees(az), rate))
+
+
+# ---------------- 标定和同步 ----------------
+def kabsch(A, B):
+    """找旋转 R 和平移 t，让 R·A + t 尽量贴近 B（A、B 是一一对应的 N×3 点）。"""
+    ca, cb = A.mean(0), B.mean(0)
+    H = (A - ca).T @ (B - cb)
+    U, _, Vt = np.linalg.svd(H)
+    D = np.diag([1, 1, np.sign(np.linalg.det(Vt.T @ U.T))])
+    R = Vt.T @ D @ U.T
+    return R, cb - R @ ca
+
+
+def rot_err_deg(R1, R2):
+    c = (np.trace(R1.T @ R2) - 1) / 2
+    return math.degrees(math.acos(min(1.0, max(-1.0, c))))
+
+
+def pose_on_arc(t, v=10.0, w=0.3):
+    """一辆以速度 v、角速度 w 转弯的车，t 秒时的位姿 (x, y, yaw)。"""
+    yaw = w * t
+    return v / w * math.sin(yaw), v / w * (1 - math.cos(yaw)), yaw
+
+
+def lerp_pose(p0, p1, a):
+    """两个位姿之间插值：位置线性插，角度走短的那边。"""
+    return (p0[0] + a * (p1[0] - p0[0]), p0[1] + a * (p1[1] - p0[1]), p0[2] + a * wrap(p1[2] - p0[2]))
+
+
+def tree_at(pose):
+    class _C:
+        pass
+    c = _C()
+    c.x, c.y, c.yaw = pose
+    return ego_tree(c)
+
+
+def demo():
+    rng = np.random.default_rng(7)
+    # 1) 外参：激光雷达和相机都看见同一块标定板上的 24 个点，求“相机在激光雷达系里的位姿”
+    ft = tree_at((0.0, 0.0, 0.0))
+    T_true = ft.lookup('lidar', 'camera')
+    pts_l = np.c_[rng.uniform(4, 10, 24), rng.uniform(-3, 3, 24), rng.uniform(-1.5, 1.0, 24)]
+    pts_c = apply(inv(T_true), pts_l)
+    print('外参标定：同一组 24 个点，激光雷达量一遍（噪声 2 厘米），相机量一遍（噪声 1 厘米）')
+    for k in (4, 24):
+        A = pts_c[:k] + rng.normal(0, 0.01, (k, 3))
+        B = pts_l[:k] + rng.normal(0, 0.02, (k, 3))
+        R, t = kabsch(A, B)
+        print('  用 %2d 个点：旋转差 %.2f°，平移差 %.1f 厘米' % (k, rot_err_deg(R, T_true[:3, :3]), 100 * np.linalg.norm(t - T_true[:3, 3])))
+    print('\n外参错一点点，激光点投到照片上会偏多少？')
+    print('  距离     旋转错 0.5°    平移错 5 厘米')
+    for z in (5, 20, 60):
+        print('  %2d 米    %5.1f 像素     %5.1f 像素' % (z, K_CAM[0, 0] * math.tan(math.radians(0.5)), K_CAM[0, 0] * 0.05 / z))
+    print('  旋转错误在图上的偏移和距离无关；平移错误越远越不要紧。')
+
+    # 2) 时间同步：相机比激光雷达晚 50 毫秒拍照，车在转弯
+    w = World(n_cars=0, seed=0)
+    pts_w = np.concatenate([box_corners3d(b) for b in w.static])
+    print('\n时间同步：车以 10 米/秒、0.3 弧度/秒转弯；激光雷达在 t=0 扫描，相机在 t=Δ 拍照')
+    for dt in (0.01, 0.05, 0.1):
+        T_cam_true = tree_at(pose_on_arc(dt)).lookup('camera', 'world')
+        T_cam_wrong = tree_at(pose_on_arc(0.0)).lookup('camera', 'world')
+        a, za = project(K_CAM, apply(T_cam_true, pts_w))
+        b, zb = project(K_CAM, apply(T_cam_wrong, pts_w))
+        ok = (za > 2) & (zb > 2) & (a[:, 0] > 0) & (a[:, 0] < IMG_W) & (a[:, 1] > 0) & (a[:, 1] < IMG_H)
+        err = np.linalg.norm(a[ok] - b[ok], axis=1)
+        mid = lerp_pose(pose_on_arc(0.0), pose_on_arc(0.2), dt / 0.2)   # 用前后两帧位姿插值出拍照时刻的位姿
+        c, _ = project(K_CAM, apply(tree_at(mid).lookup('camera', 'world'), pts_w))
+        err2 = np.linalg.norm(a[ok] - c[ok], axis=1)
+        print('  Δ = %3.0f 毫秒：不管时差，平均偏 %5.1f 像素；按时间插值位姿后，偏 %.2f 像素' % (dt * 1000, err.mean(), err2.mean()))
+
+    # 3) 运动畸变：激光雷达转一圈要 0.1 秒，车以 20 米/秒往前开，前方 30 米有一堵墙
+    wall = [Box('wall', 'building', 32, 0, 0, 4, 60, 6)]
+    az = np.radians(np.arange(-40, 40, 0.4))
+    tt = (np.mod(az, 2 * math.pi)) / (2 * math.pi) * 0.1          # 每一束激光是在这一圈里的哪个时刻打出去的
+    v = 20.0
+    o = np.c_[v * tt, np.zeros_like(tt), np.full_like(tt, 1.9)]
+    d = np.c_[np.cos(az), np.sin(az), np.zeros_like(az)]
+    r, hit = ray_boxes(o, d, wall)
+    raw = d * r[:, None]                                            # 传感器报上来的：各自时刻的雷达系里的点
+    end = raw + o - [v * 0.1, 0, 1.9]                               # 去畸变：都变到这一圈结束时的雷达系
+    for name, P in (('不去畸变', raw), ('去畸变后', end)):
+        print('  %s：墙面上的点前后散开 %.2f 米' % (name, P[:, 0].max() - P[:, 0].min()))
+
+
+if __name__ == '__main__':
+    demo()

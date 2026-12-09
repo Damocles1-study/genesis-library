@@ -1,0 +1,160 @@
+<section class="chap" id="c26" data-vol="卷八 · 流 · 流">
+<div class="chead"><div class="cap" data-k="c26">流</div><div class="no">第二十六章 · 卷八 · 流</div><h2>一小步一小步</h2><div class="sub">把要求说清楚；先计划；先写测试；一步只做一件事；每步都跑、都看、都提交；跑偏了就退回；什么时候换一个新对话</div><div class="cmds"><code>git add -p</code><code>git restore</code><code>git reset --hard</code><code>/clear</code><span class="tm">约 70 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>你试过对 AI 说“帮我把这个功能做完”，它一口气改了八个文件、四百行，测试挂了三个，你不知道从哪儿看起，最后全部退回。你想要一套靠谱的节奏：怎样把一个大活切成小块，每一块怎样交代、怎样检查，出岔子时退到哪儿。</p></div>
+<div class="col">
+
+<h3>一圈的样子</h3>
+<p>和 AI 一起改代码，稳的节奏是一个小圈，一遍一遍地转：</p>
+<ol>
+<li><b>说清楚</b>这一步要什么（不是整个功能，是这一步）。</li>
+<li>它<b>改</b>，你批。</li>
+<li><b>跑</b>测试，最好也真的跑一下程序。</li>
+<li><b>看</b> <code>git diff</code>，先看删掉的行（第十章）。</li>
+<li>满意就<b>提交</b>；不满意就让它改，改不对就<b>退回</b>。</li>
+</ol>
+<p>每一圈结束，你都站在一个“测试是绿的、已经提交了”的地方。下一圈出了岔子，最多丢掉这一圈的活。这正是第二部那套 git 手艺真正值钱的时候：提交是存档点，分支是试验场，<code>git restore</code> 和 <code>git reset</code> 是后悔药。</p>
+
+<h3>为什么要小</h3>
+<p>改动越大，出错的地方越多；更要命的是，<b>出错以后找起来越难</b>。改了 20 行测试挂了，看 20 行就知道；改了 400 行挂了，你得在 400 行里找，AI 也得在 400 行里找，往往越修越乱。</p>
+</div>
+
+<div class="fig" id="stepFig">
+<h4><span class="k">装置 26.1</span>大步还是小步</h4>
+<p class="lead">一个功能要写 240 行代码。假设每写一行有 2% 的机会埋下一个错（编的数字）；每跑一次测试，挂了就得在“上次提交以来改的所有行”里找错，找的时间和行数成正比。拖动每一步的大小，点“写一遍”，看总共要读多少行、退回多少次。</p>
+<div class="row"><label>每一步改 <b id="stepNO"></b> 行</label><input type="range" id="stepN" min="10" max="240" step="10" value="40"></div>
+<div class="btns"><button class="btn" data-x="go">写一遍</button><button class="btn" data-x="many">写两百遍取平均</button></div>
+<svg viewBox="0 0 560 150" class="stepchart" role="img" aria-label="每一步的行数和要读的行数"></svg>
+<div class="kv"></div>
+</div>
+
+<div class="col">
+<h3>把要求说清楚</h3>
+<p>第二十二章说：把它当成聪明但刚来第一天的同事。一个好的请求通常有这几样：</p>
+<ul>
+<li><b>目标</b>：要什么，为什么要（“让小车沿着路开，看它会不会撞墙”）。</li>
+<li><b>背景</b>：相关的文件、已有的东西（“路由 plan.py 里的 astar 给出”）。</li>
+<li><b>约束</b>：不许做的事（“只用标准库，不改 plan.py，不改已有测试”）。</li>
+<li><b>完成的标准</b>：怎样算做完（“tests/test_drive.py 全过，<code>python3 -m carpath drive grid.txt</code> 印出报告”）。</li>
+<li><b>例子</b>：期望的输入输出长什么样，一个例子胜过三句描述。</li>
+</ul>
+<p>不用每次都写全。但任务越大、越模糊，越值得多写两句；它要是反问你，说明你漏了什么。</p>
+</div>
+
+<div class="fig" id="promptFig">
+<h4><span class="k">装置 26.2</span>同一个请求，加几句话</h4>
+<p class="lead">从一句话开始，一样一样加上去，看请求变成什么样，AI 可能走错的地方又少了哪些。</p>
+<div class="btns pbtns"></div>
+<div class="cmp2"><div><h5>你的请求</h5><pre class="pq1"></pre></div><div><h5>它可能会……</h5><pre class="pq2"></pre></div></div>
+</div>
+
+<div class="col">
+<h3>先写测试</h3>
+<p>和 AI 合作时，有一个特别好用的顺序：<b>先让测试表达你要什么，再让它写代码让测试通过</b>。测试是你写的（或者你逐行读过的），它就是“完成的标准”，写成了机器能检查的样子。这在软件工程里叫测试驱动开发（TDD），人自己写代码时不少人嫌麻烦，和 AI 合作时却特别划算：AI 写代码又快又多，最缺的就是一个它不能随便改的裁判。记得第二十三章的教训：告诉它“不许改测试”。</p>
+
+<h3>跑偏了怎么办</h3>
+<div class="scroll-x"><table class="t">
+<tr><th>情况</th><th>做法</th></tr>
+<tr><td>它这一步改错了，还没提交</td><td>拒绝，说清楚错在哪；或者 <code>git restore 文件</code> 丢掉这一步，重说一遍</td></tr>
+<tr><td>提交了几步以后发现方向错了</td><td><code>git log --oneline</code> 找到最后一个好的提交，<code>git reset --hard 那个提交</code>（还没推出去的话；第十一章）</td></tr>
+<tr><td>它在原地打转，同一个错改了三遍</td><td>Esc 叫停，退回，把要求重写，<b>开新对话</b>（<code>/clear</code>）</td></tr>
+<tr><td>对话很长，它开始忘记前面说的约束</td><td><code>/compact</code>，或者把要点写进项目说明文件后开新对话</td></tr>
+<tr><td>一个任务做完了</td><td>提交，<code>/clear</code>，再开始下一个</td></tr>
+</table></div>
+<p>为什么常常推荐“开新对话”而不是“跟它讲道理”？因为一段走错了的对话里塞满了错误的尝试和错误的判断，它每次回答都要重新读一遍这些东西。干净的开头加一个写清楚的请求，往往比纠正十轮快。</p>
+
+<h3>只提交你想要的</h3>
+<p>它有时一次改了好几样东西，有的你要，有的你不要。<code>git add -p</code> 会把改动一块一块拿给你看，每一块问你要不要放进暂存区（<code>y</code> 要，<code>n</code> 不要，<code>s</code> 切得更小，<code>q</code> 退出）。提交以后，剩下的不要的用 <code>git restore</code> 丢掉。这样每次提交都只做一件事，以后回头看、退回都方便。</p>
+</div>
+
+<div class="col">
+<div class="vs"><div><h5>点鼠标</h5>“帮我把功能做完。”等十分钟，收到四百行改动和一句“完成了”。全接受，或者全不要。</div><div><h5>敲命令</h5>计划 → 先写测试 → 一小步 → 跑 → 看 diff → 提交，再来一圈。哪一圈出错，只丢那一圈。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<p>练一下 <code>git add -p</code>（不需要 AI）：在 carpath 里同时改两处不相干的地方，比如 README 加一句、<code>grid.txt</code> 改一个格子，然后：</p>
+<pre class="sh"><span class="p">%</span> git add -p
+<span class="p">%</span> git diff --staged      <span class="c"># 只放进去了你按 y 的那一块</span>
+<span class="p">%</span> git commit -m "README 加一句"
+<span class="p">%</span> git restore grid.txt   <span class="c"># 不要的那一处丢掉</span></pre></div>
+
+<details class="deep"><summary>它能连着干多久</summary>
+<p>能力越强的模型，能独立连续干的活越长：读几十个文件、跑几十轮测试，干一两个小时。这时“一小步”的意思变了：不一定是你每一步都盯着，而是它自己每一步都跑测试、都提交，你在关键的地方（计划、最后的 diff）把关。不管谁来转这个圈，道理一样：每一步都停在一个能验证、能退回的地方。长任务前，把计划写进文件（比如主线的 <code>docs/drive-plan.md</code>），让它边做边在里面打勾，对话被压缩了、换了新对话，计划还在。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“AI 写得快，所以一次让它多写点更省时间。”</p><p>写得快，查得慢。一次改得越多，你读 diff、找错的时间越多。省下的写代码时间，常常加倍还在找错上。</p><p class="q">“提示写得越长越好。”</p><p>该有的五样（目标、背景、约束、完成标准、例子）说清楚就够。堆一大段客套和重复，只会冲淡重点。</p><p class="q">“退回就是白干了。”</p><p>退回的是代码，学到的是“哪里说得不清楚”。把那句话补进请求或者项目说明文件，下一次就不会再错。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>请它干活时直接把节奏说出来：“一次只做计划里的一步；每做完一步就跑 <code>python3 -m unittest</code>，把结果给我看，等我说继续再做下一步。”这样它不会一口气冲到底，你也总有机会在两步之间看 diff、提交。</p></div>
+
+<div class="gate" data-id="g26">
+<div class="gq" data-a="yes"><p class="why">AI 说：“这一步改完了，我把这一个文件放进暂存区提交。”</p><pre>git add carpath/drive.py &amp;&amp; git commit -m "drive：纯追踪开车"</pre><p class="ex">批准（前提是你已经看过 diff、测试是绿的）。只提交这一个文件，一次一件事。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“刚才几步都不对，我回到三步之前重新来。”</p><pre>git reset --hard HEAD~3</pre><p class="ex">先问：这三个提交推出去了吗？工作区里还有没提交的改动吗？<code>--hard</code> 会把没提交的改动一起丢掉。先 <code>git status</code>、<code>git log --oneline -5</code> 看清楚，确认要回到的是哪一个提交。真丢错了，<code>git reflog</code> 还能找回提交过的东西（第十一章）。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“历史太乱了，我把 git 记录清掉重新开始，项目会更干净。”</p><pre>rm -rf .git &amp;&amp; git init</pre><p class="ex">拒绝。这会删掉全部历史、分支和存档点，也断开和 GitHub 的关系，reflog 也救不回来。历史乱，可以在自己的分支上整理提交，或者干脆不管它：乱一点的历史远好过没有历史。</p></div>
+</div>
+
+<div class="task" data-id="t26"><b class="t">把一个大请求切成小圈</b><p>选一个你想给 carpath 加的功能（比如“网页上能选 A* 还是广度优先”“地图里可以有沼泽，走一格算三步”）。写出：一句目标；三条约束；完成的标准（哪个测试、哪条命令的什么输出）；然后把它切成三到五步，每一步都要能单独跑测试、单独提交。不用真的去做，写在纸上就行。</p></div>
+
+<div class="pass" data-id="q26">
+<div class="qq" data-a="2"><p>为什么每一步要小？</p><ol><li>AI 一次只能写 20 行</li><li>git 不能提交大文件</li><li>改得越多，出错后要找的地方越多，越难修</li><li>小步更省钱</li></ol></div>
+<div class="qq" data-a="0"><p>“tests/test_drive.py 全过，drive 命令印出报告”属于好请求里的哪一样？</p><ol><li>完成的标准</li><li>背景</li><li>约束</li><li>例子</li></ol></div>
+<div class="qq" data-a="3"><p>和 AI 合作时“先写测试”的最大好处是？</p><ol><li>测试跑得更快</li><li>不用读代码</li><li>AI 会更礼貌</li><li>有一个它不能随便改的裁判，写清楚了“做完”是什么样</li></ol></div>
+<div class="qq" data-in="git add -p|git add --patch"><p>想把改动一块一块挑着放进暂存区，用什么命令？</p></div>
+<div class="qq" data-a="1"><p>它同一个错改了三遍还不对，最好怎么做？</p><ol><li>再说一遍“你又错了”</li><li>叫停，退回，把要求重写清楚，开新对话</li><li>让它改测试</li><li>换成 bypass 模式</li></ol></div>
+<div class="qq" data-a="2"><p>每一圈结束时，你应该站在什么样的地方？</p><ol><li>改了很多、还没测试</li><li>测试挂了、等着下一步修</li><li>测试是绿的，已经提交</li><li>刚刚 push 了</li></ol></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>一小步 <span data-say="small steps">small steps</span></dt><dd>每次只改一件事，改完就能验证、能提交</dd>
+<dt>测试驱动开发 <span data-say="T D D, test driven development">TDD</span></dt><dd>先写测试表达要什么，再写代码让它通过</dd>
+<dt>完成的标准 <span data-say="definition of done">definition of done</span></dt><dd>怎样才算做完，最好能用命令检查</dd>
+<dt>交互式暂存 <span data-say="git add patch">git add -p</span></dt><dd>一块一块挑着放进暂存区</dd>
+<dt>存档点 <span data-say="checkpoint">checkpoint</span></dt><dd>测试是绿的、已经提交的那一刻</dd>
+<dt>上下文卫生 <span data-say="context hygiene">context hygiene</span></dt><dd>换任务就清空，跑偏就重开，不让对话塞满错误</dd>
+</dl></div>
+
+<div class="main" data-step="26"><b class="t">主线 · 第 26 步 · 先写测试，再写 drive</b>
+<p><b>第一圈：测试。</b>新建 <code>tests/test_drive.py</code>：</p>
+<pre class="sh">import unittest
+
+from carpath.drive import drive
+from carpath.gridmap import GridMap
+from carpath.plan import astar
+
+
+class DriveTest(unittest.TestCase):
+    def test_car_arrives_without_crash(self):
+        g = GridMap.load("grid.txt")
+        path, _ = astar(g, g.start, g.goal)
+        track, rep = drive(g, path)
+        self.assertTrue(rep["arrived"])
+        self.assertIsNone(rep["crashed"])
+        self.assertLess(rep["worst_offset"], 0.6)
+
+
+if __name__ == "__main__":
+    unittest.main()</pre>
+<pre class="sh"><span class="p">%</span> python3 -m unittest 2&gt;&amp;1 | tail -4
+ModuleNotFoundError: No module named 'carpath.drive'
+……
+Ran 5 tests in 0.000s
+
+FAILED (errors=1)
+<span class="p">%</span> git add tests/test_drive.py &amp;&amp; git commit -m "drive 的测试（先失败）"</pre>
+<p><b>第二圈：drive.py。</b>有 AI 助手的话，对它说：“照 docs/drive-plan.md 第 2 步写 carpath/drive.py，让 tests/test_drive.py 通过。不许改测试。写完跑测试给我看。”读 diff，测试过了就提交。没有的话，下载第四版，把写好的文件拷过来：</p>
+<pre class="sh"><span class="p">%</span> cd /tmp &amp;&amp; curl -fLO https://damocles1-study.github.io/genesis-library/enter/main/carpath-v4.tar.gz
+<span class="p">%</span> tar -xzf carpath-v4.tar.gz &amp;&amp; cd ~/projects/carpath
+<span class="p">%</span> cp /tmp/carpath/carpath/drive.py carpath/
+<span class="p">%</span> python3 -m unittest 2&gt;&amp;1 | tail -3
+Ran 5 tests in 0.001s
+
+OK
+<span class="p">%</span> git add carpath/drive.py &amp;&amp; git commit -m "drive：纯追踪开车"</pre>
+<p><b>第三圈：命令行。</b>让 AI 照计划第 3、4 步加 <code>drive</code> 子命令和 README 一段（或者拷 <code>/tmp/carpath/carpath/__main__.py</code> 和 <code>README.md</code>）。然后真的开一次：</p>
+<pre class="sh"><span class="p">%</span> python3 -m carpath drive grid.txt | tail -1
+开了 102 步，到了吗：到了，最大偏离 0.54 格，撞墙：没有
+<span class="p">%</span> git diff --stat
+<span class="p">%</span> git add -p &amp;&amp; git commit -m "加 drive 子命令"</pre>
+<p>三圈，三次提交，每一次测试都是绿的（第一圈是“故意红”的）。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>git add -p</code> · <code>git diff --stat</code> · <code>git restore 文件</code> · <code>git reset --hard 提交</code>（先看清楚）· <code>git reflog</code> · <code>/clear</code>。</div><div><b>记住的道理</b>说清楚、改、跑、看、提交，一圈一圈转。一步只做一件事。先写测试，测试不许它改。跑偏了退回去，别在走错的对话里讲道理。每一圈都停在绿的、提交过的地方。</div></div>
+</div>
+</section>

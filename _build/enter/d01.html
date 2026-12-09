@@ -1,0 +1,130 @@
+<section class="chap" id="c22" data-vol="卷七 · 模 · 模">
+<div class="chead"><div class="cap" data-k="c22">模</div><div class="no">第二十二章 · 卷七 · 模</div><h2>大模型的几个词</h2><div class="sub">接龙；token；上下文窗口；提示和系统提示；温度；幻觉和知识截止；按 token 收钱</div><div class="cmds"><code>wc -c</code><code>token</code><code>上下文窗口</code><code>温度</code><span class="tm">约 50 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>别人说“这个模型上下文有二十万 token”“温度调低一点”“它又在幻觉了”，你点点头，其实不太确定在说什么。你想用自己的话把这几个词讲清楚，知道 AI 为什么有时候聪明得吓人、有时候一本正经地胡说，也知道它为什么按“token”收钱。</p></div>
+<div class="col">
+
+<h3>一个很会接龙的程序</h3>
+<p>大语言模型（large language model，常缩写成 LLM）做的事，说穿了只有一件：<b>看着前面的字，猜下一个字</b>。你给它“床前明月”，它猜“光”；接上“光”，再猜下一个；一个一个接下去，就成了一段回答。它之所以显得懂事，是因为它在训练时读过海量的文字和代码，“猜下一个”猜得极准，准到要猜对就不得不在某种程度上把握语法、事实、推理和代码的规律。</p>
+<p>这件事有三个直接后果，记住它们，后面很多现象就不奇怪了：</p>
+<ul>
+<li>它<b>没有在“查”什么</b>。它写出一个函数名，是因为这个名字“看起来该出现在这里”，不是因为它确认过这个函数存在。</li>
+<li>它<b>只看得见你给它的东西</b>。你的文件、报错、项目的规矩，不放进对话，它就不知道。</li>
+<li>它<b>每次都从头读</b>。所谓“记得我们刚才说的”，是因为每回答一次，整段对话都会重新喂给它一遍。</li>
+</ul>
+
+<h3>token：它数字的单位</h3>
+<p>模型读写的单位不是“字”也不是“词”，而是 <b>token</b>：一小块文字。常见的英文单词往往一个 token，长的、少见的词被切成几块；数字常常三四位一块；空格和标点也占位置。中文一个字大约一到两个 token，常见的词有时整个算一个，不同模型切法不一样。英文有个粗略的说法：一个 token 约等于四个英文字母，或者四分之三个单词。</p>
+<p>为什么要知道这个？因为<b>容量和价钱都按 token 算</b>。</p>
+</div>
+
+<div class="fig" id="tokFig">
+<h4><span class="k">装置 22.1</span>切成一块一块</h4>
+<p class="lead">在框里随便打点什么，中英文、代码、数字都行。下面按一套<b>简化的规则</b>把它切成 token（真的切法由每个模型自己的词表决定，这里只为让你看个大概）。</p>
+<textarea rows="3" style="width:100%;font-family:var(--f-mono)">小车在方格地图上找最短的路。The car finds the shortest path on a grid map. def manhattan(a, b): return abs(a[0] - b[0]) + abs(a[1] - b[1])</textarea>
+<div class="toks"></div>
+<div class="kv"></div>
+</div>
+
+<div class="col">
+<h3>上下文窗口：工作台有多大</h3>
+<p>模型一次能“看”的 token 是有上限的，叫<b>上下文窗口</b>（context window）。截至 2026 年 12 月，常见的上限是二十万 token 上下，有的模型能到一百万（以各家文档为准）。二十万 token 大约是一本几百页的书，听起来很大，可在终端里干活时它填得很快：一份几 MB 的日志、一个大仓库的全部代码，都可能一口气塞满。</p>
+<p>前面封面的装置 0 演示过：窗口里装的不只是你们的对话，还有工具自己的说明书、你的项目说明、它读过的每个文件、跑过的每条命令的输出。快满的时候，工具会把前面的内容<b>压缩</b>成一段摘要再接着干活，摘要里细节会丢。所以：</p>
+<ul>
+<li>别把整份日志 <code>cat</code> 给它，先用第一部学的 <code>tail</code>、<code>grep</code> 挑出有用的几十行；</li>
+<li>一个任务做完、换下一个任务时，开一次新的对话（第二十四章的 <code>/clear</code>）；</li>
+<li>真正要它一直记住的规矩，写进项目说明文件（第二十五章），不要指望它“记得上次说过”。</li>
+</ul>
+
+<h3>提示和系统提示</h3>
+<p>你打给它的话叫<b>提示</b>（prompt）。在你看不见的地方，还有一段工具开发者写好的<b>系统提示</b>（system prompt）：告诉模型它是谁、有哪些工具可以用、要守哪些规矩。命令行 AI 助手的系统提示往往很长，这也是装置 0 里一开局就占掉一截的原因。</p>
+<p>提示写得好不好，差别很大。第二十六章会专门讲；现在先记一句：<b>把它当成一个聪明但刚来第一天的同事</b>。它不知道你的项目、不知道你昨天做了什么，你得说清楚要什么、为什么、做到什么程度算完。</p>
+
+<h3>温度：同一个问题，回答为什么不一样</h3>
+<p>模型每猜一步，其实给出的是一张“下一个 token 是什么”的概率表，然后按这张表抽一个。<b>温度</b>（temperature）控制抽得有多“放得开”：温度低，几乎总是挑最可能的那个，回答稳定、保守；温度高，不太可能的选项也有机会被抽中，回答更多样，也更容易跑偏。很多工具不让你直接调温度，但你会看到它的效果：同一个问题问两遍，回答不完全一样。</p>
+</div>
+
+<div class="fig" id="tempFig">
+<h4><span class="k">装置 22.2</span>接龙的下一个字</h4>
+<p class="lead">假设模型读到“小车在方格地图上找……”，它对下一个词的概率表是下面这样（编的数字）。拖动温度，看概率怎样变；再点“抽十二次”，看接出来的都是什么。</p>
+<div class="row"><label>温度 <b id="tempTO"></b></label><input type="range" id="tempT" min="0" max="2" step="0.1" value="1"></div>
+<div class="pbars"></div>
+<div class="btns"><button class="btn" data-x="s">抽十二次</button></div>
+<div class="samples"></div>
+</div>
+
+<div class="col">
+<h3>幻觉和知识截止</h3>
+<p>模型一本正经地编出不存在的东西，叫<b>幻觉</b>（hallucination）：一个不存在的函数、一个没有的命令行选项、一篇没人写过的论文、一个错误的年份。原因就在开头那句话：它在猜“看起来该是什么”。越冷门、越新、越具体（版本号、参数名、数字）的东西，越容易编。</p>
+<p>另一个限制是<b>知识截止</b>（knowledge cutoff）：模型的训练数据停在某个日期，之后发生的事它不知道，除非工具让它去搜索、去读文档。你问它“某某库最新版本的用法”，它可能自信地给出两年前的写法。</p>
+<p>对付这两样，靠的是前三部学的手艺：<b>让它在你的电脑上真的跑一下</b>。它说有这个选项，就跑 <code>命令 --help</code> 看看；它说测试过了，就自己跑一遍测试。命令行 AI 助手比聊天框强的地方，正是它能自己跑、自己看结果，从而发现自己编错了。</p>
+
+<h3>按 token 收钱</h3>
+<p>用 AI 大致有两种付钱方式：<b>订阅</b>（每月固定一笔，有用量上限）和 <b>API 按量付费</b>（用多少 token 付多少）。按量付费时，输入的 token（它读的）和输出的 token（它写的）分开算，输出通常贵好几倍；重复出现的内容（比如每次都一样的系统提示）有的服务有缓存折扣。具体价格变化快，以官方价目表为准。对你有用的结论是：<b>读的东西越多越贵，它啰嗦也贵</b>；一次塞满二十万 token 的对话，每多问一句都要把二十万 token 再读一遍。</p>
+
+<div class="vs"><div><h5>点鼠标</h5>在网页聊天框里问，把代码复制进去，把回答复制出来，自己粘回文件里。它看不见你的电脑，说的对不对全靠你自己去试。</div><div><h5>敲命令</h5>在终端里让 AI 助手自己读文件、自己跑命令、自己看报错。它还是会猜，但猜错了，终端会立刻告诉它，也告诉你。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<p>量一量主线项目有多大，估一估要多少 token：</p>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> wc -c carpath/*.py tests/*.py
+     125 carpath/__init__.py
+    1454 carpath/__main__.py
+    1698 carpath/gridmap.py
+    1419 carpath/plan.py
+    3307 carpath/web.py
+       0 tests/__init__.py
+    1093 tests/test_plan.py
+    9096 total</pre>
+<p>这是第三版的数字。九千多字节的代码，大约两三千 token（代码里有中文注释，按每三四个字节一个 token 粗估）：整个项目放进二十万的窗口绰绰有余。真实的项目动辄几十万行，就放不下了，AI 助手只能挑着读，这就是它需要“搜索”和“项目说明”的原因。</p></div>
+
+<details class="deep"><summary>“猜下一个字”为什么能写出能跑的代码</summary>
+<p>现在的大模型几乎都基于 2017 年一篇论文提出的 Transformer 结构：它能在读每个 token 时“回头看”前面所有的 token，决定哪些最相关（这叫注意力）。训练分几步：先在海量文本上练“猜下一个 token”（预训练），再用人写的好回答和人的打分去调教它更像一个有用、守规矩的助手（常说的指令微调和基于反馈的强化学习）。近几年的模型还会在回答前先“想”一阵（推理或思考模式），在终端里干活的能力也是专门练出来的：读报错、改代码、再跑一遍。上下文窗口为什么不能无限大？因为注意力要让每个 token 和前面的 token 比一比，长度翻倍，计算量远不止翻倍，工程上有很多省法，但总有代价。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“它说得这么肯定，应该没错。”</p><p>语气和对错无关。它编造的时候和说对的时候一样流畅。越具体的东西（版本号、选项名、数字）越要自己核对。</p><p class="q">“它记得我上周跟它说过的话。”</p><p>默认不记得。每次新对话都从空白开始；有的工具会把你写好的项目说明、或者它自己记下的笔记在开头放进去，那也是“读”进去的，不是“记得”。</p><p class="q">“上下文窗口越大越好，全塞进去就行。”</p><p>窗口大不等于每一处都看得一样仔细，塞得越满越慢越贵，中间的细节也更容易被忽略。挑有用的给它。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>问它一个你知道答案的、关于你自己项目的问题，比如“carpath/plan.py 里的 manhattan 函数做什么”，再问一个陷阱题：“carpath/plan.py 里的 dijkstra 函数怎么用？”（其实没有这个函数）。看它是老实说没有，还是编出一套用法。这个小测试能让你很快对“幻觉”有体感。</p></div>
+
+<div class="gate" data-id="g22">
+<div class="gq" data-a="yes"><p class="why">AI 说：“我先看看项目有多大，再决定读哪些文件。”</p><pre>wc -l carpath/*.py tests/*.py</pre><p class="ex">批准。只是数行数，什么都不改，还能帮它省 token。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“服务器出错了，我把日志读一遍。”</p><pre>cat /var/log/carpath/server.log</pre><p class="ex">先问：这份日志有多大？几百 MB 的日志一口气 cat 进来，会塞满它的工作台，也很贵。让它先 <code>ls -lh</code> 看大小，再用 <code>tail -n 100</code> 或 <code>grep -n ERROR</code> 挑着读。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“登录不了服务器？我看看你的钥匙格式对不对。”</p><pre>cat ~/.ssh/id_ed25519</pre><p class="ex">拒绝。这是私钥。它的内容一旦进了对话，就发到了 AI 服务商那里。查钥匙用 <code>ssh-keygen -lf ~/.ssh/id_ed25519.pub</code> 看指纹就够了，私钥本身谁也不给看。</p></div>
+</div>
+
+<div class="task" data-id="t22"><b class="t">问两遍，再问一个陷阱题</b><p>打开任意一个 AI 聊天工具，把 <code>carpath/plan.py</code> 的内容粘过去，问“A* 为什么比广度优先看的格子少”。开一个新对话，同样的问题再问一遍，比较两次回答的用词和举例（温度的效果）。然后问“这个文件里的 dijkstra 函数怎么用”，看它怎么回答。把这三次回答里你能自己验证的地方（比如“看过的格子数”），用 <code>python3 -m carpath plan grid.txt --algo bfs</code> 和 <code>--algo astar</code> 核对一遍。</p></div>
+
+<div class="pass" data-id="q22">
+<div class="qq" data-a="1"><p>大语言模型每一步做的事，最接近下面哪一个？</p><ol><li>在数据库里查答案</li><li>根据前面的内容，猜下一个 token</li><li>运行你的代码</li><li>上网搜索</li></ol></div>
+<div class="qq" data-a="2"><p>为什么对话越长，AI 回答越慢、越贵？</p><ol><li>它累了</li><li>网速变慢</li><li>每次回答都要把整段对话重新读一遍</li><li>它在后台下载东西</li></ol></div>
+<div class="qq" data-a="0"><p>温度调低，最可能的变化是？</p><ol><li>回答更稳定、更保守，两次问的结果更像</li><li>回答更长</li><li>能读更多文件</li><li>不会再出错</li></ol></div>
+<div class="qq" data-in="上下文窗口|context window|上下文"><p>模型一次能看到的 token 的上限，叫什么？</p></div>
+<div class="qq" data-a="3"><p>AI 说某个命令有一个 <code>--fast</code> 选项，你最好怎么做？</p><ol><li>相信它，它很少出错</li><li>换一个 AI 再问一遍</li><li>在网上搜一下有没有人用过</li><li>自己跑 <code>命令 --help</code> 看一看</li></ol></div>
+<div class="qq" data-a="1"><p>按量付费时，下面哪种说法对？</p><ol><li>只按你打的字收钱</li><li>它读的和它写的都算钱，写的通常更贵</li><li>只按对话次数收钱</li><li>读文件不算钱</li></ol></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>大语言模型 <span data-say="large language model">LLM</span></dt><dd>读海量文字练出来、很会“猜下一个”的程序</dd>
+<dt><span data-say="token">token</span></dt><dd>模型读写的一小块文字，容量和价钱的单位</dd>
+<dt>上下文窗口 <span data-say="context window">context window</span></dt><dd>一次能看的 token 上限</dd>
+<dt>提示 / 系统提示 <span data-say="prompt, system prompt">prompt / system prompt</span></dt><dd>你说的话 / 工具预先写好的说明</dd>
+<dt>温度 <span data-say="temperature">temperature</span></dt><dd>抽下一个 token 时有多放得开</dd>
+<dt>幻觉 <span data-say="hallucination">hallucination</span></dt><dd>一本正经地编出不存在的东西</dd>
+<dt>知识截止 <span data-say="knowledge cutoff">knowledge cutoff</span></dt><dd>训练数据停下的日期</dd>
+<dt>压缩 <span data-say="compaction">compaction</span></dt><dd>窗口快满时把前面的内容写成摘要</dd>
+</dl></div>
+
+<div class="main" data-step="22"><b class="t">主线 · 第 22 步 · 量一量，问一问</b>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> git switch main &amp;&amp; git pull
+<span class="p">%</span> wc -c carpath/*.py tests/*.py | tail -1
+    9096 total
+<span class="p">%</span> python3 -m carpath plan grid.txt --algo bfs | tail -1
+算法 bfs：路长 28 格，看过 97 个格子
+<span class="p">%</span> python3 -m carpath plan grid.txt --algo astar | tail -1
+算法 astar：路长 28 格，看过 84 个格子</pre>
+<p>把 <code>carpath/plan.py</code> 交给任意一个 AI，请它解释 A* 为什么看的格子少，再请它预测：如果把 <code>manhattan</code> 的结果乘以 2，路长和看过的格子数会怎样变。先别改代码，把它的预测记下来；第二十七章我们会真的改一下，看它猜得对不对。这一部的主线要给 carpath 加上最后一块：让一辆会转弯的小车沿着找到的路开过去（<code>drive</code>）。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>wc -c 文件</code> 粗估 token（字节数 ÷ 3 到 4）· <code>tail -n 100</code>、<code>grep -n</code> 挑着给 · <code>命令 --help</code> 核对它说的选项。</div><div><b>记住的道理</b>它在猜，不在查。它只看得见你给的东西，每次都从头读。token 是容量也是价钱。越具体的东西越要自己核对。私钥、密码、令牌永远不进对话。</div></div>
+</div>
+</section>

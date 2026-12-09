@@ -1,0 +1,135 @@
+<section class="chap" id="c24" data-vol="卷七 · 模 · 令">
+<div class="chead"><div class="cap" data-k="c24">令</div><div class="no">第二十四章 · 卷七 · 模</div><h2>在终端里用 AI</h2><div class="sub">三种 AI 编程工具；装上和登录；第一次开工；斜杠命令和几个键；权限模式；计划模式；不进对话直接用（-p）</div><div class="cmds"><code>claude</code><code>/init</code><code>/clear</code><code>/compact</code><code>⇧Tab</code><code>claude -p</code><span class="tm">约 70 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>把一个 AI 助手请进终端，让它在你的项目文件夹里干活。你想知道：怎么装、怎么开工；它问你“要不要运行这条命令”时有哪几种答法；怎样让它先说计划、别急着动手；怎样不进对话，像普通命令一样在管道里用它。</p></div>
+<div class="col">
+
+<h3>三种 AI 编程工具</h3>
+<div class="scroll-x"><table class="t">
+<tr><th>样子</th><th>它能碰到什么</th><th>适合</th></tr>
+<tr><td>网页或 App 里的聊天</td><td>只有你粘进去的文字</td><td>问概念、讨论思路、看一小段代码</td></tr>
+<tr><td>编辑器里的助手</td><td>编辑器打开的项目，常能改文件、跑终端</td><td>边写边补全、改眼前这一段</td></tr>
+<tr><td>终端里的 agent</td><td>你启动它的那个文件夹，能读、改、跑命令</td><td>跨好几个文件的任务、跑测试修错、批量的活</td></tr>
+</table></div>
+<p>这一章讲第三种。截至 2026 年 12 月，常见的有 Anthropic 的 <b>Claude Code</b>（命令 <code>claude</code>）、OpenAI 的 <b>Codex CLI</b>（<code>codex</code>）、Google 的 <b>Gemini CLI</b>（<code>gemini</code>），以及开源的 Aider 等。下面以 Claude Code 为例，命令行选项照本机 2.1.108 版的 <code>claude --help</code> 核对过；别家工具的概念几乎一一对应，名字和按键不同，以各自文档为准。</p>
+
+<h3>装上和登录</h3>
+<p>照<b>官方文档</b>装。常见的方式是一行安装脚本、Homebrew 或者 npm。第七章的规矩在这里一样适用：<code>curl … | sh</code> 之前，看清楚网址是不是官方的域名，最好先下载下来读一遍再运行。装好以后：</p>
+<pre class="sh"><span class="p">%</span> claude --version
+2.1.108 (Claude Code)</pre>
+<p>第一次运行会让你登录：用订阅账号在浏览器里授权，或者用 API 密钥（按量付费，第二十二章）。<b>API 密钥和密码一样</b>：放在环境变量或系统钥匙串里，不写进项目文件、不提交进 git、不贴进对话。</p>
+
+<h3>第一次开工</h3>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> git status            <span class="c"># 干净吗？在哪条分支上？</span>
+<span class="p">%</span> claude</pre>
+<p>它在<b>当前文件夹</b>里启动，以后读写文件、跑命令都以这里为起点。第一次进一个文件夹，它会问你信不信任这个文件夹（文件夹里的设置文件可能让它执行一些命令）。信任以后，你看到一个输入框，像聊天一样打字就行。几个常用的东西（截至 2026 年 12 月，以你的版本的 <code>/help</code> 为准）：</p>
+<div class="scroll-x"><table class="t">
+<tr><th>输入</th><th>做什么</th></tr>
+<tr><td><code>/help</code></td><td>列出命令和快捷键</td></tr>
+<tr><td><code>/init</code></td><td>让它读一遍项目，写一份项目说明文件 <code>CLAUDE.md</code>（第二十五章）</td></tr>
+<tr><td><code>/clear</code></td><td>清空对话，开始下一个任务</td></tr>
+<tr><td><code>/compact</code></td><td>把前面的对话压缩成摘要，腾出工作台</td></tr>
+<tr><td><code>/model</code></td><td>换一个模型（大的更聪明更贵，小的更快更便宜）</td></tr>
+<tr><td><code>/permissions</code></td><td>看和改“哪些事不用问我”</td></tr>
+<tr><td>Esc</td><td>叫停它正在做的事</td></tr>
+<tr><td>⇧Tab（Shift + Tab）</td><td>在几种权限模式之间切换</td></tr>
+<tr><td><code>claude -c</code> / <code>claude -r</code></td><td>接着上一次的对话 / 从以前的对话里挑一个接着聊</td></tr>
+</table></div>
+
+<h3>权限模式：它动手前问不问你</h3>
+<p>它读文件，一般不用问你。改文件和跑命令，问不问取决于<b>权限模式</b>。<code>claude --help</code> 里列出的模式有六种：</p>
+<div class="scroll-x"><table class="t">
+<tr><th>模式</th><th>改文件</th><th>跑命令</th><th>什么时候用</th></tr>
+<tr><td><code>default</code> 默认</td><td>问</td><td>问</td><td>刚开始用、不熟悉的项目</td></tr>
+<tr><td><code>acceptEdits</code> 自动接受编辑</td><td>不问</td><td>问</td><td>计划已经看过、在自己的分支上</td></tr>
+<tr><td><code>plan</code> 计划模式</td><td>不改</td><td>只跑只读的</td><td>动手之前先要一份计划</td></tr>
+<tr><td><code>auto</code></td><td colspan="2">由工具判断哪些安全、哪些要问（具体规则以文档为准）</td><td>熟悉以后，减少打扰</td></tr>
+<tr><td><code>dontAsk</code></td><td colspan="2">允许清单里的照做，其余直接拒绝、不问</td><td>脚本和自动化</td></tr>
+<tr><td><code>bypassPermissions</code></td><td colspan="2">什么都不问</td><td>只在随便删也不心疼的沙盒（容器、虚拟机）里</td></tr>
+</table></div>
+<p>交互时按 ⇧Tab 在前几种之间切换；启动时也可以写 <code>claude --permission-mode plan</code>。它问你的时候，通常有三种答法：<b>是</b>（只这一次）、<b>是，以后同类的不用问</b>（加进这次会话或项目的允许清单）、<b>不，告诉它怎么做</b>。第三种最被低估：拒绝的同时说一句“不要删 .venv，只删 __pycache__”，它会照着改方案。</p>
+
+<div class="warn"><b class="t">那个最危险的选项</b><p><code>--dangerously-skip-permissions</code>（也就是 bypassPermissions 模式）关掉所有检查，它想跑什么就跑什么，名字里自带“危险”二字。官方的说明是只建议在<b>不联网的沙盒</b>里用。在你的 Mac 上、在有 ssh 钥匙和 GitHub 登录的环境里，不要开。</p></div>
+
+<h3>计划模式：先说，再做</h3>
+<p>在计划模式里，它可以读文件、搜索、跑只读的命令，但不能改任何东西，最后交给你一份计划。你读计划、挑毛病（“第 3 步不要改 web.py”“测试要先写”），满意了再切回别的模式让它照着做。对稍大一点的任务，这一步省下的时间远多于花掉的时间：方向错了，在计划里改一行字就行；在代码里改，就是一堆 diff。</p>
+</div>
+
+<div class="fig" id="agentFig">
+<h4><span class="k">装置 24.1</span>一个示意的命令行 AI 助手</h4>
+<p class="lead">这是网页里模拟的一个助手，开在 carpath 项目的 <code>drive</code> 分支里。它不连任何 AI，只认识下面几个按钮里的请求，但权限提示、模式切换、叫停都和真的工具类似。照任务试一遍，特别留意它问你的每一个问题。</p>
+</div>
+
+<div class="col">
+<h3>不进对话：-p</h3>
+<p>加上 <code>-p</code>（<code>--print</code>），它就像一条普通命令：读进提示，干完活，把结果印出来，退出。于是它能接进第一部学的管道：</p>
+<pre class="sh"><span class="p">%</span> git diff main | claude -p "检查这段改动：有没有明显的错、有没有改到不相关的地方？用中文列点。"
+<span class="p">%</span> tail -n 200 server.log | claude -p "这些报错里最常见的三种是什么？"
+<span class="p">%</span> claude -p "列出 carpath 里所有没有测试的函数" --output-format json &gt; untested.json</pre>
+<p>几个和 <code>-p</code> 一起用的选项（都在 <code>claude --help</code> 里）：<code>--output-format json</code> 输出结构化结果，方便脚本处理；<code>--max-budget-usd 0.5</code> 给这一次设个花钱上限；<code>--allowedTools "Bash(git *) Edit"</code> 只允许它用这些工具；<code>--permission-mode</code> 指定模式。注意 <code>-p</code> 模式会跳过“信不信任这个文件夹”的询问，只在你信任的文件夹里用。在 CI（第十四章）里让 AI 自动审查拉取请求，用的也是这一类非交互的方式。</p>
+</div>
+
+<div class="col">
+<div class="vs"><div><h5>点鼠标</h5>在聊天框里描述你的项目，粘贴代码，复制回答，自己去改文件、跑测试，再把报错粘回去。一个来回几分钟。</div><div><h5>敲命令</h5><code>cd</code> 进项目，<code>claude</code>，说一句话。它自己读文件、改代码、跑测试，你在旁边批准或者拒绝，看最后的 diff。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<p>不装任何 AI 工具也能做：先熟悉装置 24.1 的六个任务。如果你已经装了一个命令行 AI 助手：</p>
+<pre class="sh"><span class="p">%</span> claude --help | grep -A1 permission-mode
+<span class="p">%</span> cd ~/projects/carpath &amp;&amp; git switch drive
+<span class="p">%</span> git log --oneline | claude -p "用三句话说说这个项目是怎样一步步长大的"</pre>
+<p>第三条会花一点钱（或者订阅里的一点用量）。读读它的回答，和你自己记得的对一对。</p></div>
+
+<details class="deep"><summary>允许清单写在哪儿</summary>
+<p>“以后不用问”的选择可以只在这次会话里有效，也可以写进设置文件长期有效。Claude Code 的设置文件有几层：你自己的（<code>~/.claude/settings.json</code>，对所有项目生效）、项目共享的（<code>.claude/settings.json</code>，提交进 git，和同事共用）、项目里只属于你的（<code>.claude/settings.local.json</code>，不提交）。里面的 <code>permissions</code> 可以写 <code>allow</code>（不用问）和 <code>deny</code>（永远不许），规则的写法和 <code>--allowedTools</code> 一样，比如 <code>"Bash(python3 -m unittest *)"</code>、<code>"Read(./.env)"</code>。具体语法和优先级以官方文档为准。原则是：允许清单宁窄勿宽，<code>"Bash(*)"</code> 等于没设。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“一直点‘是’就好，反正它比我懂。”</p><p>权限提示是你唯一能在它动手前拦住它的地方。看不懂的命令，回答“不”，再问它“这条命令做什么”。</p><p class="q">“计划模式浪费时间，直接让它写。”</p><p>小改动可以直接写。跨好几个文件的改动，计划里改一句话，比在代码里退回一堆改动便宜得多。</p><p class="q">“开了 bypass 才能让它干长活。”</p><p>长活可以用 acceptEdits 加一份窄的允许清单（比如只允许跑测试和 git 的只读命令），或者把它放进容器里再放开。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>不知道某个模式、某个选项到底做什么，直接问它：“你现在的权限模式是什么？哪些操作会先问我？”它答完，你再用 <code>claude --help</code> 和官方文档核对一遍：AI 对自己工具的新功能也会记错（第二十二章的知识截止）。</p></div>
+
+<div class="gate" data-id="g24">
+<div class="gq" data-a="yes"><p class="why">AI 说：“我先看看这条分支上改了哪些文件。”</p><pre>git diff --stat main</pre><p class="ex">批准。只读，告诉它（和你）这条分支和 main 差了哪些文件、各多少行。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“这个任务需要读网页，我装一个浏览器工具的 MCP 服务器。”</p><pre>npx -y some-browser-mcp@latest</pre><p class="ex">先问：这个包是谁发布的？<code>npx -y</code> 会不经确认从网上下载一个包并运行它的代码，<code>@latest</code> 意味着明天下载的可能是另一份代码。先看包的来源和下载量，确认真的需要，再固定一个版本。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“每次都要设置环境变量太麻烦，我把密钥写进示例配置文件，一起提交。”</p><pre>echo "ANTHROPIC_API_KEY=sk-ant-api03-…" &gt;&gt; .env.example &amp;&amp; git add .env.example</pre><p class="ex">拒绝。真的密钥一旦提交，就在 git 历史里了；推到 GitHub，自动扫描的机器人几分钟内就能找到（第十三章）。示例文件里只写占位符，真密钥放环境变量或钥匙串。</p></div>
+</div>
+
+<div class="task" data-id="t24"><b class="t">把模式表变成你的习惯</b><p>给你自己定一套规矩，写在一张便签上：什么样的任务用计划模式开头；在哪条分支上才开 acceptEdits；哪三类命令你永远要亲眼看过才批（比如：会删东西的、会往外发的、要 sudo 的）。然后在装置 24.1 里，用这套规矩把六个任务再做一遍。</p></div>
+
+<div class="pass" data-id="q24">
+<div class="qq" data-a="1"><p>你在 <code>~/projects/carpath</code> 里运行 <code>claude</code>，它干活时默认以哪里为起点？</p><ol><li>你的家目录</li><li>~/projects/carpath</li><li>根目录 /</li><li>它自己的安装目录</li></ol></div>
+<div class="qq" data-a="2"><p>想让它只读、只出计划、不改任何文件，用哪个模式？</p><ol><li>acceptEdits</li><li>default</li><li>plan</li><li>bypassPermissions</li></ol></div>
+<div class="qq" data-a="0"><p>它请求运行 <code>git clean -fdx</code>，下面哪个回答最好？</p><ol><li>不，并告诉它只删 __pycache__ 目录</li><li>是</li><li>是，以后同类的都不用问</li><li>按 ⇧Tab 切到 bypass</li></ol></div>
+<div class="qq" data-in="claude -p|claude --print"><p>想让它不进对话、像普通命令一样读进提示、印出结果就退出，要加哪个选项？写出完整的开头（比如 <code>claude ……</code>）。</p></div>
+<div class="qq" data-a="3"><p><code>--dangerously-skip-permissions</code> 适合在哪里用？</p><ol><li>日常开发</li><li>部署到生产服务器时</li><li>任务很长的时候</li><li>不联网、随便删也不心疼的沙盒里</li></ol></div>
+<div class="qq" data-a="1"><p>任务换了（从“修 bug”换到“写文档”），最好先做什么？</p><ol><li>什么都不做，接着说</li><li>/clear，开始新对话</li><li>重新安装</li><li>换一台电脑</li></ol></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>斜杠命令 <span data-say="slash command">slash command</span></dt><dd>以 / 开头、给工具本身下的命令，比如 /clear</dd>
+<dt>权限模式 <span data-say="permission mode">permission mode</span></dt><dd>它改文件、跑命令前问不问你</dd>
+<dt>计划模式 <span data-say="plan mode">plan mode</span></dt><dd>只读、只出计划</dd>
+<dt>允许清单 <span data-say="allow list">allow list</span></dt><dd>不用问就能做的事</dd>
+<dt>非交互模式 <span data-say="headless, print mode">headless</span></dt><dd>-p：读进提示、印出结果、退出，可以接管道</dd>
+<dt>API 密钥 <span data-say="API key">API key</span></dt><dd>按量付费的身份凭证，和密码一样要保密</dd>
+<dt>沙盒 <span data-say="sandbox">sandbox</span></dt><dd>坏了也不心疼的隔离环境：容器、虚拟机</dd>
+</dl></div>
+
+<div class="main" data-step="24"><b class="t">主线 · 第 24 步 · 先要一份计划</b>
+<p>在 <code>drive</code> 分支上，用计划模式（<code>claude --permission-mode plan</code>，或者进去以后按 ⇧Tab）对它说：</p>
+<pre class="sh">我想给 carpath 加一个 drive 子命令：找到路以后，让一辆会转弯的小车沿着路开过去。
+小车每一步往前走 0.25 格，方向盘一次最多转 30 度，总是朝着路上前面大约 0.8 格的点开。
+开完报告：开了几步、到没到终点、离路最远偏了多少、有没有撞墙。
+只用标准库。先给我计划，不要改文件。</pre>
+<p>读它的计划，至少检查三点：有没有先写测试；有没有打算改不相关的文件（比如 web.py）；有没有加新的依赖。没有 AI 助手的话，用下面这份就行。把计划存成 <code>docs/drive-plan.md</code>，提交：</p>
+<pre class="sh">1. tests/test_drive.py：在 grid.txt 上用 A* 找路再开一遍，要求到达、不撞墙、最大偏离小于 0.6 格。先写，先看它失败。
+2. carpath/drive.py：drive(grid, path, speed=0.25, max_turn=30.0, lookahead=0.8)，纯追踪，返回 (轨迹, 报告)。
+3. carpath/__main__.py：加 drive 子命令，印出地图（小车终点画成 @）和报告。
+4. README.md：加一段“让小车开”。
+不改 plan.py、gridmap.py、web.py；不加依赖。</pre>
+<pre class="sh"><span class="p">%</span> mkdir -p docs &amp;&amp; nano docs/drive-plan.md
+<span class="p">%</span> git add docs/drive-plan.md &amp;&amp; git commit -m "drive 的计划"</pre></div>
+
+<div class="seal"><div><b>记住的命令</b><code>claude</code>（在项目里启动）· <code>/init</code> · <code>/clear</code> · <code>/compact</code> · ⇧Tab · Esc · <code>claude --permission-mode plan</code> · <code>… | claude -p "…"</code> · <code>claude -c</code>。</div><div><b>记住的道理</b>它在哪个文件夹启动，就在哪里干活。权限提示是你拦住它的地方，“不，告诉它怎么做”最好用。大任务先计划。bypass 只进沙盒。密钥不进文件、不进 git、不进对话。</div></div>
+</div>
+</section>

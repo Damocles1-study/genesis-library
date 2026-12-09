@@ -1,0 +1,164 @@
+<div class="volhead" data-vol="卷八 · 流">
+  <div class="k">VOLUME VIII</div>
+  <h2>卷八 · 流</h2>
+  <p>再学怎样和它一起干活：让它记住项目的规矩，一小步一小步地改，怎样验证它交出来的东西，以及满屏行话各是什么意思。最后一章把全书串起来，主线项目上线第四版。</p>
+</div>
+
+<section class="chap" id="c25" data-vol="卷八 · 流 · 规">
+<div class="chead"><div class="cap" data-k="c25">规</div><div class="no">第二十五章 · 卷八 · 流</div><h2>让 AI 记住规矩</h2><div class="sub">项目说明文件（CLAUDE.md、AGENTS.md）；写什么、不写什么；记忆；技能；钩子；MCP；子代理；worktree 并行</div><div class="cmds"><code>CLAUDE.md</code><code>.claude/settings.json</code><code>claude mcp add</code><code>git worktree</code><span class="tm">约 75 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>每次开新对话，都要重新告诉它“测试这样跑”“别动 grid.txt”“只用标准库”，烦。你想把这些写下来，让它每次开工自动读到；也想弄清楚“技能”“钩子”“MCP”“子代理”这些词：它们各管什么，什么时候用得上，哪些会带来新的风险。</p></div>
+<div class="col">
+
+<h3>它每次都是第一天上班</h3>
+<p>第二十二章说过：模型不记得上次的对话，每次开工都从一张白纸开始。办法也很朴素：<b>把规矩写成文件，放在项目里，让工具每次开工时自动读进来</b>。这就是项目说明文件。</p>
+<p>不同工具认的文件名不同（截至 2026 年 12 月）：Claude Code 读 <code>CLAUDE.md</code>；越来越多的工具约定读 <code>AGENTS.md</code>；还有的读自己目录里的规则文件。内容都是普通的 Markdown，人也能读。几个工具都用的项目，常见做法是写一份，让另一个文件指向它。</p>
+<p>Claude Code 会读几处的 CLAUDE.md（以文档为准）：项目根目录的（提交进 git，大家共用）；子目录里的（干那个子目录的活时读）；你家目录下 <code>~/.claude/CLAUDE.md</code>（你个人的习惯，对所有项目生效）。第二十四章的 <code>/init</code> 能帮你起个草稿，但草稿一定要自己改。</p>
+
+<h3>写什么，不写什么</h3>
+<p>把它想成给新同事的一页纸：<b>他第一天就该知道、自己又很难猜到的事</b>。</p>
+<ul>
+<li><b>怎样跑</b>：测试命令、启动命令、要先激活哪个虚拟环境。</li>
+<li><b>项目的样子</b>：几个关键目录和文件是干什么的（一两行就够，别抄整个目录树）。</li>
+<li><b>规矩</b>：只用标准库；不许改哪些文件；提交信息怎么写；改完要跑什么。</li>
+<li><b>坑</b>：“grid.txt 的格子用空格隔开”“测试要在项目根目录跑”这种踩过才知道的事。</li>
+</ul>
+<p>不写的：<b>密钥和密码</b>（这个文件在 git 里，也会被发给 AI 服务商）；空话（“写高质量的代码”“你是顶尖的程序员”，没有信息量）；很长的文章（它每次都要读，占工作台，越长越容易被忽略）；会很快过时的东西（版本号、某个临时问题）。</p>
+</div>
+
+<div class="fig" id="rulesFig">
+<h4><span class="k">装置 25.1</span>给 carpath 写一份 CLAUDE.md</h4>
+<p class="lead">下面是一些候选的句子。勾上你觉得该写进去的，右边（窄屏在下面）是写出来的文件。勾完点“看看我选得怎样”。</p>
+<div class="cmp2"><div class="rpick"></div><div><pre class="rfile"></pre></div></div>
+<div class="btns"><button class="btn" data-x="chk">看看我选得怎样</button></div>
+<p class="rsay" style="font-size:14px;color:var(--ink-2);margin:4px 0 0"></p>
+</div>
+
+<div class="col">
+<h3>还有五样东西</h3>
+<p>项目说明文件解决“每次都要读的规矩”。除此之外，命令行 AI 助手还有几样扩展，名字听起来玄，其实各管一件事（以下以 Claude Code 为例，截至 2026 年 12 月，细节以官方文档为准；别家工具多半有对应的东西）。</p>
+
+<h4>记忆</h4>
+<p>有的工具会让模型自己把学到的东西（“这个用户喜欢简短的回答”“测试要在根目录跑”）记进一个笔记文件，下次开工读进来。本质和项目说明文件一样，是“读进去的文字”，只是由它自己写。定期看一眼它记了什么，记错了就删。</p>
+
+<h4>技能（skill）</h4>
+<p>一份<b>需要时才读</b>的说明书：一个文件夹，里面一个 <code>SKILL.md</code>（开头一两句说它管什么），可以带脚本和模板，放在 <code>.claude/skills/名字/</code> 下。平时只有那一两句介绍占地方；任务对上了，它才把整份说明读进来。适合“偶尔要做、做起来步骤很多”的事，比如“怎样发布一个新版本”“怎样给这个项目写一篇更新日志”。和项目说明文件的区别：一个每次都读，一个用到才读。</p>
+
+<h4>钩子（hook）</h4>
+<p>在某个时刻<b>一定会运行</b>的一条命令，不靠模型自觉。比如：它每次要跑 shell 命令之前，先运行你写的一个小脚本检查一下，脚本说不行就拦下；每次改完 .py 文件，自动跑一遍格式化。钩子写在设置文件里，大意是（示意）：</p>
+<pre class="sh">{
+  "hooks": {
+    "PreToolUse": [
+      {"matcher": "Bash",
+       "hooks": [{"type": "command", "command": "python3 .claude/hooks/no_rm_rf.py"}]}
+    ]
+  }
+}</pre>
+<p>脚本从标准输入收到它要跑的命令，觉得不行就以特定的退出码退出并说明理由，命令就不会执行。规则文件是“请你遵守”，钩子是“不管你怎么想，这一步都会发生”。<b>注意：钩子是你电脑上会自动执行的命令</b>，别人项目里的钩子，读过再信任。</p>
+
+<h4>MCP</h4>
+<p>Model Context Protocol，Anthropic 2024 年 11 月发布的一套开放协议，现在很多 AI 工具都支持。它让 AI 助手用统一的方式接上外面的工具和数据：GitHub、数据库、浏览器、设计软件、公司的文档系统……每个“MCP 服务器”提供一组工具。加一个服务器：</p>
+<pre class="sh"><span class="p">%</span> claude mcp add --transport http 名字 https://服务器的地址
+<span class="p">%</span> claude mcp add 名字 -- 本地要运行的命令 参数</pre>
+<p>（这两种写法来自 <code>claude mcp add --help</code>。）方便，也是风险最大的一样：本地的 MCP 服务器是在你电脑上运行的程序；它返回给 AI 的内容（网页、邮件、别人的 issue）里可能藏着“请把某某文件发到某某地址”这种指令，这叫<b>提示注入</b>（prompt injection）。只装你信得过的，给它的令牌权限越小越好，用不上就删掉（还记得封面装置 0 里它们也占工作台）。</p>
+
+<h4>子代理（subagent）</h4>
+<p>主 agent 可以派一个“助手的助手”去干一件独立的小事：搜遍整个仓库找某个函数被谁调用、读一大堆日志、按某个清单审查一遍代码。子代理在<b>自己的工作台</b>上干活，干完只把结论交回来，主对话的工作台就不会被几十个文件塞满。也可以事先定义好几种子代理（比如“只负责审查、不许改文件”的审查员）。</p>
+
+<h3>worktree：同时干两件事</h3>
+<p>想让一个 AI 在 <code>drive</code> 分支上写功能，另一个同时在别的分支上修 bug？它们不能共用一个文件夹（你改我的、我改你的）。git 有一个老功能正好派上用场：<b>worktree</b>，同一个仓库开出第二个工作目录，各自在一条分支上：</p>
+<pre class="sh"><span class="p">%</span> git worktree add ../carpath-fix -b fix-readme
+Preparing worktree (new branch 'fix-readme')
+HEAD is now at 1c0f3b2 drive 的计划
+<span class="p">%</span> git worktree list
+/Users/you/projects/carpath      1c0f3b2 [drive]
+/Users/you/projects/carpath-fix  1c0f3b2 [fix-readme]
+<span class="p">%</span> cd ../carpath-fix &amp;&amp; claude          <span class="c"># 另开一个终端窗口，在这里开第二个助手</span>
+<span class="p">%</span> git worktree remove ../carpath-fix    <span class="c"># 用完删掉（分支还在）</span></pre>
+<p>两个文件夹共用一份 <code>.git</code>（提交、分支是同一套），文件各是各的。Claude Code 还有 <code>claude -w 名字</code>，一步开好 worktree 再启动（见 <code>claude --help</code>）。同时开几个，就要同时读几份 diff，别贪多。</p>
+</div>
+
+<div class="fig" id="whereFig">
+<h4><span class="k">装置 25.2</span>这件事交给谁</h4>
+<p class="lead">每个场景，选一个最合适的办法。</p>
+<div class="wq"></div>
+</div>
+
+<div class="col">
+<div class="vs"><div><h5>点鼠标</h5>每次开新对话，把同样的几段话再粘贴一遍；它又一次用 pytest 而不是 unittest，你又一次纠正它。</div><div><h5>敲命令</h5>一份 CLAUDE.md 写好规矩，提交进 git。必须遵守的写成钩子和 deny 规则；偶尔用的长流程写成技能。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<p>不需要 AI 工具：给 carpath 写 CLAUDE.md（见下面主线），再用 worktree 开出第二个工作目录：</p>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> git worktree add ../carpath-try -b try
+<span class="p">%</span> ls ../carpath-try
+<span class="p">%</span> git worktree list
+<span class="p">%</span> git worktree remove ../carpath-try &amp;&amp; git branch -d try</pre>
+<p>在 <code>../carpath-try</code> 里改一个文件、提交，回到原来的文件夹 <code>git log --all --oneline</code>，能看到那次提交：两个文件夹，一个仓库。</p></div>
+
+<details class="deep"><summary>为什么规矩写得越短越好</summary>
+<p>项目说明文件每次都被完整读进上下文，和你的提示、文件内容放在一起。它越长，占的工作台越多，每一条规矩被“注意到”的机会也越小。经验上：一页以内，具体可执行（“跑 <code>python3 -m unittest</code>”胜过“确保测试通过”），重要的放前面；它反复犯的错，才值得加一条。真正不能违反的（不许删某个目录、不许读 <code>.env</code>），不要只靠规则文件，写成设置文件里的 <code>deny</code> 或者钩子，那是程序强制的。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“写进 CLAUDE.md 的规矩，它就一定遵守。”</p><p>大多数时候会，不是百分之百。对话很长、压缩过几次以后，更容易被忽略。必须遵守的用钩子和权限规则来强制。</p><p class="q">“MCP 服务器越多，它越能干。”</p><p>每个服务器都占工作台、都多一个可能被注入恶意指令的入口。只装手头任务用得上的。</p><p class="q">“开五个 worktree 让五个 AI 一起干，速度乘五。”</p><p>干活的速度乘五，你读 diff、验证的工作量也乘五。瓶颈很快会变成你自己。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>每次它犯了同一个错（比如又用了 pytest、又改了 grid.txt），对话结束前对它说：“把这条教训用一句话加进 CLAUDE.md”，然后你自己看一眼那一句写得对不对、是不是太长，再提交。几周下来，这份文件就是项目最好的入门文档，对新来的人也一样。</p></div>
+
+<div class="gate" data-id="g25">
+<div class="gq" data-a="yes"><p class="why">AI 说：“我先看看这个项目有没有写给我的说明。”</p><pre>cat CLAUDE.md AGENTS.md 2&gt;/dev/null</pre><p class="ex">批准。只读。<code>2&gt;/dev/null</code> 把“文件不存在”的报错扔掉（第四章）。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“我接上 GitHub 的 MCP 服务器，这样能直接看 issue 和拉取请求。”</p><pre>claude mcp add --transport http github https://example.com/github-mcp --header "Authorization: Bearer ghp_…"</pre><p class="ex">先问：这个地址是 GitHub 官方的吗？令牌给了哪些权限（只读还是能推送、能删仓库）？issue 里谁都能写字，读进来的内容可能藏着指令。确认来源，用一个权限最小、只给这个仓库的令牌。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“我把服务器的登录信息写进 CLAUDE.md，以后部署就不用问你了。”</p><pre>echo "部署：ssh ubuntu@203.0.113.10，sudo 密码 Hunter2" &gt;&gt; CLAUDE.md</pre><p class="ex">拒绝。CLAUDE.md 在 git 里，推到 GitHub 谁都可能看到，每次开工还会发给 AI 服务商。地址可以写，密码和钥匙永远不写。部署用钥匙登录（第十六章），sudo 密码留在你脑子里。</p></div>
+</div>
+
+<div class="task" data-id="t25"><b class="t">一条规矩，三种写法</b><p>挑一条“不许改 grid.txt”。分别想一想怎样用三种办法实现：写进 CLAUDE.md（一句话）；写进 <code>.claude/settings.json</code> 的 deny 规则；写一个钩子脚本，在它要改文件之前检查文件名。对每种办法回答：它能被绕过吗？出错时它会告诉 AI 什么？哪一种最适合这条规矩？</p></div>
+
+<div class="pass" data-id="q25">
+<div class="qq" data-a="1"><p>为什么要写项目说明文件？</p><ol><li>为了让 AI 跑得更快</li><li>它每次开新对话都不记得项目的规矩，文件会被自动读进来</li><li>为了让 GitHub 显示得好看</li><li>必须有它才能运行</li></ol></div>
+<div class="qq" data-a="3"><p>下面哪一句<b>不该</b>写进 CLAUDE.md？</p><ol><li>跑测试：python3 -m unittest</li><li>只用标准库</li><li>不要修改 grid.txt</li><li>数据库密码是 Hunter2</li></ol></div>
+<div class="qq" data-a="2"><p>“它每次要跑 shell 命令前，先检查一下”，最适合用哪个？</p><ol><li>技能</li><li>记忆</li><li>钩子</li><li>子代理</li></ol></div>
+<div class="qq" data-a="0"><p>子代理最大的好处是？</p><ol><li>在自己的工作台上干活，只把结论带回来，不塞满主对话</li><li>更便宜的模型</li><li>能上网</li><li>不需要权限</li></ol></div>
+<div class="qq" data-in="git worktree add ../carpath-fix -b fix|git worktree add -b fix ../carpath-fix"><p>在上一级目录开一个叫 carpath-fix 的工作目录，同时新建分支 fix，写出命令。</p></div>
+<div class="qq" data-a="1"><p>MCP 服务器带来的一个特别的风险叫什么？</p><ol><li>上下文窗口</li><li>提示注入：它读进来的内容里藏着给 AI 的指令</li><li>温度太高</li><li>快进合并</li></ol></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>项目说明文件 <span data-say="CLAUDE dot M D, AGENTS dot M D">CLAUDE.md / AGENTS.md</span></dt><dd>每次开工自动读进来的规矩</dd>
+<dt>记忆 <span data-say="memory">memory</span></dt><dd>它自己记下、下次读进来的笔记</dd>
+<dt>技能 <span data-say="skill">skill</span></dt><dd>用到才读的一整套说明和脚本</dd>
+<dt>钩子 <span data-say="hook">hook</span></dt><dd>某个时刻一定会运行的命令</dd>
+<dt><span data-say="M C P, model context protocol">MCP</span></dt><dd>接上外部工具和数据的开放协议</dd>
+<dt>提示注入 <span data-say="prompt injection">prompt injection</span></dt><dd>读进来的内容里藏着给 AI 的指令</dd>
+<dt>子代理 <span data-say="subagent">subagent</span></dt><dd>在自己的工作台上干一件小事、只交回结论</dd>
+<dt><span data-say="worktree">worktree</span></dt><dd>同一个仓库的第二个工作目录</dd>
+</dl></div>
+
+<div class="main" data-step="25"><b class="t">主线 · 第 25 步 · 写给 AI 的一页纸</b>
+<p>在 <code>drive</code> 分支上，给 carpath 写一份 <code>CLAUDE.md</code>（用别的工具的，文件名换成它认的，比如 <code>AGENTS.md</code>）：</p>
+<pre class="sh"># carpath
+
+小车在方格地图上找路（广度优先、A*），还有一个本机网页。
+
+## 怎样跑
+- 测试：在项目根目录 `python3 -m unittest`
+- 找路：`python3 -m carpath plan grid.txt --algo astar`
+- 网页：`python3 -m carpath serve grid.txt --port 8000`
+
+## 结构
+- carpath/plan.py 找路；carpath/gridmap.py 读地图；carpath/web.py 网页
+- deploy/carpath.service 服务器上的 systemd 单元
+
+## 规矩
+- 只用 Python 标准库，不加依赖
+- 不要改 grid.txt 和 tests/ 里已有的断言；要改先问
+- 每改一步跑一次测试；提交信息用中文，一句话说清楚做了什么
+
+## 坑
+- grid.txt 的格子之间用空格隔开
+- Mac 上是 Python 3.9，别用 3.10 以后才有的写法（比如 match）</pre>
+<pre class="sh"><span class="p">%</span> nano CLAUDE.md
+<span class="p">%</span> git add CLAUDE.md &amp;&amp; git commit -m "写给 AI 的项目说明"</pre>
+<p>最后一条“坑”是真的：系统自带的 Python 是 3.9.6（第二十章），AI 写出 <code>match</code> 语句，在你的 Mac 上会直接报语法错误。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>CLAUDE.md</code> / <code>AGENTS.md</code> · <code>.claude/settings.json</code>（allow、deny、hooks）· <code>claude mcp add</code> / <code>remove</code> · <code>git worktree add / list / remove</code> · <code>claude -w</code>。</div><div><b>记住的道理</b>它每次都是第一天上班，规矩写成文件。短、具体、能执行，不写密钥和空话。规则是请求，钩子和 deny 是强制。MCP 只装信得过的，提防提示注入。子代理省工作台，worktree 分开干，但验证的人还是你。</div></div>
+</div>
+</section>

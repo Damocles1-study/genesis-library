@@ -1,0 +1,79 @@
+<section class="chap" id="end4" data-vol="第四部 · 部末">
+<div class="chead"><div class="cap" data-k="end4">智</div><div class="no">第四部 · 部末 · 全书完</div><h2>你可以和 AI 一起干活了</h2><div class="sub">六句话；一场毕业考；这一部做到了多少；哪些是真的、哪些存疑、出处</div></div>
+<div class="col">
+
+<p>第四部讲的是怎样和 AI 一起在终端里干活。走完八章，你知道了大模型是一个按 token 接龙的程序，会编、会忘、看得见的东西有上限；知道了 AI 编程助手是一个“想、调工具、看结果”的循环，每一次调工具，都是你可以把关的地方；你在终端里请它解释、计划、改代码，用权限模式决定它什么时候问你；你写了一页项目说明，让它每次开工都记得规矩；你学会了一小步一小步地转圈，先写测试，读 diff，用对拍去抓测试没想到的错。主线的小车，终于沿着路开了起来，以 1.0 版跑在 lab 上。</p>
+
+<h3>如果只记六句</h3>
+<ol>
+<li><b>它是接龙，不是查书。</b>说得越肯定越要核对：函数、选项、包名、版本号，在自己电脑上跑一下。</li>
+<li><b>它看得见的，就是它知道的。</b>上下文有上限；要它记住的规矩写进项目说明文件，换任务就清空。</li>
+<li><b>每一次调工具，都是你把关的机会。</b>看懂了再批；危险的、不可逆的，先问清楚；碰钥匙和密码的，拒绝。</li>
+<li><b>一圈一圈转：说清楚、改、跑、看、提交。</b>一步只做一件事，每一圈都停在绿的、提交过的地方。</li>
+<li><b>测试是裁判，不许它改。</b>测试只查你想到的，对拍查你没想到的。</li>
+<li><b>“好了”要自己看到。</b>总结是说法，diff 是事实；测试自己跑，功能自己用一次。</li>
+</ol>
+
+<h3>这一部你做到了多少</h3>
+<div class="achv"></div>
+</div>
+
+<div class="fig" id="exam4Fig">
+<h4><span class="k">毕业考</span>十二个请求：批，问，还是拒</h4>
+<p class="lead">AI 助手在你的 Mac 上帮你改 carpath，一个下午向你提了下面十二个请求。每一个，选“批准”“先问清楚”还是“拒绝”。选完会告诉你理由。</p>
+<div class="pqbox"></div>
+</div>
+
+<div class="col">
+<h3>全书走完了</h3>
+<p>四部二十九章加三十步主线，你从“终端是一个黑窗口”走到了这里：在终端里走路、搬文件、拼管道、找东西（第一部）；用 git 给每一次改动存档、开分支、和别人在 GitHub 上协作（第二部）；登上一台看不见的 Linux，把程序装成一项服务，关好门（第三部）；请 AI 在旁边帮你写，而方向盘一直在你手里（第四部）。</p>
+<p>工具会变：几年以后，终端可能换了样子，git 可能有了新命令，AI 助手一定会强得多。但先看再动、留存档点、钥匙只在自己手里、门开得小、自己验证，这几条应该还会管用很久。</p>
+</div>
+
+<div class="endnote" id="notes4">
+<h2>第四部的出处和说明</h2>
+
+<h3>哪些是真的</h3>
+<ul>
+<li>写这一部时用的命令行 AI 助手是 Anthropic 的 Claude Code，本机 <code>claude --version</code> 印出 <code>2.1.108 (Claude Code)</code>。第二十四章表格里的六种权限模式（default、acceptEdits、plan、auto、dontAsk、bypassPermissions）和 <code>-p</code>、<code>--output-format</code>、<code>--max-budget-usd</code>、<code>--allowedTools</code>、<code>--permission-mode</code>、<code>-c</code>、<code>-r</code>、<code>-w</code>、<code>--dangerously-skip-permissions</code> 等选项，来自这个版本的 <code>claude --help</code>；<code>claude mcp add</code> 的两种写法也照它的帮助整理。斜杠命令、快捷键、钩子的配置格式、项目说明文件的读取规则，照写作时的官方文档整理。<b>这些都截至 2026 年 12 月，以官方文档为准</b>，这类工具几个月就会变一次。</li>
+<li>本书讲的道理（上下文、工具循环、权限、项目说明、小步、验证）对别家的命令行 AI 助手同样适用，它们大多有类似的权限模式、说明文件（比如 AGENTS.md）和 MCP 支持，具体名字和用法各不相同。本书不推荐任何一家，也不涉及价格比较。</li>
+<li>主线项目第四版（<code>carpath-v4.tar.gz</code>）在本机实际跑过：五个测试通过；<code>python3 -m carpath drive grid.txt</code> 的最后一行是 <code>开了 102 步，到了吗：到了，最大偏离 0.54 格，撞墙：没有</code>；先写测试时 <code>ModuleNotFoundError: No module named 'carpath.drive'</code> 的报错也是真的。<code>tests/test_random.py</code> 用种子 2026 造三百张随机地图，在第四版上通过；把 A* 的估计乘以 2 以后，原来的四个找路测试照样通过，对拍抓出七张路长不对的地图（<code>AssertionError: 19 != 21</code>），这也是本机实际跑出来的。</li>
+<li><code>git worktree add</code> 的输出、<code>python3 -c "import math; print(math.clamp)"</code> 的 <code>AttributeError</code> 都是在本机 git 2.39 和 Python 3.9.6 上跑出来的。</li>
+<li>网页里的“AI 助手”（装置 24.1）、“一圈”（装置 23.2）、分词器（装置 22.1）都是本书自己写的小程序，按写好的剧本演，不连任何 AI 服务。分词器只是示意：真实模型的分词规则不同，同一句话的 token 数会差不少。装置 26.1 里“每行 2% 的出错机会”是编的数字，只用来演示大步和小步的差别。</li>
+<li>每章“批不批”和毕业考里 AI 说的话是编的，用来练习判断；命令本身是真实可运行的写法（请不要真的运行该拒绝的那几条）。</li>
+</ul>
+
+<h3>存疑和简化</h3>
+<ul>
+<li>第二十二章：今天的大语言模型大多基于 2017 年 Vaswani 等人的论文《Attention Is All You Need》提出的 Transformer 结构。ChatGPT 于 2022 年 11 月 30 日公开。“预测下一个 token”是对生成过程的简化描述；训练还包括人类反馈等后续步骤，模型内部怎样“理解”仍在研究中。上下文窗口的大小、计费方式、各种 token 的单价因模型和服务商而异，书里的 200K 只是举例。</li>
+<li>第二十三章：“agent”这个词各家用法不一，本书取最常见的意思：模型加工具加循环。</li>
+<li>第二十四章：命令行 AI 助手在 2025 年前后陆续出现，Claude Code 于 2025 年初以研究预览发布。不同权限模式具体允许什么，以你所用版本的文档为准。</li>
+<li>第二十五章：模型上下文协议（MCP）由 Anthropic 于 2024 年 11 月发布为开放协议，后来被多家工具采用。AGENTS.md 是 2025 年起由几家公司一起推动的说明文件约定，各工具支持的程度不一。“提示注入”一词 2022 年由程序员西蒙·威利森（Simon Willison）提出并推广，至今没有彻底的防法，所以本书强调最小权限和人工把关。</li>
+<li>第二十六章：测试驱动开发由肯特·贝克（Kent Beck）在 2000 年前后推广，他的书《测试驱动开发》出版于 2002 年。</li>
+<li>第二十七章：模型编造出不存在的包名、有人抢注同名恶意包的风险，2024 年起有多篇研究讨论，具体比例因模型和问法差别很大，书里不给数字。基于性质的测试一般从 2000 年 Claessen 和 Hughes 为 Haskell 写的 QuickCheck 算起；变异测试的想法可以追溯到 1970 年代末。</li>
+<li>第二十八章：词表里的解释是为初学者写的一句话版本，很多词严格的定义要长得多。</li>
+<li>第二十九章：上线步骤是最简单的“同步文件再重启”，真实项目常用持续部署流水线、蓝绿部署等办法，书里没讲。</li>
+</ul>
+
+<h3>出处与延伸阅读</h3>
+<ul>
+<li>Claude Code 文档（docs.anthropic.com 上的 Claude Code 部分，以及本机的 <code>claude --help</code>）；其他命令行 AI 助手的官方文档。</li>
+<li>Model Context Protocol 官网与规范（modelcontextprotocol.io）。</li>
+<li>Ashish Vaswani 等，“Attention Is All You Need”（2017）。</li>
+<li>Kent Beck，<i>Test-Driven Development: By Example</i>（2002）。</li>
+<li>Koen Claessen 与 John Hughes，“QuickCheck: A Lightweight Tool for Random Testing of Haskell Programs”（2000）。</li>
+<li>Scott Chacon 与 Ben Straub，<i>Pro Git</i>（git-scm.com/book，免费，有中文版）。</li>
+<li>Simon Willison 的博客（simonwillison.net）上关于提示注入和用大模型写代码的长期记录。</li>
+<li>tldr-pages 项目（tldr.sh）：常用命令的简短例子。</li>
+<li>“The Missing Semester of Your CS Education”（missing.csail.mit.edu）全部讲次。</li>
+</ul>
+
+<h3>全书说明</h3>
+<ul>
+<li>全书的 macOS 命令和输出在 macOS 27.2、zsh 5.9、git 2.39、Python 3.9.6 上核对过；Linux 一侧按 Ubuntu 24.04 写（见第三部的说明）。</li>
+<li>网页里所有的“模拟终端”“模拟访达”“假 GitHub”“AI 助手”都是本书自己写的，只在你的浏览器里运行，不联网、不读你电脑上的文件。做题和打勾的记录存在浏览器本地（localStorage），清除浏览器数据就会消失。</li>
+<li>主线项目的四个版本放在 <code>enter/main/</code> 下，任何一步卡住都可以下载对应版本接着走。</li>
+</ul>
+<p class="note">书房里的另一本书：想知道大模型是怎样一步一步发展出来的，读<a href="../computer/second.html">《计算机创世记 · 第二次创世》</a>；想知道一门编程语言怎样被“翻译”成机器能跑的东西，读<a href="../lang/">《翻译》</a>。</p>
+</div>
+</section>

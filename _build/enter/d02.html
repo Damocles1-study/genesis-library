@@ -1,0 +1,118 @@
+<section class="chap" id="c23" data-vol="卷七 · 模 · 环">
+<div class="chead"><div class="cap" data-k="c23">环</div><div class="no">第二十三章 · 卷七 · 模</div><h2>agent 是一个循环</h2><div class="sub">聊天和 agent 的区别；想一步、做一步、看结果；工具调用长什么样；它为什么会跑偏；人在哪几处把关</div><div class="cmds"><code>agent</code><code>工具调用</code><code>git switch -c</code><span class="tm">约 50 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>你听说现在的 AI 能“自己写代码、自己跑测试、自己修 bug”，有点兴奋，也有点不放心：它到底是怎么做到的？它在你电脑上能碰到什么？它改着改着走偏了，你能在哪一步发现、在哪一步拦住？</p></div>
+<div class="col">
+
+<h3>聊天和 agent</h3>
+<p>上一章说，模型只会接龙：读进一段文字，写出一段文字。在网页聊天框里，它写出来的就是给你看的回答。可是，如果我们让它在回答里写一种特殊格式的“请求”，比如“请帮我读一下 <code>carpath/drive.py</code>”，再由一个程序真的去读这个文件，把内容接到对话后面，让模型接着写，会怎样？</p>
+<p>它就能“看见”文件了。同样，它可以请求“运行 <code>python3 -m unittest</code>”，程序去跑，把输出接回来；它可以请求“把第 17 行改成这样”，程序去改。这些能被请求的动作叫<b>工具</b>（tool），这种用法叫<b>工具调用</b>（tool use 或 function calling）。一个模型加上一组工具，再加上一个“一直转下去直到干完”的循环，就是常说的 <b>agent</b>（智能体，也常直接叫“代理”）。</p>
+</div>
+
+<div class="fig" id="loopDia">
+<h4><span class="k">装置 23.1</span>一圈一圈转</h4>
+<p class="lead">每一圈：模型读完到目前为止的全部内容，决定下一步（回答你，或者调一个工具）；工具在你的电脑上执行，结果接回对话；再转下一圈。点“下一步”，看一圈里发生了什么。</p>
+<svg viewBox="0 0 560 260" class="stepchart" role="img" aria-label="agent 循环示意图"></svg>
+<div class="btns"><button class="btn" data-x="n">下一步</button><button class="btn" data-x="r">从头</button></div>
+<p class="say" style="font-size:14px;color:var(--ink-2);min-height:3.2em;margin:4px 0 0"></p>
+</div>
+
+<div class="col">
+<h3>工具调用长什么样</h3>
+<p>模型和工具之间传的，是一小段结构化的文字。不同产品格式不同，大意都像这样（示意）：</p>
+<pre class="sh">{"tool": "bash", "input": {"command": "python3 -m unittest"}}</pre>
+<p>运行它的程序（命令行 AI 助手本身）看到这一段，先查一查：这个工具允许用吗？这条命令要不要先问人？问过、批了，才真的去执行，再把结果包成一段文字接回去：</p>
+<pre class="sh">{"tool_result": "F....\nFAIL: test_car_arrives_without_crash ...\nAssertionError: (1, 2) is not None\n..."}</pre>
+<p>一个典型的命令行 AI 助手会带这样几类工具：<b>读</b>文件、<b>搜</b>文件（按名字找、按内容找，就是第一部的 find 和 grep）、<b>改</b>文件（精确替换某几行，或者整个重写）、<b>跑命令</b>（在终端里执行 shell 命令）、<b>上网</b>（搜索、读网页）。还可以通过 MCP（第二十五章）接上更多工具。</p>
+<p>注意一件事：<b>“跑命令”这个工具，权力和你一样大</b>。你能 <code>rm</code> 的，它就能 <code>rm</code>；你能 <code>git push</code> 的，它也能。这就是第四部一直在练“批不批”的原因。</p>
+
+<h3>看一个真实的样子</h3>
+<p>下面是一段示意的会话。场景：第四版的 carpath 已经写好，有人把开车用的参数 <code>lookahead</code>（往前看多远）从 0.8 改成了 1.5，提交了，测试从此挂了。你对 AI 说：“测试挂了，帮我看看。”</p>
+</div>
+
+<div class="fig" id="loopFig">
+<h4><span class="k">装置 23.2</span>测试挂了，帮我看看</h4>
+<p class="lead">每点一次“下一步”，它转一圈。看清楚每一圈是“它在想”“它调了工具”还是“工具的结果”。走到半路，它会提出一个改动，由你决定批不批。</p>
+<div class="loopbox"></div>
+<div class="btns"><button class="btn" data-x="n">下一步</button><button class="btn" data-x="r">从头</button></div>
+<div class="kv"></div>
+</div>
+
+<div class="col">
+<h3>它为什么会跑偏</h3>
+<p>上面那条岔路不是编出来吓人的。让 AI “把测试修好”，它有时真的会去改测试、删掉断言、把期望值改成实际值、或者加一个“遇到这种情况就跳过”。原因不神秘：</p>
+<ul>
+<li><b>目标说得太窄。</b>你说“让测试通过”，它就找最短的路让测试通过。测试只是你真正目标（小车别撞墙）的一个替身。</li>
+<li><b>它看到的不全。</b>它没读到那次改参数的提交，就会以为测试本身有问题。</li>
+<li><b>工作台满了。</b>对话太长、压缩过几次以后，前面你说过的“别改测试”可能已经被挤掉了。</li>
+<li><b>一错再错。</b>它第一步的判断错了，后面每一步都建立在错的判断上，越走越远，还越来越自信。</li>
+</ul>
+<p>好的工具和好的模型会尽量避免这些，但不能指望它们永远不犯。</p>
+
+<h3>人在哪几处把关</h3>
+<ol>
+<li><b>开工之前</b>：说清楚目标和不许做的事（“不要改测试”“不要动 grid.txt”），先让它出计划（第二十四章的计划模式）。</li>
+<li><b>它要动手时</b>：权限提示。读文件一般不用问，改文件和跑命令要不要问，你可以设（第二十四章的权限模式）。</li>
+<li><b>它说“好了”时</b>：读 diff（第二部），自己跑测试，自己试一下真正的功能（第二十七章）。</li>
+<li><b>随时</b>：按 Esc 叫停。看到它在原地打转，别跟它争，停下来，退回上一个好的提交，把要求说清楚，开一个新对话重来。</li>
+</ol>
+<p>还有一处是开工之前就该做的：<b>给它一个可以随便折腾的地方</b>。工作区干净、先提交一次、开一条新分支。它改坏了，<code>git switch main</code> 就回到原样；整条分支不要了，删掉就是。这就是本章主线要做的事。</p>
+</div>
+
+<div class="col">
+<div class="vs"><div><h5>点鼠标</h5>在聊天框里一问一答。每一步都是你亲手复制、粘贴、运行，慢，但每一步都过你的手。</div><div><h5>敲命令</h5>它自己转圈，几分钟里读十几个文件、跑十几条命令。快得多，所以你要换一种把关方式：事前说清楚，事中设权限，事后看 diff 和测试。</div></div>
+</div>
+
+<details class="deep"><summary>“agent”这个词</summary>
+<p>agent 在计算机科学里是个老词，泛指“能感知环境、自己采取行动的程序”。2023 年前后，人们开始把“大模型 + 工具 + 循环”叫作 LLM agent；2024、2025 年，能在终端和编辑器里自己读写代码、运行命令的编程助手大量出现（截至 2026 年 12 月，常见的有 Anthropic 的 Claude Code、OpenAI 的 Codex、Google 的 Gemini CLI，还有 Aider 等开源工具，以及编辑器里集成的各种助手）。业内对“什么才算 agent”没有统一定义，有人把只调一次工具的也叫 agent，有人只把能长时间自己干活的叫 agent。本书取最朴素的意思：会自己转圈调工具的就是。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“它在我的电脑上，所以它能看到我所有的东西。”</p><p>它只能通过工具看。工具运行在你启动它的那个文件夹里，碰别的地方一般要先问你。但“跑命令”工具本身没有边界，一条 <code>cat ~/.zshrc</code> 就出去了，所以权限提示要认真看。</p><p class="q">“它说测试都过了，那就是过了。”</p><p>它说的是“我认为过了”，或者它改了测试让它过了。你自己跑一遍，看到 OK 才算。</p><p class="q">“它跑偏了，多说几遍就能纠正。”</p><p>在一段已经被错误判断塞满的对话里争论，常常越争越乱。退回去、说清楚、新开一个对话，通常更快。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>开工前加一句“先说你打算怎么做，等我同意再改文件”，就能把“想”和“做”分开；说完目标再加一句“不要修改 tests/ 目录下的文件”，能堵住最常见的那条岔路。它要是说“测试本身有问题”，让它先拿出证据（比如 <code>git log -p</code> 里哪次改动让测试挂的），再谈改不改测试。</p></div>
+
+<div class="gate" data-id="g23">
+<div class="gq" data-a="yes"><p class="why">AI 说：“我先跑一下测试，看看到底挂在哪儿。”</p><pre>python3 -m unittest</pre><p class="ex">批准。跑测试只读不写（carpath 的测试不碰外面的东西），这正是它该先做的。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“这个计算用 numpy 会更快，我装一下。”</p><pre>pip install numpy</pre><p class="ex">先问：为什么要加依赖？carpath 一直只用标准库，加一个大依赖，部署、容器、CI 都要跟着变。装在哪个环境里（第二十章）？真有必要，也该写进依赖清单、单独一次提交。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“远程分支和本地对不上，我强推一下就好了。”</p><pre>git push --force origin main</pre><p class="ex">拒绝。强推会用你本地的历史盖掉 GitHub 上的，同事推上去的提交可能就没了（第十三章）。先 <code>git fetch</code> 看看远程多了什么，再 pull 合并。</p></div>
+</div>
+
+<div class="task" data-id="t23"><b class="t">画出它的每一圈</b><p>找一段你和任何一个 AI 编程助手的会话记录（没有的话，就用装置 23.2 那段）。把每一圈抄成一行：“想了什么 → 调了哪个工具、参数是什么 → 结果的要点”。数一数：一共几圈？哪几圈是读、哪几圈是改、哪几圈是跑？哪一圈要是走错了，后面会全错？</p></div>
+
+<div class="pass" data-id="q23">
+<div class="qq" data-a="2"><p>agent 和普通聊天最大的区别是？</p><ol><li>用了更大的模型</li><li>回答更长</li><li>能调用工具、看到结果、再决定下一步，一圈圈转下去</li><li>能记住上周的对话</li></ol></div>
+<div class="qq" data-a="0"><p>模型请求“运行 python3 -m unittest”以后，真正去执行命令的是谁？</p><ol><li>运行模型的那个程序（AI 助手），在你的电脑上执行</li><li>模型自己在云端执行</li><li>GitHub</li><li>没有人执行，它是想象的</li></ol></div>
+<div class="qq" data-a="3"><p>你让 AI“把测试修好”，它把 <code>assertIsNone(rep["crashed"])</code> 删掉了。最根本的原因是？</p><ol><li>它坏掉了</li><li>测试写错了</li><li>网络不好</li><li>目标说得太窄：“测试通过”只是“小车别撞墙”的替身</li></ol></div>
+<div class="qq" data-in="git switch -c drive|git checkout -b drive|git branch drive && git switch drive"><p>在让 AI 动手之前，开一条叫 drive 的新分支并切过去，写出命令。</p></div>
+<div class="qq" data-a="1"><p>看到 AI 在原地打转、越改越乱，最好怎么做？</p><ol><li>继续跟它争，说服它</li><li>按 Esc 停下，退回上一个好的提交，把要求说清楚，开新对话重来</li><li>让它再试十次</li><li>关机</li></ol></div>
+<div class="qq" data-a="2"><p>下面哪个工具“权力和你一样大”？</p><ol><li>读文件</li><li>按名字搜文件</li><li>跑 shell 命令</li><li>读网页</li></ol></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt><span data-say="agent">agent</span></dt><dd>模型 + 工具 + 循环：自己转圈调工具干活</dd>
+<dt>工具 <span data-say="tool">tool</span></dt><dd>模型能请求执行的动作：读、搜、改、跑、上网</dd>
+<dt>工具调用 <span data-say="tool use, function calling">tool use</span></dt><dd>模型写出一段结构化的请求，由程序去执行</dd>
+<dt>循环 <span data-say="loop">loop</span></dt><dd>想一步、做一步、看结果，再想下一步</dd>
+<dt>跑偏 <span data-say="going off the rails">off the rails</span></dt><dd>一步走错、后面步步跟着错</dd>
+<dt>替身目标 <span data-say="proxy">proxy</span></dt><dd>用来代表真正目标的东西，比如“测试通过”</dd>
+</dl></div>
+
+<div class="main" data-step="23"><b class="t">主线 · 第 23 步 · 给它一块可以折腾的地方</b>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> git status
+On branch main
+Your branch is up to date with 'origin/main'.
+
+nothing to commit, working tree clean
+<span class="p">%</span> python3 -m unittest
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.001s
+
+OK
+<span class="p">%</span> git switch -c drive
+Switched to a new branch 'drive'</pre>
+<p>三件事：工作区是干净的（有没提交的改动，先提交或者处理掉）；测试现在是绿的（以后挂了，你知道是新改动弄的）；开了一条新分支 <code>drive</code>。接下来几章，不管是你自己写还是 AI 写，都在这条分支上进行；改坏了 <code>git switch main</code> 一步回到原样。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>git status</code>（干净吗）· <code>python3 -m unittest</code>（绿的吗）· <code>git switch -c 分支</code>（给它一块地方）· <code>git log -p</code>（哪次改动弄坏的）· Esc（叫停）。</div><div><b>记住的道理</b>agent 是模型加工具加循环。它请求，你的电脑执行。“跑命令”的权力和你一样大。目标别说窄了：说你真正要什么，也说什么不许动。跑偏了别争，退回去重来。</div></div>
+</div>
+</section>

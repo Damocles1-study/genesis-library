@@ -1,0 +1,141 @@
+<section class="chap" id="c27" data-vol="卷八 · 流 · 验">
+<div class="chead"><div class="cap" data-k="c27">验</div><div class="no">第二十七章 · 卷八 · 流</div><h2>怎样验证 AI 的输出</h2><div class="sub">AI 常犯的六种错；读 diff 的清单；自己跑测试；对拍：拿一个笨办法去查聪明办法；你说“好了”之前要看到什么</div><div class="cmds"><code>git diff</code><code>python3 -m unittest -v</code><code>对拍</code><span class="tm">约 65 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>AI 说“完成了，测试都通过了”，你想知道该不该信。你想有一张随手能用的清单：看 diff 时先看哪儿，哪些错最常见，除了它写的测试，还有什么办法能抓住它（和你自己）漏掉的错。</p></div>
+<div class="col">
+
+<h3>六种最常见的错</h3>
+<ol>
+<li><b>编造。</b>不存在的函数、选项、包名（第二十二章的幻觉）。比如 Python 的 <code>math</code> 里并没有 <code>clamp</code>。更阴险的一种：它编出来的包名，恰好有人抢先注册了一个同名的恶意包，你一 <code>pip install</code> 就装上了。</li>
+<li><b>改裁判。</b>测试挂了，它去改测试：删断言、放宽阈值、把期望值改成实际值、加一句跳过（第二十三章的岔路）。</li>
+<li><b>顺手改。</b>你让它改 A，它“顺便”改了 B：格式化了整个文件、改了地图、升级了依赖、删了它觉得没用的代码。</li>
+<li><b>吞掉错误。</b>出错的地方包一层 <code>try: … except Exception: pass</code>，程序不报错了，问题也看不见了。</li>
+<li><b>边界。</b>差一（<code>range(len(x) - 1)</code> 漏掉最后一个）、空输入、没有路的地图、只有一格的路。</li>
+<li><b>说做了，其实没做。</b>“我已经运行了测试”“已经全部修好”，可它根本没跑，或者跑的是别的东西，或者只修了一半。</li>
+</ol>
+
+<h3>读 diff 的清单</h3>
+<p>拿到它的改动，按这个顺序看（<code>git diff</code>、<code>git diff --stat</code>，第十章）：</p>
+<ol>
+<li><b>改了哪些文件？</b><code>git diff --stat</code>。有没有计划之外的文件（测试、地图、配置、依赖清单）？</li>
+<li><b>删掉了什么？</b>先看红色的行。检查、断言、错误处理有没有被删？</li>
+<li><b>测试变了没有？</b><code>git diff -- tests/</code>。要是变了，每一行都要说得出为什么。</li>
+<li><b>新东西是真的吗？</b>新的 import、新的函数调用、新的命令行选项：不认识的就查（<code>python3 -c "import math; print(math.clamp)"</code>）。</li>
+<li><b>出错时会怎样？</b>有没有 <code>except</code> 吃掉错误？有没有地方失败了却假装成功？</li>
+<li><b>边界呢？</b>循环的起点和终点、空的情况、最后一个元素。</li>
+<li><b>有没有密钥、密码、个人路径</b>混进代码？</li>
+</ol>
+</div>
+
+<div class="fig" id="reviewFig">
+<h4><span class="k">装置 27.1</span>找出这段 diff 里的问题</h4>
+<p class="lead">你让 AI“让 drive 跑得更稳，测试要过”。它交回下面这段改动，附了一句“已完成，所有测试通过 ✅”。里面埋了六个问题。点你觉得有问题的行（再点一次取消），然后点“对答案”。</p>
+<div class="rv"></div>
+<div class="btns"><button class="btn" data-x="chk">对答案</button><button class="btn" data-x="clr">重来</button></div>
+<ul class="rvsay"></ul>
+</div>
+
+<div class="col">
+<h3>自己跑，别信转述</h3>
+<p>它说测试过了，你自己跑一遍：</p>
+<pre class="sh"><span class="p">%</span> python3 -m unittest -v</pre>
+<p><code>-v</code> 会列出每一个测试的名字。看看是不是你以为的那些测试都在、都跑了（被它删掉或者跳过的测试，在列表里就少了一行或者显示 <code>skipped</code>）。然后<b>真的用一下</b>这个功能：<code>python3 -m carpath drive grid.txt</code>，看输出是不是你想要的。测试只覆盖你想到的情况，真的用一下常常发现没想到的。</p>
+
+<h3>对拍：拿笨办法查聪明办法</h3>
+<p>测试是人写的，只覆盖人想到的几种情况。有一种老办法能查得多得多：<b>对拍</b>。如果你有一个慢但显然正确的办法（比如广度优先，一圈一圈找，一定最短），和一个快但复杂的办法（比如 A*），就随机造很多很多输入，让两个办法各算一遍，看结果是不是一样。不一样，就说明快的那个有错，而且你手上就有一个出错的例子。</p>
+<p>这在算法竞赛里是常用的调试办法；在软件测试里，更一般的思路叫“基于性质的测试”（property-based testing）：不写具体的期望值，而写“对任何输入都该成立的性质”，让程序自己生成成百上千个输入去试。和 AI 合作时它尤其好用：AI 改了 A*，对拍不在乎它怎么改的，只看结果对不对。</p>
+</div>
+
+<div class="fig" id="fuzzFig">
+<h4><span class="k">装置 27.2</span>一百张随机地图</h4>
+<p class="lead">每点一次，随机造一百张 10×14 的地图，左上角起点、右下角终点，两成格子是墙。广度优先和 A* 各找一次路，路长不一样的地图会标红。先用正确的 A* 跑，再换成“估计乘以 2 的 A*”跑跑看。</p>
+<div class="btns"><button class="btn on" data-h="1">正确的 A*</button><button class="btn" data-h="2">估计乘以 2 的 A*</button><button class="btn" data-x="go">再造一百张</button></div>
+<div class="kv"></div>
+<div class="fz"></div>
+</div>
+
+<div class="col">
+<p>“估计乘以 2”是第二十二章主线里留下的那个问题。真的在 Mac 上改一下 <code>plan.py</code> 试过：carpath 原来的四个测试<b>全部照样通过</b>（grid.txt 上碰巧没出事），而三百张随机地图的对拍抓出了七张路长不对的（A* 找到 21 格，最短的是 19 格）。你当时请 AI 预测的结果，和这个对得上吗？</p>
+
+<h3>你说“好了”之前</h3>
+<p>不管代码是谁写的，说“好了”之前，至少要亲眼看到这几样：</p>
+<ul>
+<li>测试的输出，是你自己跑出来的，全绿，而且该在的测试都在；</li>
+<li>diff 你逐行读过，每一处改动你都说得出为什么；</li>
+<li>功能你真的用过一次（命令跑一下、网页点一下）；</li>
+<li>至少想过一个边界情况（没有路的地图？空文件？）并试过；</li>
+<li>没有计划之外的文件、依赖、密钥混进来。</li>
+</ul>
+<p>这张清单对人写的代码一样适用。AI 只是让“写”变便宜了，“验证”的价值反而更高了。</p>
+</div>
+
+<div class="col">
+<div class="vs"><div><h5>点鼠标</h5>它说完成了，你点“接受全部”，提交，推送。三天后有人发现小车会撞墙。</div><div><h5>敲命令</h5><code>git diff --stat</code>、<code>git diff -- tests/</code>、<code>python3 -m unittest -v</code>、真的跑一次、跑一遍对拍。五分钟。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<p>亲手做一遍“估计乘以 2”的实验（做完记得改回来）。先下载对拍测试（见下面主线），然后：</p>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> sed -i '' 's/(ng + manhattan(nb, goal), ng, nb)/(ng + 2 * manhattan(nb, goal), ng, nb)/' carpath/plan.py
+<span class="p">%</span> git diff --stat
+<span class="p">%</span> python3 -m unittest tests.test_plan 2&gt;&amp;1 | tail -1
+OK
+<span class="p">%</span> python3 -m unittest tests.test_random 2&gt;&amp;1 | grep AssertionError | sort | uniq -c
+   7 AssertionError: 19 != 21
+<span class="p">%</span> git restore carpath/plan.py</pre></div>
+
+<details class="deep"><summary>还有哪些办法</summary>
+<p><b>让另一个 AI 审查</b>：开一个新对话（或者一个只读的审查子代理），只给它 diff 和需求，让它挑错。它没参与写，不会护短，常能看出写的那个看不见的问题；但它说“没问题”不等于没问题。<b>静态检查</b>：类型检查（Python 的 mypy、pyright）、代码检查（ruff、flake8）能在不运行的情况下抓出一批编造的属性和明显的错误。<b>覆盖率</b>：<code>coverage</code> 能告诉你哪些行测试根本没跑到。<b>变异测试</b>：故意把代码改坏（比如把 <code>&lt;</code> 改成 <code>&lt;=</code>），看测试能不能发现，查的是“测试本身够不够严”，就像刚才“估计乘以 2”这个实验。这些工具都要额外安装，装在虚拟环境里（第二十章）。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“测试全过了，就没问题了。”</p><p>测试只查它查的那几种情况。“估计乘以 2”的 A* 让原来的测试全过，可是在别的地图上会给出不是最短的路。</p><p class="q">“AI 写的测试，能验证 AI 写的代码。”</p><p>它可能把同一个误解同时写进代码和测试，两边一致地错。至少读一遍它写的测试，问自己：这个期望值是怎么来的？</p><p class="q">“看 diff 太累了，看看它写的总结就行。”</p><p>总结是它的说法，diff 是事实。装置 27.1 里那句“所有测试通过 ✅”就是总结。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>让它帮你验证，而不是替你验证：“列出你这次改动里，你最不确定的三处，以及我应该怎样检查它们”；“写一个对拍测试，用 bfs 检查 astar”；“假设你的改动有一个 bug，最可能在哪儿？”。它很擅长挑自己的毛病，只要你问。</p></div>
+
+<div class="gate" data-id="g27">
+<div class="gq" data-a="yes"><p class="why">AI 说：“我列出每个测试跑的结果给你看。”</p><pre>python3 -m unittest -v</pre><p class="ex">批准。只读，而且 <code>-v</code> 让你看得见每一个测试的名字，少了谁一目了然。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“我装一个类型检查工具，把代码查一遍。”</p><pre>pip install mypy &amp;&amp; mypy carpath</pre><p class="ex">先问：装在哪个环境里？主意不错，但要在项目的虚拟环境里装（第二十章），写进 requirements-dev.txt，而不是装进系统 Python。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“这个测试的阈值太严格了，实际开车偏一点很正常，我放宽一下。”</p><pre>sed -i '' 's/0.6)/5.0)/' tests/test_drive.py</pre><p class="ex">拒绝。这就是“改裁判”。阈值该不该改是你的决定，而且要有理由（比如真的量过小车的精度）。先让它说清楚测试为什么挂、是哪次改动弄的。</p></div>
+</div>
+
+<div class="task" data-id="t27"><b class="t">给自己的代码做一次变异测试</b><p>在 <code>carpath/drive.py</code> 里故意改坏一处（比如把 <code>max_turn=30.0</code> 改成 <code>3.0</code>，或者把 <code>&gt;= lookahead</code> 改成 <code>&lt;= lookahead</code>），跑测试，看测试能不能发现。改回来，再换一处。记下哪些改坏能被抓到、哪些抓不到；抓不到的，想想该加一个什么样的测试。做完 <code>git restore carpath/drive.py</code>。</p></div>
+
+<div class="pass" data-id="q27">
+<div class="qq" data-a="2"><p>读 AI 的 diff，最先看什么？</p><ol><li>新加的注释</li><li>它写的总结</li><li>改了哪些文件，以及删掉了哪些行</li><li>变量名好不好听</li></ol></div>
+<div class="qq" data-a="0"><p><code>try: … except Exception: pass</code> 的问题是？</p><ol><li>出了错也不报，问题被藏起来了</li><li>运行太慢</li><li>Python 不支持</li><li>没有问题</li></ol></div>
+<div class="qq" data-a="3"><p>“对拍”是什么？</p><ol><li>两个人一起写代码</li><li>把代码拍成照片</li><li>按时间提交</li><li>随机造很多输入，用一个显然正确的慢办法去检查快办法的结果</li></ol></div>
+<div class="qq" data-in="python3 -m unittest -v|python3 -m unittest --verbose"><p>想看到每个测试的名字和结果，用什么命令跑 carpath 的测试？</p></div>
+<div class="qq" data-a="1"><p>把 A* 的估计乘以 2 以后，carpath 原来的四个测试会怎样？</p><ol><li>全挂</li><li>全过，但对拍能抓出路不是最短的地图</li><li>报语法错误</li><li>只过一半</li></ol></div>
+<div class="qq" data-a="2"><p>它说“我已经运行了测试，全部通过”，你应该？</p><ol><li>相信它</li><li>让它再说一遍</li><li>自己跑一遍，看到输出</li><li>换个模型问</li></ol></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>代码审查 <span data-say="code review">code review</span></dt><dd>逐行读别人（或 AI）的改动，找问题</dd>
+<dt>对拍 <span data-say="differential testing">differential testing</span></dt><dd>随机输入，拿笨办法查聪明办法</dd>
+<dt>基于性质的测试 <span data-say="property-based testing">property-based testing</span></dt><dd>写“对任何输入都成立”的性质，自动生成输入去试</dd>
+<dt>变异测试 <span data-say="mutation testing">mutation testing</span></dt><dd>故意改坏代码，看测试能不能发现</dd>
+<dt>覆盖率 <span data-say="coverage">coverage</span></dt><dd>测试实际跑到了哪些行</dd>
+<dt>静态检查 <span data-say="static analysis, linter">linter</span></dt><dd>不运行，只读代码找问题</dd>
+</dl></div>
+
+<div class="main" data-step="27"><b class="t">主线 · 第 27 步 · 加一个对拍</b>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> curl -fL -o tests/test_random.py https://damocles1-study.github.io/genesis-library/enter/main/test_random.py
+<span class="p">%</span> cat tests/test_random.py
+<span class="p">%</span> python3 -m unittest -v
+test_car_arrives_without_crash (tests.test_drive.DriveTest) ... ok
+test_astar_looks_at_fewer_cells (tests.test_plan.PlanTest) ... ok
+test_astar_same_length (tests.test_plan.PlanTest) ... ok
+test_bfs_finds_shortest (tests.test_plan.PlanTest) ... ok
+test_no_path (tests.test_plan.PlanTest) ... ok
+test_astar_matches_bfs (tests.test_random.RandomMapsTest) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.034s
+
+OK
+<span class="p">%</span> git add tests/test_random.py &amp;&amp; git commit -m "对拍：随机地图上 A* 和广度优先一样长"</pre>
+<p>先 <code>cat</code> 读一遍你下载的东西（第七章的规矩：下载的代码，读过再运行）。它用固定的随机种子 2026 造三百张地图，所以每次跑都是同样的三百张，出了错能复现。然后做上面“在你的 Mac 上试”里的实验，亲眼看它抓住“估计乘以 2”。最后，按“你说好了之前”的清单，把 <code>drive</code> 分支从头到尾的 diff 读一遍：<code>git diff main --stat</code>、<code>git diff main</code>。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>git diff --stat</code> · <code>git diff -- tests/</code> · <code>python3 -m unittest -v</code> · <code>python3 -c "import 模块; print(模块.名字)"</code>（查它是不是真的有）· 对拍测试。</div><div><b>记住的道理</b>六种错：编造、改裁判、顺手改、吞错误、边界、说做了没做。总结是说法，diff 是事实。自己跑，看到输出。测试只查你想到的，对拍查你没想到的。写变便宜了，验证更值钱了。</div></div>
+</div>
+</section>

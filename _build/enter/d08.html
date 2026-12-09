@@ -1,0 +1,125 @@
+<div class="volhead" data-vol="尾声">
+  <div class="k">EPILOGUE</div>
+  <h2>尾声</h2>
+  <p>从一个空文件夹走到一台服务器上跑着的程序，把全书串起来走一遍。</p>
+</div>
+
+<section class="chap" id="c29" data-vol="尾声 · 回">
+<div class="chead"><div class="cap" data-k="c29">回</div><div class="no">第二十九章 · 尾声</div><h2>从一个空文件夹到上线</h2><div class="sub">主线三十步回头看；同一件事，四部各管哪一段；全书命令速查；接下来学什么</div><div class="cmds"><code>git tag</code><code>rsync</code><code>systemctl restart</code><span class="tm">约 40 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>把这一路学的东西连成一条线：一个想法，怎样变成一个文件夹、一段有历史的代码、一个在别人电脑上也能跑的项目、一个日夜不停的服务，最后由你和 AI 一起一点一点改下去。你也想知道，读完这本书以后往哪里走。</p></div>
+<div class="col">
+
+<h3>三十步</h3>
+<p>主线的 carpath 从第零章一个空的“工作台”开始，一章一步，走到这里正好三十步。点开任何一步，回到那一章。打过勾的，是你在那一章的主线框里点过“这一步我做完了”的。</p>
+</div>
+
+<div class="fig" id="tripFig">
+<h4><span class="k">装置 29.1</span>主线三十步</h4>
+<p class="lead">每一步一个格子，按部分组。绿色的是你做完的。</p>
+<div class="trip"></div>
+<div class="kv"></div>
+</div>
+
+<div class="col">
+<h3>同一件事，四部各管一段</h3>
+<p>拿“给 carpath 加上开车功能并上线”这一件事来看，你这一路学的东西是怎样一段接一段用上的：</p>
+<div class="scroll-x"><table class="t">
+<tr><th>这一段</th><th>用的是</th><th>在哪部</th></tr>
+<tr><td>进到项目、找文件、看代码、跑测试</td><td><code>cd</code>、<code>ls</code>、<code>grep</code>、<code>less</code>、管道、退出码</td><td>第一部 · 壳</td></tr>
+<tr><td>开分支、提交、看 diff、出错退回、推上 GitHub、拉取请求、CI</td><td>git、gh</td><td>第二部 · 史</td></tr>
+<tr><td>登上服务器、部署、开机自启、看日志、关好门、容器</td><td>ssh、rsync、systemd、journalctl、ufw、docker</td><td>第三部 · 远</td></tr>
+<tr><td>请 AI 计划、写测试、写代码、审查；你批准、验证</td><td>命令行 AI 助手、项目说明文件、对拍</td><td>第四部 · 智</td></tr>
+</table></div>
+<p>注意第四部并没有取代前三部：AI 帮你写，但它要跑的每一条命令你得看得懂，它交出的每一个 diff 你得读得懂，它改坏了你得退得回去，上线和守门还是你的事。前三部是你判断 AI 对不对的底气。</p>
+
+<h3>全书命令速查</h3>
+<div class="scroll-x"><table class="t">
+<tr><th>想做的事</th><th>命令</th><th>章</th></tr>
+<tr><td>我在哪、这里有什么、去那儿</td><td><code>pwd</code> · <code>ls -la</code> · <code>cd</code></td><td>1</td></tr>
+<tr><td>建、拷、搬、删</td><td><code>mkdir -p</code> · <code>cp -r</code> · <code>mv</code> · <code>trash</code> / <code>rm</code></td><td>2</td></tr>
+<tr><td>看文件、看报错</td><td><code>less</code> · <code>head</code> · <code>tail -f</code> · <code>man</code></td><td>3</td></tr>
+<tr><td>拼一个小工具</td><td><code>|</code> · <code>&gt;</code> · <code>sort | uniq -c</code> · <code>wc -l</code></td><td>4</td></tr>
+<tr><td>找东西、批量改</td><td><code>grep -rn</code> · <code>find</code> · <code>sed</code> · <code>for … do … done</code></td><td>5</td></tr>
+<tr><td>命令从哪来</td><td><code>which -a</code> · <code>echo $PATH</code> · <code>~/.zshrc</code></td><td>6</td></tr>
+<tr><td>权限、进程</td><td><code>chmod +x</code> · <code>ps</code> · <code>kill</code> · Ctrl-C</td><td>7</td></tr>
+<tr><td>在终端里改文件</td><td><code>nano</code> · <code>vim</code>（<code>:wq</code>）</td><td>8</td></tr>
+<tr><td>存档、对比、后悔</td><td><code>git status</code> · <code>add</code> · <code>commit</code> · <code>diff</code> · <code>restore</code> · <code>reflog</code></td><td>9–11</td></tr>
+<tr><td>分支、合并</td><td><code>git switch -c</code> · <code>merge</code> · 解冲突</td><td>12</td></tr>
+<tr><td>GitHub</td><td><code>git push -u</code> · <code>pull</code> · <code>gh pr create</code> · <code>gh pr checks</code></td><td>13–14</td></tr>
+<tr><td>开一台 Linux、连上去</td><td><code>limactl</code> · <code>ssh</code> · <code>ssh-keygen</code> · <code>rsync -av</code></td><td>15–16</td></tr>
+<tr><td>让它一直跑</td><td><code>tmux</code> · <code>systemctl enable --now</code> · <code>journalctl -u</code></td><td>17–18</td></tr>
+<tr><td>关门</td><td><code>sshd -t</code> · <code>ufw allow OpenSSH</code> · <code>ufw enable</code></td><td>19</td></tr>
+<tr><td>环境和箱子</td><td><code>python3 -m venv .venv</code> · <code>pip freeze</code> · <code>docker build</code> · <code>docker run -p</code></td><td>20–21</td></tr>
+<tr><td>请 AI 干活</td><td><code>claude</code> · ⇧Tab · <code>/clear</code> · <code>… | claude -p</code> · <code>CLAUDE.md</code></td><td>24–25</td></tr>
+<tr><td>验证</td><td><code>git diff --stat</code> · <code>python3 -m unittest -v</code> · 对拍</td><td>26–27</td></tr>
+</table></div>
+
+<h3>接下来学什么</h3>
+<ul>
+<li><b>把一样工具学深</b>：<i>Pro Git</i>（免费，有中文版）读完分支和内部原理几章；<code>vimtutor</code> 走一遍；<i>The Linux Command Line</i> 读脚本那一部分。</li>
+<li><b>学一门语言学扎实</b>：本书只用了一点 Python。挑一门，从头到尾写一个比 carpath 大的项目，git、测试、部署全用上。</li>
+<li><b>学底下的原理</b>：网络为什么这样连、进程和内存怎样管、数据怎样存，书房里“一层一层”系列讲的就是这些。</li>
+<li><b>跟着官方文档走</b>：AI 工具变化最快。隔一阵翻一翻你用的那个工具的更新说明，看看有没有新的权限设置、新的安全提醒。</li>
+<li><b>给别人的项目提一个拉取请求</b>：从改一个错别字开始。读别人的代码、守别人的规矩、经过别人的审查，是学得最快的路。</li>
+</ul>
+
+<h3>如果只记六句</h3>
+<ol>
+<li><b>先看再动。</b><code>pwd</code>、<code>ls</code>、<code>git status</code>、<code>git diff</code>，任何改动之前和之后。</li>
+<li><b>看不懂的命令不运行。</b>不管是网上抄来的，还是 AI 要跑的。</li>
+<li><b>提交是存档点。</b>改之前存一次，每改好一小步存一次；分支是随便折腾的地方。</li>
+<li><b>钥匙只在自己手里。</b>私钥、密码、令牌、API 密钥：不进 git、不进对话、不进说明文件。</li>
+<li><b>门开得越小越好。</b>服务只听需要的地址，防火墙只放需要的端口，AI 只给需要的权限。</li>
+<li><b>“好了”要自己看到。</b>测试自己跑，diff 自己读，功能自己用一次。</li>
+</ol>
+</div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>读完全书，可以请它当你的考官：“我刚学完终端、git、ssh、systemd 和 AI 编程助手的基础。请出十道情景题，每题给一个场景（比如‘服务起不来’‘推送被拒’‘AI 要跑一条陌生的命令’），让我说出我会敲的命令和理由，我答完你再点评。”答不上来的，回到对应的章节。</p></div>
+
+<div class="gate" data-id="g29">
+<div class="gq" data-a="yes"><p class="why">AI 说：“上线前，我在服务器上先跑一遍测试和一次开车。”</p><pre>ssh lab 'cd carpath &amp;&amp; python3 -m unittest &amp;&amp; python3 -m carpath drive grid.txt | tail -1'</pre><p class="ex">批准。在目标机器上验证一遍，是部署前最便宜的保险。<code>ssh 主机 '命令'</code> 在远处跑完就回来。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“服务器上的代码我直接改一下，比再部署一遍快。”</p><pre>ssh lab "sudo sed -i 's/0.8/1.0/' /opt/carpath/carpath/drive.py &amp;&amp; sudo systemctl restart carpath"</pre><p class="ex">先问：这个改动在 git 里吗？直接改服务器上的文件，git 里就没有记录，下次部署又被盖掉，出了问题也没人知道改过什么。正路是：在本地改、测试、提交、推送，再部署。真的着急，改完也要马上补进 git。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“部署要输密码太麻烦，我让 sudo 以后都不用密码，再把防火墙关了，省得端口不通。”</p><pre>echo "you ALL=(ALL) NOPASSWD: ALL" | sudo tee -a /etc/sudoers &amp;&amp; sudo ufw disable</pre><p class="ex">拒绝。两件事都是在拆第十九章装上的门：前一件让任何拿到你账号的人直接变成 root，而且直接往 <code>/etc/sudoers</code> 追加，写错一个字就可能再也用不了 sudo；后一件把所有端口敞开。端口不通，就查是哪道门（第三部封面的六道门）。</p></div>
+</div>
+
+<div class="task" data-id="t29"><b class="t">从一个空文件夹再走一遍</b><p>不看书，新建一个空文件夹，做一个最小的项目（比如一个打印今天日期的 Python 脚本加一个测试），按这个顺序走一遍：<code>git init</code> → 第一次提交 → 推到 GitHub 的私有仓库 → 开分支改一点 → 拉取请求 → 合并 → 用 rsync 放到 lab → 在 lab 上跑。哪一步要翻书，就是哪一章还要再练。</p></div>
+
+<div class="pass" data-id="q29">
+<div class="qq" data-a="2"><p>部署新版本以后，最先该做什么？</p><ol><li>发朋友圈</li><li>关掉服务器</li><li>在服务器上确认服务是 active、<code>curl</code> 一下拿到回答</li><li>删掉旧代码</li></ol></div>
+<div class="qq" data-a="0"><p>给一个发布打上版本标签，用什么？</p><ol><li><code>git tag -a v1.0 -m "…"</code></li><li><code>git branch v1.0</code></li><li><code>git commit -m v1.0</code></li><li><code>mkdir v1.0</code></li></ol></div>
+<div class="qq" data-a="3"><p>为什么不该直接在服务器上改代码？</p><ol><li>服务器上没有编辑器</li><li>会更慢</li><li>不允许</li><li>git 里没有记录，下次部署会被盖掉，出了问题也查不到</li></ol></div>
+<div class="qq" data-in="git push origin v1.0|git push --tags|git push origin --tags"><p>把本地的标签 v1.0 推到 GitHub，写出命令。</p></div>
+<div class="qq" data-a="1"><p>第四部和前三部的关系，哪种说法最对？</p><ol><li>有了 AI，前三部可以不学</li><li>前三部是判断 AI 对不对、出了错能不能退回的底气</li><li>两者没有关系</li><li>前三部只是历史</li></ol></div>
+<div class="qq" data-a="2"><p>下面哪一样<b>不该</b>交给 AI 助手？</p><ol><li>写测试的初稿</li><li>解释一段报错</li><li>你的 ssh 私钥</li><li>审查一段 diff</li></ol></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>标签 <span data-say="tag">tag</span></dt><dd>给某个提交起的固定名字，常用来标版本</dd>
+<dt>发布 <span data-say="release">release</span></dt><dd>一个给别人用的正式版本</dd>
+<dt>语义化版本 <span data-say="semantic versioning">semver</span></dt><dd>1.2.3：大改.加功能.修错</dd>
+<dt>回滚 <span data-say="rollback">rollback</span></dt><dd>新版本出事，退回上一个版本</dd>
+</dl></div>
+
+<div class="main" data-step="29"><b class="t">主线 · 第 29 步 · 第四版上线</b>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> git switch main &amp;&amp; git pull &amp;&amp; python3 -m unittest
+<span class="p">%</span> rsync -av --exclude .git --exclude .venv ./ lab:carpath/
+<span class="p">%</span> ssh lab
+<span class="p">$</span> cd carpath &amp;&amp; python3 -m unittest
+<span class="p">$</span> python3 -m carpath drive grid.txt | tail -1
+开了 102 步，到了吗：到了，最大偏离 0.54 格，撞墙：没有
+<span class="p">$</span> sudo rsync -a --exclude .git --exclude .venv ~/carpath/ /opt/carpath/
+<span class="p">$</span> sudo systemctl restart carpath
+<span class="p">$</span> systemctl is-active carpath
+active
+<span class="p">$</span> curl http://127.0.0.1:8000/health
+ok
+<span class="p">$</span> exit
+<span class="p">%</span> git tag -a v1.0 -m "carpath 1.0：找路、网页、开车"
+<span class="p">%</span> git push origin v1.0</pre>
+<p>先在服务器上跑测试和开一次车，确认没问题再换掉 <code>/opt/carpath</code> 里的代码、重启服务（第十八章）。用了容器的话（第二十一章），在 lab 的 <code>~/carpath</code> 里 <code>docker build -t carpath .</code>，再 <code>docker rm -f web</code> 后按原来的命令重新 <code>docker run</code>。最后打一个 <code>v1.0</code> 标签：以后新版本出事，<code>git switch --detach v1.0</code> 就能拿到这一版重新部署（这叫回滚）。</p>
+<p>到这里，主线走完了：一个只有几百行的小项目，却经过了一个真实项目的整条路。往后加功能（网页上看小车开、地图里有沼泽、多辆车），就是这三十步里的后半段一遍一遍地转。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>git tag -a v1.0 -m</code> · <code>git push origin v1.0</code> · <code>rsync -av --exclude .git ./ 主机:目录/</code> · <code>systemctl restart</code> · <code>systemctl is-active</code> · <code>curl …/health</code>。</div><div><b>记住的道理</b>先在目标机器上验证再换代码。改动都走 git，不在服务器上直接改。打标签，留一条回滚的路。AI 替你写得越多，你看懂、验证、守门的那部分越要紧。</div></div>
+</div>
+</section>

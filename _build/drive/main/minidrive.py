@@ -1413,6 +1413,1028 @@ def demo():
     print('  训练损失降到很低、验证损失却不降反升：它背下了那 4 个场景，没学会“车长什么样”（过拟合）')
 
 
+#>> 8
+# ---------------- 卡尔曼滤波：把两个都不太准的消息合起来 ----------------
+class KF:
+    """线性卡尔曼滤波。x 是状态，P 是状态的协方差（“我对自己有多没把握”）。"""
+
+    def __init__(self, x, P):
+        self.x, self.P = np.asarray(x, float), np.asarray(P, float)
+
+    def predict(self, F, Q):
+        self.x = F @ self.x
+        self.P = F @ self.P @ F.T + Q
+
+    def update(self, z, H, R):
+        y = z - H @ self.x                       # 新息：测到的 − 以为会测到的
+        S = H @ self.P @ H.T + R                 # 新息的协方差
+        K = self.P @ H.T @ np.linalg.inv(S)      # 卡尔曼增益：更信谁
+        self.x = self.x + K @ y
+        self.P = (np.eye(len(self.x)) - K @ H) @ self.P
+        return float(y @ np.linalg.solve(S, y))  # NIS：归一化的新息平方，平均应该约等于测量的维数
+
+
+def cv_model(dt, q):
+    """匀速模型，状态 (x, y, vx, vy)。q 是“加速度有多大的随机性”（米²/秒³）。"""
+    F = np.eye(4)
+    F[0, 2] = F[1, 3] = dt
+    G = np.array([[dt ** 3 / 3, dt ** 2 / 2], [dt ** 2 / 2, dt]])
+    Q = np.zeros((4, 4))
+    Q[np.ix_([0, 2], [0, 2])] = q * G
+    Q[np.ix_([1, 3], [1, 3])] = q * G
+    return F, Q
+
+
+H_POS = np.array([[1.0, 0, 0, 0], [0, 1.0, 0, 0]])
+
+
+def car_track(seed=3, T=40.0, dt=0.1, cid=0):
+    """让小镇跑 T 秒，记下第 cid 辆车每 dt 秒的真实位置和速度。"""
+    w = World(n_cars=6, seed=seed)
+    c = w.cars[cid]
+    out = []
+    for _ in range(int(T / dt)):
+        w.step(dt)
+        out.append((c.x, c.y, c.v * math.cos(c.yaw), c.v * math.sin(c.yaw)))
+    return np.array(out)
+
+
+def run_kf(truth, meas, q, dt=0.1, sigma=0.5, drop=None):
+    F, Q = cv_model(dt, q)
+    R = np.eye(2) * sigma ** 2
+    kf = KF([meas[0, 0], meas[0, 1], 0, 0], np.diag([sigma ** 2, sigma ** 2, 25, 25]))
+    est, nis = [kf.x.copy()], []
+    for k in range(1, len(meas)):
+        kf.predict(F, Q)
+        if drop is None or not drop[k]:
+            nis.append(kf.update(meas[k], H_POS, R))
+        est.append(kf.x.copy())
+    return np.array(est), np.array(nis)
+
+
+def rmse(a, b):
+    return float(np.sqrt(np.mean(np.sum((a - b) ** 2, axis=1))))
+
+
+def ekf_range_bearing(truth, rb, sensor, dt=0.1, q=1.0, sr=0.3, sb=math.radians(1.0)):
+    """扩展卡尔曼：测量是距离和方位角（非线性），每一步在当前估计处把测量函数线性化。"""
+    F, Q = cv_model(dt, q)
+    R = np.diag([sr ** 2, sb ** 2])
+    r0, b0 = rb[0]
+    kf = KF([sensor[0] + r0 * math.cos(b0), sensor[1] + r0 * math.sin(b0), 0, 0], np.diag([4, 4, 25, 25]))
+    est = [kf.x.copy()]
+    for k in range(1, len(rb)):
+        kf.predict(F, Q)
+        dx, dy = kf.x[0] - sensor[0], kf.x[1] - sensor[1]
+        r = math.hypot(dx, dy)
+        h = np.array([r, math.atan2(dy, dx)])
+        Hj = np.array([[dx / r, dy / r, 0, 0], [-dy / r ** 2, dx / r ** 2, 0, 0]])   # 雅可比矩阵
+        y = rb[k] - h
+        y[1] = wrap(y[1])
+        S = Hj @ kf.P @ Hj.T + R
+        K = kf.P @ Hj.T @ np.linalg.inv(S)
+        kf.x = kf.x + K @ y
+        kf.P = (np.eye(4) - K @ Hj) @ kf.P
+        est.append(kf.x.copy())
+    return np.array(est)
+
+
+def demo():
+    print('一、两个不准的读数怎样合起来')
+    a, va, b, vb = 10.4, 0.5 ** 2, 9.8, 0.3 ** 2
+    k = va / (va + vb)
+    print('  激光说 %.1f 米（标准差 0.5），雷达说 %.1f 米（标准差 0.3）' % (a, b))
+    print('  合起来：%.2f 米，标准差 %.2f（比两个都小）；更信雷达，权重 %.2f' % (a + k * (b - a), math.sqrt(va * vb / (va + vb)), k))
+
+    truth = car_track()
+    rng = np.random.default_rng(8)
+    sigma = 0.5
+    meas = truth[:, :2] + rng.normal(0, sigma, (len(truth), 2))
+    print('\n二、跟一辆车 40 秒（每 0.1 秒测一次位置，测量误差标准差 %.1f 米）' % sigma)
+    print('  直接用测量值：位置误差（均方根）%.2f 米' % rmse(meas, truth[:, :2]))
+    vfd = np.diff(meas, axis=0) / 0.1
+    print('  用相邻两次测量相减估速度：速度误差 %.2f 米/秒' % rmse(vfd, truth[1:, 2:]))
+    print('\n  过程噪声 q    位置误差    速度误差    平均 NIS（应接近 2）')
+    for q in (0.01, 0.1, 1.0, 10.0, 100.0):
+        est, nis = run_kf(truth, meas, q)
+        print('  %8.2f     %6.2f 米   %6.2f 米/秒   %6.2f' % (q, rmse(est[20:, :2], truth[20:, :2]), rmse(est[20:, 2:], truth[20:, 2:]), nis[20:].mean()))
+    est, nis = run_kf(truth, meas, 1.0)
+    turn = np.abs(np.diff(np.unwrap(np.arctan2(truth[:, 3], truth[:, 2])))) > 1e-3
+    turn = np.concatenate([[False], turn])
+    err = np.hypot(*(est[:, :2] - truth[:, :2]).T)
+    print('  q = 1 时：直路上位置误差 %.2f 米，转弯时 %.2f 米（匀速模型不知道车在转弯）' % (err[20:][~turn[20:]].mean(), err[20:][turn[20:]].mean()))
+
+    drop = rng.random(len(truth)) < 0.3
+    est_d, _ = run_kf(truth, meas, 1.0, drop=drop)
+    print('\n三、随机丢掉 30%% 的测量：位置误差 %.2f 米（丢了就只预测，不更新）' % rmse(est_d[20:, :2], truth[20:, :2]))
+    head = np.unwrap(np.arctan2(truth[:, 3], truth[:, 2]))
+    for a0, what in ((60, '直路上'), (int(np.argmax(np.abs(np.diff(head)) > 1e-3)) - 5, '刚要转弯时')):
+        gap = np.zeros(len(truth), bool)
+        gap[a0:a0 + 30] = True
+        est_g, _ = run_kf(truth, meas, 1.0, drop=gap)
+        e = np.hypot(*(est_g[a0:a0 + 30, :2] - truth[a0:a0 + 30, :2]).T)
+        print('  %s连续 3 秒收不到：第 1 秒末误差 %.2f 米，第 3 秒末 %.2f 米' % (what, e[9], e[29]))
+
+    sensor = np.array([60.0, 60.0])
+    d = truth[:, :2] - sensor
+    rb = np.stack([np.hypot(d[:, 0], d[:, 1]) + rng.normal(0, 0.3, len(d)),
+                   np.arctan2(d[:, 1], d[:, 0]) + rng.normal(0, math.radians(1.0), len(d))], 1)
+    xy = sensor + np.stack([rb[:, 0] * np.cos(rb[:, 1]), rb[:, 0] * np.sin(rb[:, 1])], 1)
+    print('\n四、路口中间立一台雷达，测距离（标准差 0.3 米）和方位角（标准差 1°）')
+    print('  直接换算成 x、y：位置误差 %.2f 米' % rmse(xy, truth[:, :2]))
+    est_e = ekf_range_bearing(truth, rb, sensor)
+    print('  扩展卡尔曼：位置误差 %.2f 米' % rmse(est_e[20:, :2], truth[20:, :2]))
+    far = np.hypot(*d.T) > 40
+    print('  离雷达 40 米以外的时刻：换算 %.2f 米，扩展卡尔曼 %.2f 米（方位角 1° 的误差，40 米外就是 0.7 米）' % (
+        rmse(xy[far], truth[far, :2]), rmse(est_e[far, :2], truth[far, :2])))
+
+
+#>> 9
+# ---------------- 多目标跟踪：每一帧的检测结果，谁是谁 ----------------
+def hungarian(C):
+    """匈牙利算法（Kuhn–Munkres 的 O(n³) 写法）：在代价矩阵 C（行 ≤ 列）里，给每一行挑一个不同的列，让总代价最小。"""
+    C = np.asarray(C, float)
+    n, m = C.shape
+    flip = n > m
+    if flip:
+        C, n, m = C.T, m, n
+    u, v = np.zeros(n + 1), np.zeros(m + 1)
+    p, way = np.zeros(m + 1, int), np.zeros(m + 1, int)
+    for i in range(1, n + 1):
+        p[0], j0 = i, 0
+        minv, used = np.full(m + 1, np.inf), np.zeros(m + 1, bool)
+        while True:
+            used[j0] = True
+            i0, delta, j1 = p[j0], np.inf, 0
+            for j in range(1, m + 1):
+                if not used[j]:
+                    cur = C[i0 - 1, j - 1] - u[i0] - v[j]
+                    if cur < minv[j]:
+                        minv[j], way[j] = cur, j0
+                    if minv[j] < delta:
+                        delta, j1 = minv[j], j
+            for j in range(m + 1):
+                if used[j]:
+                    u[p[j]] += delta
+                    v[j] -= delta
+                else:
+                    minv[j] -= delta
+            j0 = j1
+            if p[j0] == 0:
+                break
+        while j0:
+            j1 = way[j0]
+            p[j0] = p[j1]
+            j0 = j1
+    pairs = [(p[j] - 1, j - 1) for j in range(1, m + 1) if p[j]]
+    return [(b, a) for a, b in pairs] if flip else pairs
+
+
+def assign(C, gate):
+    """用匈牙利算法配对，再扔掉代价超过门限的。"""
+    if C.size == 0:
+        return []
+    big = gate * 10 + 1
+    pairs = hungarian(np.minimum(C, big))
+    return [(i, j) for i, j in pairs if C[i, j] <= gate]
+
+
+def greedy(C, gate):
+    """贪心：每次挑全表里最小的一对。"""
+    C = C.copy()
+    out = []
+    while C.size and C.min() <= gate:
+        i, j = np.unravel_index(np.argmin(C), C.shape)
+        out.append((int(i), int(j)))
+        C[i, :] = np.inf
+        C[:, j] = np.inf
+    return out
+
+
+class Track:
+    def __init__(self, tid, xy, dt):
+        self.id, self.hits, self.miss, self.age = tid, 1, 0, 1
+        self.kf = KF([xy[0], xy[1], 0, 0], np.diag([0.5, 0.5, 30, 30]))
+        self.F, self.Q = cv_model(dt, 2.0)
+        self.confirmed = False
+
+    def predict(self):
+        self.kf.predict(self.F, self.Q)
+        self.age += 1
+
+    def pos(self):
+        return self.kf.x[:2]
+
+
+class Tracker:
+    """检测 → 预测 → 配对 → 更新 → 生死。mode 选“怎样配对”。"""
+
+    def __init__(self, dt=0.1, mode='kf', gate=3.0, birth=2, death=5):
+        self.dt, self.mode, self.gate, self.birth, self.death = dt, mode, gate, birth, death
+        self.tracks, self.next = [], 0
+
+    def step(self, dets):
+        if self.mode != 'last':
+            for t in self.tracks:
+                t.predict()
+        P = np.array([t.pos() for t in self.tracks]).reshape(-1, 2)
+        D = np.array(dets).reshape(-1, 2)
+        C = np.hypot(P[:, None, 0] - D[None, :, 0], P[:, None, 1] - D[None, :, 1]) if len(P) and len(D) else np.zeros((len(P), len(D)))
+        pairs = greedy(C, self.gate) if self.mode in ('greedy', 'last') else assign(C, self.gate)
+        hit_t, hit_d = set(), set()
+        R = np.eye(2) * 0.3 ** 2
+        for i, j in pairs:
+            t = self.tracks[i]
+            if self.mode == 'last':
+                t.kf.x[:2] = D[j]
+            else:
+                t.kf.update(D[j], H_POS, R)
+            t.hits += 1
+            t.miss = 0
+            if t.hits >= self.birth:
+                t.confirmed = True
+            hit_t.add(i)
+            hit_d.add(j)
+        for i, t in enumerate(self.tracks):
+            if i not in hit_t:
+                t.miss += 1
+        self.tracks = [t for t in self.tracks if t.miss < (self.death if t.confirmed else 2)]
+        for j in range(len(D)):
+            if j not in hit_d:
+                self.tracks.append(Track(self.next, D[j], self.dt))
+                self.next += 1
+        return [(t.id, t.pos().copy()) for t in self.tracks if t.confirmed and t.miss == 0]
+
+
+def mot_sequence(n=150, seed=1, n_cars=20, n_peds=0):
+    """每 0.1 秒一帧：激光雷达检测出的车（换到世界系），和看得见的车的真值（带编号）。"""
+    seq = []
+    for w, ft, P, hit, boxes in frames(n=n, seed=seed, every=1, n_cars=n_cars, n_peds=n_peds):
+        T = ft.lookup('world', 'lidar')
+        dets = [d for d in detect(P) if d[0] == 'car' and math.hypot(d[2], d[3]) <= 50]
+        D = apply(T, np.array([[d[2], d[3], 0.0] for d in dets]).reshape(-1, 3))[:, :2] if dets else np.zeros((0, 2))
+        gts = []
+        for k, b in enumerate(boxes):
+            if b.kind == 'car' and (hit == k).sum() >= 5 and math.hypot(b.x - w.ego.x, b.y - w.ego.y) <= 50:
+                gts.append((b.id, b.x, b.y))
+        seq.append((D, gts))
+    return seq
+
+
+def mot_metrics(seq, outs, thr=2.0):
+    """MOTA、IDF1、ID 跳变。每一帧在真值和输出之间做一次 2 米以内的最优配对。"""
+    fn = fp = sw = n_gt = 0
+    last = {}
+    pair_count = {}
+    gt_frames, tr_frames = {}, {}
+    for (D, gts), out in zip(seq, outs):
+        n_gt += len(gts)
+        for g in gts:
+            gt_frames[g[0]] = gt_frames.get(g[0], 0) + 1
+        for tid, _ in out:
+            tr_frames[tid] = tr_frames.get(tid, 0) + 1
+        if gts and out:
+            G = np.array([[g[1], g[2]] for g in gts])
+            O = np.array([p for _, p in out])
+            C = np.hypot(G[:, None, 0] - O[None, :, 0], G[:, None, 1] - O[None, :, 1])
+            pairs = assign(C, thr)
+        else:
+            pairs = []
+        for i, j in pairs:
+            gid, tid = gts[i][0], out[j][0]
+            if gid in last and last[gid] != tid:
+                sw += 1
+            last[gid] = tid
+            pair_count[(gid, tid)] = pair_count.get((gid, tid), 0) + 1
+        fn += len(gts) - len(pairs)
+        fp += len(out) - len(pairs)
+    gids, tids = sorted(gt_frames), sorted(tr_frames)
+    M = np.zeros((len(gids), len(tids)))
+    for (g, t), c in pair_count.items():
+        M[gids.index(g), tids.index(t)] = c
+    idtp = sum(M[i, j] for i, j in hungarian(-M)) if M.size else 0
+    idf1 = 2 * idtp / (sum(gt_frames.values()) + sum(tr_frames.values()))
+    return dict(MOTA=1 - (fn + fp + sw) / max(n_gt, 1), IDF1=idf1, FN=fn, FP=fp, IDSW=sw, GT=n_gt, ids=len(tids))
+
+
+def demo():
+    print('一、匈牙利算法和贪心')
+    C = np.array([[1.0, 2.0], [1.5, 9.0]])
+    print('  代价表（行是轨迹、列是检测）：', C.tolist())
+    print('  贪心先拿最小的 1.0，剩下只能配 9.0：总代价 %.1f' % sum(C[i, j] for i, j in greedy(C, 99)))
+    print('  匈牙利：%s，总代价 %.1f' % ([(int(i), int(j)) for i, j in hungarian(C)], sum(C[i, j] for i, j in hungarian(C))))
+    rng = np.random.default_rng(0)
+    for n in (5, 30):
+        A = rng.random((n, n))
+        best = min(sum(A[i, j] for i, j in hungarian(A)), 1e9)
+        g = sum(A[i, j] for i, j in greedy(A, 9))
+        print('  随机 %d×%d 的表：匈牙利总代价 %.2f，贪心 %.2f' % (n, n, best, g))
+
+    seq = mot_sequence()
+    nd = sum(len(D) for D, _ in seq)
+    print('\n二、15 秒、150 帧：激光雷达检测出车 %d 次，看得见的车（真值）%d 次' % (nd, sum(len(g) for _, g in seq)))
+    print('\n  做法                         MOTA    IDF1   漏检   误检   ID 跳变   一共发了几个编号')
+    for name, kw in (('不预测 + 贪心（用上一帧位置）', dict(mode='last')),
+                     ('卡尔曼预测 + 贪心', dict(mode='greedy')),
+                     ('卡尔曼预测 + 匈牙利', dict(mode='kf')),
+                     ('卡尔曼 + 匈牙利，门限 8 米', dict(mode='kf', gate=8.0)),
+                     ('卡尔曼 + 匈牙利，丢 1 帧就删', dict(mode='kf', death=1))):
+        tr = Tracker(**kw)
+        outs = [tr.step(D) for D, _ in seq]
+        m = mot_metrics(seq, outs)
+        print('  %-26s %6.3f  %6.3f  %5d  %5d  %6d   %6d' % (name, m['MOTA'], m['IDF1'], m['FN'], m['FP'], m['IDSW'], m['ids']))
+    true_ids = len({g[0] for _, gts in seq for g in gts})
+    print('  （真值里一共出现过 %d 辆车）' % true_ids)
+
+    print('\n三、检测时有时无：随机扔掉 30% 的检测')
+    rng = np.random.default_rng(5)
+    seq2 = [(D[rng.random(len(D)) > 0.3], g) for D, g in seq]
+    for name, kw in (('丢 1 帧就删', dict(death=1)), ('丢 5 帧才删', dict(death=5))):
+        tr = Tracker(**kw)
+        m = mot_metrics(seq2, [tr.step(D) for D, _ in seq2])
+        print('  %-12s MOTA %.3f  IDF1 %.3f  ID 跳变 %d  发了 %d 个编号' % (name, m['MOTA'], m['IDF1'], m['IDSW'], m['ids']))
+
+
+#>> 10
+# ---------------- 融合定位：卫星、惯导、轮速 ----------------
+def ego_drive(T=120.0, dt=0.01, seed=4):
+    """自车在小镇里开 T 秒（路口随机转弯），速度在 6—11 米/秒之间慢慢变。返回每 dt 秒的真值 (t, x, y, yaw, v, yaw_rate, a)。"""
+    w = World(n_cars=0, seed=seed)
+    car = w.ego
+    out = []
+    for k in range(int(T / dt)):
+        t = k * dt
+        car.v = 8.5 + 2.5 * math.sin(2 * math.pi * t / 37.0)
+        car.step(dt)
+        out.append((t + dt, car.x, car.y, car.yaw, car.v))
+    a = np.array(out)
+    yaw_u = np.unwrap(a[:, 3])
+    yr = np.gradient(yaw_u, dt)
+    acc = np.gradient(a[:, 4], dt)
+    return np.column_stack([a, yr, acc])
+
+
+def sensors(tr, seed=0, imu_bias=math.radians(0.5), scale=1.02, gnss_sigma=1.5, outage=(40.0, 70.0), jumps=3):
+    """从真值造出传感器读数：IMU 角速度 100 Hz（带零偏和噪声）、轮速 100 Hz（比例误差 2%）、卫星定位 1 Hz（噪声、几次多路径跳变、一段收不到）。"""
+    rng = np.random.default_rng(seed)
+    n = len(tr)
+    gyro = tr[:, 5] + imu_bias + rng.normal(0, math.radians(0.3), n)
+    wheel = tr[:, 4] * scale + rng.normal(0, 0.05, n)
+    gnss = []
+    jump_at = set(rng.choice(np.arange(10, 120), jumps, replace=False).tolist())
+    for k in range(99, n, 100):
+        t = tr[k, 0]
+        if outage[0] <= t < outage[1]:
+            continue
+        e = rng.normal(0, gnss_sigma, 2)
+        if int(round(t)) in jump_at:
+            e += rng.normal(0, 8.0, 2)                  # 楼宇反射：偶尔差出去很远
+        gnss.append((k, tr[k, 1] + e[0], tr[k, 2] + e[1]))
+    return gyro, wheel, gnss
+
+
+def dead_reckon(tr, gyro, wheel, dt=0.01):
+    x, y, th = tr[0, 1], tr[0, 2], tr[0, 3]
+    out = [(x, y)]
+    for k in range(1, len(tr)):
+        th += gyro[k] * dt
+        x += wheel[k] * math.cos(th) * dt
+        y += wheel[k] * math.sin(th) * dt
+        out.append((x, y))
+    return np.array(out)
+
+
+def ekf_loc(tr, gyro, wheel, gnss, dt=0.01, est_bias=True, gate=True, gnss_sigma=1.5):
+    """状态 (x, y, 朝向, 角速度零偏, 轮速比例)。IMU 和轮速做预测，卫星定位做更新；新息太大的卫星读数扔掉。"""
+    x = np.array([tr[0, 1], tr[0, 2], tr[0, 3], 0.0, 1.0])
+    P = np.diag([4.0, 4.0, math.radians(5) ** 2, math.radians(1) ** 2, 0.03 ** 2])
+    Qd = np.diag([0.01, 0.01, math.radians(0.3) ** 2, (math.radians(0.002) if est_bias else 0) ** 2, (1e-5 if est_bias else 0) ** 2]) * dt
+    if not est_bias:
+        P[3, 3] = P[4, 4] = 0.0
+    R = np.eye(2) * gnss_sigma ** 2
+    H = np.array([[1.0, 0, 0, 0, 0], [0, 1.0, 0, 0, 0]])
+    gk = {k: (gx, gy) for k, gx, gy in gnss}
+    out, rejected = [x[:2].copy()], 0
+    for k in range(1, len(tr)):
+        th, b, s = x[2], x[3], x[4]
+        v = wheel[k] / s
+        x = x + np.array([v * math.cos(th) * dt, v * math.sin(th) * dt, (gyro[k] - b) * dt, 0, 0])
+        F = np.eye(5)
+        F[0, 2], F[1, 2] = -v * math.sin(th) * dt, v * math.cos(th) * dt
+        F[0, 4], F[1, 4] = -v / s * math.cos(th) * dt, -v / s * math.sin(th) * dt
+        F[2, 3] = -dt
+        P = F @ P @ F.T + Qd
+        if k in gk:
+            z = np.array(gk[k])
+            y = z - H @ x
+            S = H @ P @ H.T + R
+            d2 = float(y @ np.linalg.solve(S, y))
+            if gate and d2 > 13.8:                      # 卡方分布 2 自由度、99.9%：这么离谱的读数不信
+                rejected += 1
+            else:
+                K = P @ H.T @ np.linalg.inv(S)
+                x = x + K @ y
+                P = (np.eye(5) - K @ H) @ P
+        out.append(x[:2].copy())
+    return np.array(out), x, rejected
+
+
+def latlon_to_enu(lat, lon, lat0, lon0):
+    """经纬度换成以 (lat0, lon0) 为原点的“东、北”米数。几公里以内用这个近似就够了。"""
+    R = 6378137.0
+    e = np.radians(np.asarray(lon) - lon0) * R * math.cos(math.radians(lat0))
+    nn = np.radians(np.asarray(lat) - lat0) * R
+    return e, nn
+
+
+def demo():
+    tr = ego_drive()
+    gyro, wheel, gnss = sensors(tr)
+    t = tr[:, 0]
+    print('自车开 %.0f 秒、%.0f 米；IMU 角速度零偏 0.5°/秒，轮速偏大 2%%；卫星定位每秒一次、误差 1.5 米，第 40—70 秒收不到（像进了隧道）' % (t[-1], np.sum(tr[:, 4]) * 0.01))
+    truth = tr[:, 1:3]
+    dr = dead_reckon(tr, gyro, wheel)
+    e_dr = np.hypot(*(dr - truth).T)
+    print('\n一、只用 IMU 和轮速（航位推算）：第 10 秒误差 %.1f 米，第 30 秒 %.1f 米，第 120 秒 %.1f 米' % (e_dr[999], e_dr[2999], e_dr[-1]))
+    g = np.array([(gx, gy) for _, gx, gy in gnss])
+    gi = np.array([k for k, _, _ in gnss])
+    e_g = np.hypot(*(g - truth[gi]).T)
+    print('二、只用卫星定位：误差平均 %.1f 米、最大 %.1f 米；第 40—70 秒没有读数' % (e_g.mean(), e_g.max()))
+    print('\n三、扩展卡尔曼滤波把它们融合起来')
+    print('  做法                               平均误差   隧道里最大误差   扔掉的卫星读数')
+    gap = (t >= 40) & (t < 70)
+    for name, kw in (('融合，不估零偏，不扔离谱读数', dict(est_bias=False, gate=False)),
+                     ('融合，不估零偏', dict(est_bias=False)),
+                     ('融合，估零偏和轮速比例', dict())):
+        est, xf, rej = ekf_loc(tr, gyro, wheel, gnss, **kw)
+        e = np.hypot(*(est - truth).T)
+        print('  %-24s %6.2f 米   %8.2f 米    %d' % (name, e[500:].mean(), e[gap].max(), rej))
+    print('  估出来的角速度零偏 %.2f°/秒（真值 0.50），轮速比例 %.3f（真值 1.020）' % (math.degrees(xf[3]), xf[4]))
+
+    # 一个手机记录文件的样子：本书自己造的小样本，列名是示意，真实应用导出的列名请对照它自己的说明改
+    os.makedirs(outpath('phone'), exist_ok=True)
+    lat0, lon0 = 31.0, 121.0
+    with open(os.path.join(outpath('phone'), 'gps.csv'), 'w') as f:
+        f.write('time_s,latitude,longitude,speed_mps\n')
+        for k, gx, gy in gnss[:20]:
+            f.write('%.2f,%.7f,%.7f,%.2f\n' % (tr[k, 0], lat0 + math.degrees(gy / 6378137.0),
+                                              lon0 + math.degrees(gx / (6378137.0 * math.cos(math.radians(lat0)))), tr[k, 4]))
+    rows = np.loadtxt(os.path.join(outpath('phone'), 'gps.csv'), delimiter=',', skiprows=1)
+    e, nn = latlon_to_enu(rows[:, 1], rows[:, 2], lat0, lon0)
+    print('\n四、读一个手机记录的 CSV（out/phone/gps.csv，%d 行），经纬度换成米：' % len(rows))
+    print('  第 1 行 (%.7f, %.7f) → 东 %.2f 米、北 %.2f 米' % (rows[0, 1], rows[0, 2], e[0], nn[0]))
+    print('  纬度差 0.00001° ≈ %.2f 米；经度差 0.00001° 在北纬 31° ≈ %.2f 米' % (math.radians(1e-5) * 6378137, math.radians(1e-5) * 6378137 * math.cos(math.radians(31))))
+
+
+#>> 11
+# ---------------- 扫描匹配和位姿图：自己画地图、自己找到自己 ----------------
+class RouteCar(Car):
+    """按给定的转弯顺序开（'L'、'R'、'S' 循环用），用来绕一个街区。"""
+
+    def __init__(self, cid, lane, s, v, turns):
+        super().__init__(cid, lane, s, v, 0)
+        self.turns, self.k = turns, 0
+
+    def step(self, dt):
+        self.s += self.v * dt
+        while self.s > self.lane.length:
+            self.s -= self.lane.length
+            nx = self.lane.nexts
+            if self.lane.kind == 'road':
+                want = self.turns[self.k % len(self.turns)]
+                self.k += 1
+                pick = [n for n in nx if n.turn == want] or nx
+                self.lane = pick[0]
+            else:
+                self.lane = nx[0]
+            self.hops += 1
+        self.x, self.y, self.yaw = self.lane.pose(self.s)
+
+
+def icp(A, B, init=(0.0, 0.0, 0.0), iters=30, max_d=2.0):
+    """点到点 ICP：找 (x, y, yaw)，让 B 里的点变换以后贴到 A 上。返回位姿和最后的平均距离。"""
+    x, y, th = init
+    for _ in range(iters):
+        c, s = math.cos(th), math.sin(th)
+        Bt = B @ np.array([[c, s], [-s, c]]) + [x, y]
+        d2 = ((Bt[:, None, :] - A[None, :, :]) ** 2).sum(-1)
+        j = d2.argmin(1)
+        dist = np.sqrt(d2[np.arange(len(B)), j])
+        m = dist < max_d
+        if m.sum() < 10:
+            break
+        P, Q = Bt[m], A[j[m]]
+        pc, qc = P.mean(0), Q.mean(0)
+        Hm = (P - pc).T @ (Q - qc)
+        a = math.atan2(Hm[0, 1] - Hm[1, 0], Hm[0, 0] + Hm[1, 1])
+        R = rot2(a)
+        t = qc - R @ pc
+        # 把这一小步合进总的位姿
+        x, y = R @ np.array([x, y]) + t
+        th += a
+    c, s = math.cos(th), math.sin(th)
+    Bt = B @ np.array([[c, s], [-s, c]]) + [x, y]
+    d = np.sqrt(((Bt[:, None, :] - A[None, :, :]) ** 2).sum(-1).min(1))
+    return np.array([x, y, wrap(th)]), float(np.mean(d[d < max_d])) if (d < max_d).any() else 9.9
+
+
+def compose(a, b):
+    c, s = math.cos(a[2]), math.sin(a[2])
+    return np.array([a[0] + c * b[0] - s * b[1], a[1] + s * b[0] + c * b[1], wrap(a[2] + b[2])])
+
+
+def relative(a, b):
+    """b 在 a 的坐标系里的位姿。"""
+    c, s = math.cos(a[2]), math.sin(a[2])
+    d = b[:2] - a[:2]
+    return np.array([c * d[0] + s * d[1], -s * d[0] + c * d[1], wrap(b[2] - a[2])])
+
+
+def pose_graph(X, edges, iters=10):
+    """位姿图优化（高斯—牛顿）：调整所有位姿，让每条边（两个位姿的相对关系）都尽量满足。第一个位姿固定。"""
+    X = X.copy()
+    n = len(X)
+    for _ in range(iters):
+        Hm = np.zeros((3 * n, 3 * n))
+        b = np.zeros(3 * n)
+        for i, j, z, w in edges:
+            xi, xj = X[i], X[j]
+            c, s = math.cos(xi[2]), math.sin(xi[2])
+            d = xj[:2] - xi[:2]
+            e = np.array([c * d[0] + s * d[1] - z[0], -s * d[0] + c * d[1] - z[1], wrap(xj[2] - xi[2] - z[2])])
+            A = np.array([[-c, -s, -s * d[0] + c * d[1]], [s, -c, -c * d[0] - s * d[1]], [0, 0, -1.0]])
+            B = np.array([[c, s, 0], [-s, c, 0], [0, 0, 1.0]])
+            Om = np.diag(w)
+            I, J = slice(3 * i, 3 * i + 3), slice(3 * j, 3 * j + 3)
+            Hm[I, I] += A.T @ Om @ A
+            Hm[I, J] += A.T @ Om @ B
+            Hm[J, I] += B.T @ Om @ A
+            Hm[J, J] += B.T @ Om @ B
+            b[I] += A.T @ Om @ e
+            b[J] += B.T @ Om @ e
+        Hm[:3, :3] += np.eye(3) * 1e6
+        dx = np.linalg.solve(Hm, -b)
+        X += dx.reshape(-1, 3)
+        X[:, 2] = (X[:, 2] + math.pi) % (2 * math.pi) - math.pi
+    return X
+
+
+def loop_scans(every=5, laps=1.0, seed=0):
+    """自车右转、右转、右转、右转，绕左下角那个街区一圈；每 every 步（0.1 秒一步）扫一圈，压成二维点（车身系）。"""
+    w = World(n_cars=0, seed=seed)
+    start = w.roads[0]
+    w.ego = RouteCar('ego', start, 2.0, 8.0, ['L'])
+    rng = np.random.default_rng(seed + 1)
+    poses, scans = [], []
+    T_total = 0
+    while True:
+        w.ego.step(0.1)
+        T_total += 1
+        if T_total % every == 0:
+            ft = ego_tree(w.ego)
+            P, ring, hit, boxes = lidar_scan(w, ft, rng)
+            Pl = P[(P[:, 2] + LIDAR_H > 0.3) & (P[:, 2] + LIDAR_H < 2.5) & (np.hypot(P[:, 0], P[:, 1]) < 40)]
+            pts = Pl[:, :2] + [1.2, 0.0]                 # 激光雷达装在车身前方 1.2 米处
+            if len(pts) > 400:
+                pts = pts[rng.choice(len(pts), 400, replace=False)]
+            poses.append(np.array([w.ego.x, w.ego.y, w.ego.yaw]))
+            scans.append(pts)
+            if w.ego.hops >= 8 * laps:
+                break
+    return np.array(poses), scans
+
+
+def demo():
+    poses, scans = loop_scans()
+    n = len(poses)
+    L = np.sum(np.hypot(*np.diff(poses[:, :2], axis=0).T))
+    print('自车左转、左转、左转、左转，绕一个街区一圈，%.0f 米；每 0.5 秒扫一圈激光，一共 %d 圈' % (L, n))
+    rng = np.random.default_rng(3)
+    odo = [poses[0].copy()]
+    wheel = [poses[0].copy()]
+    rels, fits = [], []
+    for k in range(1, n):
+        true_rel = relative(poses[k - 1], poses[k])
+        noisy = true_rel * [1.02, 1.0, 1.0] + [0, 0, math.radians(0.4)] + rng.normal(0, [0.05, 0.05, math.radians(0.2)])
+        wheel.append(compose(wheel[-1], noisy))
+        rel, fit = icp(scans[k - 1], scans[k], init=tuple(noisy))
+        rels.append(rel)
+        fits.append(fit)
+        odo.append(compose(odo[-1], rel))
+    odo, wheel = np.array(odo), np.array(wheel)
+    e_w = np.hypot(*(wheel[:, :2] - poses[:, :2]).T)
+    e_o = np.hypot(*(odo[:, :2] - poses[:, :2]).T)
+    print('\n一、相邻两圈之间的相对运动')
+    print('  轮速 + 陀螺仪（比例偏 2%%、每步多转 0.4°）：绕一圈回来，位置差 %.1f 米' % e_w[-1])
+    print('  扫描匹配 ICP：相邻两圈的平均贴合距离 %.3f 米；绕一圈回来，位置差 %.2f 米、朝向差 %.2f°' % (
+        np.mean(fits), e_o[-1], math.degrees(abs(wrap(odo[-1, 2] - poses[-1, 2])))))
+    print('  （误差一圈一圈往上累：一段一段的小误差加起来，叫“漂移”）')
+
+    rel_loop, fit_loop = icp(scans[0], scans[-1], init=tuple(relative(odo[0], odo[-1])), max_d=4.0)
+    print('\n二、回环：最后一圈和第一圈很像（回到了起点）')
+    print('  用 ICP 把最后一圈贴到第一圈上：贴合距离 %.3f 米 → 得到一条“回环边”' % fit_loop)
+    wrels = [relative(wheel[k], wheel[k + 1]) for k in range(n - 1)]
+    loop = (0, n - 1, rel_loop, (100.0, 100.0, 1000.0))
+    g1 = pose_graph(wheel, [(k, k + 1, wrels[k], (10.0, 10.0, 100.0)) for k in range(n - 1)] + [loop])
+    e1 = np.hypot(*(g1[:, :2] - poses[:, :2]).T)
+    print('  轮速里程计 + 这一条回环边，做位姿图优化：全程平均误差 %.2f 米 → %.2f 米，最大 %.2f 米 → %.2f 米' % (
+        e_w.mean(), e1.mean(), e_w.max(), e1.max()))
+    edges = [(k, k + 1, rels[k], (100.0, 100.0, 1000.0)) for k in range(n - 1)] + [loop]
+    opt = pose_graph(odo, edges)
+    e_p = np.hypot(*(opt[:, :2] - poses[:, :2]).T)
+    print('  ICP 里程计 + 回环边：终点误差 %.2f 米 → %.2f 米；全程平均 %.2f 米 → %.2f 米（ICP 本来就准，回环只把终点拉回来，中间反而摊上了一点）' % (
+        e_o[-1], e_p[-1], e_o.mean(), e_p.mean()))
+    bad = pose_graph(odo, edges[:-1] + [(0, n - 1, rel_loop + [6.0, 0, 0], (100.0, 100.0, 1000.0))])
+    print('  如果回环边是错的（两个地方长得像、配错了，差 6 米）：ICP 那一组的全程平均误差变成 %.2f 米' % np.hypot(*(bad[:, :2] - poses[:, :2]).T).mean())
+
+
+#>> 12
+# ---------------- 地图：车道图、地图匹配、从车流里长出一张图 ----------------
+def lane_index(lanes, step=1.0):
+    """把所有车道切成每米一个点，记下每个点属于哪条车道、朝向多少，方便查“离我最近的车道”。"""
+    P, L, Hd = [], [], []
+    for ln in lanes:
+        for s in np.arange(0, ln.length, step):
+            x, y, h = ln.pose(s)
+            P.append((x, y))
+            L.append(ln.id)
+            Hd.append(h)
+    return np.array(P), np.array(L), np.array(Hd)
+
+
+def nearest_lane(P, L, Hd, xy, heading=None, w_head=4.0):
+    d = np.hypot(P[:, 0] - xy[0], P[:, 1] - xy[1])
+    if heading is not None:
+        d = d + w_head * np.abs(np.sin((Hd - heading) / 2))
+    k = int(np.argmin(d))
+    return int(L[k])
+
+
+def hmm_match(lanes, P, L, Hd, obs, sigma=4.0, heads=None, w_head=4.0):
+    """隐马尔可夫地图匹配：每个时刻的候选车道是附近的车道；相邻两个时刻，只能留在原车道或走到接着的车道。
+    用维特比算法找出整条最可能的车道序列。"""
+    nxt = {ln.id: {ln.id} | {n.id for n in ln.nexts} | {m.id for n in ln.nexts for m in n.nexts} for ln in lanes}
+    cands, scores = [], []
+    cand_r = 3 * sigma + 3
+    for t, xy in enumerate(obs):
+        d = np.hypot(P[:, 0] - xy[0], P[:, 1] - xy[1])
+        if heads is not None:                          # 朝向也是观测：用卫星定位的速度方向就能估
+            d = d + w_head * sigma * np.abs(np.sin((Hd - heads[t]) / 2))
+        best = {}
+        for k in np.where(d < cand_r)[0]:
+            lid = int(L[k])
+            if lid not in best or d[k] < best[lid]:
+                best[lid] = d[k]
+        if not best:
+            best = {int(L[np.argmin(d)]): float(d.min())}
+        cands.append(list(best))
+        scores.append(np.array([-(best[c] / sigma) ** 2 / 2 for c in best]))
+    V, back = scores[0].copy(), []
+    for t in range(1, len(obs)):
+        nv = np.full(len(cands[t]), -np.inf)
+        bk = np.zeros(len(cands[t]), int)
+        for j, c in enumerate(cands[t]):
+            for i, p in enumerate(cands[t - 1]):
+                tr = 0.0 if c == p else (-1.0 if c in nxt[p] else -np.inf)
+                if V[i] + tr > nv[j]:
+                    nv[j], bk[j] = V[i] + tr, i
+        V = nv + scores[t]
+        back.append(bk)
+    j = int(np.argmax(V))
+    path = [cands[-1][j]]
+    for t in range(len(obs) - 1, 0, -1):
+        j = back[t - 1][j]
+        path.append(cands[t - 1][j])
+    return path[::-1]
+
+
+def demo():
+    w = World(n_cars=0, seed=0)
+    lanes = w.lanes
+    P, L, Hd = lane_index(lanes)
+    print('车道图：%d 条车道、%d 个“下一条”连接；每米一个点，一共 %d 个点' % (len(lanes), sum(len(l.nexts) for l in lanes), len(P)))
+    tr = ego_drive(T=120.0, dt=0.1, seed=4)
+    lane_true = []
+    w2 = World(n_cars=0, seed=4)
+    car = w2.ego
+    for k in range(len(tr)):
+        car.v = 8.5 + 2.5 * math.sin(2 * math.pi * (k * 0.1) / 37.0)
+        car.step(0.1)
+        lane_true.append(car.lane.id)
+    rng = np.random.default_rng(2)
+    print('\n一、地图匹配：自车开 120 秒，每秒一个卫星定位读数，我在哪条车道上？')
+    print('  定位误差   最近的车道   最近 + 朝向   隐马尔可夫   隐马尔可夫 + 朝向')
+    for sigma in (1.0, 3.0, 6.0):
+        idx = np.arange(9, len(tr), 10)
+        obs = tr[idx, 1:3] + rng.normal(0, sigma, (len(idx), 2))
+        truth = [lane_true[k] for k in idx]
+        hd = tr[idx, 3]
+        a = np.mean([nearest_lane(P, L, Hd, o) == t for o, t in zip(obs, truth)])
+        b = np.mean([nearest_lane(P, L, Hd, o, h) == t for o, h, t in zip(obs, hd, truth)])
+        c = np.mean([p == t for p, t in zip(hmm_match(lanes, P, L, Hd, obs, sigma=max(sigma, 1.0)), truth)])
+        e = np.mean([p == t for p, t in zip(hmm_match(lanes, P, L, Hd, obs, sigma=max(sigma, 1.0), heads=hd), truth)])
+        print('  %4.1f 米     %5.1f%%       %5.1f%%       %5.1f%%        %5.1f%%' % (sigma, 100 * a, 100 * b, 100 * c, 100 * e))
+    print('  （两个方向的车道只隔 3.5 米：只看距离，一半时间会配到对面车道上）')
+
+    print('\n二、没有地图，能不能从别的车走过的地方“长”出一张图？')
+    wc = World(n_cars=20, seed=7)
+    res = 0.5
+    n = int(144 / res)
+    cnt = np.zeros((n, n), int)
+    rng = np.random.default_rng(7)
+    for k in range(3000):
+        wc.step(0.1)
+        if True:
+            for c in wc.cars:
+                x, y = c.x + rng.normal(0, 0.3), c.y + rng.normal(0, 0.3)
+                i, j = int((x + 12) / res), int((y + 12) / res)
+                if 0 <= i < n and 0 <= j < n:
+                    cnt[i, j] += 1
+    xs = -12 + (np.arange(n) + .5) * res
+    X, Y = np.meshgrid(xs, xs, indexing='ij')
+    road = np.zeros((n, n), bool)
+    for ln in lanes:
+        for x, y in ln.pts:
+            road |= np.hypot(X - x, Y - y) < LANE_W / 2
+    for th in (1, 3, 10):
+        m = cnt >= th
+        prec = (m & road).sum() / max(m.sum(), 1)
+        rec = (m & road).sum() / road.sum()
+        print('  5 分钟车流，一格被车经过 ≥ %2d 次就算“能开”：精确率 %.2f，召回率 %.2f' % (th, prec, rec))
+    seen = np.array([ln.id for ln in lanes if any(cnt[min(n - 1, int((x + 12) / res)), min(n - 1, int((y + 12) / res))] >= 3 for x, y in ln.pts[::3])])
+    print('  有车走过（至少 3 次）的车道 %d / %d 条；召回率上不去，是因为车的中心只压在车道中间那一条上' % (len(seen), len(lanes)))
+
+
+#>> 13
+# ---------------- 轨迹预测：别人接下来三秒去哪 ----------------
+HIST, FUT, PDT = 10, 30, 0.1          # 看过去 1 秒，预测未来 3 秒，每 0.1 秒一个点
+
+
+def pred_dataset(seed=11, T=240.0, n_cars=20, every=1.0, speed=(5, 10)):
+    """让车流跑 T 秒，每隔 every 秒、对每辆车切一个样本：过去 1 秒的轨迹、未来 3 秒的真轨迹、当时在哪条车道、走了多远。"""
+    w = World(n_cars=n_cars, seed=seed)
+    rng = np.random.default_rng(seed)
+    for c in w.cars:
+        c.v = float(rng.uniform(*speed))
+    logs = {c.id: [] for c in w.cars}
+    lane_log = {c.id: [] for c in w.cars}
+    steps = int(T / PDT)
+    for k in range(steps):
+        w.step(PDT)
+        for c in w.cars:
+            logs[c.id].append((c.x, c.y, c.yaw))
+            lane_log[c.id].append((c.lane, c.s, c.v))
+    samples = []
+    stride = int(every / PDT)
+    for cid, tr in logs.items():
+        tr = np.array(tr)
+        for k in range(HIST, steps - FUT, stride):
+            ln, s, v = lane_log[cid][k - 1]
+            samples.append(dict(hist=tr[k - HIST:k, :2], fut=tr[k:k + FUT, :2], yaw=tr[k - 1, 2], lane=ln, s=s, v=v,
+                                junc=ln.kind == 'turn' or ln.length - s < v * 3.0))
+    return samples
+
+
+def noisy_hist(S, sigma=0.15, seed=0):
+    rng = np.random.default_rng(seed)
+    for d in S:
+        d['obs'] = d['hist'] + rng.normal(0, sigma, d['hist'].shape)
+    return S
+
+
+def est_state(h):
+    """从观测到的过去 1 秒，估当前位置、速度、朝向、角速度（用最小二乘拟合直线和朝向变化）。"""
+    t = np.arange(len(h)) * PDT
+    A = np.column_stack([np.ones_like(t), t - t[-1]])
+    cx = np.linalg.lstsq(A, h[:, 0], rcond=None)[0]
+    cy = np.linalg.lstsq(A, h[:, 1], rcond=None)[0]
+    v = math.hypot(cx[1], cy[1])
+    yaw = math.atan2(cy[1], cx[1])
+    a1 = math.atan2(h[4, 1] - h[0, 1], h[4, 0] - h[0, 0])
+    a2 = math.atan2(h[-1, 1] - h[-5, 1], h[-1, 0] - h[-5, 0])
+    wr = wrap(a2 - a1) / (5 * PDT)
+    return np.array([cx[0], cy[0]]), v, yaw, wr
+
+
+def pred_cv(d):
+    p, v, yaw, _ = est_state(d['obs'])
+    t = (np.arange(FUT) + 1)[:, None] * PDT
+    return [p + t * v * np.array([math.cos(yaw), math.sin(yaw)])]
+
+
+def pred_ctrv(d):
+    p, v, yaw, wr = est_state(d['obs'])
+    out, x, y, th = [], p[0], p[1], yaw
+    for _ in range(FUT):
+        th += wr * PDT
+        x += v * math.cos(th) * PDT
+        y += v * math.sin(th) * PDT
+        out.append((x, y))
+    return [np.array(out)]
+
+
+def lane_paths(ln, s, dist):
+    """从车道 ln 的 s 处往前走 dist 米，所有可能的走法（遇到路口就分叉）。返回 [(车道序列, 每米的点)]。"""
+    out = []
+
+    def go(ln, s, left, seq):
+        if ln.length - s >= left or not ln.nexts:
+            out.append(seq + [(ln, s, s + left)])
+            return
+        for n in ln.nexts:
+            go(n, 0.0, left - (ln.length - s), seq + [(ln, s, ln.length)])
+    go(ln, s, dist, [])
+    return out
+
+
+def pred_lane(d, K=3):
+    """沿车道走：把车投到最近的车道上，按现在的速度沿车道往前走；路口有几条路就给几种可能。"""
+    p, v, yaw, _ = est_state(d['obs'])
+    ln = d['lane_est']
+    s0 = d['s_est']
+    modes = []
+    for seq in lane_paths(ln, s0, v * FUT * PDT + 1):
+        pts = []
+        for l, a, b in seq:
+            for s in np.arange(a, b, 0.25):
+                pts.append(l.pose(s)[:2])
+        pts = np.array(pts)
+        seg = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))])
+        want = (np.arange(FUT) + 1) * PDT * v
+        modes.append(np.column_stack([np.interp(want, seg, pts[:, 0]), np.interp(want, seg, pts[:, 1])]))
+    return modes[:K]
+
+
+def attach_lane(S, lanes):
+    """预测时不许偷看真车道：用观测到的最后一个位置和朝向，找最近的车道和在上面的位置。"""
+    P, L, Hd = lane_index(lanes, step=0.5)
+    byid = {l.id: l for l in lanes}
+    for d in S:
+        p, v, yaw, _ = est_state(d['obs'])
+        dd = np.hypot(P[:, 0] - p[0], P[:, 1] - p[1]) + 4.0 * np.abs(np.sin((Hd - yaw) / 2))
+        k = int(np.argmin(dd))
+        ln = byid[int(L[k])]
+        ss = np.arange(0, ln.length, 0.5)
+        pts = np.array([ln.pose(s)[:2] for s in ss])
+        d['lane_est'] = ln
+        d['s_est'] = float(ss[np.argmin(np.hypot(*(pts - p).T))])
+    return S
+
+
+def metrics(S, fn, K=1):
+    ade, fde, mina, minf, miss = [], [], [], [], []
+    for d in S:
+        modes = fn(d)
+        errs = [np.hypot(*(m - d['fut']).T) for m in modes]
+        ade.append(errs[0].mean())
+        fde.append(errs[0][-1])
+        best = min(errs[:K], key=lambda e: e[-1])
+        mina.append(min(e.mean() for e in errs[:K]))
+        minf.append(best[-1])
+        miss.append(best[-1] > 2.0)
+    return np.mean(ade), np.mean(fde), np.mean(mina), np.mean(minf), np.mean(miss)
+
+
+def demo():
+    S = noisy_hist(pred_dataset())
+    lanes = World(n_cars=0).lanes
+    S = attach_lane(S, lanes)
+    J = [d for d in S if d['junc']]
+    St = [d for d in S if not d['junc']]
+    print('样本 %d 个（每辆车每秒一个）：其中三秒内会进路口的 %d 个；观测到的过去 1 秒带 0.15 米的噪声' % (len(S), len(J)))
+    print('\n  预测方法          全部 ADE   全部 FDE   直路 FDE   路口 FDE   路口 minFDE@3   路口错失率@3')
+    for name, fn in (('匀速直线', pred_cv), ('匀速转弯 CTRV', pred_ctrv), ('沿车道（一种）', lambda d: pred_lane(d, 1)), ('沿车道（三种）', pred_lane)):
+        a, f, _, _, _ = metrics(S, fn)
+        _, fs, _, _, _ = metrics(St, fn)
+        _, fj, _, mfj, mrj = metrics(J, fn, K=3)
+        print('  %-14s  %6.2f 米  %6.2f 米  %6.2f 米  %6.2f 米   %8.2f 米     %5.1f%%' % (name, a, f, fs, fj, mfj, 100 * mrj))
+    print('  （ADE：未来 30 个点的平均误差；FDE：第 3 秒那一点的误差；minFDE@3：给三种可能，取最好的那种；错失率：最好的那种也差 2 米以上）')
+
+
+#>> 14
+# ---------------- 学出来的预测：好在哪、坏在哪 ----------------
+def agent_frame(d, lanefeat=False):
+    """以车自己为原点、车头朝 x 轴：历史和未来都换到这个坐标系，网络就不用学“小镇的哪一块”。
+    lanefeat=True 时，再把“沿车道走”的那条轨迹也放进输入：等于把地图告诉网络。"""
+    p, v, yaw, _ = est_state(d['obs'])
+    c, s = math.cos(yaw), math.sin(yaw)
+    R = np.array([[c, s], [-s, c]])
+    h = (d['obs'] - p) @ R.T
+    f = (d['fut'] - p) @ R.T
+    left = d['lane_est'].length - d['s_est']
+    x = np.concatenate([h.ravel(), [v, min(left, 40.0) / 10.0, float(d['lane_est'].kind == 'turn')]])
+    if lanefeat:
+        x = np.concatenate([x, ((pred_lane(d, 1)[0] - p) @ R.T).ravel()])
+    return x, f.ravel(), p, R
+
+
+class Reg:
+    """两层的回归网络：输入特征，输出未来 30 个点的 (x, y)。用均方误差训练，Adam。"""
+
+    def __init__(self, n_in, n_out, hid=64, seed=0):
+        r = np.random.default_rng(seed)
+        self.W1 = r.normal(0, math.sqrt(2 / n_in), (n_in, hid))
+        self.b1 = np.zeros(hid)
+        self.W2 = r.normal(0, math.sqrt(1 / hid), (hid, n_out))
+        self.b2 = np.zeros(n_out)
+        self.ps = [self.W1, self.b1, self.W2, self.b2]
+        self.m = [np.zeros_like(p) for p in self.ps]
+        self.v = [np.zeros_like(p) for p in self.ps]
+        self.t = 0
+
+    def forward(self, X):
+        self.X = X
+        self.h = np.maximum(X @ self.W1 + self.b1, 0)
+        return self.h @ self.W2 + self.b2
+
+    def step(self, X, Y, lr=1e-3):
+        out = self.forward(X)
+        g = 2 * (out - Y) / len(X)
+        gW2, gb2 = self.h.T @ g, g.sum(0)
+        gh = g @ self.W2.T * (self.h > 0)
+        gW1, gb1 = X.T @ gh, gh.sum(0)
+        self.t += 1
+        for p, gr, m, v in zip(self.ps, [gW1, gb1, gW2, gb2], self.m, self.v):
+            m *= 0.9
+            m += 0.1 * gr
+            v *= 0.999
+            v += 0.001 * gr * gr
+            p -= lr * (m / (1 - 0.9 ** self.t)) / (np.sqrt(v / (1 - 0.999 ** self.t)) + 1e-8)
+        return float(np.mean((out - Y) ** 2))
+
+
+def fit_models(Str, Sva, epochs=60, seed=0, lanefeat=False):
+    Xtr = np.array([agent_frame(d, lanefeat)[0] for d in Str])
+    Ytr = np.array([agent_frame(d, lanefeat)[1] for d in Str])
+    mu, sd = Xtr.mean(0), Xtr.std(0) + 1e-6
+    A = np.column_stack([(Xtr - mu) / sd, np.ones(len(Xtr))])
+    Wlin = np.linalg.solve(A.T @ A + 1.0 * np.eye(A.shape[1]), A.T @ Ytr)
+    net = Reg(Xtr.shape[1], Ytr.shape[1], seed=seed)
+    rng = np.random.default_rng(seed)
+    Xn = (Xtr - mu) / sd
+    best, bw = 1e9, None
+    for ep in range(epochs):
+        idx = rng.permutation(len(Xn))
+        for b in range(0, len(idx), 64):
+            j = idx[b:b + 64]
+            net.step(Xn[j], Ytr[j])
+        if ep % 5 == 4:
+            e = metrics(Sva, lambda d: pred_learned(d, net, mu, sd, lanefeat))[1]
+            if e < best:
+                best, bw = e, [p.copy() for p in net.ps]
+    for p, q in zip(net.ps, bw):
+        p[...] = q
+    return Wlin, net, mu, sd
+
+
+def pred_linear(d, W, mu, sd):
+    x, _, p, R = agent_frame(d)
+    y = np.append((x - mu) / sd, 1.0) @ W
+    return [y.reshape(-1, 2) @ R + p]
+
+
+def pred_learned(d, net, mu, sd, lanefeat=False):
+    x, _, p, R = agent_frame(d, lanefeat)
+    y = net.forward(((x - mu) / sd)[None])[0]
+    return [y.reshape(-1, 2) @ R + p]
+
+
+def demo():
+    lanes = World(n_cars=0).lanes
+    Str = attach_lane(noisy_hist(pred_dataset(seed=11, T=600.0), seed=1), lanes)
+    Sva = attach_lane(noisy_hist(pred_dataset(seed=12, T=200.0), seed=2), lanes)
+    Ste = attach_lane(noisy_hist(pred_dataset(seed=13, T=240.0), seed=3), lanes)
+    print('训练 %d 个样本、验证 %d 个、测试 %d 个（三份用不同的随机种子造，车速 5—10 米/秒）' % (len(Str), len(Sva), len(Ste)))
+    W, net, mu, sd = fit_models(Str, Sva)
+    _, net2, mu2, sd2 = fit_models(Str, Sva, lanefeat=True)
+    J = [d for d in Ste if d['junc']]
+    St = [d for d in Ste if not d['junc']]
+    rows = (('匀速直线', pred_cv), ('沿车道（一种）', lambda d: pred_lane(d, 1)),
+            ('线性回归', lambda d: pred_linear(d, W, mu, sd)), ('小网络', lambda d: pred_learned(d, net, mu, sd)),
+            ('小网络 + 车道', lambda d: pred_learned(d, net2, mu2, sd2, True)))
+    print('\n一、测试集（和训练集同一个“世界”）')
+    print('  方法            全部 ADE   直路 FDE   路口 FDE')
+    for name, fn in rows:
+        print('  %-12s  %6.2f 米  %6.2f 米  %6.2f 米' % (name, metrics(Ste, fn)[0], metrics(St, fn)[1], metrics(J, fn)[1]))
+    d = [e for e in J if e['lane_est'].kind == 'road' and len(pred_lane(e, 3)) == 3 and e['lane_est'].length - e['s_est'] < 8][0]
+    modes = pred_lane(d, 3)
+    nn = pred_learned(d, net, mu, sd)[0]
+    mid = np.mean([m[-1] for m in modes], axis=0)
+    print('\n二、一个路口前的样本：三条路（直行、左转、右转）的第 3 秒终点，和小网络给的终点')
+    for m, nm in zip(modes, ('可能一', '可能二', '可能三')):
+        print('  %s：(%.1f, %.1f)' % (nm, m[-1, 0], m[-1, 1]))
+    print('  小网络：(%.1f, %.1f)；三个终点的平均：(%.1f, %.1f)；真的走了：(%.1f, %.1f)' % (nn[-1, 0], nn[-1, 1], mid[0], mid[1], d['fut'][-1, 0], d['fut'][-1, 1]))
+    print('  在路口它学会了“取平均”：均方误差最小的答案，是几条路中间那块没有路的地方')
+
+    Sfast = attach_lane(noisy_hist(pred_dataset(seed=14, T=240.0, speed=(2, 4)), seed=4), lanes)
+    Sf = [d for d in Sfast if not d['junc']]
+    print('\n三、换一个世界：堵车了，车速 2—4 米/秒（训练时没见过这么慢的）。只看直路')
+    print('  方法            直路 FDE（原来的世界）   直路 FDE（堵车的世界）')
+    for name, fn in rows:
+        print('  %-12s       %6.2f 米              %6.2f 米' % (name, metrics(St, fn)[1], metrics(Sf, fn)[1]))
+    print('  离线测试集上分数好，不等于换个地方、换个车速还好：这就是“分布偏移”')
+
+
 #>> 0
 if __name__ == '__main__':
     demo()

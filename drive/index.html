@@ -1835,7 +1835,7 @@ const pad = (s, n, c) => { s = String(s); while (s.length < n) s = (c || '0') + 
 /* ---------- 全书目录（四个网页共用） ---------- */
 const PFILE = ['index', 'two', 'three', 'four'];
 const PAGE = (() => { const m = location.pathname.match(/\/(two|three|four)\.html/); return m ? PFILE.indexOf(m[1]) + 1 : 1; })();
-const READY = 1; // 已经写好的部数
+const READY = 2; // 已经写好的部数
 const MAIN_N = 31; // 主线一共 31 步（第 0—30 步）
 const PURL = {}; PFILE.forEach((f, i) => PURL[i + 1] = i ? f + '.html' : './');
 const PARTS = [
@@ -3278,6 +3278,606 @@ function glossBox(box, parts){
   inp.addEventListener('input', draw); draw();
 }
 dev('#gloss1', box => glossBox(box, [1]));
+
+/* ---------- 第二部封面：不确定性会长大，也会缩小 ---------- */
+/* 一维卡尔曼（位置、速度两个状态）：第二部好几个装置都用它。x、y 两个方向互不相关时，二维的匀速卡尔曼正好拆成两个这样的一维 */
+function kf1(q, dt){
+  const F = [[1, dt], [0, 1]], Q = [[q * dt ** 3 / 3, q * dt ** 2 / 2], [q * dt ** 2 / 2, q * dt]];
+  return {
+    x: [0, 0], P: [[1, 0], [0, 25]],
+    predict(){
+      const [p, v] = this.x; this.x = [p + dt * v, v];
+      const P = this.P, a = P[0][0] + dt * (P[1][0] + P[0][1]) + dt * dt * P[1][1], b = P[0][1] + dt * P[1][1], d = P[1][1];
+      this.P = [[a + Q[0][0], b + Q[0][1]], [b + Q[1][0], d + Q[1][1]]];
+    },
+    update(z, r){
+      const P = this.P, S = P[0][0] + r, k0 = P[0][0] / S, k1 = P[1][0] / S, y = z - this.x[0];
+      this.x = [this.x[0] + k0 * y, this.x[1] + k1 * y];
+      this.P = [[(1 - k0) * P[0][0], (1 - k0) * P[0][1]], [P[1][0] - k1 * P[0][0], P[1][1] - k1 * P[0][1]]];
+      return y * y / S;
+    }
+  };
+}
+dev('#fogFig', fig => {
+  const svg = $('svg', fig);
+  let g = 2, on = true;
+  btnRow($('.btns', fig), ['有卫星定位', '关掉卫星定位'], 0, i => { on = !i; draw(); });
+  function draw(){
+    const dt = .1, T = 60, sig = [], fixes = [];
+    let P = .25;
+    const qd = .08;                              // 航位推算每 0.1 秒多出来的方差（示意）
+    for (let k = 0; k <= T / dt; k++) {
+      const t = k * dt;
+      P += qd * dt * (1 + t / 30);               // 越推越没把握，而且越来越快（朝向的误差会让位置误差加速长大）
+      if (on && k > 0 && k % 50 === 0) { const R = g * g, K = P / (P + R); P = (1 - K) * P; fixes.push(k); }
+      sig.push(Math.sqrt(P));
+    }
+    const W = 560, top = 18, H1 = 150, X = t => 44 + t / T * 500, Y = s => top + H1 - Math.min(s, 6) / 6 * H1;
+    let h = '<rect x="44" y="' + top + '" width="500" height="' + H1 + '" fill="none" stroke="var(--rule)"/>';
+    for (let s = 0; s <= 6; s += 2) h += '<line x1="44" x2="544" y1="' + Y(s) + '" y2="' + Y(s) + '" stroke="var(--rule)" stroke-width=".6"/>' + txt(40, Y(s) + 4, s + ' 米', {s: 10.5, a: 'end', c: 'var(--ink-3)', halo: false});
+    h += '<polyline points="' + sig.map((s, k) => X(k * dt).toFixed(1) + ',' + Y(s).toFixed(1)).join(' ') + '" fill="none" stroke="var(--main)" stroke-width="2"/>';
+    fixes.forEach(k => { h += '<circle cx="' + X(k * dt) + '" cy="' + Y(sig[k]) + '" r="3.5" fill="var(--ter)"/>'; });
+    h += txt(294, top + H1 + 18, '时间（秒）→  橙线：位置的不确定性（标准差）；蓝点：收到一次卫星定位', {s: 11, c: 'var(--ink-3)'});
+    // 下面一条路：几个时刻的椭圆
+    const ry = 270;
+    h += '<rect x="20" y="' + (ry - 16) + '" width="530" height="32" fill="var(--road)" rx="3"/><line x1="20" x2="550" y1="' + ry + '" y2="' + ry + '" stroke="var(--lane)" stroke-dasharray="8 8"/>';
+    [5, 15, 25, 35, 45, 55].forEach(t => {
+      const k = Math.round(t / dt), x = X(t), r = Math.min(sig[k], 6) * 7;
+      h += '<ellipse cx="' + x + '" cy="' + ry + '" rx="' + Math.max(r, 3) + '" ry="' + Math.max(r * .6, 2.5) + '" fill="var(--main)" fill-opacity=".14" stroke="var(--main)"/><rect x="' + (x - 6) + '" y="' + (ry - 3) + '" width="12" height="6" fill="var(--main)"/>' + txt(x, ry + 34, t + ' 秒', {s: 10.5, c: 'var(--ink-3)'});
+    });
+    svg.innerHTML = h;
+    const mx = Math.max(...sig);
+    $('.say', fig).textContent = on ? '每 5 秒一次卫星定位，误差 ' + g.toFixed(1) + ' 米：不确定性像锯齿一样，涨上去、压下来；最大 ' + mx.toFixed(1) + ' 米。卫星定位越不准，压得越少。' : '没有卫星定位：不确定性一直涨，60 秒后到了 ' + sig[sig.length - 1].toFixed(1) + ' 米，而且越涨越快。';
+  }
+  slider('fogG', v => (+v).toFixed(1) + ' 米', v => { g = +v; draw(); });
+});
+
+/* ---------- 第八章：两条钟形曲线、跟一辆车 ---------- */
+dev('#fuseFig', fig => {
+  const svg = $('svg', fig);
+  let sa = .5, sb = .3, a = 10.4, b = 9.8, drag = null;
+  const X = v => 40 + (v - 7) / 6 * 490, Xi = px => 7 + (px - 40) / 490 * 6, base = 200;
+  const pdf = (x, m, s) => Math.exp(-.5 * ((x - m) / s) ** 2) / (s * Math.sqrt(2 * Math.PI));
+  function draw(){
+    const va = sa * sa, vb = sb * sb, k = va / (va + vb), m = a + k * (b - a), s = Math.sqrt(va * vb / (va + vb));
+    const top = Math.max(pdf(0, 0, Math.min(sa, sb, s)), .5), Y = p => base - p / top * 170;
+    const curve = (mu, sd) => { let p = ''; for (let i = 0; i <= 200; i++) { const x = 7 + i * .03; p += (i ? ' ' : '') + X(x).toFixed(1) + ',' + Y(pdf(x, mu, sd)).toFixed(1); } return p; };
+    let h = '<line x1="40" x2="530" y1="' + base + '" y2="' + base + '" stroke="var(--rule)"/>';
+    for (let v = 7; v <= 13; v++) h += txt(X(v), base + 16, v + ' 米', {s: 10.5, c: 'var(--ink-3)', halo: false});
+    h += '<polyline points="' + curve(a, sa) + '" fill="none" stroke="var(--main)" stroke-width="2"/>';
+    h += '<polyline points="' + curve(b, sb) + '" fill="none" stroke="var(--ter)" stroke-width="2"/>';
+    h += '<polyline points="' + curve(m, s) + '" fill="var(--ink)" fill-opacity=".08" stroke="var(--ink)" stroke-width="2.4"/>';
+    h += '<circle class="hA" cx="' + X(a) + '" cy="' + Y(pdf(a, a, sa)) + '" r="7" fill="var(--paper)" stroke="var(--main)" stroke-width="2" style="cursor:grab"/>';
+    h += '<circle class="hB" cx="' + X(b) + '" cy="' + Y(pdf(b, b, sb)) + '" r="7" fill="var(--paper)" stroke="var(--ter)" stroke-width="2" style="cursor:grab"/>';
+    svg.innerHTML = h;
+    $('.say', fig).textContent = '激光 ' + a.toFixed(2) + ' ± ' + sa.toFixed(2) + '，雷达 ' + b.toFixed(2) + ' ± ' + sb.toFixed(2) + ' → 合起来 ' + m.toFixed(2) + ' ± ' + s.toFixed(2) + ' 米。增益 K = ' + k.toFixed(2) + '：激光和雷达差的 ' + (b - a).toFixed(2) + ' 米，信了 ' + Math.round(k * 100) + '%。';
+  }
+  onDrag(svg, p => { const da = Math.abs(p[0] - X(a)), db = Math.abs(p[0] - X(b)); drag = da < db ? 'a' : 'b'; if (Math.min(da, db) > 30) return false; }, p => { const v = clamp(Xi(p[0]), 7.2, 12.8); if (drag === 'a') a = v; else b = v; draw(); }, () => { drag = null; });
+  slider('fuA', v => (+v).toFixed(2) + ' 米', v => { sa = +v; draw(); });
+  slider('fuB', v => (+v).toFixed(2) + ' 米', v => { sb = +v; draw(); });
+});
+
+dev('#kfFig', fig => {
+  const svg = $('svg', fig);
+  let lq = 0, gap = false;
+  // 一辆车沿小镇开 40 秒（和主线不是同一辆，规则一样）
+  const cars = spawnCars(TOWN, 1, 23), c = cars[0];
+  c.v = 8;
+  const truth = [], dt = .1;
+  for (let k = 0; k < 400; k++) { stepCar(c, dt); truth.push([c.x, c.y]); }
+  const r = rng(8), meas = truth.map(p => [p[0] + gaussR(r) * .5, p[1] + gaussR(r) * .5]);
+  const xs = truth.map(p => p[0]), ys = truth.map(p => p[1]);
+  const m = mapper({x0: Math.min(...xs) - 6, y0: Math.min(...ys) - 6, x1: Math.max(...xs) + 6, y1: Math.max(...ys) + 6, W: 560, H: 320});
+  // 找一个刚要转弯的时刻，断 3 秒
+  let g0 = 150;
+  for (let k = 40; k < 360; k++) { const a1 = Math.atan2(truth[k][1] - truth[k - 1][1], truth[k][0] - truth[k - 1][0]), a2 = Math.atan2(truth[k + 20][1] - truth[k + 19][1], truth[k + 20][0] - truth[k + 19][0]); if (Math.abs(wrapA(a2 - a1)) > 1) { g0 = k; break; } }
+  btnRow($('.btns', fig), ['检测一直都有', '转弯前断 3 秒'], 0, i => { gap = !!i; draw(); });
+  function draw(){
+    const q = Math.pow(10, lq), fx_ = kf1(q, dt), fy_ = kf1(q, dt), R = .25;
+    fx_.x = [meas[0][0], 0]; fy_.x = [meas[0][1], 0];
+    const est = [[meas[0][0], meas[0][1], .5, .5]], nis = [];
+    for (let k = 1; k < 400; k++) {
+      fx_.predict(); fy_.predict();
+      if (!(gap && k >= g0 && k < g0 + 30)) nis.push(fx_.update(meas[k][0], R) + fy_.update(meas[k][1], R));
+      est.push([fx_.x[0], fy_.x[0], Math.sqrt(fx_.P[0][0]), Math.sqrt(fy_.P[0][0])]);
+    }
+    let h = '';
+    h += '<polyline points="' + truth.map(p => P(m, p)).join(' ') + '" fill="none" stroke="var(--ink-3)" stroke-width="1"/>';
+    meas.forEach((p, k) => { if (!(gap && k >= g0 && k < g0 + 30)) h += '<circle cx="' + m.X(p[0]).toFixed(1) + '" cy="' + m.Y(p[1]).toFixed(1) + '" r="1.5" fill="var(--ink-3)" opacity=".55"/>'; });
+    h += '<polyline points="' + est.map(e => P(m, e)).join(' ') + '" fill="none" stroke="var(--main)" stroke-width="2"/>';
+    est.forEach((e, k) => { if (k % 10 === 0 || (gap && k >= g0 && k < g0 + 30 && k % 5 === 0)) h += '<ellipse cx="' + m.X(e[0]).toFixed(1) + '" cy="' + m.Y(e[1]).toFixed(1) + '" rx="' + Math.max(2, 2 * e[2] * m.k).toFixed(1) + '" ry="' + Math.max(2, 2 * e[3] * m.k).toFixed(1) + '" fill="var(--main)" fill-opacity=".1" stroke="var(--main)" stroke-width=".8"/>'; });
+    if (gap) h += txt(m.X(truth[g0][0]), m.Y(truth[g0][1]) - 12, '从这里断 3 秒', {s: 11, c: 'var(--red)'});
+    svg.innerHTML = h;
+    let se = 0, n = 0, eg = 0;
+    est.forEach((e, k) => { if (k >= 20) { se += (e[0] - truth[k][0]) ** 2 + (e[1] - truth[k][1]) ** 2; n++; } });
+    if (gap) eg = Math.hypot(est[g0 + 29][0] - truth[g0 + 29][0], est[g0 + 29][1] - truth[g0 + 29][1]);
+    const mn = nis.slice(20).reduce((s, v) => s + v, 0) / Math.max(1, nis.length - 20);
+    $('.say', fig).textContent = 'q = ' + q.toFixed(2) + '：位置误差（均方根）' + Math.sqrt(se / n).toFixed(2) + ' 米，平均 NIS ' + mn.toFixed(1) + (mn > 4 ? '（太自信了）' : mn < 1.3 ? '（太谨慎了）' : '（差不多对）') + '。' + (gap ? '断了 3 秒，最后那一刻误差 ' + eg.toFixed(1) + ' 米，椭圆长得很大。' : '') + ' 网页里的数和主线不完全一样（车、随机数不同），规律一样。';
+  }
+  slider('kfQ', v => 'q = ' + Math.pow(10, +v).toFixed(2), v => { lq = +v; draw(); });
+});
+
+/* ---------- 第九章：配对、边开边跟 ---------- */
+function perms(n){ if (n === 0) return [[]]; const out = []; perms(n - 1).forEach(p => { for (let i = 0; i <= p.length; i++) out.push(p.slice(0, i).concat([n - 1], p.slice(i))); }); return out; }
+/* 小表用穷举求最优配对（行 ≤ 列）；返回 [[行, 列], …] */
+function bestAssign(C, gate){
+  const n = C.length, m = C[0].length; let best = null, bc = Infinity;
+  const cols = [...Array(m).keys()];
+  const choose = (k, start, acc) => { if (acc.length === n) { perms(n).forEach(p => { let c = 0; const pr = []; p.forEach((j, i) => { const v = C[i][acc[j]]; if (v <= gate) { c += v; pr.push([i, acc[j]]); } else c += gate * 1.0001; }); if (c < bc) { bc = c; best = pr; } }); return; } for (let j = start; j < m; j++) choose(k + 1, j + 1, acc.concat([cols[j]])); };
+  choose(0, 0, []);
+  return best || [];
+}
+function greedyAssign(C, gate){
+  const used = new Set(), usedc = new Set(), cells = [];
+  C.forEach((row, i) => row.forEach((v, j) => cells.push([v, i, j])));
+  cells.sort((a, b) => a[0] - b[0]);
+  const out = [];
+  cells.forEach(([v, i, j]) => { if (v <= gate && !used.has(i) && !usedc.has(j)) { used.add(i); usedc.add(j); out.push([i, j]); } });
+  return out;
+}
+dev('#hungFig', fig => {
+  const svg = $('svg', fig);
+  const T = [[90, 80], [90, 150], [90, 220]], D = [[230, 95], [215, 150], [300, 200], [260, 255]];
+  let gate = 4, drag = -1;
+  const sc = 1 / 25;                         // 一像素 = 4 厘米
+  function draw(){
+    const C = T.map(t => D.map(d => Math.hypot(t[0] - d[0], t[1] - d[1]) * sc));
+    const best = bestAssign(C, gate), gr = greedyAssign(C, gate);
+    const cost = pr => pr.reduce((s, [i, j]) => s + C[i][j], 0), un = pr => T.length - pr.length;
+    let h = '';
+    gr.forEach(([i, j]) => { h += '<line x1="' + T[i][0] + '" y1="' + T[i][1] + '" x2="' + D[j][0] + '" y2="' + D[j][1] + '" stroke="var(--ink-3)" stroke-width="5" opacity=".35"/>'; });
+    best.forEach(([i, j]) => { h += '<line x1="' + T[i][0] + '" y1="' + T[i][1] + '" x2="' + D[j][0] + '" y2="' + D[j][1] + '" stroke="var(--main)" stroke-width="2" stroke-dasharray="5 3"/>'; });
+    T.forEach((t, i) => { h += '<circle cx="' + t[0] + '" cy="' + t[1] + '" r="8" fill="var(--main)"/>' + txt(t[0] - 18, t[1] + 4, '轨' + (i + 1), {s: 11, a: 'end'}); });
+    D.forEach((d, j) => { h += '<rect x="' + (d[0] - 7) + '" y="' + (d[1] - 7) + '" width="14" height="14" fill="var(--ter)" style="cursor:grab"/>' + txt(d[0], d[1] - 12, '检' + (j + 1), {s: 11}); });
+    // 代价表
+    const tx = 360, ty = 60, cw = 46, ch = 30;
+    h += txt(tx + 2 * cw, ty - 24, '距离（米）', {s: 11, c: 'var(--ink-3)'});
+    D.forEach((d, j) => { h += txt(tx + (j + .5) * cw + 20, ty - 6, '检' + (j + 1), {s: 11}); });
+    C.forEach((row, i) => { h += txt(tx + 8, ty + (i + .5) * ch + 4, '轨' + (i + 1), {s: 11, a: 'start'}); row.forEach((v, j) => { const inB = best.some(p => p[0] === i && p[1] === j), inG = gr.some(p => p[0] === i && p[1] === j); h += '<rect x="' + (tx + j * cw + 20) + '" y="' + (ty + i * ch) + '" width="' + (cw - 2) + '" height="' + (ch - 2) + '" fill="' + (inB ? 'var(--main)' : 'var(--card)') + '" fill-opacity="' + (inB ? .22 : 1) + '" stroke="' + (inG ? 'var(--ink-2)' : 'var(--rule)') + '" stroke-width="' + (inG ? 2 : 1) + '"/>' + txt(tx + (j + .5) * cw + 19, ty + (i + .5) * ch + 4, v > gate ? '—' : v.toFixed(1), {s: 11.5, mono: 1, halo: false, c: v > gate ? 'var(--ink-3)' : 'var(--ink)'}); }); });
+    h += txt(tx + 100, ty + 3 * ch + 24, '橙底：最优　粗框：贪心', {s: 11, c: 'var(--ink-3)'});
+    svg.innerHTML = h;
+    const same = best.length === gr.length && best.every(p => gr.some(q => q[0] === p[0] && q[1] === p[1]));
+    $('.say', fig).textContent = '最优：' + best.length + ' 对，总距离 ' + cost(best).toFixed(1) + ' 米' + (un(best) ? '，' + un(best) + ' 条轨迹没配上' : '') + '；贪心：' + gr.length + ' 对，总距离 ' + cost(gr).toFixed(1) + ' 米。' + (same ? '两种配法一样。试着把检 1 拖到轨 1 和轨 2 中间。' : '两种配法不一样：贪心先吃了眼前最近的一口。');
+  }
+  onDrag(svg, p => { drag = D.findIndex(d => Math.hypot(d[0] - p[0], d[1] - p[1]) < 14); if (drag < 0) return false; }, p => { D[drag] = [clamp(p[0], 140, 340), clamp(p[1], 30, 285)]; draw(); }, () => { drag = -1; });
+  slider('hgG', v => (+v).toFixed(1) + ' 米', v => { gate = +v; draw(); });
+});
+
+dev('#motFig', fig => {
+  const svg = $('svg', fig), m = mapper({x0: -10, y0: -10, x1: 130, y1: 130, W: 420, H: 420});
+  const ox = 70;
+  let miss = .1, death = 5, usePred = true, cars, tracks, nextId, frame, sw, lastMatch, rr, acc;
+  const COLS = ['#c0392b', '#2471a3', '#1e8449', '#b9770e', '#7d3c98', '#117a65', '#a04000', '#5d6d7e', '#cb4335', '#2e86c1', '#28b463', '#d68910'];
+  function reset(){ cars = spawnCars(TOWN, 10, 5); cars.forEach((c, i) => c.id = i); tracks = []; nextId = 0; frame = 0; sw = 0; lastMatch = {}; rr = rng(77); acc = 0; }
+  reset();
+  btnRow($('.btns', fig), ['卡尔曼预测', '不预测（用上一帧位置）', '重来'], 0, i => { if (i === 2) reset(); else { usePred = i === 0; reset(); } });
+  function stepTrack(){
+    const dt = .1;
+    cars.forEach(c => stepCar(c, dt));
+    const dets = [];
+    cars.forEach(c => { if (rr() > miss) dets.push([c.x + gaussR(rr) * .3, c.y + gaussR(rr) * .3]); });
+    if (rr() < .15) dets.push([rr() * 120, rr() * 120]);
+    tracks.forEach(t => { if (usePred) { t.fx.predict(); t.fy.predict(); } });
+    const pos = t => [t.fx.x[0], t.fy.x[0]];
+    const C = tracks.map(t => dets.map(d => Math.hypot(pos(t)[0] - d[0], pos(t)[1] - d[1])));
+    const pairs = tracks.length && dets.length ? greedyAssign(C, 3) : [];
+    const ht = new Set(), hd = new Set();
+    pairs.forEach(([i, j]) => { const t = tracks[i]; if (usePred) { t.fx.update(dets[j][0], .09); t.fy.update(dets[j][1], .09); } else { t.fx.x[0] = dets[j][0]; t.fy.x[0] = dets[j][1]; } t.hits++; t.miss = 0; if (t.hits >= 2) t.ok = true; t.trail.push(pos(t)); if (t.trail.length > 30) t.trail.shift(); ht.add(i); hd.add(j); });
+    tracks.forEach((t, i) => { if (!ht.has(i)) t.miss++; });
+    tracks = tracks.filter(t => t.miss < (t.ok ? death : 2));
+    dets.forEach((d, j) => { if (!hd.has(j)) { const fx_ = kf1(2, dt), fy_ = kf1(2, dt); fx_.x = [d[0], 0]; fy_.x = [d[1], 0]; fx_.P = [[.3, 0], [0, 30]]; fy_.P = [[.3, 0], [0, 30]]; tracks.push({id: nextId++, fx: fx_, fy: fy_, hits: 1, miss: 0, ok: false, trail: [d]}); } });
+    // 记 ID 跳变：每辆真车配 2 米内最近的正式轨迹
+    const vis = tracks.filter(t => t.ok && t.miss === 0);
+    cars.forEach(c => { let b = null, bd = 2; vis.forEach(t => { const dd = Math.hypot(t.fx.x[0] - c.x, t.fy.x[0] - c.y); if (dd < bd) { bd = dd; b = t; } }); if (b) { if (lastMatch[c.id] !== undefined && lastMatch[c.id] !== b.id) sw++; lastMatch[c.id] = b.id; } });
+    frame++;
+    return dets;
+  }
+  let lastDets = [];
+  function draw(){
+    let h = '<g transform="translate(' + ox + ',0)">' + townSVG(m, TOWN, {lanes: false});
+    lastDets.forEach(d => { h += '<circle cx="' + m.X(d[0]).toFixed(1) + '" cy="' + m.Y(d[1]).toFixed(1) + '" r="2.5" fill="var(--ink-3)"/>'; });
+    tracks.filter(t => t.ok).forEach(t => { const col = COLS[t.id % COLS.length]; h += '<polyline points="' + t.trail.map(p => P(m, p)).join(' ') + '" fill="none" stroke="' + col + '" stroke-width="2" opacity="' + (t.miss ? .4 : .9) + '"/>'; const p = [t.fx.x[0], t.fy.x[0]]; h += '<circle cx="' + m.X(p[0]).toFixed(1) + '" cy="' + m.Y(p[1]).toFixed(1) + '" r="4" fill="' + col + '"/>' + txt(m.X(p[0]) + 7, m.Y(p[1]) - 5, t.id, {s: 10.5, a: 'start', c: col, mono: 1}); });
+    h += '</g>';
+    svg.innerHTML = h;
+    $('.say', fig).textContent = '第 ' + frame + ' 帧（' + (frame / 10).toFixed(1) + ' 秒）：10 辆车，已经发了 ' + nextId + ' 个编号（含试用的），ID 跳变 ' + sw + ' 次。' + (usePred ? '' : '不预测时，车 0.1 秒走近 1 米，配对常常配错。');
+  }
+  whenVisible(svg, dt => { acc += dt; while (acc > .1) { acc -= .1; lastDets = stepTrack(); } draw(); });
+  slider('mtM', v => Math.round(v * 100) + '%', v => { miss = +v; });
+  slider('mtD', v => v + ' 帧', v => { death = +v; });
+  draw();
+});
+
+/* ---------- 第十章：闭着眼睛开车、经纬度换成米 ---------- */
+dev('#drFig', fig => {
+  const svg = $('svg', fig);
+  let bias = .5, scl = 2, fuse = false;
+  const cars = spawnCars(TOWN, 1, 31), c = cars[0], dt = .05, truth = [];
+  c.v = 8.5;
+  let lastYaw = c.yaw;
+  for (let k = 0; k < 1600; k++) {
+    stepCar(c, dt);
+    const yr = wrapA(c.yaw - lastYaw) / dt; lastYaw = c.yaw;
+    truth.push([c.x, c.y, c.yaw, yr]);
+  }
+  const r = rng(4), noise = truth.map(() => [gaussR(r), gaussR(r)]);
+  const gps = []; for (let k = 19; k < truth.length; k += 20) gps.push([k, truth[k][0] + gaussR(r) * 1.5, truth[k][1] + gaussR(r) * 1.5]);
+  const xs = truth.map(p => p[0]), ys = truth.map(p => p[1]);
+  const m = mapper({x0: Math.min(...xs) - 30, y0: Math.min(...ys) - 30, x1: Math.max(...xs) + 30, y1: Math.max(...ys) + 30, W: 560, H: 360});
+  btnRow($('.btns', fig), ['只靠自己推', '融合卫星定位（不估零偏）', '融合并估零偏'], 0, i => { fuse = i; draw(); });
+  function draw(){
+    const b = rad(bias), s = 1 + scl / 100;
+    // 航位推算 / 融合：一个简化的扩展卡尔曼，状态 (x, y, 朝向, 零偏)
+    let x = truth[0][0], y = truth[0][1], th = truth[0][2], bh = 0;
+    let Pm = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, .001, 0], [0, 0, 0, fuse === 2 ? 1e-4 : 0]];
+    const est = [[x, y]], gk = {}; gps.forEach(g => gk[g[0]] = g);
+    const v0 = 8.5;
+    for (let k = 1; k < truth.length; k++) {
+      const gyro = truth[k][3] + b + noise[k][0] * rad(.3), v = v0 * s;
+      th += (gyro - bh) * dt; x += v * Math.cos(th) * dt; y += v * Math.sin(th) * dt;
+      if (fuse) {
+        const F = [[1, 0, -v * Math.sin(th) * dt, 0], [0, 1, v * Math.cos(th) * dt, 0], [0, 0, 1, -dt], [0, 0, 0, 1]];
+        const FP = F.map(row => [0, 1, 2, 3].map(j => row.reduce((a, f, l) => a + f * Pm[l][j], 0)));
+        Pm = FP.map(row => [0, 1, 2, 3].map(j => row.reduce((a, f, l) => a + f * F[j][l], 0)));
+        Pm[0][0] += .02 * dt; Pm[1][1] += .02 * dt; Pm[2][2] += rad(.3) ** 2 * dt; if (fuse === 2) Pm[3][3] += 1e-9;
+        if (gk[k]) {
+          const R = 2.25, S = [[Pm[0][0] + R, Pm[0][1]], [Pm[1][0], Pm[1][1] + R]], det = S[0][0] * S[1][1] - S[0][1] * S[1][0];
+          const Si = [[S[1][1] / det, -S[0][1] / det], [-S[1][0] / det, S[0][0] / det]];
+          const K = [0, 1, 2, 3].map(i => [Pm[i][0] * Si[0][0] + Pm[i][1] * Si[1][0], Pm[i][0] * Si[0][1] + Pm[i][1] * Si[1][1]]);
+          const yy = [gk[k][1] - x, gk[k][2] - y];
+          x += K[0][0] * yy[0] + K[0][1] * yy[1]; y += K[1][0] * yy[0] + K[1][1] * yy[1];
+          th += K[2][0] * yy[0] + K[2][1] * yy[1]; if (fuse === 2) bh += K[3][0] * yy[0] + K[3][1] * yy[1];
+          const KH = [0, 1, 2, 3].map(i => [K[i][0], K[i][1], 0, 0]);
+          Pm = Pm.map((row, i) => row.map((v_, j) => v_ - (KH[i][0] * Pm[0][j] + KH[i][1] * Pm[1][j])));
+        }
+      }
+      est.push([x, y]);
+    }
+    let h = townSVG(m, TOWN, {lanes: false});
+    h += '<polyline points="' + truth.map(p => P(m, p)).join(' ') + '" fill="none" stroke="var(--ink-3)" stroke-width="2"/>';
+    if (fuse) gps.forEach(g => { h += '<circle cx="' + m.X(g[1]).toFixed(1) + '" cy="' + m.Y(g[2]).toFixed(1) + '" r="2.2" fill="var(--ter)" opacity=".7"/>'; });
+    h += '<polyline points="' + est.map(p => P(m, p)).join(' ') + '" fill="none" stroke="var(--main)" stroke-width="2"/>';
+    svg.innerHTML = h;
+    const e = est.map((p, k) => Math.hypot(p[0] - truth[k][0], p[1] - truth[k][1]));
+    const mean = e.reduce((a, v) => a + v, 0) / e.length;
+    $('.say', fig).textContent = '开了 80 秒：最后误差 ' + e[e.length - 1].toFixed(1) + ' 米，平均 ' + mean.toFixed(1) + ' 米。' + (fuse === 2 ? '估出的零偏 ' + deg(bh).toFixed(2) + '°/秒（设的是 ' + bias.toFixed(1) + '）。' : fuse === 1 ? '卫星定位把位置拉回来了，可零偏还在，每两次读数之间又歪出去一点。' : '');
+  }
+  slider('drB', v => (+v).toFixed(1) + '°/秒', v => { bias = +v; draw(); });
+  slider('drS', v => (+v).toFixed(1) + '%', v => { scl = +v; draw(); });
+});
+
+dev('#phoneFig', fig => {
+  const svg = $('svg', fig);
+  slider('phLat', v => v + '°', lat => {
+    const R = 6378137, perLat = rad(1e-5) * R, perLon = perLat * Math.cos(rad(lat));
+    const X = d => 40 + d / 80 * 480, Y = v => 170 - v / 1.2 * 150;
+    let h = '<line x1="40" x2="520" y1="170" y2="170" stroke="var(--rule)"/><line x1="40" x2="40" y1="20" y2="170" stroke="var(--rule)"/>';
+    let p1 = '', p2 = '';
+    for (let d = 0; d <= 80; d++) { p1 += (d ? ' ' : '') + X(d) + ',' + Y(perLat).toFixed(1); p2 += (d ? ' ' : '') + X(d) + ',' + Y(rad(1e-5) * R * Math.cos(rad(d))).toFixed(1); }
+    h += '<polyline points="' + p1 + '" fill="none" stroke="var(--ter)" stroke-width="2" stroke-dasharray="5 3"/><polyline points="' + p2 + '" fill="none" stroke="var(--main)" stroke-width="2"/>';
+    h += '<circle cx="' + X(lat) + '" cy="' + Y(perLon) + '" r="5" fill="var(--main)"/>';
+    for (let d = 0; d <= 80; d += 20) h += txt(X(d), 186, d + '°', {s: 10.5, c: 'var(--ink-3)', halo: false});
+    h += txt(46, 30, '0.00001° 有多少米', {s: 11, a: 'start', c: 'var(--ink-3)'}) + txt(500, Y(perLat) - 6, '纬度方向', {s: 11, a: 'end', c: 'var(--ter)'}) + txt(500, Y(perLon) + (lat > 60 ? -8 : 16), '经度方向', {s: 11, a: 'end', c: 'var(--main)'});
+    svg.innerHTML = h;
+    $('.say', fig).textContent = '北纬 ' + lat + '°：纬度差 0.00001° ≈ ' + perLat.toFixed(2) + ' 米，经度差 0.00001° ≈ ' + perLon.toFixed(2) + ' 米。经纬度保留 5 位小数，精度大约 1 米；手机导出常有 7 位，那是显示的位数，不是它真的有那么准。';
+  });
+});
+
+/* ---------- 第十一章：ICP 一步一步、位姿图 ---------- */
+function tf2(p, x, y, th){ const c = Math.cos(th), s = Math.sin(th); return [c * p[0] - s * p[1] + x, s * p[0] + c * p[1] + y]; }
+dev('#icpFig', fig => {
+  const svg = $('svg', fig), m = mapper({x0: -6, y0: -6, x1: 22, y1: 10.5, W: 560, H: 330});
+  // 场景：一个 L 形墙角、一段墙和两根柱子（上一圈的点，车身系）
+  const r0 = rng(3), A = [];
+  for (let x = 0; x <= 16; x += .4) A.push([x, 6 + gaussR(r0) * .03]);
+  for (let y = -4; y <= 6; y += .4) A.push([16 + gaussR(r0) * .03, y]);
+  for (let x = 2; x <= 9; x += .4) A.push([x, -4 + gaussR(r0) * .03]);
+  [[6, 2], [11, 1]].forEach(c => { for (let a = 0; a < 6.28; a += .5) A.push([c[0] + .4 * Math.cos(a), c[1] + .4 * Math.sin(a)]); });
+  const TRUE = [1.6, .3, rad(8)];                  // 这一圈相对上一圈：往前 1.6 米、左 0.3 米、转 8°
+  const B = A.filter((_, i) => i % 2 === 0).map(p => { const c = Math.cos(-TRUE[2]), s = Math.sin(-TRUE[2]); const q = [p[0] - TRUE[0], p[1] - TRUE[1]]; return [c * q[0] - s * q[1] + gaussR(r0) * .03, s * q[0] + c * q[1] + gaussR(r0) * .03]; });
+  let ea = 15, et = 1.5, est, it, pairs;
+  function reset(){ est = [TRUE[0] + et * .8, TRUE[1] - et * .6, TRUE[2] + rad(ea)]; it = 0; pairs = []; draw(); }
+  function step(){
+    const Bt = B.map(p => tf2(p, ...est));
+    pairs = [];
+    Bt.forEach((p, i) => { let bj = -1, bd = 3; A.forEach((a, j) => { const d = Math.hypot(a[0] - p[0], a[1] - p[1]); if (d < bd) { bd = d; bj = j; } }); if (bj >= 0) pairs.push([i, bj]); });
+    if (pairs.length < 5) return;
+    let px = 0, py = 0, qx = 0, qy = 0;
+    pairs.forEach(([i, j]) => { px += Bt[i][0]; py += Bt[i][1]; qx += A[j][0]; qy += A[j][1]; });
+    const n = pairs.length; px /= n; py /= n; qx /= n; qy /= n;
+    let sxx = 0, sxy = 0, syx = 0, syy = 0;
+    pairs.forEach(([i, j]) => { const a = Bt[i][0] - px, b = Bt[i][1] - py, c = A[j][0] - qx, d = A[j][1] - qy; sxx += a * c; sxy += a * d; syx += b * c; syy += b * d; });
+    const da = Math.atan2(sxy - syx, sxx + syy), c = Math.cos(da), s = Math.sin(da);
+    const tx = qx - (c * px - s * py), ty = qy - (s * px + c * py);
+    const nx = c * est[0] - s * est[1] + tx, ny = s * est[0] + c * est[1] + ty;
+    est = [nx, ny, wrapA(est[2] + da)];
+    it++;
+  }
+  function draw(){
+    const Bt = B.map(p => tf2(p, ...est));
+    let h = '';
+    pairs.forEach(([i, j]) => { const p = tf2(B[i], ...est); h += '<line x1="' + m.X(p[0]).toFixed(1) + '" y1="' + m.Y(p[1]).toFixed(1) + '" x2="' + m.X(A[j][0]).toFixed(1) + '" y2="' + m.Y(A[j][1]).toFixed(1) + '" stroke="var(--ink-3)" stroke-width=".6" opacity=".7"/>'; });
+    A.forEach(p => { h += '<circle cx="' + m.X(p[0]).toFixed(1) + '" cy="' + m.Y(p[1]).toFixed(1) + '" r="2.2" fill="var(--ink-3)"/>'; });
+    Bt.forEach(p => { h += '<circle cx="' + m.X(p[0]).toFixed(1) + '" cy="' + m.Y(p[1]).toFixed(1) + '" r="2.4" fill="var(--main)"/>'; });
+    const car = tf2([0, 0], ...est);
+    h += '<rect x="' + (m.X(0) - 8) + '" y="' + (m.Y(0) - 5) + '" width="16" height="10" fill="var(--ink-3)"/><circle cx="' + m.X(car[0]) + '" cy="' + m.Y(car[1]) + '" r="5" fill="var(--main)"/>';
+    svg.innerHTML = h;
+    const e = Math.hypot(est[0] - TRUE[0], est[1] - TRUE[1]), ea_ = Math.abs(deg(wrapA(est[2] - TRUE[2])));
+    $('.say', fig).textContent = '第 ' + it + ' 轮：估计 (' + est[0].toFixed(2) + ', ' + est[1].toFixed(2) + ', ' + deg(est[2]).toFixed(1) + '°)，真值 (1.60, 0.30, 8.0°)，位置差 ' + e.toFixed(2) + ' 米、角度差 ' + ea_.toFixed(1) + '°。' + (it >= 10 && (e > .3 || ea_ > 2) ? '已经不怎么动了，可还差得远：初值太差，陷进了错误的对齐。' : it >= 5 && e < .1 ? '对齐了。' : '');
+  }
+  btnRow($('.btns', fig), ['走一步', '走十步', '重来'], -1, i => { if (i === 2) reset(); else { for (let k = 0; k < (i ? 10 : 1); k++) step(); draw(); } });
+  slider('icA', v => v + '°', v => { ea = +v; reset(); });
+  slider('icT', v => (+v).toFixed(1) + ' 米', v => { et = +v; reset(); });
+});
+
+dev('#pgFig', fig => {
+  const svg = $('svg', fig);
+  // 一圈 40 个位姿：正方形绕一圈
+  const N = 40, truth = [];
+  for (let k = 0; k < N; k++) { const side = Math.floor(k / 10), t = (k % 10) / 10; const pts = [[0, 0], [40, 0], [40, 40], [0, 40], [0, 0]]; const a = pts[side], b = pts[side + 1]; truth.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, side * Math.PI / 2]); }
+  truth.push([0, 0, 2 * Math.PI]);
+  const rel = (a, b) => { const c = Math.cos(a[2]), s = Math.sin(a[2]), dx = b[0] - a[0], dy = b[1] - a[1]; return [c * dx + s * dy, -s * dx + c * dy, wrapA(b[2] - a[2])]; };
+  const comp = (a, d) => [a[0] + Math.cos(a[2]) * d[0] - Math.sin(a[2]) * d[1], a[1] + Math.sin(a[2]) * d[0] + Math.cos(a[2]) * d[1], a[2] + d[2]];
+  const r = rng(6), odoE = [];
+  for (let k = 0; k < N; k++) { const d = rel(truth[k], truth[k + 1]); odoE.push([d[0] * 1.03 + gaussR(r) * .1, d[1] + gaussR(r) * .1, d[2] + rad(1.2) + gaussR(r) * rad(.3)]); }
+  let X, loop = 0;
+  function reset(){ X = [truth[0].slice()]; odoE.forEach(d => X.push(comp(X[X.length - 1], d))); }
+  reset();
+  function optimize(){
+    // 高斯—牛顿：变量 3(N+1)，第一个节点固定
+    const n = X.length, edges = odoE.map((z, k) => [k, k + 1, z, 10]);
+    if (loop) edges.push([0, n - 1, loop === 1 ? [0, 0, 0] : [0, 12, 0], 100]);
+    for (let itn = 0; itn < 8; itn++) {
+      const M = 3 * n, H = Array.from({length: M}, () => new Float64Array(M)), b = new Float64Array(M);
+      edges.forEach(([i, j, z, w]) => {
+        const xi = X[i], xj = X[j], c = Math.cos(xi[2]), s = Math.sin(xi[2]), dx = xj[0] - xi[0], dy = xj[1] - xi[1];
+        const e = [c * dx + s * dy - z[0], -s * dx + c * dy - z[1], wrapA(xj[2] - xi[2] - z[2])];
+        const A = [[-c, -s, -s * dx + c * dy], [s, -c, -c * dx - s * dy], [0, 0, -1]], B = [[c, s, 0], [-s, c, 0], [0, 0, 1]];
+        const blocks = [[i, A], [j, B]];
+        blocks.forEach(([p, Jp]) => blocks.forEach(([q, Jq]) => { for (let a = 0; a < 3; a++) for (let d = 0; d < 3; d++) { let v = 0; for (let k = 0; k < 3; k++) v += Jp[k][a] * w * Jq[k][d]; H[3 * p + a][3 * q + d] += v; } }));
+        blocks.forEach(([p, Jp]) => { for (let a = 0; a < 3; a++) { let v = 0; for (let k = 0; k < 3; k++) v += Jp[k][a] * w * e[k]; b[3 * p + a] += v; } });
+      });
+      for (let a = 0; a < 3; a++) H[a][a] += 1e6;
+      // 高斯消元解 H dx = -b
+      const Ab = H.map((row, i) => { const rr = Array.from(row); rr.push(-b[i]); return rr; });
+      for (let i = 0; i < M; i++) { let p = i; for (let k = i + 1; k < M; k++) if (Math.abs(Ab[k][i]) > Math.abs(Ab[p][i])) p = k; [Ab[i], Ab[p]] = [Ab[p], Ab[i]]; const piv = Ab[i][i]; if (Math.abs(piv) < 1e-12) continue; for (let k = i + 1; k < M; k++) { const f = Ab[k][i] / piv; if (!f) continue; for (let c2 = i; c2 <= M; c2++) Ab[k][c2] -= f * Ab[i][c2]; } }
+      const dx = new Float64Array(M);
+      for (let i = M - 1; i >= 0; i--) { let v = Ab[i][M]; for (let k = i + 1; k < M; k++) v -= Ab[i][k] * dx[k]; dx[i] = v / Ab[i][i]; }
+      X = X.map((x, k) => [x[0] + dx[3 * k], x[1] + dx[3 * k + 1], x[2] + dx[3 * k + 2]]);
+    }
+  }
+  const err = () => X.reduce((s, x, k) => s + Math.hypot(x[0] - truth[k][0], x[1] - truth[k][1]), 0) / X.length;
+  const m = mapper({x0: -14, y0: -14, x1: 62, y1: 56, W: 560, H: 330});
+  function draw(note){
+    let h = '<polyline points="' + truth.map(p => P(m, p)).join(' ') + '" fill="none" stroke="var(--ink-3)" stroke-width="2"/>';
+    h += '<polyline points="' + X.map(p => P(m, p)).join(' ') + '" fill="none" stroke="var(--main)" stroke-width="1.6"/>';
+    X.forEach(p => { h += '<circle cx="' + m.X(p[0]).toFixed(1) + '" cy="' + m.Y(p[1]).toFixed(1) + '" r="2.4" fill="var(--main)"/>'; });
+    if (loop) { const a = X[0], b = X[X.length - 1]; h += '<line x1="' + m.X(a[0]) + '" y1="' + m.Y(a[1]) + '" x2="' + m.X(b[0]) + '" y2="' + m.Y(b[1]) + '" stroke="' + (loop === 1 ? 'var(--ter)' : 'var(--red)') + '" stroke-width="2.4" stroke-dasharray="6 4"/>'; }
+    svg.innerHTML = h;
+    $('.say', fig).textContent = (note || '') + '平均位置误差 ' + err().toFixed(2) + ' 米，终点离起点 ' + Math.hypot(X[X.length - 1][0] - X[0][0], X[X.length - 1][1] - X[0][1]).toFixed(1) + ' 米。';
+  }
+  btnRow($('.btns', fig), ['只有里程计', '加回环边', '加一条错的回环边', '优化'], 0, i => {
+    if (i === 3) { if (!loop) { draw('没有回环边，优化也改不了什么：里程计边彼此没有矛盾。'); return; } optimize(); draw(loop === 1 ? '优化完：误差被摊回一路上。' : '错的回环把整圈扭坏了。'); return; }
+    reset(); loop = i; draw(i === 0 ? '里程计每段长 3%、每段多转 1.2°，一圈下来漂了很远。' : i === 1 ? '蓝色虚线：回环边说“终点就是起点”。按“优化”。' : '红色虚线：一条错的回环，说“终点在起点北边 12 米”。按“优化”。');
+  });
+  draw('里程计每段长 3%、每段多转 1.2°，一圈下来漂了很远。');
+});
+
+/* ---------- 第十二章：地图匹配 ---------- */
+dev('#mmFig', fig => {
+  const svg = $('svg', fig), m = mapper({x0: -10, y0: -10, x1: 130, y1: 130, W: 400, H: 400});
+  const ox = 80;
+  // 车道索引：每米一个点
+  const IDX = [];
+  TOWN.lanes.forEach(l => { for (let s = 0; s < l.length; s += 1) { const [x, y, h] = lanePose(l, s); IDX.push([x, y, h, l.id]); } });
+  const byId = {}; TOWN.lanes.forEach(l => byId[l.id] = l);
+  const nxt = {}; TOWN.lanes.forEach(l => { const s = new Set([l.id]); l.nexts.forEach(n => { s.add(n.id); n.nexts.forEach(k => s.add(k.id)); }); nxt[l.id] = s; });
+  // 一辆车开 90 秒，每秒一个读数
+  const c = spawnCars(TOWN, 1, 12)[0]; c.v = 8;
+  const truth = [];
+  for (let k = 0; k < 900; k++) { stepCar(c, .1); if (k % 10 === 9) truth.push([c.x, c.y, c.yaw, c.lane.id]); }
+  const trail = []; { const c2 = spawnCars(TOWN, 1, 12)[0]; c2.v = 8; for (let k = 0; k < 900; k++) { stepCar(c2, .1); trail.push([c2.x, c2.y]); } }
+  let sig = 3, mode = 0;
+  const noise = (() => { const r = rng(5); return truth.map(() => [gaussR(r), gaussR(r)]); })();
+  btnRow($('.btns', fig), ['只看距离', '加上朝向', '隐马尔可夫 + 朝向'], 0, i => { mode = i; draw(); });
+  const score = (p, h, useH) => IDX.map(q => Math.hypot(q[0] - p[0], q[1] - p[1]) + (useH ? 4 * Math.abs(Math.sin((q[2] - h) / 2)) * Math.max(1, sig) : 0));
+  function nearest(p, h, useH){ const d = score(p, h, useH); let k = 0; d.forEach((v, i) => { if (v < d[k]) k = i; }); return IDX[k][3]; }
+  function hmm(obs){
+    const cands = obs.map(([p, h]) => { const d = score(p, h, true), best = {}; d.forEach((v, i) => { if (v < 3 * sig + 3) { const id = IDX[i][3]; if (!(id in best) || v < best[id]) best[id] = v; } }); if (!Object.keys(best).length) { let k = 0; d.forEach((v, i) => { if (v < d[k]) k = i; }); best[IDX[k][3]] = d[k]; } return Object.entries(best).map(([id, v]) => [+id, -(v / sig) ** 2 / 2]); });
+    let V = cands[0].map(c => c[1]); const back = [];
+    for (let t = 1; t < cands.length; t++) {
+      const nv = [], bk = [];
+      cands[t].forEach(([id, sc]) => { let b = -Infinity, bi = 0; cands[t - 1].forEach(([pid], i) => { const tr = pid === id ? 0 : nxt[pid].has(id) ? -1 : -Infinity; if (V[i] + tr > b) { b = V[i] + tr; bi = i; } }); nv.push(b + sc); bk.push(bi); });
+      V = nv; back.push(bk);
+    }
+    let j = 0; V.forEach((v, i) => { if (v > V[j]) j = i; });
+    const path = [cands[cands.length - 1][j][0]];
+    for (let t = cands.length - 1; t > 0; t--) { j = back[t - 1][j]; path.push(cands[t - 1][j][0]); }
+    return path.reverse();
+  }
+  function draw(){
+    const obs = truth.map((t, k) => [[t[0] + noise[k][0] * sig, t[1] + noise[k][1] * sig], t[2] + noise[k][0] * .05]);
+    const got = mode === 2 ? hmm(obs) : obs.map(([p, h]) => nearest(p, h, mode === 1));
+    let ok = 0, h = '<g transform="translate(' + ox + ',0)">' + townSVG(m, TOWN, {lanes: true});
+    h += '<polyline points="' + trail.map(p => P(m, p)).join(' ') + '" fill="none" stroke="var(--ink-3)" stroke-width="2.4" opacity=".6"/>';
+    obs.forEach(([p], k) => { const good = got[k] === truth[k][3]; if (good) ok++; h += '<circle cx="' + m.X(p[0]).toFixed(1) + '" cy="' + m.Y(p[1]).toFixed(1) + '" r="' + (good ? 2.6 : 3.6) + '" fill="' + (good ? 'var(--ter)' : 'var(--red)') + '"/>'; });
+    h += '</g>';
+    svg.innerHTML = h;
+    $('.say', fig).textContent = ['只看距离', '加上朝向', '隐马尔可夫 + 朝向'][mode] + '：' + obs.length + ' 个读数，配对 ' + ok + ' 个（' + Math.round(ok / obs.length * 100) + '%），红点是配错的。' + (mode === 0 && sig >= 2 ? '错的大多配到了对向车道上。' : '');
+  }
+  slider('mmS', v => (+v).toFixed(1) + ' 米', v => { sig = +v; draw(); });
+});
+
+/* ---------- 第十三章：三种预测、给几种可能才公平 ---------- */
+/* 从车道 ln 的 s 处往前走 dist 米，所有走法：返回每种走法的点列 */
+function lanePathsJS(ln, s, dist){
+  const out = [];
+  const go = (l, s0, left, acc) => {
+    const pts = acc.slice();
+    const end = Math.min(l.length, s0 + left);
+    for (let q = s0; q <= end; q += .5) pts.push(lanePose(l, q).slice(0, 2));
+    if (l.length - s0 >= left || !l.nexts.length) { out.push(pts); return; }
+    l.nexts.forEach(n => go(n, 0, left - (l.length - s0), pts));
+  };
+  go(ln, s, dist, []);
+  return out;
+}
+function alongPts(pts, dists){
+  const seg = [0]; for (let i = 1; i < pts.length; i++) seg.push(seg[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return dists.map(d => { let k = 0; while (k < seg.length - 2 && seg[k + 1] < d) k++; const t = Math.min(1, (d - seg[k]) / Math.max(seg[k + 1] - seg[k], 1e-9)); return [pts[k][0] + t * (pts[k + 1][0] - pts[k][0]), pts[k][1] + t * (pts[k + 1][1] - pts[k][1])]; });
+}
+dev('#predFig', fig => {
+  const svg = $('svg', fig);
+  let noise = .15, idx = 0;
+  // 预先造几个“快到路口”的样本：一辆车开着，在离路口还有 10—25 米时切下来
+  const samples = [];
+  [3, 7, 11, 19, 23, 29].forEach(seed => {
+    const c = spawnCars(TOWN, 1, seed)[0]; c.v = 7 + (seed % 3);
+    const log = [];
+    for (let k = 0; k < 600 && samples.length < 12; k++) {
+      stepCar(c, .1); log.push([c.x, c.y, c.lane, c.s]);
+      if (k > 12 && c.lane.kind === 'road') { const left = c.lane.length - c.s; if (left > 12 && left < 13.2 && log.length > 10) { samples.push({hist: log.slice(-11), v: c.v, seed, k}); } }
+    }
+  });
+  // 每个样本的未来：从切下的那一刻接着开 3 秒（用同样的车和随机数）
+  samples.forEach(sm => { const c = spawnCars(TOWN, 1, sm.seed)[0]; c.v = 7 + (sm.seed % 3); const fut = []; for (let k = 0; k <= sm.k + 30; k++) { stepCar(c, .1); if (k > sm.k) fut.push([c.x, c.y]); } sm.fut = fut; });
+  btnRow($('.btns', fig), ['换一个样本'], -1, () => { idx = (idx + 1) % samples.length; draw(); });
+  function draw(){
+    const sm = samples[idx], r = rng(idx * 13 + 1);
+    const H = sm.hist.map(p => [p[0] + gaussR(r) * noise, p[1] + gaussR(r) * noise]);
+    // 估状态：最小二乘直线 + 角速度
+    const n = H.length, ts = H.map((_, i) => (i - (n - 1)) * .1);
+    const fit = k => { const mt = ts.reduce((a, b) => a + b, 0) / n, mv = H.reduce((a, p) => a + p[k], 0) / n; let num = 0, den = 0; ts.forEach((t, i) => { num += (t - mt) * (H[i][k] - mv); den += (t - mt) ** 2; }); const b = num / den; return [mv - b * mt, b]; };
+    const fx_ = fit(0), fy_ = fit(1), p0 = [fx_[0], fy_[0]], v = Math.hypot(fx_[1], fy_[1]), yaw = Math.atan2(fy_[1], fx_[1]);
+    const a1 = Math.atan2(H[4][1] - H[0][1], H[4][0] - H[0][0]), a2 = Math.atan2(H[n - 1][1] - H[n - 5][1], H[n - 1][0] - H[n - 5][0]), w = wrapA(a2 - a1) / .5;
+    const cv = [], ct = []; let x = p0[0], y = p0[1], th = yaw;
+    for (let k = 1; k <= 30; k++) { cv.push([p0[0] + v * k * .1 * Math.cos(yaw), p0[1] + v * k * .1 * Math.sin(yaw)]); th += w * .1; x += v * Math.cos(th) * .1; y += v * Math.sin(th) * .1; ct.push([x, y]); }
+    const last = sm.hist[sm.hist.length - 1];
+    const modes = lanePathsJS(last[2], last[3], v * 3 + 1).map(pts => alongPts(pts, [...Array(30)].map((_, k) => (k + 1) * .1 * v)));
+    const all = H.concat(sm.fut, cv, ct, ...modes), xs = all.map(p => p[0]), ys = all.map(p => p[1]);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2, span = Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...ys) - Math.min(...ys)) * 560 / 340) / 2 + 8;
+    const m = mapper({x0: cx - span, x1: cx + span, y0: cy - span * 340 / 560, y1: cy + span * 340 / 560, W: 560, H: 340});
+    let h = townSVG(m, TOWN, {lanes: true});
+    const line = (pts, col, wd, dash) => '<polyline points="' + pts.map(p => P(m, p)).join(' ') + '" fill="none" stroke="' + col + '" stroke-width="' + wd + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : '') + '/>';
+    modes.forEach(md => { h += line(md, 'var(--main)', 3, ''); });
+    h += line(cv, 'var(--ter)', 2.4) + line(ct, '#7d3c98', 2.4) + line([p0].concat(sm.fut), 'var(--ink)', 2, '5 4');
+    H.forEach(p => { h += '<circle cx="' + m.X(p[0]).toFixed(1) + '" cy="' + m.Y(p[1]).toFixed(1) + '" r="2.4" fill="var(--ink-3)"/>'; });
+    const T = sm.fut[29], fde = q => Math.hypot(q[29][0] - T[0], q[29][1] - T[1]);
+    h += '<circle cx="' + m.X(T[0]) + '" cy="' + m.Y(T[1]) + '" r="5" fill="var(--ink)"/>';
+    svg.innerHTML = h;
+    const mf = Math.min(...modes.map(fde));
+    $('.say', fig).textContent = '样本 ' + (idx + 1) + ' / ' + samples.length + '：第 3 秒的终点误差，匀速直线 ' + fde(cv).toFixed(1) + ' 米、匀速转弯 ' + fde(ct).toFixed(1) + ' 米（估出的角速度 ' + deg(w).toFixed(0) + '°/秒）、沿车道 ' + modes.length + ' 种里最好的 ' + mf.toFixed(1) + ' 米。';
+  }
+  slider('prN', v => (+v).toFixed(2) + ' 米', v => { noise = +v; draw(); });
+});
+
+dev('#minFig', fig => {
+  const svg = $('svg', fig);
+  const T = [280, 70], S = [280, 230];
+  const Pp = [[280, 140], [180, 120], [380, 120]];
+  let drag = -1;
+  const sc = 1 / 10;                                 // 一像素 = 0.1 米
+  function draw(){
+    const d = Pp.map(p => Math.hypot(p[0] - T[0], p[1] - T[1]) * sc), fde = d[0], mfde = Math.min(...d), miss = mfde > 2;
+    const spread = (Math.hypot(Pp[0][0] - Pp[1][0], Pp[0][1] - Pp[1][1]) + Math.hypot(Pp[0][0] - Pp[2][0], Pp[0][1] - Pp[2][1]) + Math.hypot(Pp[1][0] - Pp[2][0], Pp[1][1] - Pp[2][1])) / 3 * sc;
+    let h = '<rect x="250" y="40" width="60" height="210" fill="var(--road)" opacity=".25"/><rect x="40" y="60" width="480" height="60" fill="var(--road)" opacity=".25"/>';
+    h += '<circle cx="' + T[0] + '" cy="' + T[1] + '" r="' + 20 + '" fill="none" stroke="var(--ink-3)" stroke-dasharray="3 3"/>' + txt(T[0] + 26, T[1] - 14, '2 米', {s: 10.5, a: 'start', c: 'var(--ink-3)'});
+    Pp.forEach((p, i) => { h += '<line x1="' + S[0] + '" y1="' + S[1] + '" x2="' + p[0] + '" y2="' + p[1] + '" stroke="var(--main)" stroke-width="' + (i ? 1.4 : 2.4) + '" opacity=".7"/><circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + (i ? 7 : 9) + '" fill="var(--main)" style="cursor:grab"/>' + txt(p[0], p[1] + 4, i + 1, {s: 10, c: 'var(--paper)', halo: false, w: 1}); });
+    h += '<circle cx="' + T[0] + '" cy="' + T[1] + '" r="6" fill="var(--ink)"/><rect x="' + (S[0] - 6) + '" y="' + (S[1] - 10) + '" width="12" height="20" fill="var(--ter)"/>';
+    svg.innerHTML = h;
+    $('.say', fig).textContent = 'FDE（只看 1 号）' + fde.toFixed(1) + ' 米；minFDE@3 ' + mfde.toFixed(1) + ' 米；' + (miss ? '错失（最好的也差 2 米以上）' : '没有错失') + '。三个预测彼此平均相距 ' + spread.toFixed(1) + ' 米' + (spread > 15 ? '：撒得这么开，minFDE 很容易好看，规划却得处处设防。' : '。');
+  }
+  onDrag(svg, p => { drag = Pp.findIndex(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 14); if (drag < 0) return false; }, p => { Pp[drag] = [clamp(p[0], 20, 540), clamp(p[1], 20, 250)]; draw(); }, () => { drag = -1; });
+  draw();
+});
+
+/* ---------- 第十四章：取平均的陷阱、见过的和没见过的 ---------- */
+dev('#avgFig', fig => {
+  const svg = $('svg', fig);
+  const r = rng(14), pts = [];
+  const C = [[280, 50, .4], [110, 200, .3], [450, 190, .3]];       // 直行、左转、右转的终点（像素）
+  for (let i = 0; i < 150; i++) { const u = r(); const c = u < C[0][2] ? C[0] : u < C[0][2] + C[1][2] ? C[1] : C[2]; pts.push([c[0] + gaussR(r) * 14, c[1] + gaussR(r) * 14]); }
+  let mode = 0, heads, steps;
+  function reset(){ heads = mode === 0 ? [[280, 290]] : [[260, 290], [280, 290], [300, 290]]; steps = 0; }
+  reset();
+  btnRow($('.btns', fig), ['一个输出（均方误差）', '三个输出（赢家通吃）', '重新训练'], 0, i => { if (i < 2) mode = i; reset(); });
+  function train(){
+    const lr = .05;
+    pts.forEach(p => {
+      let k = 0;
+      if (mode === 1) { let bd = Infinity; heads.forEach((h, j) => { const d = (h[0] - p[0]) ** 2 + (h[1] - p[1]) ** 2; if (d < bd) { bd = d; k = j; } }); }
+      heads[k][0] += lr * (p[0] - heads[k][0]) * .2; heads[k][1] += lr * (p[1] - heads[k][1]) * .2;
+    });
+    steps++;
+  }
+  function draw(){
+    let h = '<rect x="250" y="20" width="60" height="300" fill="var(--road)" opacity=".25"/><path d="M250 210 Q250 190 230 190 L60 190 L60 220 L230 220 Q250 220 250 240 Z" fill="var(--road)" opacity=".25"/><path d="M310 210 Q310 180 330 180 L500 180 L500 210 L330 210 Q310 210 310 240 Z" fill="var(--road)" opacity=".25"/>';
+    pts.forEach(p => { h += '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="2.4" fill="var(--ink-3)"/>'; });
+    h += '<rect x="272" y="280" width="16" height="26" fill="var(--ter)"/>';
+    heads.forEach(q => { h += '<line x1="280" y1="280" x2="' + q[0].toFixed(1) + '" y2="' + q[1].toFixed(1) + '" stroke="var(--main)" stroke-width="2" stroke-dasharray="5 3"/><circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="8" fill="var(--main)"/>'; });
+    svg.innerHTML = h;
+    const near = heads.map(q => Math.min(...C.map(c => Math.hypot(c[0] - q[0], c[1] - q[1])))).reduce((a, b) => Math.max(a, b), 0);
+    $('.say', fig).textContent = '训练第 ' + steps + ' 轮。' + (mode === 0 ? '一个输出的模型停在了 (' + heads[0][0].toFixed(0) + ', ' + heads[0][1].toFixed(0) + ')：三团终点的平均，在路口中间那片没路的地方。' : (near < 30 ? '三个输出各自找到了一个方向。' : '三个输出正在分开……'));
+  }
+  whenVisible(svg, () => { if (steps < 200) { train(); draw(); } });
+  draw();
+});
+
+dev('#shiftFig', fig => {
+  const svg = $('svg', fig);
+  const r = rng(41), data = [];
+  for (let i = 0; i < 60; i++) { const v = 5 + r() * 5; data.push([v, 3 * v + gaussR(r) * .8 - .02 * (v - 7.5) ** 2 * 3]); }
+  let deg_ = 5, vt = 3;
+  function polyfit(d){
+    const n = d + 1, A = Array.from({length: n}, () => new Array(n + 1).fill(0));
+    data.forEach(([v, y]) => { const x = (v - 7.5) / 2.5, ph = []; for (let k = 0; k < n; k++) ph.push(x ** k); for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) A[i][j] += ph[i] * ph[j]; A[i][n] += ph[i] * y; } });
+    for (let i = 0; i < n; i++) A[i][i] += 1e-6;
+    for (let i = 0; i < n; i++) { let p = i; for (let k = i + 1; k < n; k++) if (Math.abs(A[k][i]) > Math.abs(A[p][i])) p = k; [A[i], A[p]] = [A[p], A[i]]; for (let k = 0; k < n; k++) if (k !== i) { const f = A[k][i] / A[i][i]; for (let c = i; c <= n; c++) A[k][c] -= f * A[i][c]; } }
+    const w = A.map((row, i) => row[n] / row[i]);
+    return v => { const x = (v - 7.5) / 2.5; return w.reduce((s, wk, k) => s + wk * x ** k, 0); };
+  }
+  function draw(){
+    const f = polyfit(deg_), X = v => 40 + v / 20 * 500, Y = y => 230 - clamp(y, -20, 80) / 80 * 210;
+    let h = '<rect x="' + X(5) + '" y="20" width="' + (X(10) - X(5)) + '" height="210" fill="var(--ter)" opacity=".08"/>' + txt(X(7.5), 34, '训练时见过的速度', {s: 11, c: 'var(--ter)'});
+    h += '<line x1="40" x2="540" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="var(--rule)"/>';
+    for (let v = 0; v <= 20; v += 5) h += txt(X(v), 248, v + ' 米/秒', {s: 10.5, c: 'var(--ink-3)', halo: false});
+    let p1 = '', p2 = '';
+    for (let v = 0; v <= 20; v += .2) { p1 += X(v).toFixed(1) + ',' + Y(3 * v).toFixed(1) + ' '; p2 += X(v).toFixed(1) + ',' + Y(f(v)).toFixed(1) + ' '; }
+    h += '<polyline points="' + p1 + '" fill="none" stroke="var(--ter)" stroke-width="2" stroke-dasharray="5 3"/><polyline points="' + p2 + '" fill="none" stroke="var(--main)" stroke-width="2.2"/>';
+    data.forEach(([v, y]) => { h += '<circle cx="' + X(v).toFixed(1) + '" cy="' + Y(y).toFixed(1) + '" r="2.4" fill="var(--ink-3)"/>'; });
+    h += '<line x1="' + X(vt) + '" x2="' + X(vt) + '" y1="20" y2="230" stroke="var(--red)" stroke-dasharray="3 3"/><circle cx="' + X(vt) + '" cy="' + Y(f(vt)) + '" r="5" fill="var(--main)"/><circle cx="' + X(vt) + '" cy="' + Y(3 * vt) + '" r="5" fill="var(--ter)"/>';
+    svg.innerHTML = h;
+    const e = Math.abs(f(vt) - 3 * vt), inside = vt >= 5 && vt <= 10;
+    $('.say', fig).textContent = '速度 ' + vt.toFixed(1) + ' 米/秒：物理规律说 3 秒走 ' + (3 * vt).toFixed(1) + ' 米，学出来的曲线说 ' + f(vt).toFixed(1) + ' 米，差 ' + e.toFixed(1) + ' 米。' + (inside ? '在见过的范围里，学的和物理差不多。' : '超出了见过的范围：' + (deg_ >= 3 ? '次数越高，曲线在外面拐得越离谱。' : '低次的曲线外推得还算老实。'));
+  }
+  slider('shD', v => v + ' 次', v => { deg_ = +v; draw(); });
+  slider('shV', v => (+v).toFixed(1) + ' 米/秒', v => { vt = +v; draw(); });
+});
+
+/* ---------- 第二部部末：本部词表 ---------- */
+GLOSS.push(
+  ['卡尔曼滤波', 'Kalman filter', '预测、更新循环，同时估计状态和不确定性', 'c8'], ['协方差', 'covariance', '几个量各自和一起“偏”的程度，画出来是椭圆', 'c8'], ['新息', 'innovation', '测到的减以为会测到的', 'c8'],
+  ['卡尔曼增益', 'Kalman gain', '新息信几成', 'c8'], ['过程噪声', 'process noise Q', '运动模型有多不准', 'c8'], ['测量噪声', 'measurement noise R', '传感器有多不准', 'c8'],
+  ['归一化新息平方', 'NIS', '平均应约等于测量维数，用来检查滤波一致性', 'c8'], ['扩展卡尔曼', 'EKF', '在当前点线性化非线性函数', 'c8'], ['无迹卡尔曼', 'UKF', '用几个代表点代替求导', 'c8'],
+  ['粒子滤波', 'particle filter', '用很多点表示可能的状态', 'c8'], ['交互多模型', 'IMM', '几个运动模型同时跑、按可能性加权', 'c8'], ['雅可比矩阵', 'Jacobian', '多元函数的一阶导数矩阵', 'c8'],
+  ['多目标跟踪', 'MOT', '把每帧的检测连成带编号的轨迹', 'c9'], ['关联', 'data association', '谁配谁', 'c9'], ['匈牙利算法', 'Hungarian algorithm', '总代价最小的一一配对', 'c9'], ['门限', 'gating', '代价太大就不许配', 'c9'],
+  ['ID 跳变', 'ID switch', '同一个目标换了编号', 'c9'], ['MOTA', 'MOTA', '1 − (漏检 + 误检 + 跳变) / 真值数', 'c9'], ['IDF1', 'IDF1', '编号对得上的比例', 'c9'], ['HOTA', 'HOTA', '检测和关联分开算再合起来', 'c9'],
+  ['马氏距离', 'Mahalanobis distance', '按不确定性归一化的距离', 'c9'], ['轨迹寿命', 'track lifetime / max age', '丢了几帧才删轨迹', 'c9'],
+  ['卫星定位', 'GNSS', 'GPS、北斗、伽利略、格洛纳斯等的统称', 'c10'], ['惯性测量单元', 'IMU', '加速度计加陀螺仪', 'c10'], ['零偏', 'bias', '不动时也读出来的那一点', 'c10'], ['航位推算', 'dead reckoning', '从起点一步步把运动加起来', 'c10'],
+  ['多路径', 'multipath', '信号被楼反射，定位跳', 'c10'], ['实时动态差分', 'RTK', '用基准站修正，厘米级', 'c10'], ['组合导航', 'GNSS/INS', '卫星定位和惯导做在一起', 'c10'], ['东北天坐标', 'ENU', '以某点为原点的东、北、上', 'c10'],
+  ['完整性', 'integrity', '知道自己什么时候不可靠', 'c10'], ['误差状态卡尔曼', 'ESKF', '只估一个小误差，再注入主状态', 'c10'],
+  ['里程计', 'odometry', '估计相邻时刻之间自己动了多少', 'c11'], ['迭代最近点', 'ICP', '反复“找最近点、算变换”来对齐点云', 'c11'], ['漂移', 'drift', '小误差一段段累积', 'c11'], ['同时定位与建图', 'SLAM', '边走边画图、边画图边找自己', 'c11'],
+  ['回环', 'loop closure', '认出回到了老地方', 'c11'], ['位姿图', 'pose graph', '位姿为节点、相对约束为边', 'c11'], ['高斯—牛顿', 'Gauss–Newton', '反复线性化来解非线性最小二乘', 'c11'], ['视觉惯性里程计', 'VIO', '相机加 IMU 的里程计', 'c11'],
+  ['鲁棒核', 'robust kernel / Huber', '压低离谱误差的影响', 'c11'], ['视觉里程计', 'VO', '用相邻帧图像估运动', 'c11'],
+  ['高精地图', 'HD map', '厘米级、车道级的地图', 'c12'], ['车道图', 'lane graph', '车道和它们之间的连接', 'c12'], ['地图匹配', 'map matching', '把定位读数对到地图上', 'c12'], ['隐马尔可夫模型', 'HMM', '藏起来的状态 + 看得见的观测', 'c12'],
+  ['维特比算法', 'Viterbi', '动态规划找最可能的状态序列', 'c12'], ['在线建图', 'online mapping', '车上实时认出车道结构', 'c12'], ['众包地图', 'crowdsourced map', '从车队的数据里做地图', 'c12'], ['无图', 'mapless', '不依赖高精地图', 'c12'],
+  ['OpenDRIVE', 'OpenDRIVE', '常用于仿真的道路描述格式', 'c12'], ['Lanelet2', 'Lanelet2', '把路面切成小车道片的地图格式', 'c12'],
+  ['轨迹预测', 'motion forecasting', '猜别人未来几秒的位置', 'c13'], ['匀速转弯', 'CTRV', '保持速度和角速度', 'c13'], ['平均位移误差', 'ADE / minADE', '各时刻误差的平均；min 是 K 种里最好的', 'c13'], ['终点位移误差', 'FDE / minFDE', '最后一刻的误差', 'c13'],
+  ['多模态', 'multimodal', '给出几种可能', 'c13'], ['错失率', 'miss rate', '最好的那种也差太远的比例', 'c13'], ['意图', 'intention', '走哪条路、停不停', 'c13'], ['校准', 'calibration', '说七成的事，长期确实七成会发生', 'c13'],
+  ['智能体坐标系', 'agent-centric frame', '以目标自己为原点、车头朝前', 'c14'], ['赢家通吃', 'winner-takes-all', '只罚最近的那条预测', 'c14'], ['分布偏移', 'distribution shift', '训练和使用时的数据不一样', 'c14'], ['分布外', 'OOD', '训练时没见过的情况', 'c14'],
+  ['消融实验', 'ablation', '去掉一部分看影响多大', 'c14'], ['注意力', 'attention', '让每个元素决定该看谁', 'c14'], ['联合预测', 'joint prediction', '几辆车的未来一起预测、彼此一致', 'c14'], ['条件预测', 'conditional prediction', '如果我这样做，别人会怎样', 'c14'],
+  ['负对数似然', 'NLL', '真实结果在预测分布下的概率取负对数', 'c14']
+);
+dev('#gloss2', box => glossBox(box, [2]));
 
 /* ===== 书房瘦身（_build/slim.js；build.py 自动插进每一本分部的书，别在各书里复制）=====
    分了好几部的书，每一部的封面都有全书目录，右上角的“目录”抽屉里也有一份。

@@ -1,0 +1,92 @@
+<section class="chap" id="end2" data-vol="第二部 · 部末">
+<div class="chead"><div class="cap" data-k="end2">知</div><div class="no">第二部 · 部末</div><h2>车知道了自己和别人</h2><div class="sub">六句话；这一部的作品；这一部做到了多少；本部的词；哪些是真的、哪些存疑、出处</div></div>
+<div class="col">
+
+<p>第二部讲的是“知”：把一帧帧的快照，连成随时间展开的认识。跟踪告诉车“那是谁、开多快”；融合定位和 SLAM 告诉它“我在哪”；地图告诉它“我在哪条路上”；预测告诉它“别人可能去哪”。七章用的是同一把钥匙：<b>把不准的消息按时间合起来，并且说清自己有多没把握</b>。</p>
+
+<h3>如果只记六句</h3>
+<ol>
+<li><b>按方差倒数加权。</b>预测让椭圆变大，测量让它变小；NIS 不要真值也能检查滤波器对不对。</li>
+<li><b>跟踪先要预测。</b>关联前先把轨迹往前推一帧；轨迹的寿命管住 ID 跳变；MOTA 偏检测，IDF1 看编号。</li>
+<li><b>一个管长期，一个管短期。</b>卫星定位不累积但会断，惯导连续但会漂；把零偏放进状态里估。</li>
+<li><b>里程计会漂，回环把它扳回来。</b>但一条错的回环能把整张图扭坏，边的权重决定优化帮不帮忙。</li>
+<li><b>地图是最强的先验。</b>地图匹配要用朝向和连续性；沿车道走的一行规则，打败了没有地图输入的网络。</li>
+<li><b>未来不止一种。</b>均方误差会在几条路之间取平均；学出来的模型在没见过的情况下会失灵，要专门测。</li>
+</ol>
+
+<div class="achv"></div>
+
+<div class="work"><b class="t">这一部的作品：一个会跟踪、会定位、会预测的小系统</b>
+<p>走完第 8 到 14 步，minidrive 多了七个模块，全部 numpy 手写、每一步能单独运行：</p>
+<ul>
+<li>通用卡尔曼滤波和扩展卡尔曼，带 NIS 一致性检查和过程噪声扫描；</li>
+<li>多目标跟踪器（匈牙利算法、生死规则）和一套 MOTA / IDF1 / ID 跳变评测；</li>
+<li>卫星定位 + 惯导 + 轮速的五状态扩展卡尔曼，带零偏估计和离群值门限；手机 CSV 读取和经纬度换算；</li>
+<li>二维 ICP 激光里程计、回环和高斯—牛顿位姿图优化；</li>
+<li>车道图索引、隐马尔可夫地图匹配（维特比）、从车流里生长可行驶区域；</li>
+<li>三种规则预测和多模态评测（ADE、FDE、minFDE、错失率）；</li>
+<li>智能体坐标系下的学习预测，带消融（地图特征）和分布外测试。</li>
+</ul>
+<p><b>能演示的东西</b>：终端里的几张对比表（q 扫描、五种跟踪做法、四种融合配置、回环前后、四种地图匹配、预测基线、分布偏移）。建议给每张表配一张图（轨迹、误差随时间的曲线），用 matplotlib 画好放进 README。</p>
+<p><b>写成一行</b>：“实现卡尔曼 / 扩展卡尔曼跟踪、匈牙利关联的三维多目标跟踪（MOTA、IDF1 评测）、GNSS / IMU / 轮速融合定位、ICP 与位姿图 SLAM、HMM 地图匹配和多模态轨迹预测；定量分析了过程噪声、轨迹寿命、零偏建模、回环权重、地图先验与分布偏移的影响（如融合定位平均误差 0.74 米、隧道 30 秒最大 2.3 米）。”数字一律用你自己跑出来的。</p>
+</div>
+
+<div class="talk"><b class="t">面试时怎样讲这个作品</b>
+<p>挑两三个“反直觉的发现”讲，比列模块有力得多：</p>
+<p class="say">“我在做融合定位时遇到一个现象：加了离群值剔除，误差反而从 5 米变成 20 米。查下来是没估陀螺仪零偏，滤波越漂越远却以为自己很准，把正确的卫星读数都当离群值扔了；把零偏放进状态以后，平均误差 0.74 米，30 秒无信号最大 2.3 米。另一个是预测：没有地图输入的网络打不过沿车道走的规则，加了地图特征才明显变好；而且换到没见过的低速场景，所有学出来的模型都变差，规则反而更好，所以我后来做模型一定会加分布外测试。”</p>
+</div>
+
+<h3>本部的词</h3>
+<p>第二部出现过的术语。全书的词表在尾声。</p>
+<div class="fig" id="gloss2">
+<div class="glbar"><input type="text" placeholder="搜一个词，比如 NIS、匈牙利、回环" aria-label="搜术语"><span class="dim gln" style="font-size:12.5px"></span></div>
+<div class="gl"></div>
+</div>
+
+<div class="pass" data-id="q-end2">
+<div class="qq" data-a="1"><p>卡尔曼滤波的平均 NIS 远大于测量维数，最可能说明：</p><ol><li>滤波太谨慎</li><li>滤波太自信，Q 或 R 设小了</li><li>测量太准</li><li>一切正常</li></ol><p class="ex">第八章。</p></div>
+<div class="qq" data-a="2"><p>跟踪时编号老是乱跳，最先该检查的是：</p><ol><li>检测器的类别</li><li>地图</li><li>有没有先预测再关联，以及轨迹寿命</li><li>评测代码的字体</li></ol><p class="ex">第九章：预测让 ID 跳变从 29 降到 11。</p></div>
+<div class="qq" data-a="0"><p>车进隧道 30 秒，定位误差只长到 2 米多，主要靠：</p><ol><li>事先把零偏估准了，航位推算几乎不漂</li><li>隧道里也有卫星信号</li><li>地图匹配</li><li>车开得慢</li></ol><p class="ex">第十章。</p></div>
+<div class="qq" data-a="3"><p>位姿图优化后全程误差反而变大，可能的原因：</p><ol><li>节点太多</li><li>迭代太多</li><li>没有固定第一个节点</li><li>边的权重设得不合理，或者回环是错的</li></ol><p class="ex">第十一章。</p></div>
+<div class="qq" data-a="1"><p>两个方向的车道只隔 3.5 米，地图匹配最该加的信息是：</p><ol><li>速度</li><li>朝向</li><li>时间</li><li>海拔</li></ol><p class="ex">第十二章：58% → 87.5%。</p></div>
+<div class="qq" data-a="2"><p>一个预测模型路口前总给出“开到路口中间”的轨迹，原因多半是：</p><ol><li>车在减速</li><li>数据太少</li><li>单一输出用均方误差训练，在几个方向之间取了平均</li><li>坐标系错了</li></ol><p class="ex">第十四章。</p></div>
+</div>
+</div>
+
+<div class="col" id="notes2">
+<h3>哪些是真的</h3>
+<ul>
+<li>小镇、车流、所有传感器读数、所有误差和指标数字，都是主线 minidrive 第 8—14 步在合成数据上算出来的，书里引用的每一行输出都能用对应那一步的文件复现（macOS、Python 3.9.6、numpy 2.0）。</li>
+<li>网页里的装置是本书自己写的简化演示：用的是同一张小镇地图，但车、随机数和部分模型是简化版（比如装置 10.1 的融合是四个状态、装置 11.2 的位姿图是一个正方形），数字和主线不完全一样，规律一样。</li>
+<li>“信不信”里 AI 说的话是编的，用来练习判断。</li>
+<li>主线小镇里的车互不理会（会穿过彼此），所以第十四章没法在主线里演示“交互”，只在正文里讲。</li>
+</ul>
+
+<h3>存疑和简化</h3>
+<ul>
+<li>第八章：卡尔曼滤波被阿波罗计划采用的经过，按航天史的通行说法概述（施密特团队的贡献、扩展卡尔曼的改造），细节各家叙述略有出入。</li>
+<li>第十章：GPS“选择可用性”关闭于 2000 年 5 月；北斗 2020 年完成全球组网；手机陀螺仪、加速度计零偏的量级是大致范围，不同型号差别很大。“传感器记录”类应用的导出格式和收费以应用说明为准。</li>
+<li>第十二章：“无图”的提法和时间点按 2023 年前后的行业报道概括；高精地图测绘资质的要求以主管部门现行规定为准。重地图和无图的优劣，截至 2026 年 12 月仍有争论，书里只列取舍。</li>
+<li>第十三、十四章：各公开数据集的预测时长、K 值、许可证以官方页面为准（Argoverse 2 的数据许可为 CC BY-NC-SA 4.0）。排行榜上方法的先后变化很快，书里只提有代表性的名字。</li>
+</ul>
+
+<h3>出处与延伸阅读</h3>
+<ul>
+<li>R. E. Kalman, “A new approach to linear filtering and prediction problems”, Journal of Basic Engineering, 1960.</li>
+<li>S. Thrun, W. Burgard, D. Fox, <i>Probabilistic Robotics</i>, MIT Press, 2005：滤波、定位、SLAM。</li>
+<li>Y. Bar-Shalom, X. R. Li, T. Kirubarajan, <i>Estimation with Applications to Tracking and Navigation</i>, 2001：NIS、IMM、跟踪门限。</li>
+<li>H. W. Kuhn, “The Hungarian method for the assignment problem”, Naval Research Logistics Quarterly, 1955.</li>
+<li>K. Bernardin, R. Stiefelhagen, “Evaluating multiple object tracking performance: the CLEAR MOT metrics”, 2008；E. Ristani 等, IDF1, 2016；J. Luiten 等, “HOTA”, IJCV 2021。</li>
+<li>X. Weng 等, “AB3DMOT: A baseline for 3D multi-object tracking”, IROS 2020；N. Wojke 等, DeepSORT, 2017；Y. Zhang 等, ByteTrack, 2022。</li>
+<li>P. J. Besl, N. D. McKay, “A method for registration of 3-D shapes”, IEEE TPAMI, 1992。</li>
+<li>G. Grisetti 等, “A tutorial on graph-based SLAM”, IEEE ITS Magazine, 2010；J. Zhang, S. Singh, LOAM, RSS 2014；R. Mur-Artal 等, ORB-SLAM, 2015。</li>
+<li>P. Newson, J. Krumm, “Hidden Markov map matching through noise and sparseness”, ACM SIGSPATIAL 2009。</li>
+<li>F. Poggenhans 等, Lanelet2, ITSC 2018；ASAM OpenDRIVE 标准；Q. Li 等, HDMapNet, 2021；B. Liao 等, MapTR, 2022。</li>
+<li>M.-F. Chang 等, Argoverse, CVPR 2019；B. Wilson 等, Argoverse 2, 2023；S. Ettinger 等, Waymo Open Motion Dataset, ICCV 2021。</li>
+<li>J. Gao 等, VectorNet, CVPR 2020；J. Ngiam 等, Scene Transformer, 2021；N. Nayakanti 等, Wayformer, 2022；S. Shi 等, MTR, NeurIPS 2022；H. Zhao 等, TNT, 2020。</li>
+</ul>
+<p class="note">书房里的另一本书：本部用到的概率和矩阵，在<a href="../math/">《算筹》</a>第三、四部有从直觉讲起的版本；匈牙利算法背后的图论和动态规划，在<a href="../tree/">《链与树》</a>第三部。</p>
+</div>
+</section>
+</main>
+<footer class="foot g"><div class="wide">放手 · 自动驾驶，从一辆小车到一个世界模型 · 第二部 · 知 ｜ <a href="../">回到书房</a> ｜ 主线代码在 <code>drive/main/</code>，可以随便用。</div></footer>

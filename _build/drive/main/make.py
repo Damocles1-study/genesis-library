@@ -21,7 +21,7 @@ for n in range(LAST + 1):
     for k, lines in blocks:
         if k <= n:
             body += lines
-    text = '# 第 %d 步（共 %d 步）的完整代码：包含第 0—%d 步\n' % (n, LAST, n) + '\n'.join(body).strip('\n') + '\n'
+    text = '# 第 %d 步的完整代码：包含第 0—%d 步（全书主线共第 0—30 步）\n' % (n, n) + '\n'.join(body).strip('\n') + '\n'
     text = re.sub(r'\n{4,}', '\n\n\n', text)
     open(os.path.join(OUT, 's%02d.py' % n), 'w', encoding='utf-8').write(text)
     only = []

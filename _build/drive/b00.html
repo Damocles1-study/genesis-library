@@ -1,0 +1,39 @@
+<section class="hero" id="top">
+  <div class="eyebrow">GENESIS LIBRARY · LET GO</div>
+  <h1>放手<span class="sm">自动驾驶，从一辆小车到一个世界模型</span></h1>
+  <div class="part">第二部 · 知</div>
+  <p class="lead">第一部让车有了眼睛：每一帧，它能说出周围有几辆车、几个人、哪里能走。可一帧只是一张快照。车要开起来，还得知道三件快照给不了的事：那辆车是不是上一帧的那一辆、它开多快；我自己到底在哪；别人接下来几秒要去哪。</p>
+  <p class="lead">这三件事有一个共同点：<b>没有哪个传感器能直接测出来</b>，都得把很多不太准的消息，按时间一点点合起来，并且说清楚自己有多没把握。这一部讲的就是这门手艺：卡尔曼滤波、多目标跟踪、融合定位、扫描匹配和位姿图、地图匹配、轨迹预测。</p>
+  <div class="partnav"></div>
+</section>
+
+<div class="fig" id="fogFig">
+  <h4><span class="k">装置 0</span>不确定性会长大，也会缩小</h4>
+  <p class="lead">一辆车只靠自己的轮速和陀螺仪往前推（航位推算），橙色的椭圆是它对“我在哪”的把握：开得越久，椭圆越大。每隔一段时间来一个卫星定位读数（蓝点），把椭圆压回去。关掉卫星定位，或者把它的误差调大，看看会怎样。</p>
+  <svg class="pl" viewBox="0 0 560 330" role="img" aria-label="一辆车的位置不确定性椭圆随时间变化"></svg>
+  <div class="row"><span>卫星定位误差</span><input type="range" id="fogG" min="0.5" max="8" step="0.5" value="2"><output id="fogGO"></output></div>
+  <div class="btns" style="margin-top:6px"></div>
+  <p class="say"></p>
+  <p class="note">这是一个一维化的示意：椭圆的大小按卡尔曼滤波的公式算（预测时加上过程噪声，更新时按两边的方差加权），不是主线的完整模型。完整的融合定位在第十章。</p>
+</div>
+
+<div class="wide">
+  <h3>这一部用到的东西</h3>
+  <div class="hw"><b class="t">在你的设备上</b>
+    <div><i>Apple 芯片 Mac</i><p>主线第 8—14 步全部只用 numpy，每一步几秒到一分钟。第 14 步训练一个预测小网络，numpy 写的，不需要显卡。</p></div>
+    <div><i>iPhone</i><p>第十章用“传感器记录”类应用录一段走路或坐车的数据（卫星定位、加速度、陀螺仪），导出 CSV，在 Mac 上换成米、画出轨迹、试着做融合。</p></div>
+    <div><i>NVIDIA 笔记本</i><p>这一部用不上。想提前准备第三部的 CARLA 仿真，可以先看一眼显存（<code>nvidia-smi</code>）。</p></div>
+  </div>
+  <p>数学上，这一部要用到协方差、正态分布、贝叶斯公式和一点矩阵运算。直觉在书里讲；想补系统的版本，读<a href="../math/three.html">《算筹》第三部</a>（概率）和<a href="../math/four.html">第四部</a>（矩阵）。匈牙利算法和图上的最短路，在<a href="../tree/three.html">《链与树》第三部</a>有更多。</p>
+</div>
+
+<div class="wide">
+  <h3>全书目录</h3>
+  <ol class="toc" id="toc"></ol>
+</div>
+
+<div class="volhead" data-vol="卷三 · 跟">
+  <div class="k">VOLUME THREE</div>
+  <h2>卷三 · 跟</h2>
+  <p>把一串不太准的测量，变成一条又平滑、又知道速度的轨迹；把每一帧的一堆检测，连成一辆辆有编号的车；把卫星、惯导、轮速三样各有毛病的东西，合成一个可靠的“我在哪”。三章，同一个工具：卡尔曼滤波。</p>
+</div>

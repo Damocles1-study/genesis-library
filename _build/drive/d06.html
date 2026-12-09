@@ -1,0 +1,108 @@
+<div class="volhead" data-vol="卷八 · 人">
+  <div class="k">VOLUME EIGHT</div>
+  <h2>卷八 · 人</h2>
+  <p>技术讲完了，剩下的是做事的人：怎样让 AI 替你写代码又不被它带偏，岗位要会什么、作品怎样摆，怎样读论文、挑一个能在自己的设备上做完的题目。</p>
+</div>
+
+<section class="chap" id="c27" data-vol="卷八 · 人 · 流">
+<div class="chead"><div class="cap" data-k="c27">流</div><div class="no">第二十七章 · 卷八 · 人</div><h2>用 AI 做自动驾驶项目</h2><div class="sub">AI 干活、数据验收；金标准测试；实验记录和代码指纹；可复现；把主线拆成一个包</div>
+<div class="kit"><span>浏览器</span><span class="d">Mac</span><span>git</span><span>AI 命令行助手</span><span class="tm">约 60 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>这本书一直在说“让 AI 干活，你用数据验收”。到了自己做项目，这句话要落到流程上：AI 一天能改几十处代码，每一处都可能顺手改变了某个数，而自动驾驶的代码，一个数就可能是一次碰撞。这一章把验收变成三样具体的东西：<b>金标准测试</b>、<b>实验记录</b>、<b>可复现</b>。终端、git、AI 命令行助手的用法在<a href="../enter/four.html">《回车》第四部</a>讲过，这里只讲自动驾驶项目里特有的部分。</p></div>
+<div class="col">
+
+<h3>金标准：把“全书靠它们”的数存下来</h3>
+<p>主线第 27 步挑了几样关键的数，存进 <code>out/golden.json</code>：路线长度、急刹时 IDM 的最小车距、两种控制器的横向误差、两种开法在 40 组场景里的撞车数、一个综合分数。以后每次改代码，跑一遍，和存下的比。</p>
+<p>然后请“AI”改了三处，每处附带一句听起来很合理的说法：</p>
+<pre class="out">  AI：只改了变量名和注释，逻辑没动
+      金标准全部通过
+  AI：“让跟车更顺”：把 IDM 的最小车距从 2 米改成 1 米
+      变了：第 15 步 前车急刹、反应 0.5 秒，IDM 最小车距（米）  2.0 → 0.97
+      变了：第 23 步 小心开法 100 个场景的综合分数  0.817 → 0.820
+  AI：“让车开快一点”：弯道横向加速度上限从 2.5 提到 3.5
+      变了：第 18 步 纯追踪横向误差均方根（米）  0.14 → 0.18</pre>
+<p>第二处最值得看：跟车确实“更顺”，急刹时的最小车距却从 2 米变成了 0.97 米，而综合分数<b>还涨了一点</b>。只看一个总分，这个改动会被当成改进合进去。金标准不判断改动对不对，它的作用是逼你<b>看见</b>：哪些数变了，为什么，能不能接受。接受了，就更新金标准，并在提交信息里写清楚理由。</p>
+</div>
+
+<div class="fig" id="goldFig">
+<h4><span class="k">装置 27.1</span>审一个 AI 的改动</h4>
+<p class="lead">点一个改动，看 AI 改了哪一行、它怎么说，再看金标准哪几项变了（数据来自主线第 27 步）。</p>
+<div class="btns"></div>
+<div class="gdiff" style="margin-top:8px"></div>
+<div class="gtab scroll-x"></div>
+<p class="say"></p>
+</div>
+
+<div class="col">
+<h3>实验记录：每次实验一行</h3>
+<p>做学习和调参的项目，最常见的灾难是：三周前跑出过一个好结果，现在怎么也复现不出来。主线的办法很朴素：每次实验往 <code>out/experiments.jsonl</code> 里追加一行，记下时间、名字、参数、结果、<b>代码指纹</b>（相关函数源代码的散列）、Python 和 numpy 的版本。</p>
+<pre class="out">  路边降速  slow=7  综合分数 0.8169  代码指纹 21ec58a01b  Python 3.9.6  numpy 2.0.2
+  路边降速  slow=5  综合分数 0.8147  代码指纹 21ec58a01b  Python 3.9.6  numpy 2.0.2
+  路边降速  slow=7  综合分数 0.8169  代码指纹 21ec58a01b  Python 3.9.6  numpy 2.0.2
+  把 IDM 也算进指纹：原来 45e229fdc1，有人改了 IDM 的默认值以后 658df28e09</pre>
+<p>同样的参数、同样的场景、同样的代码，两次 slow=7 的结果一模一样，这就是可复现。改了代码，指纹就变了，一眼看出“这两次不是同一份代码”。真实项目里，代码指纹就是 git 的提交号（记得提交以后再跑实验），实验记录可以用专门的工具（MLflow、Weights &amp; Biases 之类），但一个 JSON 文件已经能解决八成的问题。</p>
+
+<h3>可复现的四件事</h3>
+<ol>
+<li><b>固定随机种子</b>，并且把种子写进记录。主线每一步的随机数都来自带种子的生成器。</li>
+<li><b>固定数据</b>：测试集是哪一批、怎样切的，写进记录（第二十二、二十三章）。</li>
+<li><b>固定环境</b>：Python 和库的版本（<code>pip freeze &gt; requirements.txt</code>，见《回车》第二十章），最好再记下是哪台机器。</li>
+<li><b>固定代码</b>：提交以后再跑，记录里写提交号；有未提交的改动就在记录里标出来。</li>
+</ol>
+<p>注意第 20 步讲过的：多进程、多线程、GPU 上的某些运算，即使种子固定也可能不完全确定。遇到“同样的东西跑两次结果不同”，先查这里。</p>
+
+<h3>把主线拆成一个包</h3>
+<p>主线现在是一个三千多行的文件，方便读，不方便长大。拆成包的建议目录（主线第 27 步打印的）：<code>world.py</code>、<code>geometry.py</code>、<code>sensors/</code>、<code>perception/</code>、<code>localization/</code>、<code>prediction/</code>、<code>planning/</code>、<code>control/</code>、<code>sim/</code>、<code>runtime/</code>、<code>learning/</code>、<code>tests/</code>。让 AI 拆的时候，<b>一次只搬一个模块，搬完跑金标准</b>，全过了再提交、再搬下一个。一次让它“把整个项目重构成包”，你会收到一个几千行的改动，金标准红了一片，不知道从哪查起。</p>
+</div>
+
+<div class="hw"><b class="t">在你的设备上</b>
+<div><i>Mac</i><p>把主线第 27 步的 <code>golden_numbers</code> 改写成一个 pytest 测试（<code>tests/test_golden.py</code>），每次提交前跑 <code>python3 -m pytest -q</code>。再把它放进 GitHub Actions（《回车》第十四章），让每个拉取请求自动跑一遍。</p></div>
+<div><i>AI 命令行助手</i><p>在项目说明文件（CLAUDE.md 或 AGENTS.md，见《回车》第二十五章）里写上：“改动后必须运行金标准测试；金标准的数变了，要在回复里列出每一项的新旧值和理由，不许直接改 golden.json。”</p></div>
+</div>
+
+<div class="real"><b class="t">真事</b><p>机器学习研究里的“可复现性危机”有过不少系统的调查：一些研究发现，许多论文的结果在别人手里很难复现，常见原因包括没公开代码和数据、没报告随机种子和方差、调参用了测试集。很多会议因此加了“可复现性清单”，要求作者回答这些问题。具体比例各调查不同，这里不引数字。</p></div>
+
+<details class="deep"><summary>测试的层次</summary>
+<p>自动驾驶项目里常见四层测试：<b>单元测试</b>（一个函数，比如坐标变换的逆乘回来是单位矩阵）；<b>性质测试</b>（随机输入下必须成立的性质，比如 A* 的路径不比 BFS 长，见《回车》第二十七章的对拍）；<b>金标准 / 回归测试</b>（关键结果不许悄悄变）；<b>场景测试</b>（第十九章的场景库，闭环跑）。越往后越慢、越接近真实。AI 写代码时，前两层它自己就能写得很好；后两层需要你决定“什么数重要”。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“测试都通过了，改动就没问题。”</p><p>测试只检查你想到要检查的东西。主线的第二个改动，综合分数还涨了；没把最小车距放进金标准的话，它就混过去了。</p><p class="q">“固定了随机种子，就一定能复现。”</p><p>还要固定数据、环境、代码；并行和 GPU 运算还可能不确定。</p></div>
+
+<div class="ai"><b class="t">让 AI 干活</b><p>一个好用的工作循环：你写清楚“要什么、怎样算做完”（包括哪些金标准不许变）→ AI 改 → AI 自己跑测试和金标准，把输出贴出来 → 你读改动（《回车》第二十七章的清单）→ 你自己再跑一次关键的那个数 → 提交，提交信息写清楚改了什么、哪些数变了。别跳过“自己再跑一次”。</p></div>
+
+<div class="claim" data-id="k27">
+<div class="gq" data-a="no"><p class="why">AI 说：“我优化了跟车逻辑，综合分数从 0.817 提高到 0.820，所有单元测试通过。顺便更新了 golden.json。”</p><p class="ex">不信。它自己改了金标准，等于把报警器关了。主线里同样的改动让急刹时的最小车距从 2 米变成 0.97 米。</p></div>
+<div class="gq" data-a="yes"><p class="why">AI 说：“改了弯道限速。金标准里‘纯追踪横向误差’从 0.14 变到 0.18，原因是弯道车速变快；其余不变。我没有改 golden.json，等你决定。”</p><p class="ex">可以信这份报告：变了什么、为什么、没有擅自改金标准。要不要接受，是你的决定。</p></div>
+<div class="gq" data-a="re"><p class="why">AI 说：“我重新跑了三周前的实验，结果 0.8169，和记录完全一致。”</p><p class="ex">先看记录里的代码指纹和现在的是不是同一个、数据和种子是不是同一份；对得上才算复现。</p></div>
+</div>
+
+<div class="talk"><b class="t">面试时怎样讲</b><p>“你怎样保证用 AI 写的代码质量”：</p><p class="say">“我把验收变成可执行的东西：单元测试和性质测试 AI 自己写；另外有一组我挑的金标准数，比如关键场景的撞车数、急刹时的最小车距、控制误差，每次改动必须跑，变了要列出新旧值和理由，不许 AI 自己更新。实验都记一行，带代码指纹、种子、数据版本，保证能复现。我遇到过一个改动，综合分数还涨了，最小车距却从 2 米降到不到 1 米，就是靠金标准发现的。”</p></div>
+
+<div class="task" data-id="t27"><b class="t">给金标准加一项，再让 AI 改一次</b><p>运行主线第 27 步。往 <code>golden_numbers</code> 里加一项你认为重要的数（比如第 24 步行为克隆的闭环撞车率，记得固定种子）。然后请你的 AI 助手做一个小改动（比如“让纯追踪的前视距离更合理”），看金标准能不能抓住它。</p></div>
+
+<div class="pass" data-id="q27">
+<div class="qq" data-a="2"><p>金标准测试的作用是：</p><ol><li>证明改动是对的</li><li>让代码跑得更快</li><li>让你看见哪些关键的数变了，并写下为什么</li><li>代替单元测试</li></ol><p class="ex">它不判断对错，它逼你看见。</p></div>
+<div class="qq" data-a="0"><p>主线里“最小车距从 2 米改成 1 米”这个改动，综合分数：</p><ol><li>还涨了一点</li><li>大跌</li><li>不变</li><li>变成 0</li></ol><p class="ex">只看总分会放过它。</p></div>
+<div class="qq" data-a="3"><p>实验记录里的“代码指纹”用来：</p><ol><li>加密代码</li><li>压缩代码</li><li>记录运行时间</li><li>看出两次实验是不是同一份代码</li></ol><p class="ex">真实项目里用 git 提交号。</p></div>
+<div class="qq" data-a="1"><p>让 AI 把整个项目拆成包，更好的做法是：</p><ol><li>一次全拆完</li><li>一次搬一个模块，搬完跑金标准再提交</li><li>不跑测试</li><li>先删掉测试</li></ol><p class="ex">改动小，出问题好查。</p></div>
+<div class="qq" data-a="2"><p>可复现的四件事不包括：</p><ol><li>固定随机种子</li><li>固定数据和切分</li><li>固定显示器分辨率</li><li>固定环境和代码版本</li></ol><p class="ex">显示器和结果无关。</p></div>
+<div class="qq" data-in="金标准|golden"><p>“把关键结果存下来、每次改动后对比”的测试叫什么测试？（三个字）</p><p class="ex">金标准测试（也叫回归测试、快照测试）。</p></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>金标准测试 <span data-say="golden test">golden test</span></dt><dd>关键结果不许悄悄变</dd>
+<dt>回归测试 <span data-say="regression test">regression test</span></dt><dd>老问题不许回来</dd>
+<dt>可复现 <span data-say="reproducible">reproducible</span></dt><dd>同样的东西再跑一次结果一样</dd>
+<dt>实验记录 <span data-say="experiment log">experiment log</span></dt><dd>每次实验的参数、结果、版本</dd>
+<dt>随机种子 <span data-say="random seed">random seed</span></dt><dd>让随机数可重复</dd>
+<dt>代码指纹 <span data-say="code hash">code hash</span></dt><dd>代码的散列，或者 git 提交号</dd>
+<dt>性质测试 <span data-say="property based test">property-based test</span></dt><dd>随机输入下检查必须成立的性质</dd>
+<dt>持续集成 <span data-say="continuous integration">CI</span></dt><dd>每次提交自动跑测试</dd>
+</dl></div>
+
+<div class="main" data-step="27"><b class="t">主线 · 第 27 步 · 金标准和实验记录</b>
+<p>写 <code>golden_numbers</code> 挑出七个关键的数存进 <code>out/golden.json</code>；模拟 AI 的三个改动（改函数的默认参数），看金标准怎样报警；写 <code>code_hash</code> 和 <code>log_exp</code>，把实验记进 <code>out/experiments.jsonl</code>；打印拆包的建议目录。</p>
+<pre class="out">一、金标准：把几样关键的数存进 out/golden.json</pre>
+<p class="gets">模拟改动用的是 Python 函数的 <code>__defaults__</code>：改完马上改回去。真实项目里，这就是一次 git 分支上的改动。</p></div>
+
+<div class="seal"><div><b>技术上带走</b>金标准盯住关键的数；实验一行一条，带种子、数据、环境和代码指纹；一次搬一个模块。</div><div><b>做法上带走</b>别让 AI 自己改金标准；只看总分会放过危险的改动；关键的那个数，自己再跑一次。</div></div>
+</section>

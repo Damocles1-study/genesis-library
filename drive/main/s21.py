@@ -3229,9 +3229,9 @@ def scenario(kind, p, seed=0):
         return v0, ag, None
 
 
-def policy_acc(pol, ego, agents, t, v_set):
+def policy_acc(pol, ego, agents, t, v_set, slow=7.0):
     """几种开法。'const'：匀速，什么都不管；'idm'：IDM 跟住本车道里看得见的东西；
-    'careful'：在 idm 的基础上，路边有挡视线的车就先降到 7 米/秒，并且把正在往本车道切的车也算进来；
+    'careful'：在 idm 的基础上，路边有挡视线的车就先降到 slow（默认 7 米/秒），并且把正在往本车道切的车也算进来；
     遇到停着的车，左车道空就变道。返回 (加速度, 要去的车道)。"""
     if pol == 'const':
         return 0.0, ego['lane']
@@ -3244,7 +3244,7 @@ def policy_acc(pol, ego, agents, t, v_set):
     for a in agents:
         if a.kind == 'parked':
             if pol == 'careful' and 0 < a.x - ego['x'] < 45:
-                vmax = min(vmax, 7.0)
+                vmax = min(vmax, slow)
             continue
         dx = a.x - ego['x']
         if dx < -Car.L or dx > 80:

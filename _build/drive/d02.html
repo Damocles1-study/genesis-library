@@ -1,0 +1,120 @@
+<section class="chap" id="c23" data-vol="卷七 · 数 · 评">
+<div class="chead"><div class="cap" data-k="c23">评</div><div class="no">第二十三章 · 卷七 · 数</div><h2>评测</h2><div class="sub">一个分数要管安全也管干活；PDM 分数；置信区间和自助法；配对比较；换一批题会差多少；别在测试集上调参</div>
+<div class="kit"><span>浏览器</span><span class="d">Mac</span><span>numpy</span><span class="tm">约 70 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>你改了一版规划器，想知道它是不是更好。第十九章说了要看闭环；可闭环跑出来的是一堆数：撞了几次、走了多远、急刹了几次。怎样把它们合成一个能比较的分数？差了 0.004 算不算更好？换一批场景还是这个结论吗？这一章讲评测里最容易自欺欺人的几个地方。</p></div>
+<div class="col">
+
+<h3>一个分数要管安全，也要管“把活干了”</h3>
+<p>只看撞车，最安全的车是停着不动的车。所以真实的评测都会把“前进了多少”也算进来。NAVSIM（一个基于真实驾驶数据的规划评测）用的 PDM 分数大致是这样：</p>
+</div>
+
+<div class="math"><b class="t">PDM 分数（简化）</b>
+<p class="eq">分数 = 不撞（NC）× 不出界（DAC）×（5 × 前进 EP + 5 × 碰撞时间够 TTC + 2 × 舒适 C）÷ 12</p>
+<p>前两项是“一票否决”：撞了或者开出路面，这一段就是 0 分。后面三项加权平均：前进得多不多、离别人够不够远、坐着舒不舒服。NAVSIM 的原版细节更多（比如撞了静止的东西和撞了动的东西扣法不同，第二版又加了几项交规相关的子分数），主线第 23 步写的是简化版：EP = 走的距离 ÷（初速度 × 14 秒），TTC 是全程最小碰撞时间不低于 1 秒，C 是最大减速度不超过 4 米/秒²。</p></div>
+
+<div class="col">
+<pre class="out">  开法              撞车      走了多远 EP   碰撞时间够 TTC   舒服 C    综合分数
+  匀速（不管别人）    41.0%      0.77         0.57          1.00     0.576
+  IDM 跟车            4.0%      0.79         0.96          0.74     0.839
+  IDM + 小心          2.7%      0.78         0.97          0.72     0.843
+  一直慢慢挪           0.7%      0.46         0.98          0.02     0.604</pre>
+<p>“一直慢慢挪”撞得最少，可它不往前走（EP 0.46），而且一开始就从十几米/秒猛刹到 5 米/秒，舒适度几乎是 0，综合分数垫底之一。这正是综合分数要做的事：<b>不让任何一个指标被单独“刷”上去</b>。</p>
+</div>
+
+<div class="fig" id="pdmsFig">
+<h4><span class="k">装置 23.1</span>拼一个分数</h4>
+<p class="lead">拖动四项，看综合分数怎样变；点上面的按钮，填进主线里四种开法在 400 个场景上的平均值。试试：把“前进”降到 0.3、其余都满分，分数还剩多少？</p>
+<div class="btns"></div>
+<div class="row"><span>不撞 NC</span><input type="range" id="pdNC" min="0" max="1" step="0.01" value="1"><output id="pdNCO"></output></div>
+<div class="row"><span>前进 EP</span><input type="range" id="pdEP" min="0" max="1" step="0.01" value="0.8"><output id="pdEPO"></output></div>
+<div class="row"><span>碰撞时间够 TTC</span><input type="range" id="pdTT" min="0" max="1" step="0.01" value="1"><output id="pdTTO"></output></div>
+<div class="row"><span>舒适 C</span><input type="range" id="pdC" min="0" max="1" step="0.01" value="1"><output id="pdCO"></output></div>
+<p class="eqv" style="font-family:'JetBrains Mono',monospace;font-size:14px"></p>
+<p class="say"></p>
+</div>
+
+<div class="col">
+<h3>0.004 算不算更好：置信区间和配对比较</h3>
+<p>“IDM + 小心”0.843，“IDM 跟车”0.839。是更好，还是运气？用<b>自助法</b>：从 400 个场景里有放回地重抽 400 个，算一次平均，重复 2000 次，看平均分在哪个范围里晃。</p>
+<pre class="out">  IDM 跟车     综合分数 0.839，95% 区间 [0.814, 0.862]
+  IDM + 小心   综合分数 0.843，95% 区间 [0.822, 0.863]
+  两者之差（同一个场景上相减，再重抽）：0.004，95% 区间 [-0.017, 0.023]，含 0：说不清
+  有 40 个场景“小心”更好，78 个更差，其余一样</pre>
+<p>注意第三行的做法叫<b>配对比较</b>：两个版本在<b>同一批场景</b>上跑，逐个场景相减，再看差的区间。它比分别算两个区间再看重不重叠灵敏得多，因为场景本身的难易被减掉了。结论是“说不清”：“小心”撞得少了，可它在路边停车旁减速，前进和舒适扣了分，78 个场景反而更差。这是一个很典型的结果：<b>换来安全，付出效率</b>，总分持平。要不要换，取决于你更在乎哪一边，这不是分数能替你决定的。</p>
+
+<h3>换一批题会差多少</h3>
+<pre class="out">  只换一批测试场景（每批 50 个），“IDM + 小心”的撞车比例：
+  6%   4%   2%   6%   6%　（同一个开法，只是考题不同）</pre>
+<p>同一个开法，只换了考题，撞车比例从 2% 到 6%，差了三倍。如果有人只跑了一批 50 个场景，说“新版本撞车率从 6% 降到 2%”，你应该问：换一批题还是这样吗？</p>
+</div>
+
+<div class="fig" id="ciFig">
+<h4><span class="k">装置 23.2</span>考几题才够</h4>
+<p class="lead">假设一个开法真实的撞车比例是 3%，每次评测考 N 个场景。重复考 400 次，看量出来的撞车比例怎样散开。</p>
+<svg class="pl" viewBox="0 0 560 235" role="img" aria-label="评测结果的分布"></svg>
+<div class="row"><span>每次考几个场景</span><input type="range" id="ciN" min="10" max="2000" step="10" value="50"><output id="ciNO"></output></div>
+<div class="row"><span>真实撞车比例</span><input type="range" id="ciP" min="0.01" max="0.2" step="0.01" value="0.03"><output id="ciPO"></output></div>
+<p class="say"></p>
+</div>
+
+<div class="col">
+<h3>别在测试集上调参</h3>
+<p>“小心”开法路边有车时降到多少米/秒最好？主线先在 2000 个场景上算出每个值的“真实”分数：3 米/秒 0.745、7 米/秒 0.736……差别很小。然后假装只有 60 个场景当测试集，在上面挑最好的值、再报告它在这 60 个场景上的分数，重复 500 次：</p>
+<pre class="out">  挑中的值：3 有 114 次，4 有 59 次，5 有 63 次，6 有 40 次，7 有 29 次，8 有 60 次，9 有 37 次，10 有 48 次，12 有 50 次
+  报告的分数平均比它的真实分数高 0.017（不挑、直接报 7 米/秒的话，平均偏差是 −0.001）</pre>
+<p>两件事。一，60 个场景太少，挑出来的“最好的值”几乎是随机的，九个值都有被挑中的时候。二，<b>挑过以后再报告，分数平均虚高 0.017</b>，比上一节两个版本的差距（0.004）还大四倍。原因很简单：在一批题上挑最高分，挑出来的就是在这批题上运气最好的那个。正确的做法：训练集学参数，<b>验证集</b>挑超参数，<b>测试集</b>只在最后考一次，考完不再改。公开排行榜上反复提交、看分数调模型，也是在测试集上调参。</p>
+</div>
+
+<div class="hw"><b class="t">在你的设备上</b>
+<div><i>Mac</i><p>主线第 23 步约 17 秒（第四节要跑两万多次仿真）。把第二节的场景从 400 加到 2000，看“小心”和“IDM”的差的区间会不会离开 0。</p></div>
+<div><i>NVIDIA 笔记本</i><p>NAVSIM 的代码和评测在 GitHub 上公开，它依赖 nuPlan 的数据（要注册、很大）。想认真做规划评测的话按它的文档装；先跑通官方给的基线，再比你自己的。</p></div>
+</div>
+
+<div class="real"><b class="t">真事</b><p>NAVSIM 在 2024 年提出，动机之一正是开环评测的毛病：此前不少规划论文在 nuScenes 上报开环的 L2 误差，后来有研究指出，一个只用自车状态、根本不看感知的简单模型，开环分数就能和复杂的端到端模型相当。NAVSIM 用“非反应式仿真”算 PDM 分数，介于开环和完全闭环之间：自车按规划走，别的车按录像走、不对你作出反应。</p></div>
+
+<details class="deep"><summary>多重比较和预先登记</summary>
+<p>一次试 20 个想法、每个都在同一个测试集上看是否“显著”，平均会有一个纯靠运气显著。这叫多重比较问题。解决办法有：校正显著性门槛（比如 Bonferroni，把门槛除以比较次数）；只在验证集上探索，测试集只考事先说好的那一两个比较；写论文前先写下假设、指标和样本量（预先登记）。第二十九章的小研究就是按这个做的。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“新版本分数高了，就是更好。”</p><p>先看区间、看配对比较。主线里 0.004 的差距，区间是 [−0.017, 0.023]。</p><p class="q">“排行榜第一的方法最好。”</p><p>排行榜上的差距常常在评测噪声以内，而且反复提交本身就是在测试集上调参。</p></div>
+
+<div class="ai"><b class="t">让 AI 干活</b><p>让 AI 跑实验、报结果时，在要求里写清楚：每个数都要带 95% 区间；两个方法要在同一批场景上配对比较；报告用了几个随机种子；调参用的是哪个集合。还有一条：<b>让它先写评测脚本、你检查过以后再跑方法</b>，而不是方法和评测一起改。</p></div>
+
+<div class="claim" data-id="k23">
+<div class="gq" data-a="no"><p class="why">AI 说：“新规划器的综合分数从 0.839 提高到 0.843，提升明显，建议上线。”</p><p class="ex">不信。配对比较的区间是 [−0.017, 0.023]，含 0；而且“更好”的场景只有 40 个，更差的有 78 个。</p></div>
+<div class="gq" data-a="re"><p class="why">AI 说：“我在测试集上试了 9 个参数，最好的那个分数 0.774，比默认值高 0.013。”</p><p class="ex">先复现，并且换一批没见过的场景再考：主线里在 60 个场景上挑、再报告，分数平均虚高 0.017，比这个“提高”还大。</p></div>
+<div class="gq" data-a="yes"><p class="why">AI 说：“在验证集上挑了参数 3 米/秒，然后在事先留出、没看过的 1000 个场景上只考了一次：0.747，默认值 0.738，配对差 0.009，95% 区间 [0.002, 0.016]。”</p><p class="ex">可以信（数字是举例）。流程对：验证集挑、测试集只考一次、配对比较带区间。</p></div>
+</div>
+
+<div class="talk"><b class="t">面试时怎样讲</b><p>“你怎样评估规划算法的改进是真的”：</p><p class="say">“先用闭环或至少非反应式仿真，用一个同时考虑安全和进度的综合指标，比如 PDM 分数，避免只刷一个指标。然后两个版本在同一批场景上配对比较，用自助法给差值的置信区间；再换几批场景、几个随机种子看结论稳不稳。调参只用验证集，测试集最后考一次。我自己做过实验：只在 60 个场景上挑参数再报告，分数平均虚高了 0.017，比两个算法之间的真实差距还大。”</p></div>
+
+<div class="task" data-id="t23"><b class="t">加一个舒适度更细的指标</b><p>运行主线第 23 步。把舒适度从“最大减速度不超过 4”改成三档（不超过 2 记 1、2 到 4 记 0.5、超过 4 记 0），重算四种开法的综合分数。哪一个开法的名次变了？用一句话写下：指标的定义怎样改变了结论。</p></div>
+
+<div class="pass" data-id="q23">
+<div class="qq" data-a="2"><p>PDM 分数里“不撞”和“不出界”是乘在外面的，意思是：</p><ol><li>它们权重小</li><li>它们可以忽略</li><li>撞了或出界，这一段直接 0 分</li><li>它们只算一半</li></ol><p class="ex">一票否决。</p></div>
+<div class="qq" data-a="0"><p>“一直慢慢挪”撞得最少，综合分数却很低，主要因为：</p><ol><li>前进和舒适都很差</li><li>撞得太多</li><li>出界了</li><li>算错了</li></ol><p class="ex">EP 0.46，舒适 0.02。</p></div>
+<div class="qq" data-a="3"><p>比较两个版本，配对比较比各算各的区间更灵敏，因为：</p><ol><li>样本更多</li><li>不用重抽</li><li>不需要场景</li><li>场景本身的难易被减掉了</li></ol><p class="ex">同一个场景上相减。</p></div>
+<div class="qq" data-a="1"><p>在测试集上挑最好的参数再报告它的分数，结果会：</p><ol><li>偏低</li><li>偏高</li><li>不变</li><li>更准</li></ol><p class="ex">挑出来的是运气最好的那个。</p></div>
+<div class="qq" data-a="2"><p>挑超参数应该用：</p><ol><li>训练集</li><li>测试集</li><li>验证集</li><li>都行</li></ol><p class="ex">测试集只在最后考一次。</p></div>
+<div class="qq" data-in="自助法|bootstrap|重抽样"><p>“有放回地重抽样本、反复算平均，看它晃多少”的办法叫什么？（三个字）</p><p class="ex">自助法（bootstrap）。</p></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>PDM 分数 <span data-say="P D M score">PDMS</span></dt><dd>NAVSIM 的规划综合分数</dd>
+<dt>前进 <span data-say="ego progress">ego progress</span></dt><dd>走了多远，防止“停着最安全”</dd>
+<dt>置信区间 <span data-say="confidence interval">confidence interval</span></dt><dd>结果可能晃到哪儿</dd>
+<dt>自助法 <span data-say="bootstrap">bootstrap</span></dt><dd>有放回重抽，看平均怎样晃</dd>
+<dt>配对比较 <span data-say="paired comparison">paired comparison</span></dt><dd>同一批样本上逐个相减</dd>
+<dt>验证集 <span data-say="validation set">validation set</span></dt><dd>挑超参数用的</dd>
+<dt>测试集 <span data-say="test set">test set</span></dt><dd>最后只考一次</dd>
+<dt>多重比较 <span data-say="multiple comparisons">multiple comparisons</span></dt><dd>试得多，总有一个碰巧显著</dd>
+<dt>非反应式仿真 <span data-say="non reactive simulation">non-reactive simulation</span></dt><dd>别人按录像走、不理你</dd>
+</dl></div>
+
+<div class="main" data-step="23"><b class="t">主线 · 第 23 步 · 评测</b>
+<p>加两种开法（一直慢慢挪、可调降速的“小心”）；写简化的 PDM 分数 <code>pdm_score</code>、测试集 <code>test_set</code>、自助法 <code>bootstrap_ci</code>；比较四种开法，算区间和配对差；换五批题看撞车比例怎样晃；在 2000 个场景上量出“在小测试集上调参”会让分数虚高多少。</p>
+<pre class="out">一、400 个测试场景（一半平常、一半难缠），四种开法；分数仿照 NAVSIM 的 PDM 分数（简化版，见代码注释）</pre>
+<p class="gets">第四节的做法值得记住：先把每个候选在每个场景上的分数存成一张表，再在表上反复抽样，比每次重新跑仿真快几百倍。</p></div>
+
+<div class="seal"><div><b>技术上带走</b>综合分数一票否决加加权平均；自助法给区间；配对比较更灵敏；小测试集结果会大幅晃动；在测试集上挑参数会虚高。</div><div><b>做法上带走</b>每个数都带区间和种子；验证集挑、测试集只考一次；安全和效率的取舍，分数替你做不了。</div></div>
+</section>

@@ -27,8 +27,8 @@ function polAcc(pol, ego, ag, vset){
   }
   return [lg < Infinity ? idmJS(ego.v, vmax, lg, ego.v - lv) : idmJS(ego.v, vmax, 1e9, 0), tl];
 }
-function runScene(kind, p, pol, rec){
-  const S = mkScene(kind, p), dt = .05, ego = {x: 0, y: 0, v: S.v0, lane: 0}, buf = [0, 0, 0, 0];
+function runScene(kind, p, pol, rec, delay){
+  const S = mkScene(kind, p), dt = .05, ego = {x: 0, y: 0, v: S.v0, lane: 0}, buf = new Array(Math.round((delay === undefined ? .2 : delay) / dt)).fill(0);
   let hit = false, minT = Infinity, frames = [];
   for (let k = 0; k < 280; k++) {
     const t = k * dt; if (S.trig) S.trig(ego);

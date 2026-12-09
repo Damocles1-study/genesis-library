@@ -1,0 +1,97 @@
+<section class="chap" id="end4" data-vol="第四部 · 部末">
+<div class="chead"><div class="cap" data-k="end4">学</div><div class="no">第四部 · 部末 · 全书完</div><h2>车学会了，人也是</h2><div class="sub">六句话；这一部的作品；这一部做到了多少；本部的词；哪些是真的、哪些存疑、出处；全书说明</div></div>
+<div class="col">
+
+<p>第四部讲的是“学”：车从数据里学，人用数据验收。这一部反复出现的不是某个模型，而是几种<b>让分数变好看、却不让车变好</b>的陷阱：按帧切测试集、在测试集上调参、只看一个总分、只看开环、只看一个种子、规划器钻世界模型的空子、解释和真正的原因对不上、AI 顺手改掉了报警器。认出它们，比记住任何一个网络结构都有用。</p>
+
+<h3>如果只记六句</h3>
+<ol>
+<li><b>数据要挑，测试要难。</b>触发条件和影子模式把“值得留”的片段挑出来；随机测试集分不出好坏，难例集才考得出差别。</li>
+<li><b>切分按片段、按地点、按日期。</b>按帧随机切，考的是“认不认得这一段”。</li>
+<li><b>分数要管安全也管干活，结论要带区间。</b>同一批场景上配对比较；调参用验证集，测试集只考一次。</li>
+<li><b>模仿会漂。</b>学生一犯错就开进没学过的地方；DAgger 让专家在学生到过的地方补标注，开环误差和闭环结果并不同步。</li>
+<li><b>世界模型越想越偏，还会被钻空子。</b>规划器专找代价低的地方，正好是模型编错的地方；数据覆盖和不确定性要一起看。</li>
+<li><b>语言出意图，核对管执行；AI 干活，金标准验收。</b>慢的大脑配快的兜底；别让任何人（包括 AI）悄悄改掉报警器。</li>
+</ol>
+
+<div class="achv"></div>
+
+<div class="work"><b class="t">这一部的作品：一套会挑数据、会评测、会学、也知道自己哪里不行的流水线</b>
+<p>走完第 22 到 30 步，minidrive 多了九个模块，全部只用 numpy：</p>
+<ul>
+<li>车队模拟和三种触发条件、影子模式、难例测试集、事后自动标注、按片段切分；</li>
+<li>仿照 PDM 分数的综合评测、自助法置信区间、配对比较、测试集调参的偏差实验；</li>
+<li>行为克隆、DAgger、离训练数据距离的分布偏移度量；</li>
+<li>学出来的跟车世界模型、随机射击规划、数据覆盖不足时的“钻空子”实验；</li>
+<li>一句话到结构化意图、地图和交规核对、用规划器数据生成的解释、决定延迟实验；</li>
+<li>金标准测试、实验记录和代码指纹；一条命令生成的作品集（README 加三张 SVG 图）；</li>
+<li>一个从假设到消融、五个种子、配对区间、照实写结论的小研究；把路线、跟车、控制、监控接起来的一圈。</li>
+</ul>
+<p><b>能演示的东西</b>：难例集和随机集上两个版本的撞车率对比、按帧切和按片段切的分数差、四种开法的综合分数和区间、DAgger 每一轮的开环误差和闭环撞车并排的表、世界模型想象误差随时长增长的曲线、金标准抓住 AI 改动的记录、作品集页面。</p>
+<p><b>写成一行</b>：“搭建数据闭环与评测流水线：触发条件挖掘难例（三个条件挑出 11% 片段、覆盖全部碰撞）、按片段切分避免泄漏、PDM 式综合评测与配对自助法区间；实现行为克隆与 DAgger（闭环碰撞 8.0% → 3.3%，开环误差仅降约四分之一）、学习型世界模型与模型预测规划，并量化了数据覆盖不足时规划器利用模型误差的现象。”数字一律用你自己跑出来的。</p>
+</div>
+
+<div class="talk"><b class="t">面试时怎样讲这个作品</b>
+<p>挑一个“分数骗人”的例子讲：</p>
+<p class="say">“我做数据和评测时最大的收获，是几次发现分数在骗我。一次是按帧随机切测试集，平衡准确率 76%，按片段切只有 68%，因为测试帧的邻居就是同一段里的前后帧。一次是在 60 个场景上挑参数再报这 60 个场景的分数，重复 500 次，平均高估 0.017。还有一次是模仿学习：DAgger 第一轮开环误差只降了四分之一，闭环撞车却从 8% 降到 3.3%，说明开环分数和会不会开不同步。所以我现在的习惯是：按片段切、验证集调参、测试集只考一次、以闭环为准、报区间。”</p>
+</div>
+
+<h3>本部的词</h3>
+<p>第四部出现过的术语。全书的词表在尾声。</p>
+<div class="fig" id="gloss4">
+<div class="glbar"><input type="text" placeholder="搜一个词，比如 DAgger、PDM、幻觉" aria-label="搜术语"><span class="dim gln" style="font-size:12.5px"></span></div>
+<div class="gl"></div>
+</div>
+
+<div class="pass" data-id="q-end4">
+<div class="qq" data-a="2"><p>一个风险预测模型按帧随机切测试，分数比按片段切高很多，原因是：</p><ol><li>模型更好</li><li>测试集更大</li><li>测试帧和训练帧来自同一段，答案几乎一样</li><li>随机种子不同</li></ol><p class="ex">第二十二章。</p></div>
+<div class="qq" data-a="0"><p>在测试集上挑参数、再报告这个测试集上的分数，会：</p><ol><li>平均高估</li><li>平均低估</li><li>没有影响</li><li>让区间变窄</li></ol><p class="ex">第二十三章。</p></div>
+<div class="qq" data-a="3"><p>DAgger 解决的是：</p><ol><li>模型太大</li><li>数据太多</li><li>延迟太高</li><li>学生开进没学过的地方、越错越远</li></ol><p class="ex">第二十四章。</p></div>
+<div class="qq" data-a="1"><p>用学出来的世界模型做规划，车距变小，最该担心的是：</p><ol><li>模型太慢</li><li>规划器在钻模型错得乐观的地方</li><li>代价函数太复杂</li><li>动作太少</li></ol><p class="ex">第二十五章。</p></div>
+<div class="qq" data-a="2"><p>接入大模型以后，核对层应该：</p><ol><li>去掉，减少延迟</li><li>交给大模型自己</li><li>保留：地图、交规、安全规则核对每一条意图</li><li>只在白天打开</li></ol><p class="ex">第二十六章。</p></div>
+<div class="qq" data-a="0"><p>AI 改代码后自己更新了金标准文件，你应该：</p><ol><li>撤回这一步，要求它列出每一项的新旧值和理由，由你决定</li><li>直接合并</li><li>删掉金标准</li><li>只看总分</li></ol><p class="ex">第二十七章。</p></div>
+</div>
+</div>
+
+<div class="col" id="notes4">
+<h3>哪些是真的</h3>
+<ul>
+<li>车队、场景、触发条件、评测、模仿学习、世界模型、语言接口、金标准、作品集、小研究和最后一圈的所有数字，都是主线 minidrive 第 22—30 步在合成数据上算出来的，书里引用的每一行输出都能用对应那一步的文件复现（macOS、Python 3.9.6、numpy 2.0）。</li>
+<li>网页里的装置是本书自己写的简化演示：难例挖掘和置信区间的装置用的是主线第 22 步导出的车队数据；行为克隆装置用最近邻代替了主线的小网络，世界模型装置是简化版，数字和主线不完全一样，规律一样；面试题、选题、岗位说明是本书原创。</li>
+<li>“信不信”里 AI 说的话是编的，用来练习判断。</li>
+<li>硬盘能放多少小时用的数据率、PDM 分数的简化公式、触发条件的阈值、世界模型的参数，都是本书为了演示假设的。</li>
+</ul>
+
+<h3>存疑和简化</h3>
+<ul>
+<li>第二十二章：各家车企的数据闭环、影子模式、自动标注只按公开演讲和报道概述，细节多不公开；“影子模式”的具体做法各家不同。</li>
+<li>第二十三章：主线的 PDM 分数是简化版（没有可行驶区域、行驶方向等子项，权重按 NAVSIM 论文的结构自定）；NAVSIM 的版本和指标后来有更新，以官方文档为准。</li>
+<li>第二十四章：ALVINN、PilotNet 的细节按原论文概述；“只用自车状态就能在开环指标上接近复杂模型”的结论来自 2023—2024 年的几篇论文，具体数字随数据集版本而变。UniAD、VAD、DiffusionDrive 等方法只做概述。</li>
+<li>第二十五章：GAIA-1、Cosmos 和 2026 年初 Waymo 公开的世界模型，都按各自的论文或官方发布概述，训练数据规模等以官方为准。</li>
+<li>第二十六章：Alpamayo 的参数量和许可按英伟达的发布说明和模型卡概述；国内车企的 VLA 方案细节多不公开，书里不写具体数字。</li>
+<li>第二十八章：岗位划分是本书按做的事归纳的，各家叫法不同；行业起落只做概述。</li>
+<li>第二十九章：选题是起点，做之前要查最新文献；“三遍法”按凯沙夫的短文概述。</li>
+</ul>
+
+<h3>出处与延伸阅读</h3>
+<ul>
+<li>D. Pomerleau, “ALVINN: An autonomous land vehicle in a neural network”, NeurIPS 1989；M. Bojarski 等, “End to end learning for self-driving cars”, 2016（PilotNet）。</li>
+<li>S. Ross, G. Gordon, J. A. Bagnell, “A reduction of imitation learning and structured prediction to no-regret online learning”, AISTATS 2011（DAgger）。</li>
+<li>F. Codevilla 等, “Exploring the limitations of behavior cloning for autonomous driving”, ICCV 2019。</li>
+<li>Y. Hu 等, “Planning-oriented autonomous driving”, CVPR 2023（UniAD）；B. Jiang 等, “VAD: Vectorized scene representation for efficient autonomous driving”, ICCV 2023；B. Liao 等, DiffusionDrive, 2024/2025。</li>
+<li>J.-T. Zhai 等, “Rethinking the open-loop evaluation of end-to-end autonomous driving in nuScenes”, 2023（AD-MLP）；Z. Li 等, “Is ego status all you need for open-loop end-to-end autonomous driving?”, CVPR 2024。</li>
+<li>D. Dauner 等, “NAVSIM: Data-driven non-reactive autonomous vehicle simulation and benchmarking”, NeurIPS 2024 数据集与基准赛道。</li>
+<li>B. Efron, “Bootstrap methods: Another look at the jackknife”, Annals of Statistics, 1979。</li>
+<li>D. Ha, J. Schmidhuber, “World models”, 2018；D. Hafner 等, Dreamer 系列；A. Hu 等, “GAIA-1: A generative world model for autonomous driving”, 2023；NVIDIA, Cosmos 世界基础模型平台, 2025。</li>
+<li>NVIDIA, Alpamayo-R1 技术报告（arXiv 2511.00088）及模型卡。</li>
+<li>S. Keshav, “How to read a paper”, ACM SIGCOMM Computer Communication Review, 2007。</li>
+<li>公开数据集的许可：nuScenes、Waymo Open Dataset、Argoverse 2、KITTI 各自的官网条款，多数限非商业用途，使用前逐条看清楚。</li>
+</ul>
+
+<h3>全书说明</h3>
+<p>《放手》四部三十一章（第零到三十章），主线 minidrive 三十一步（第 0—30 步），全部只用 Python 和 numpy，在合成的小镇里运行；第七章另有一个用 PyTorch 的附加脚本。主线代码在 <code>drive/main/</code>：<code>sNN.py</code> 是做到第 N 步的完整文件，<code>dNN.py</code> 是第 N 步新写的部分，<code>oNN.txt</code> 是运行结果，可以随便用。书里提到的行业事实、法规、产品和数据集，按 2026 年 12 月前能查到的公开资料写，变化很快，以各自的官方说明为准。</p>
+<p class="note">书房里的另一本书：终端、git、服务器和 AI 命令行助手在<a href="../enter/">《回车》</a>；本书用到的线性代数和概率在<a href="../math/">《算筹》</a>；最短路和动态规划在<a href="../tree/">《链与树》</a>；实时性在<a href="../sched/">《调度》</a>；网络和时延在<a href="../net/">《包》</a>；大模型从哪里来在<a href="../computer/second.html">《计算机创世记 · 第二次创世》</a>。</p>
+</div>
+</section>
+</main>
+<footer class="foot g"><div class="wide">放手 · 自动驾驶，从一辆小车到一个世界模型 · 第四部 · 学 ｜ <a href="../">回到书房</a> ｜ 主线代码在 <code>drive/main/</code>，可以随便用。</div></footer>

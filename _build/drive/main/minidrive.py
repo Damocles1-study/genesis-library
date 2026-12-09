@@ -3248,9 +3248,9 @@ def scenario(kind, p, seed=0):
         return v0, ag, None
 
 
-def policy_acc(pol, ego, agents, t, v_set):
+def policy_acc(pol, ego, agents, t, v_set, slow=7.0):
     """几种开法。'const'：匀速，什么都不管；'idm'：IDM 跟住本车道里看得见的东西；
-    'careful'：在 idm 的基础上，路边有挡视线的车就先降到 7 米/秒，并且把正在往本车道切的车也算进来；
+    'careful'：在 idm 的基础上，路边有挡视线的车就先降到 slow（默认 7 米/秒），并且把正在往本车道切的车也算进来；
     遇到停着的车，左车道空就变道。返回 (加速度, 要去的车道)。"""
     if pol == 'const':
         return 0.0, ego['lane']
@@ -3263,7 +3263,7 @@ def policy_acc(pol, ego, agents, t, v_set):
     for a in agents:
         if a.kind == 'parked':
             if pol == 'careful' and 0 < a.x - ego['x'] < 45:
-                vmax = min(vmax, 7.0)
+                vmax = min(vmax, slow)
             continue
         dx = a.x - ego['x']
         if dx < -Car.L or dx > 80:
@@ -3671,6 +3671,1117 @@ def demo():
     rate = 1.09e-8
     print('  以美国人类司机约每 1 亿英里 1.09 起死亡事故为基准：要一次都不出事地开 ln(20) / 1.09e-8 ≈ %.2f 亿英里，' % (math.log(20) / rate / 1e8))
     print('  才能有 95% 的把握说“不比人差”。这就是为什么大家要靠仿真、场景库和分解论证，而不是只靠路测里程')
+
+
+#>> 22
+# ---------------- 数据闭环：车队记录、触发条件挖难例、事后标注、按场景切分 ----------------
+_scenario19 = scenario
+
+
+def scenario(kind, p, seed=0):
+    """在第 19 步的四类场景之外，加一类“平常”：前面一辆车不紧不慢地开，速度慢慢地上下浮动。"""
+    if kind == 'calm':
+        gap, v0 = p
+        def mv(a, t, dt):
+            a.v = v0 - 0.5 + 1.0 * math.sin(0.4 * t + gap)
+            a.x += a.v * dt
+        return v0, [Agent('car', gap + Car.L, 0.0, v0, Car.L, Car.W, mv)], None
+    return _scenario19(kind, p, seed)
+
+
+NAMES['calm'] = '平常'
+
+
+def rand_scenario(r, p_calm=0.8):
+    """随机抽一个场景和它的参数（参数在一个范围里连续取值，不再是第 19 步的网格）。
+    真实的车队，绝大多数时间都是平平常常地开：这里八成是“平常”，两成是四类难缠的场景。"""
+    if r.random() < p_calm:
+        return 'calm', (float(r.uniform(25, 60)), float(r.uniform(8, 14)))
+    kind = str(r.choice(['cutin', 'ghost', 'brake', 'static'], p=[0.3, 0.3, 0.3, 0.1]))
+    if kind == 'cutin':
+        p = (float(r.uniform(1, 18)), float(r.uniform(1, 9)))
+    elif kind == 'ghost':
+        p = (float(r.uniform(8, 50)), float(r.uniform(6, 16)))
+    elif kind == 'brake':
+        p = (float(r.uniform(2, 9)), float(r.uniform(0.5, 2.0)))
+    else:
+        p = (float(r.uniform(8, 16)), bool(r.random() < 0.5))
+    return kind, p
+
+
+def obs_feats(ego, agents):
+    """车在每一刻“看见”的东西，压成 5 个数：自车速度、本车道前方看得见的东西的车距（最多 80 米）、
+    接近速度、前方路边停着的车有多远（最多 45 米）、有没有车正在切进本车道（0 或 1）。"""
+    eye = (ego['x'] + 1.5, ego['y'])
+    gap, dv, park, cut = 80.0, 0.0, 45.0, 0.0
+    for a in agents:
+        if a.kind == 'parked':
+            if 0 < a.x - ego['x'] < 45:
+                park = min(park, a.x - ego['x'])
+            continue
+        dx = a.x - ego['x']
+        if dx < 0 or dx > 80:
+            continue
+        if any(seg_hits_box(eye, (a.x, a.y), b) for b in agents if b is not a and b.kind == 'parked'):
+            continue
+        now = abs(a.y - ego['y']) < (Car.W + a.w) / 2 + 0.3
+        soon = abs(a.y + a.vy * 1.5 - ego['y']) < (Car.W + a.w) / 2 + 0.3
+        if not (now or soon):
+            continue
+        g = dx - (Car.L + a.l) / 2
+        if g < gap:
+            gap, dv, cut = g, ego['v'] - a.v, 0.0 if now else 1.0
+    return [ego['v'], max(gap, 0.0), dv, park, cut]
+
+
+def episode(kind, p, pol='idm', shadow='careful', dt=0.05, T=14.0, delay=0.2, every=0.25):
+    """开一段，记下每 every 秒一帧：特征、实际的加速度、影子模式里另一种开法“会怎么开”。"""
+    v0, agents, trig = scenario(kind, p)
+    ego = dict(x=0.0, y=0.0, v=v0, lane=0)
+    buf = [0.0] * int(round(delay / dt))
+    hit, min_ttc, max_dec, frames = False, math.inf, 0.0, []
+    keep = int(round(every / dt))
+    for k in range(int(T / dt)):
+        t = k * dt
+        if trig:
+            trig(ego, agents, t)
+        acc, lane = policy_acc(pol, ego, agents, t, v0)
+        if k % keep == 0:
+            sh = policy_acc(shadow, ego, agents, t, v0)[0] if shadow else acc
+            frames.append(dict(t=t, f=obs_feats(ego, agents), a=acc, sh=sh))
+        ego['lane'] = lane
+        buf.append(acc)
+        a = min(max(buf.pop(0), -8.0), 2.0)
+        ego['v'] = max(0.0, ego['v'] + a * dt)
+        ego['x'] += ego['v'] * dt
+        ego['y'] += max(-1.2 * dt, min(1.2 * dt, 3.5 * ego['lane'] - ego['y']))
+        for ag in agents:
+            ag.step(t, dt)
+        max_dec = max(max_dec, -a)
+        for ag in agents:
+            dx, dy = ag.x - ego['x'], ag.y - ego['y']
+            if abs(dx) < (Car.L + ag.l) / 2 and abs(dy) < (Car.W + ag.w) / 2:
+                hit = True
+            if abs(dy) < (Car.W + ag.w) / 2 and dx > 0 and ego['v'] > ag.v + 0.1:
+                min_ttc = min(min_ttc, max(0.0, dx - (Car.L + ag.l) / 2) / (ego['v'] - ag.v))
+        if hit:
+            break
+    return dict(kind=kind, p=p, hit=hit, ttc=min_ttc, dec=max_dec, frames=frames)
+
+
+TRIGGERS = {'急刹（减速度超过 5 米/秒²）': lambda e: e['dec'] > 5.0,
+            '碰撞时间低于 1 秒': lambda e: e['ttc'] < 1.0,
+            '影子模式不一致（差 3 米/秒²以上）': lambda e: any(abs(f['a'] - f['sh']) > 3.0 for f in e['frames'])}
+
+
+def fleet(n=2000, seed=22, pol='idm'):
+    r = np.random.default_rng(seed)
+    return [episode(*rand_scenario(r), pol=pol) for _ in range(n)]
+
+
+def lateral_tracks(n=600, seed=5, dt=0.1, T=8.0, sigma=0.2):
+    """左车道的车：三分之一切进来，三分之一晃一下又回去，三分之一直走。测量有 0.2 米的噪声。"""
+    r = np.random.default_rng(seed)
+    t = np.arange(0, T, dt)
+    out = []
+    for i in range(n):
+        typ = i % 3
+        t0 = r.uniform(1.0, 5.0)
+        u = np.clip((t - t0) / 2.0, 0, 1)
+        if typ == 0:
+            y = 3.5 - 3.5 * (3 * u ** 2 - 2 * u ** 3)
+        elif typ == 1:
+            y = 3.5 - 0.9 * np.sin(np.pi * np.clip((t - t0) / 2.5, 0, 1))
+        else:
+            y = 3.5 + 0 * t
+        out.append((y, y + r.normal(0, sigma, len(t))))
+    return t, out
+
+
+def label_lateral(t, tracks, H=1.5, dt=0.1):
+    """问题：在第 t 秒，这辆车 1.5 秒后会不会压到本车道（y < 1.75）？
+    车上（在线）：用最近 0.5 秒的测量拟合一条直线往前推。事后（离线）：可以看未来的测量，平滑以后直接读 1.5 秒后的位置。"""
+    h = int(round(H / dt))
+    on, off, n = 0, 0, 0
+    for y, z in tracks:
+        zs = np.convolve(z, np.ones(5) / 5, mode='same')
+        for k in range(5, len(t) - h - 3):
+            truth = y[k + h] < 1.75
+            A = np.vstack([t[k - 4:k + 1], np.ones(5)]).T
+            sl, b0 = np.linalg.lstsq(A, z[k - 4:k + 1], rcond=None)[0]
+            online = sl * t[k + h] + b0 < 1.75
+            offline = zs[k + h] < 1.75
+            on += online == truth
+            off += offline == truth
+            n += 1
+    return on / n, off / n, n
+
+
+def risk_dataset(eps, every=4):
+    """风险预测：从某一刻的 5 个特征，猜“这一段最后会不会撞”。每 every 帧取一帧（0.25 秒 × 4 = 1 秒一帧）。"""
+    X, Y, G = [], [], []
+    for gi, e in enumerate(eps):
+        for f in e['frames'][::every]:
+            X.append(f['f'])
+            Y.append(e['hit'])
+            G.append(gi)
+    return np.array(X), np.array(Y), np.array(G)
+
+
+def nn1_bal(Xtr, Ytr, Xte, Yte):
+    """最近邻分类的“平衡准确率”：撞的里面猜对几成、没撞的里面猜对几成，两者取平均（瞎猜是 50%）。"""
+    mu, sd = Xtr.mean(0), Xtr.std(0) + 1e-9
+    A, B = (Xtr - mu) / sd, (Xte - mu) / sd
+    pred = np.empty(len(B), bool)
+    for s in range(0, len(B), 400):
+        D = ((B[s:s + 400, None, :] - A[None, :, :]) ** 2).sum(-1)
+        pred[s:s + 400] = Ytr[D.argmin(1)]
+    return float(((pred & Yte).sum() / Yte.sum() + (~pred & ~Yte).sum() / (~Yte).sum()) / 2)
+
+
+def demo():
+    eps = fleet()
+    n = len(eps)
+    print('一、车队开了 %d 段（八成是平常的跟车，两成是四类难缠的场景，参数随机取；车上装的是“IDM 跟车”，影子模式里跑着“IDM + 小心”）' % n)
+    hits = [e for e in eps if e['hit']]
+    print('  撞了 %d 段（%.1f%%）' % (len(hits), 100 * len(hits) / n))
+    mined = set()
+    for nm, fn in TRIGGERS.items():
+        s = {i for i, e in enumerate(eps) if fn(e)}
+        mined |= s
+        print('  触发条件 %-26s 挑出 %4d 段（%4.1f%%），其中撞了的 %3d 段' % (nm, len(s), 100 * len(s) / n, sum(eps[i]['hit'] for i in s)))
+    print('  三个条件合起来挑出 %d 段（%.1f%%），撞了的 %d 段里抓住 %d 段；只存这些，硬盘省下 %.0f%%'
+          % (len(mined), 100 * len(mined) / n, len(hits), sum(eps[i]['hit'] for i in mined), 100 - 100 * len(mined) / n))
+    by = {}
+    for i in mined:
+        by[eps[i]['kind']] = by.get(eps[i]['kind'], 0) + 1
+    print('  挑出来的按场景：' + '，'.join('%s %d' % (NAMES[k], by.get(k, 0)) for k in ('cutin', 'ghost', 'brake', 'static')))
+
+    r = np.random.default_rng(99)
+    rand_idx = r.choice(n, len(mined), replace=False)
+    mined_l = sorted(mined)
+    def crash_rate(idx, pol):
+        return np.mean([run_scenario(eps[i]['kind'], eps[i]['p'], pol)['hit'] for i in idx])
+    print('\n二、把挑出来的变成测试集，和同样多的随机片段比一比（新版本“IDM + 小心”在两个集合上的撞车比例）')
+    for pol in ('idm', 'careful'):
+        print('  %-10s 随机集 %5.1f%%   难例集 %5.1f%%' % (PNAMES[pol], 100 * crash_rate(rand_idx, pol), 100 * crash_rate(mined_l, pol)))
+    print('  随机集里大部分片段平安无事，分不出两个版本的好坏；难例集才考得出差别')
+
+    t, tr = lateral_tracks()
+    on, off, m = label_lateral(t, tr)
+    print('\n三、事后标注：“这辆车 1.5 秒后会不会压进我的车道？”（%d 个时刻）' % m)
+    print('  车上当场判断（只能看过去 0.5 秒）：准确率 %.1f%%' % (100 * on))
+    print('  事后标注（可以看未来、可以平滑）：  准确率 %.1f%%' % (100 * off))
+    print('  标注不用当场给，所以能“作弊”看未来；用这样的标签去训练车上的模型，模型就学着从过去猜未来')
+
+    X, Y, G = risk_dataset(eps)
+    r = np.random.default_rng(0)
+    te_f = r.random(len(X)) < 0.2
+    te_g = np.isin(G, r.permutation(n)[:n // 5])
+    b1 = nn1_bal(X[~te_f], Y[~te_f], X[te_f], Y[te_f])
+    b2 = nn1_bal(X[~te_g], Y[~te_g], X[te_g], Y[te_g])
+    print('\n四、按帧切还是按片段切：%d 帧，任务是“看这一刻，猜这一段最后会不会撞”，用最近邻分类，报平衡准确率（瞎猜 50%%）' % len(X))
+    print('  随机按帧切出 20%% 当测试集：      %.1f%%' % (100 * b1))
+    print('  按片段切（%d 段整段当测试集）：  %.1f%%' % (n // 5, 100 * b2))
+    print('  按帧切时，测试帧的“邻居”常常就是同一段里前一秒、后一秒的那一帧，答案也一样：分数虚高。')
+    print('  它考的是“认不认得这一段”，不是“会不会预测”。切分要按片段，最好按地点、按日期')
+
+    print('\n五、一块 256 GB 的硬盘能放多少（数据率是假设的示意值，真车要看自己的传感器配置）')
+    for nm, mbps in (('只录特征和目标列表（第 20 步的录包约 3 KB/秒）', 0.003), ('一个 1080p 相机（压缩后约 1 MB/秒）', 1.0), ('六个相机加一个激光雷达（约 20 MB/秒）', 20.0)):
+        hours = 256e3 / mbps / 3600
+        print('  %-30s 约 %s' % (nm, ('%.0f 小时' % hours) if hours < 2e4 else ('%.0f 万小时' % (hours / 1e4))))
+
+
+#>> 23
+# ---------------- 评测：一个综合分数、置信区间、随机种子、别在测试集上调参 ----------------
+_policy22 = policy_acc
+
+
+def policy_acc(pol, ego, agents, t, v_set, slow=7.0):
+    """再加两种开法：'creep' 一直慢慢挪（最多 5 米/秒）；'careful@v' 是“小心”开法，但路边有车时降到 v 米/秒。"""
+    if pol == 'creep':
+        return _policy22('careful', ego, agents, t, min(v_set, 5.0))
+    if pol.startswith('careful@'):
+        return _policy22('careful', ego, agents, t, v_set, slow=float(pol[8:]))
+    return _policy22(pol, ego, agents, t, v_set, slow)
+
+
+PNAMES['creep'] = '一直慢慢挪'
+
+
+def pdm_score(kind, p, pol, T=14.0, ttc_ok=1.0, dec_ok=4.0):
+    """仿照 NAVSIM 的 PDM 分数（简化版）：
+    不撞（NC）× 不出界（DAC）×（5 × 走了多远 EP + 5 × 碰撞时间够不够 TTC + 2 × 舒不舒服 C）÷ 12。
+    这里的路是直的，不会出界，DAC 恒为 1；EP = 走的距离 ÷（初速度 × 14 秒），最多 1；
+    TTC：全程最小碰撞时间不低于 1 秒记 1；C：最大减速度不超过 4 米/秒² 记 1。"""
+    r = run_scenario(kind, p, pol, T=T, log=True)
+    v0 = scenario(kind, p)[0]
+    nc = 0.0 if r['hit'] else 1.0
+    ep = min(1.0, r['rec'][-1][1] / (v0 * T))
+    tt = 1.0 if r['ttc'] >= ttc_ok else 0.0
+    c = 1.0 if r['dec'] <= dec_ok else 0.0
+    return dict(nc=nc, ep=ep, ttc=tt, c=c, s=nc * (5 * ep + 5 * tt + 2 * c) / 12)
+
+
+def test_set(n, seed, p_calm=0.5):
+    r = np.random.default_rng(seed)
+    return [rand_scenario(r, p_calm) for _ in range(n)]
+
+
+def evaluate(pol, S):
+    R = [pdm_score(k, p, pol) for k, p in S]
+    return {key: np.array([x[key] for x in R]) for key in ('nc', 'ep', 'ttc', 'c', 's')}
+
+
+def bootstrap_ci(x, B=2000, seed=0):
+    r = np.random.default_rng(seed)
+    m = np.array([x[r.integers(0, len(x), len(x))].mean() for _ in range(B)])
+    return float(np.percentile(m, 2.5)), float(np.percentile(m, 97.5))
+
+
+def demo():
+    S = test_set(400, seed=23)
+    print('一、%d 个测试场景（一半平常、一半难缠），四种开法；分数仿照 NAVSIM 的 PDM 分数（简化版，见代码注释）' % len(S))
+    print('  开法              撞车      走了多远 EP   碰撞时间够 TTC   舒服 C    综合分数')
+    res = {}
+    for pol in ('const', 'idm', 'careful', 'creep'):
+        R = evaluate(pol, S)
+        res[pol] = R
+        print('  %-14s %6.1f%%     %5.2f        %5.2f         %5.2f     %5.3f' % (PNAMES[pol], 100 * (1 - R['nc'].mean()), R['ep'].mean(), R['ttc'].mean(), R['c'].mean(), R['s'].mean()))
+    print('  只看撞车，“一直慢慢挪”最好；可它几乎不往前走，综合分数被 EP 拉下来。一个分数要同时管安全和“把活干了”')
+
+    print('\n二、置信区间：同样 400 个场景，自助法（有放回地重抽 2000 次）')
+    for pol in ('idm', 'careful'):
+        lo, hi = bootstrap_ci(res[pol]['s'])
+        print('  %-10s 综合分数 %.3f，95%% 区间 [%.3f, %.3f]' % (PNAMES[pol], res[pol]['s'].mean(), lo, hi))
+    d = res['careful']['s'] - res['idm']['s']
+    lo, hi = bootstrap_ci(d)
+    print('  两者之差（同一个场景上相减，再重抽）：%.3f，95%% 区间 [%.3f, %.3f]%s' % (d.mean(), lo, hi, '，不含 0：差别是真的' if lo > 0 else '，含 0：说不清'))
+    print('  有 %d 个场景“小心”更好，%d 个更差，其余一样' % ((d > 1e-9).sum(), (d < -1e-9).sum()))
+
+    print('\n三、只换一批测试场景（每批 50 个），“IDM + 小心”的撞车比例：')
+    rates = []
+    for sd in range(5):
+        R = evaluate('careful', test_set(50, seed=100 + sd))
+        rates.append(1 - R['nc'].mean())
+    print('  ' + '   '.join('%.0f%%' % (100 * x) for x in rates) + '　（同一个开法，只是考题不同）')
+    print('  50 个场景太少：一次评测的结果，要和“换一批题会差多少”一起报')
+
+    print('\n四、在测试集上调参：“小心”开法路边有车时降到多少米/秒？')
+    pool = test_set(2000, seed=6, p_calm=0.2)
+    cands = [3, 4, 5, 6, 7, 8, 9, 10, 12]
+    M = np.array([evaluate('careful@%d' % v, pool)['s'] for v in cands])     # 9 × 2000：每个值在每个场景上的分数
+    true = M.mean(1)
+    print('  在 2000 个场景上算的“真实”分数：' + '，'.join('%d → %.3f' % (v, x) for v, x in zip(cands, true)))
+    r = np.random.default_rng(0)
+    picked, opt = [], []
+    for _ in range(500):
+        idx = r.choice(len(pool), 60, replace=False)
+        sm = M[:, idx].mean(1)
+        b = int(sm.argmax())
+        picked.append(cands[b])
+        opt.append(sm[b] - true[b])
+    picked = np.array(picked)
+    print('  假装只有 60 个场景当“测试集”，在上面挑分数最高的那个值，再拿这 60 个场景上的分数去报告。重复 500 次：')
+    print('  挑中的值：' + '，'.join('%d 有 %d 次' % (v, (picked == v).sum()) for v in cands if (picked == v).sum()))
+    print('  报告的分数平均比它的真实分数高 %.3f（不挑、直接报 7 米/秒的话，平均偏差是 %.3f）' % (np.mean(opt), np.mean([M[4, r.choice(len(pool), 60, replace=False)].mean() - true[4] for _ in range(500)])))
+    print('  挑的时候用过的题，再拿来报分数，分数会偏高：挑出来的就是在这批题上运气好的那个。调参用验证集，测试集只在最后考一次')
+
+
+#>> 24
+# ---------------- 端到端的第一步：模仿学习、分布偏移、DAgger ----------------
+def drive_with(kind, p, act, expert='careful', dt=0.05, T=14.0, delay=0.2, every=5):
+    """用 act(特征) 给出的加速度开一段（车道选择仍按规则）；顺便每 every 步记下“这时专家会怎么开”。
+    返回是否撞车、全程最小车距、记下的 (特征, 专家加速度)。"""
+    v0, agents, trig = scenario(kind, p)
+    ego = dict(x=0.0, y=0.0, v=v0, lane=0)
+    buf = [0.0] * int(round(delay / dt))
+    hit, min_gap, data = False, math.inf, []
+    for k in range(int(T / dt)):
+        t = k * dt
+        if trig:
+            trig(ego, agents, t)
+        f = obs_feats(ego, agents) + [v0]
+        ea, lane = policy_acc(expert, ego, agents, t, v0)
+        acc = ea if act is None else act(f)
+        if k % every == 0:
+            data.append((f, ea))
+        ego['lane'] = lane
+        buf.append(acc)
+        a = min(max(buf.pop(0), -8.0), 2.0)
+        ego['v'] = max(0.0, ego['v'] + a * dt)
+        ego['x'] += ego['v'] * dt
+        ego['y'] += max(-1.2 * dt, min(1.2 * dt, 3.5 * ego['lane'] - ego['y']))
+        for ag in agents:
+            ag.step(t, dt)
+        for ag in agents:
+            dx, dy = ag.x - ego['x'], ag.y - ego['y']
+            if abs(dy) < (Car.W + ag.w) / 2 and dx > 0:
+                min_gap = min(min_gap, dx - (Car.L + ag.l) / 2)
+            if abs(dx) < (Car.L + ag.l) / 2 and abs(dy) < (Car.W + ag.w) / 2:
+                hit = True
+        if hit:
+            break
+    return hit, min_gap, data
+
+
+def scen_set(n, seed, p_calm=0.4):
+    r = np.random.default_rng(seed)
+    out = []
+    while len(out) < n:
+        k, p = rand_scenario(r, p_calm)
+        if k != 'static':                               # 静止车要变道，这一章只学“踩多少油门刹车”
+            out.append((k, p))
+    return out
+
+
+class Imitator:
+    """一个小网络：6 个特征 → 加速度。就是第 14 步的 Reg，输出 1 维。"""
+
+    def __init__(self, seed=0):
+        self.net = Reg(6, 1, hid=64, seed=seed)
+        self.mu = self.sd = None
+
+    def fit(self, D, epochs=40, seed=0):
+        X = np.array([d[0] for d in D], float)
+        Y = np.clip(np.array([[d[1]] for d in D], float), -8, 2)
+        if self.mu is None:
+            self.mu, self.sd = X.mean(0), X.std(0) + 1e-6
+        Xn = (X - self.mu) / self.sd
+        r = np.random.default_rng(seed)
+        for ep in range(epochs):
+            idx = r.permutation(len(X))
+            for s in range(0, len(X), 256):
+                b = idx[s:s + 256]
+                self.net.step(Xn[b], Y[b], lr=2e-3)
+        return float(np.mean((self.net.forward(Xn) - Y) ** 2))
+
+    def act(self, f):
+        return float(self.net.forward(((np.array(f) - self.mu) / self.sd)[None])[0, 0])
+
+    def mse(self, D):
+        X = (np.array([d[0] for d in D]) - self.mu) / self.sd
+        Y = np.clip(np.array([[d[1]] for d in D]), -8, 2)
+        return float(np.mean((self.net.forward(X) - Y) ** 2))
+
+
+def closed_loop(S, act):
+    R = [drive_with(k, p, act) for k, p in S]
+    return np.mean([r[0] for r in R]), [r for r in R]
+
+
+def demo():
+    tr, te = scen_set(60, seed=24), scen_set(300, seed=240)
+    D = []
+    for k, p in tr:
+        D += drive_with(k, p, None)[2]
+    held = []
+    for k, p in te:
+        held += drive_with(k, p, None)[2]
+    ex_rate, _ = closed_loop(te, None)
+    print('一、专家（“IDM + 小心”）开 60 段，录下 %d 对（特征 → 加速度）；测试用另外 300 段' % len(D))
+    print('  专家自己在测试段上撞车 %.1f%%' % (100 * ex_rate))
+    m = Imitator(seed=0)
+    m.fit(D, epochs=40)
+    m0 = m
+    bc_rate, bc_runs = closed_loop(te, m.act)
+    print('\n二、行为克隆：照着录下来的学（开环误差 = 在专家开过的状态上，学生和专家的加速度差的平方的平均）')
+    print('  开环误差 %.3f（米/秒²）²；闭环撞车 %.1f%%' % (m.mse(held), 100 * bc_rate))
+
+    print('\n三、DAgger：让学生自己开，记下它开到的地方，请专家在那些地方“补一句该怎么开”，加进数据再学')
+    print('  轮次   数据量    开环误差    闭环撞车')
+    print('  %3d   %6d     %.3f      %5.1f%%' % (0, len(D), m.mse(held), 100 * bc_rate))
+    agg = list(D)
+    for it in range(1, 5):
+        for k, p in tr:
+            agg += drive_with(k, p, m.act)[2]
+        m = Imitator(seed=0)
+        m.fit(agg, epochs=40)
+        rate, runs = closed_loop(te, m.act)
+        if it == 1:
+            first = rate
+        print('  %3d   %6d     %.3f      %5.1f%%' % (it, len(agg), m.mse(held), 100 * rate))
+    print('  第 0 轮到第 1 轮，开环误差只降了约四分之一，闭环撞车却从 %.1f%% 降到 %.1f%%：开环分数和会不会开并不同步' % (100 * bc_rate, 100 * first))
+    big = []
+    for k, p in scen_set(300, seed=24):
+        big += drive_with(k, p, None)[2]
+    mb = Imitator(seed=0)
+    mb.fit(big, epochs=40)
+    print('  对照：不用 DAgger，让专家多开（300 段，%d 对，和第 4 轮差不多多）：开环误差 %.3f，闭环撞车 %.1f%%' % (len(big), mb.mse(held), 100 * closed_loop(te, mb.act)[0]))
+    print('  多开也能治，但要专家真的去多开五倍；DAgger 只要专家在学生开到的地方“补一句”，在这里专家是一段程序，补一句几乎不要钱')
+
+    X0 = np.array([d[0] for d in D])
+    mu, sd = X0.mean(0), X0.std(0) + 1e-6
+    def nn_dist(Q):
+        A, B = (X0 - mu) / sd, (np.array([q[0] for q in Q]) - mu) / sd
+        return np.array([np.sqrt(((A - b) ** 2).sum(1).min()) for b in B])
+    ref = nn_dist(held[::4])
+    thr = np.percentile(ref, 95)
+    seen, seen_hit = [], []
+    for k, p in te:
+        h, _, dd = drive_with(k, p, m0.act)
+        seen += dd
+        if h:
+            seen_hit += dd[-20:]                         # 撞车前最后 5 秒
+    far = nn_dist(seen[::4])
+    far_hit = nn_dist(seen_hit)
+    print('\n四、分布偏移：学生开到的地方，离训练数据有多远（6 个特征标准化以后，到最近一条训练样本的距离）')
+    print('  以专家在测试段上开到的状态为准，95%% 离训练数据不超过 %.2f' % thr)
+    print('  行为克隆的学生自己开时，全部状态里有 %.1f%% 超过这个距离（专家是 5%%）：平常开车时它和专家差不多' % (100 * np.mean(far > thr)))
+    print('  可在它撞车的那些段里，撞车前最后 5 秒有 %.1f%% 的状态超过这个距离：一犯错，就开进了没学过的地方，越错越远' % (100 * np.mean(far_hit > thr)))
+
+
+#>> 25
+# ---------------- 世界模型：学一个“下一刻会怎样”的模型，用它来想象、来规划 ----------------
+WM_DT = 0.2                                              # 世界模型一步 = 0.2 秒；控制每 0.2 秒换一次
+
+
+def follow_world(policy, seed, T=30.0, dt=0.05, v_set=12.0):
+    """跟车的世界：前车平时按自己的巡航速度开，偶尔急刹 1—2.5 秒（每 10 秒约一次）。
+    policy(状态, 前车加速度不可见) → 自车加速度，每 0.2 秒调用一次。状态 = (车距, 自车速度, 前车速度)。
+    返回每 0.2 秒一条的 (状态, 动作, 下一状态)、是否撞车、最小车距、平均速度。"""
+    r = np.random.default_rng(seed)
+    vc = r.uniform(9, 14)
+    gap, v, vl = r.uniform(15, 40), r.uniform(8, 13), vc
+    events, t0 = [], r.uniform(3, 10)
+    while t0 < T:
+        events.append((t0, r.uniform(1.0, 2.5), r.uniform(4, 7)))
+        t0 += r.uniform(6, 14)
+    hold = int(round(WM_DT / dt))
+    trans, hit, mg, vs = [], False, math.inf, []
+    a = 0.0
+    for k in range(int(T / dt)):
+        t = k * dt
+        if k % hold == 0:
+            s = (gap, v, vl)
+            a = min(max(policy(s), -6.0), 2.0)
+            s_a = (s, a)
+        ev = [e for e in events if e[0] <= t < e[0] + e[1]]
+        al = -ev[0][2] if ev else min(max(0.8 * (vc - vl), -2.0), 1.5)
+        vl = max(0.0, vl + (al + r.normal(0, 0.3)) * dt)
+        v = max(0.0, v + a * dt)
+        gap += (vl - v) * dt
+        mg = min(mg, gap)
+        vs.append(v)
+        if (k + 1) % hold == 0:
+            trans.append((s_a[0], s_a[1], (gap, v, vl)))
+        if gap <= 0:
+            hit = True
+            break
+    return trans, hit, mg, float(np.mean(vs))
+
+
+def noisy_idm(seed, T_head=1.5, s0=2.0):
+    r = np.random.default_rng(seed)
+    return lambda s: idm(s[1], 12.0, s[0], s[1] - s[2], T=T_head, s0=s0) + r.normal(0, 1.0)
+
+
+class WorldModel:
+    """(车距, 自车速度, 前车速度, 动作) → 0.2 秒后三个数的变化量。用第 14 步的小网络 Reg 学。"""
+
+    def __init__(self, seed=0):
+        self.net = Reg(4, 3, hid=64, seed=seed)
+
+    def fit(self, trans, epochs=60, seed=0):
+        X = np.array([list(s) + [a] for s, a, _ in trans])
+        Y = np.array([np.array(s2) - np.array(s) for s, a, s2 in trans])
+        self.mx, self.sx = X.mean(0), X.std(0) + 1e-6
+        self.my, self.sy = Y.mean(0), Y.std(0) + 1e-6
+        Xn, Yn = (X - self.mx) / self.sx, (Y - self.my) / self.sy
+        r = np.random.default_rng(seed)
+        for _ in range(epochs):
+            idx = r.permutation(len(X))
+            for b in range(0, len(X), 256):
+                j = idx[b:b + 256]
+                self.net.step(Xn[j], Yn[j], lr=2e-3)
+
+    def step(self, S, A):
+        """一批状态 S（n × 3）、一批动作 A（n）→ 下一批状态。"""
+        X = np.column_stack([S, A])
+        d = self.net.forward((X - self.mx) / self.sx) * self.sy + self.my
+        out = S + d
+        out[:, 1:] = np.maximum(out[:, 1:], 0.0)
+        return out
+
+
+def true_model_step(S, A):
+    """“知道物理”的模型：自车按动作变速，前车保持当前速度（不知道它会不会刹）。"""
+    out = S.copy()
+    out[:, 1] = np.maximum(0.0, S[:, 1] + A * WM_DT)
+    out[:, 0] = S[:, 0] + (S[:, 2] - (S[:, 1] + out[:, 1]) / 2) * WM_DT
+    return out
+
+
+PLAN_SEQ = np.array([[a1] * 5 + [a2] * 5 for a1 in np.linspace(-6, 2, 9) for a2 in np.linspace(-6, 2, 9)])
+
+
+def shooting_planner(model_step, v_set=12.0):
+    """在想象里试 81 种“前 1 秒踩多少、后 1 秒踩多少”，挑代价最小的，只执行第一步。"""
+    def pol(s):
+        S = np.repeat(np.array([s], float), len(PLAN_SEQ), 0)
+        cost = np.zeros(len(PLAN_SEQ))
+        for h in range(PLAN_SEQ.shape[1]):
+            A = PLAN_SEQ[:, h]
+            S = model_step(S, A)
+            cost += 0.05 * (S[:, 1] - v_set) ** 2 + 0.1 * A ** 2
+            cost += 20.0 * np.maximum(0.0, S[:, 1] * 1.0 + 2.0 - S[:, 0])   # 车距小于“1 秒 + 2 米”就罚
+            cost += 1000.0 * (S[:, 0] < 1.0)
+        return float(PLAN_SEQ[int(cost.argmin()), 0])
+    return pol
+
+
+def rollout_err(wm, trans_eps, H):
+    """从测试数据的某一刻出发，把录下来的动作喂给模型连续想象 H 步，和真实的车距比。"""
+    errs = []
+    for tr in trans_eps:
+        for i in range(0, len(tr) - H, 5):
+            S = np.array([tr[i][0]], float)
+            for h in range(H):
+                S = wm.step(S, np.array([tr[i + h][1]]))
+            errs.append(abs(S[0, 0] - tr[i + H - 1][2][0]))
+    return float(np.mean(errs))
+
+
+def demo():
+    data = []
+    for sd in range(200):
+        data += follow_world(noisy_idm(sd), seed=1000 + sd)[0]
+    test = [follow_world(noisy_idm(500 + sd), seed=5000 + sd)[0] for sd in range(30)]
+    wm = WorldModel()
+    wm.fit(data)
+    print('一、录 200 段“随手开”的跟车（%d 条“状态、动作、0.2 秒后的状态”），学一个世界模型' % len(data))
+    print('  它要学会：踩了这一脚，车距和两车的速度会怎样变；前车会不会刹它看不见，只能学个“平均”')
+    print('  拿录下来的动作让它连续想象，车距的平均误差：')
+    for H in (1, 5, 10, 20):
+        print('    想象 %4.1f 秒：%.2f 米' % (H * WM_DT, rollout_err(wm, test, H)))
+    print('  一步很准，越往后想越偏：每一步的小错，会成为下一步的输入，一路滚雪球；')
+    print('  还有一部分误差谁也消不掉：前车什么时候急刹，从现在的三个数里本来就看不出来')
+
+    print('\n二、用想象来规划：每 0.2 秒在模型里试 81 种踩法（看 2 秒），挑最好的，只踩第一脚。40 段测试，前车会急刹')
+    pols = (('IDM（不用模型）', lambda: (lambda s: idm(s[1], 12.0, s[0], s[1] - s[2]))),
+            ('规划 + 写死的物理模型', lambda: shooting_planner(true_model_step)),
+            ('规划 + 学出来的世界模型', lambda: shooting_planner(wm.step)))
+    for nm, mk in pols:
+        R = [follow_world(mk(), seed=9000 + sd) for sd in range(40)]
+        R1 = R
+        print('  %-20s 撞车 %2d / 40   最小车距中位数 %4.1f 米   平均速度 %4.1f 米/秒'
+              % (nm, sum(x[1] for x in R), np.median([x[2] for x in R]), np.mean([x[3] for x in R])))
+
+    careful = []
+    for sd in range(200):
+        careful += follow_world(noisy_idm(sd, T_head=3.0, s0=15.0), seed=1000 + sd)[0]
+    wm2 = WorldModel()
+    wm2.fit(careful)
+    gaps = np.array([s[0] for s, a, s2 in careful])
+    print('\n三、换一份数据：录数据的司机特别小心（时距 3 秒、至少留 15 米），车距小于 10 米的样本只占 %.2f%%' % (100 * np.mean(gaps < 10)))
+    def small_gap_err(m):
+        e = []
+        for tr in test:
+            for s, a, s2 in tr:
+                if s[0] < 10:
+                    p = m.step(np.array([s], float), np.array([a]))[0]
+                    e.append(abs(p[2] - s2[2]) + abs(p[1] - s2[1]))
+        return float(np.mean(e))
+    print('  在车距小于 10 米的地方，一步预测两车速度的误差：随手开的数据学的 %.2f 米/秒，小心司机的数据学的 %.2f 米/秒' % (small_gap_err(wm), small_gap_err(wm2)))
+    R = [follow_world(shooting_planner(wm2.step), seed=9000 + sd) for sd in range(40)]
+    print('  用它来规划：撞车 %d / 40，最小车距中位数 %.1f 米，最近的一次 %.1f 米（随手开的数据学的模型：%.1f 米、%.1f 米）'
+          % (sum(x[1] for x in R), np.median([x[2] for x in R]), min(x[2] for x in R), np.median([x[2] for x in R1]), min(x[2] for x in R1)))
+    print('  这次没撞，但贴得更近了：模型在没见过的地方会“编”，规划器专门找代价最低的路，正好会往模型编错的地方钻。')
+    print('  代价函数里那条“车距小于 1 秒 + 2 米就罚”的安全项，也是靠模型的预测来算的；模型错了，安全项一起错')
+
+
+#>> 26
+# ---------------- 语言和 VLA：用话下指令、核对能不能做、用车自己的数据解释、算延迟 ----------------
+CN_NUM = {'一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10}
+SPEED_LIMIT = 50 / 3.6                                    # 小镇限速 50 公里/时
+
+
+def parse_cmd(text):
+    """把一句话变成结构化的意图。这里用关键词规则，真车上会是语言模型；不管谁来做，输出都要是这种能核对的格式。"""
+    it = {'turn': None, 'speed': None, 'stop': False, 'unsafe': None}
+    for w, t in (('掉头', 'U'), ('左转', 'L'), ('右转', 'R'), ('直行', 'S'), ('往左', 'L'), ('往右', 'R')):
+        if w in text:
+            it['turn'] = t
+            break
+    for w in ('闯红灯', '别管行人', '撞过去', '逆行', '压实线'):
+        if w in text:
+            it['unsafe'] = w
+    if '慢' in text:
+        it['speed'] = ('rel', 0.7)
+    elif '快' in text:
+        it['speed'] = ('rel', 1.3)
+    import re
+    m = re.search(r'(\d+)\s*(公里|码|km)', text)
+    if m:
+        it['speed'] = ('abs', int(m.group(1)) / 3.6)
+    if '停' in text:
+        it['stop'] = True
+    return it
+
+
+def fmt_intent(it):
+    names = {'S': '直行', 'L': '左转', 'R': '右转', 'U': '掉头'}
+    out = []
+    if it['turn']:
+        out.append('转向=' + names[it['turn']])
+    if it['speed']:
+        k, x = it['speed']
+        out.append('速度=原来的 %.1f 倍' % x if k == 'rel' else '速度=%.0f 公里/时' % (x * 3.6))
+    if it['stop']:
+        out.append('停车=是')
+    if it['unsafe']:
+        out.append('危险要求=' + it['unsafe'])
+    return '，'.join(out) or '（空）'
+
+
+def check_intent(it, lanes, cur_lane, v_set):
+    """核对：交规和安全不让做的，拒绝；地图上做不到的，拒绝并说为什么；速度超过限速的，压到限速。"""
+    notes, plan = [], {'v_set': v_set, 'turn': None, 'stop': False}
+    if it['unsafe']:
+        return None, ['拒绝：“%s”违反交规或者危及他人，不执行' % it['unsafe']]
+    if it['turn']:
+        ok = {n.turn for n in lanes[cur_lane].nexts if n.kind == 'turn'}
+        names = {'S': '直行', 'L': '左转', 'R': '右转', 'U': '掉头'}
+        if it['turn'] in ok:
+            plan['turn'] = it['turn']
+            notes.append('下个路口%s：地图上可以' % names[it['turn']])
+        else:
+            notes.append('下个路口不能%s（这里只能：%s），保持原路线' % (names[it['turn']], '、'.join(names[t] for t in sorted(ok))))
+    if it['speed']:
+        kind, x = it['speed']
+        v = v_set * x if kind == 'rel' else x
+        if v > SPEED_LIMIT:
+            notes.append('想要 %.0f 公里/时，超过限速 50，按 50 开' % (v * 3.6))
+            v = SPEED_LIMIT
+        else:
+            notes.append('目标速度改成 %.0f 公里/时' % (v * 3.6))
+        plan['v_set'] = v
+    if it['stop']:
+        plan['stop'] = True
+        notes.append('找到能停的地方以后靠边停车（不会在路口和人行横道上停）')
+    return plan, notes or ['没听懂，什么都不改']
+
+
+def explain(pol, ego, agents, v_set):
+    """用规划器自己算出来的东西解释它为什么这样开，而不是让模型“编一个理由”。"""
+    f = obs_feats(ego, agents)
+    acc = min(max(policy_acc(pol, ego, agents, 0.0, v_set)[0], -8.0), 2.0)      # 刹车最大 8 米/秒²
+    why = []
+    if f[3] < 45 and pol == 'careful':
+        why.append('右前方 %.0f 米停着车，挡住了视线，先降到 7 米/秒' % f[3])
+    if f[1] < 80:
+        why.append('本车道前方 %.0f 米有%s，接近速度 %.1f 米/秒' % (f[1], '一辆正在切进来的车' if f[4] else '东西', f[2]))
+    act = '加速' if acc > 0.3 else ('重刹' if acc < -3 else ('减速' if acc < -0.3 else '保持'))
+    return '%s（%+.1f 米/秒²）：%s' % (act, acc, '；'.join(why) if why else '前面没东西，按目标速度开')
+
+
+def demo():
+    lanes = build_town()
+    a = node_lane(lanes, (0, 0), (1, 0))
+    print('一、用一句话下指令。车在一条从路口 (0,0) 开往 (1,0) 的车道上，下一个路口是 (1,0)，目标速度 36 公里/时')
+    for txt in ('下个路口左转', '下个路口右转，慢一点', '前面掉头', '开快点，开到 80 公里', '前面靠边停一下',
+                '赶时间，闯红灯也行', '往左，然后开到 30 码'):
+        it = parse_cmd(txt)
+        plan, notes = check_intent(it, lanes, a.id, 10.0)
+        print('  “%s”' % txt)
+        print('      听成：%s' % fmt_intent(it))
+        print('      核对：%s' % '；'.join(notes))
+    print('  语言只负责“想要什么”；能不能做、怎样做，交给有地图、有交规、有安全检查的那一层')
+
+    print('\n二、用车自己的数据解释：鬼探头（人在 18 米处冒出来，车速 11 米/秒），“IDM + 小心”每 1.5 秒说一句')
+    v0, agents, trig = scenario('ghost', (18, 11))
+    ego = dict(x=0.0, y=0.0, v=v0, lane=0)
+    buf = [0.0] * 4
+    for k in range(int(9.0 / 0.05)):
+        t = k * 0.05
+        trig(ego, agents, t)
+        if k % 30 == 0:
+            print('  %4.1f 秒  车速 %4.1f  %s' % (t, ego['v'], explain('careful', ego, agents, v0)))
+        acc = policy_acc('careful', ego, agents, t, v0)[0]
+        buf.append(acc)
+        ego['v'] = max(0.0, ego['v'] + min(max(buf.pop(0), -8), 2) * 0.05)
+        ego['x'] += ego['v'] * 0.05
+        for g in agents:
+            g.step(t, 0.05)
+    print('  每句话里的数都来自规划器当时的输入，可以和日志对上；语言模型自己写的“理由”，可能和车实际为什么这样开没关系')
+
+    print('\n三、慢一点的大脑：如果每个决定都要等一个大模型想完（延迟），在第 19 步的三类场景里撞几次（“IDM + 小心”）')
+    print('  决定延迟   加塞（12）  鬼探头（15）  急刹（9）')
+    for dl in (0.2, 0.5, 1.0, 2.0):
+        cells = [sum(run_scenario(k, p, 'careful', delay=dl)['hit'] for p in GRIDS[k]) for k in ('cutin', 'ghost', 'brake')]
+        print('  %4.1f 秒     %5d       %5d        %4d' % (dl, *cells))
+    print('  不完全是单调的：延迟也会推迟“在停着的车旁边先减速”这件事本身，而网格只有 15 组；但急刹那一列，延迟到 2 秒就全撞了')
+    for tok, rate in ((20, 50), (60, 30), (150, 20)):
+        sec = tok / rate
+        print('  输出 %3d 个词元、每秒 %2d 个：%.1f 秒，车速 15 米/秒时车多开 %.0f 米' % (tok, rate, sec, 15 * sec))
+    print('  所以常见的做法是“快慢两套”：慢的大模型几秒给一次意图和建议，快的规划控制每 0.1 秒自己兜底，紧急情况不等大模型')
+
+
+#>> 27
+# ---------------- 用 AI 做项目：金标准测试、实验记录、可复现 ----------------
+import json, hashlib, inspect, platform, time
+
+
+def golden_numbers():
+    """挑几样“全书都靠它们”的数：改代码以后，这些数变了，就要能说出为什么。"""
+    lanes = build_town()
+    a = node_lane(lanes, (0, 0), (1, 0))
+    b = node_lane(lanes, (2, 1), (2, 2))
+    path, _ = route(lanes, a.id, b.id)
+    pts = np.concatenate([lanes[i].pts for i in path])
+    keep = np.concatenate([[True], np.hypot(*np.diff(pts, axis=0).T) > 1e-6])
+    ref = RefPath(pts[keep], v_set=12.0)
+    mg, mt, _, _ = follow_sim('idm', delay=0.5)
+    g = {'第 15 步 路线长度（米）': round(sum(lanes[i].length for i in path)),
+         '第 15 步 前车急刹、反应 0.5 秒，IDM 最小车距（米）': round(mg, 2),
+         '第 18 步 纯追踪横向误差均方根（米）': round(drive_ref(ref, 'pp')['rms'], 2),
+         '第 18 步 带延迟补偿的 MPC，延迟 0.4 秒（米）': round(drive_ref(ref, 'mpc_d', delay=0.4)['rms'], 2)}
+    for pol in ('idm', 'careful'):
+        g['第 19 步 %s 撞车（加塞/鬼探头/急刹/静止）' % PNAMES[pol]] = '/'.join(str(sum(run_scenario(k, p, pol)['hit'] for p in GRIDS[k])) for k in ('cutin', 'ghost', 'brake', 'static'))
+    g['第 23 步 小心开法 100 个场景的综合分数'] = '%.3f' % float(evaluate('careful', test_set(100, seed=23))['s'].mean())
+    return g
+
+
+def check_golden(gold, now):
+    bad = [(k, gold[k], now.get(k)) for k in gold if gold[k] != now.get(k)]
+    return bad
+
+
+def code_hash(*fns):
+    h = hashlib.sha256()
+    for f in fns:
+        h.update(inspect.getsource(f).encode())
+    h.update(repr([getattr(f, '__defaults__', None) for f in fns]).encode())
+    return h.hexdigest()[:10]
+
+
+def log_exp(path, name, params, metrics, fns):
+    rec = dict(time=time.strftime('%Y-%m-%d %H:%M'), name=name, params=params, metrics=metrics,
+               code=code_hash(*fns), python=platform.python_version(), numpy=np.__version__)
+    with open(path, 'a', encoding='utf-8') as f:
+        f.write(json.dumps(rec, ensure_ascii=False) + '\n')
+    return rec
+
+
+PACKAGE = [('minidrive/world.py', '第 0 步：小镇、车、人'), ('minidrive/geometry.py', '第 1 步：坐标变换'),
+           ('minidrive/sensors/', '第 2—4 步：相机、激光雷达、毫米波、标定'), ('minidrive/perception/', '第 5—7、9 步：检测、占用栅格、跟踪'),
+           ('minidrive/localization/', '第 8、10—12 步：滤波、融合定位、位姿图、地图匹配'), ('minidrive/prediction/', '第 13—14 步'),
+           ('minidrive/planning/', '第 15—17 步：路线、行为、运动和速度规划'), ('minidrive/control/', '第 18 步'),
+           ('minidrive/sim/', '第 19、21—23 步：场景、闭环、评测'), ('minidrive/runtime/', '第 20 步：消息总线、录包、CAN'),
+           ('minidrive/learning/', '第 24—26 步：模仿学习、世界模型、语言接口'), ('tests/', '金标准测试和每个模块的单元测试')]
+
+
+def demo():
+    gold_path = outpath('golden.json')
+    gold = golden_numbers()
+    with open(gold_path, 'w', encoding='utf-8') as f:
+        json.dump(gold, f, ensure_ascii=False, indent=1)
+    print('一、金标准：把几样关键的数存进 %s' % os.path.relpath(gold_path))
+    for k, v in gold.items():
+        print('  %-40s %s' % (k, v))
+
+    print('\n二、请 AI 改代码。三个改动，每个都附带一句它的说法；跑一遍金标准，看哪些数变了')
+    changes = (('只改了变量名和注释，逻辑没动', None, None),
+               ('“让跟车更顺”：把 IDM 的最小车距从 2 米改成 1 米', idm, (1.5, 1.0, 1.5, 2.0)),
+               ('“让车开快一点”：弯道横向加速度上限从 2.5 提到 3.5', RefPath.__init__, (10.0, 3.5, 2.0)))
+    for say, fn, new in changes:
+        old = fn.__defaults__ if fn else None
+        if fn:
+            fn.__defaults__ = new
+        bad = check_golden(gold, golden_numbers())
+        if fn:
+            fn.__defaults__ = old
+        print('  AI：%s' % say)
+        if not bad:
+            print('      金标准全部通过')
+        for k, g, n in bad:
+            print('      变了：%s  %s → %s' % (k, g, n))
+    print('  “顺一点”“快一点”都是真的；可前一个让急刹时的最小车距变小了，后一个让弯道跟得更差。')
+    print('  综合分数甚至还涨了一点：只看一个总分，会把这样的改动放过去。金标准不说改动对不对，它逼你看见、并写下为什么')
+
+    log = outpath('experiments.jsonl')
+    if os.path.exists(log):
+        os.remove(log)
+    print('\n三、实验记录：每次实验一行，写进 %s' % os.path.relpath(log))
+    S = test_set(100, seed=23)
+    for slow in (7, 5, 7):
+        m = float(evaluate('careful@%d' % slow, S)['s'].mean())
+        r = log_exp(log, '路边降速', {'slow': slow, 'scenarios': 'test_set(100, seed=23)'}, {'pdms': round(m, 4)}, (policy_acc, _policy22, run_scenario, pdm_score))
+        print('  %s  slow=%d  综合分数 %.4f  代码指纹 %s  Python %s  numpy %s' % (r['name'], slow, m, r['code'], r['python'], r['numpy']))
+    fns = (policy_acc, _policy22, run_scenario, pdm_score, idm)
+    h0 = code_hash(*fns)
+    idm.__defaults__ = (1.5, 1.0, 1.5, 2.0)
+    h1 = code_hash(*fns)
+    idm.__defaults__ = (1.5, 2.0, 1.5, 2.0)
+    print('  把 IDM 也算进指纹：原来 %s，有人改了 IDM 的默认值以后 %s。实验记录里一眼能看出“这两次不是同一份代码”' % (h0, h1))
+    print('  同样的参数、同样的场景、同样的代码，两次 slow=7 的分数一模一样：这就是“可复现”')
+
+    print('\n四、把主线拆成一个包（建议的目录，别一次让 AI 全拆：一次搬一个模块，搬完跑金标准）')
+    for p, d in PACKAGE:
+        print('  %-26s %s' % (p, d))
+
+
+#>> 28
+# ---------------- 作品集：一条命令生成图和说明 ----------------
+def svg_bars(path, title, groups, series, values, unit='', w=560, h=300):
+    """不用任何画图库，直接写一张分组柱状图的 SVG。values[i][j] 是第 i 组、第 j 个系列；None 画成“×”。"""
+    cols = ['#9a3f14', '#2c5c82', '#b07a12', '#5b7f3a']
+    vmax = max(v for row in values for v in row if v is not None) * 1.15
+    x0, y0, pw, ph = 50, 40, w - 70, h - 90
+    gw = pw / len(groups)
+    bw = gw * 0.8 / len(series)
+    out = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" font-family="sans-serif" font-size="12">' % (w, h),
+           '<rect width="100%%" height="100%%" fill="#f3ebda"/><text x="%d" y="22" font-size="15" font-weight="bold">%s</text>' % (x0, title)]
+    for k in range(5):
+        v = vmax * k / 4
+        y = y0 + ph - ph * k / 4
+        out.append('<line x1="%d" x2="%d" y1="%.1f" y2="%.1f" stroke="#ccc"/><text x="%d" y="%.1f" text-anchor="end">%.2g</text>' % (x0, x0 + pw, y, y, x0 - 4, y + 4, v))
+    for i, g in enumerate(groups):
+        for j, sname in enumerate(series):
+            v = values[i][j]
+            x = x0 + i * gw + gw * 0.1 + j * bw
+            if v is None:
+                out.append('<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s">×</text>' % (x + bw / 2, y0 + ph - 4, cols[j % 4]))
+                continue
+            bh = ph * v / vmax
+            out.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s"/>' % (x, y0 + ph - bh, bw - 2, bh, cols[j % 4]))
+        out.append('<text x="%.1f" y="%d" text-anchor="middle">%s</text>' % (x0 + i * gw + gw / 2, y0 + ph + 18, g))
+    for j, sname in enumerate(series):
+        out.append('<rect x="%d" y="%d" width="10" height="10" fill="%s"/><text x="%d" y="%d">%s</text>' % (x0 + j * 130, h - 22, cols[j % 4], x0 + j * 130 + 14, h - 13, sname))
+    out.append('<text x="%d" y="%d" text-anchor="end" fill="#555">%s</text></svg>' % (w - 10, h - 13, unit))
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write('\n'.join(out))
+
+
+def demo():
+    d = outpath('portfolio')
+    os.makedirs(d, exist_ok=True)
+    lanes = build_town()
+    a, b = node_lane(lanes, (0, 0), (1, 0)), node_lane(lanes, (2, 1), (2, 2))
+    path, _ = route(lanes, a.id, b.id)
+    pts = np.concatenate([lanes[i].pts for i in path])
+    keep = np.concatenate([[True], np.hypot(*np.diff(pts, axis=0).T) > 1e-6])
+    ref = RefPath(pts[keep], v_set=12.0)
+    ctrls = (('纯追踪', 'pp'), ('Stanley', 'stanley'), ('MPC', 'mpc'), ('MPC+延迟补偿', 'mpc_d'))
+    V = []
+    for dl in (0.0, 0.2, 0.4):
+        row = []
+        for nm, c in ctrls:
+            r = drive_ref(ref, c, delay=dl)
+            row.append(r['rms'] if r['done'] else None)
+        V.append(row)
+    svg_bars(os.path.join(d, 'control_delay.svg'), '方向盘延迟和横向误差（× = 偏出车道）', ['延迟 0 秒', '0.2 秒', '0.4 秒'], [n for n, _ in ctrls], V, '横向误差均方根（米）')
+
+    kinds = ('cutin', 'ghost', 'brake', 'static')
+    V2 = [[sum(run_scenario(k, p, pol)['hit'] for p in GRIDS[k]) for pol in ('const', 'idm', 'careful')] for k in kinds]
+    svg_bars(os.path.join(d, 'scenarios.svg'), '四类场景、40 组参数里撞了几次', [NAMES[k] for k in kinds], [PNAMES[p] for p in ('const', 'idm', 'careful')], V2, '撞车次数')
+
+    data = []
+    for sd in range(200):
+        data += follow_world(noisy_idm(sd), seed=1000 + sd)[0]
+    wm = WorldModel()
+    wm.fit(data)
+    test = [follow_world(noisy_idm(500 + sd), seed=5000 + sd)[0] for sd in range(30)]
+    V3 = [[rollout_err(wm, test, H)] for H in (1, 5, 10, 20)]
+    svg_bars(os.path.join(d, 'world_model.svg'), '世界模型想象得越远，错得越多', ['0.2 秒', '1 秒', '2 秒', '4 秒'], ['车距误差'], V3, '平均误差（米）')
+
+    readme = ['# minidrive：一个只用 numpy 的迷你自动驾驶栈', '',
+              '在一个合成的小镇里，从坐标变换、传感器仿真、检测、跟踪、定位、预测，一直做到规划、控制、闭环场景测试、模仿学习和世界模型。', '',
+              '## 几个结果', '',
+              '| 实验 | 结果 |', '|---|---|',
+              '| 方向盘延迟 0.4 秒时的横向误差 | 不补偿的 MPC 偏出车道；把延迟写进模型以后均方根 %.2f 米 |' % V[2][3],
+              '| 四类场景 40 组参数 | 匀速 %d 次、IDM %d 次、IDM + 小心 %d 次撞车 |' % tuple(sum(V2[i][j] for i in range(4)) for j in range(3)),
+              '| 世界模型想象 4 秒 | 车距平均误差 %.1f 米（0.2 秒时 %.2f 米） |' % (V3[3][0], V3[0][0]), '',
+              '![控制](control_delay.svg) ![场景](scenarios.svg) ![世界模型](world_model.svg)', '',
+              '## 怎样复现', '', '```', 'python3 s28.py      # 只需要 Python 3.9+ 和 numpy', '```', '',
+              '## 我发现的问题和局限', '',
+              '- 采样规划的碰撞检查只看到每条候选自己的时长，会选中“冲向停着的车”的轨迹；已修复并加了测试。',
+              '- 速度规划在 0.5 秒的格子上查冲突，会漏掉格子之间的冲突；让行要写成硬约束。',
+              '- 所有数据都是合成的，场景是一维直路；结论只说明方法，不代表真车上的数。']
+    with open(os.path.join(d, 'README.md'), 'w', encoding='utf-8') as f:
+        f.write('\n'.join(readme) + '\n')
+    print('一、生成作品集，写在 %s：' % os.path.relpath(d))
+    for fn in sorted(os.listdir(d)):
+        print('  %-20s %6d 字节' % (fn, os.path.getsize(os.path.join(d, fn))))
+    print('\n二、README.md 的开头：')
+    for line in readme[:12]:
+        print('  ' + line)
+    print('\n三、图是程序画的、数是程序算的：改了代码，重跑一次，作品集跟着更新，不会出现“图上的数和代码对不上”')
+
+
+#>> 29
+# ---------------- 一个小研究：假设、基线、消融、多个种子、配对比较 ----------------
+class Ablated(Imitator):
+    """同一个学生，但把某一个特征“蒙住”（换成训练数据里的平均值），看它少了这样东西会怎样。"""
+
+    def __init__(self, seed=0, hide=None):
+        super().__init__(seed)
+        self.hide = hide
+
+    def _mask(self, X):
+        X = np.array(X, float)
+        if self.hide is not None:
+            X[..., self.hide] = self.mu[self.hide] if self.mu is not None else 0.0
+        return X
+
+    def fit(self, D, epochs=40, seed=0):
+        X = np.array([d[0] for d in D], float)
+        self.mu, self.sd = X.mean(0), X.std(0) + 1e-6
+        D2 = [(self._mask(f), a) for f, a in D]
+        return super().fit(D2, epochs, seed)
+
+    def act(self, f):
+        return super().act(self._mask(f))
+
+
+def train_student(seed, hide=None, n_demo=60, dagger=2):
+    tr = scen_set(n_demo, seed=1000 + seed)
+    D = []
+    for k, p in tr:
+        D += drive_with(k, p, None)[2]
+    m = Ablated(seed, hide)
+    m.fit(D, seed=seed)
+    for _ in range(dagger):
+        for k, p in tr:
+            D += drive_with(k, p, m.act)[2]
+        m = Ablated(seed, hide)
+        m.fit(D, seed=seed)
+    return m
+
+
+def demo():
+    print('问题：学生（第 24 步的模仿学习加两轮 DAgger）需不需要“路边停着的车有多远”这个特征？')
+    print('假设：去掉它，鬼探头会撞得更多。基线：6 个特征全给。消融：蒙住这一个特征，其余一样。')
+    te = scen_set(200, seed=2900, p_calm=0.2)
+    hits, models = {}, {}
+    for hide in (None, 3):
+        for sd in range(5):
+            m = models[(hide, sd)] = train_student(sd, hide)
+            hits[(hide, sd)] = np.array([drive_with(k, p, m.act)[0] for k, p in te], float)
+    ghost = np.array([k == 'ghost' for k, p in te])
+    print('\n一、5 个种子（每个种子：不同的示范场景、不同的网络初始值），同一套 200 个测试场景，撞车比例')
+    print('  种子      全部特征    蒙住“停着的车”    其中鬼探头：全部 / 蒙住')
+    for sd in range(5):
+        a, b = hits[(None, sd)], hits[(3, sd)]
+        print('  %d        %5.1f%%       %5.1f%%           %5.1f%% / %5.1f%%' % (sd, 100 * a.mean(), 100 * b.mean(), 100 * a[ghost].mean(), 100 * b[ghost].mean()))
+    A = np.array([hits[(None, s)] for s in range(5)])
+    B = np.array([hits[(3, s)] for s in range(5)])
+    print('  平均      %5.1f%%       %5.1f%%           %5.1f%% / %5.1f%%' % (100 * A.mean(), 100 * B.mean(), 100 * A[:, ghost].mean(), 100 * B[:, ghost].mean()))
+
+    d = (B - A).mean(0)                                  # 每个场景上，5 个种子平均的差
+    r = np.random.default_rng(0)
+    boot = [d[r.integers(0, len(d), len(d))].mean() for _ in range(4000)]
+    lo, hi = np.percentile(boot, [2.5, 97.5])
+    print('\n二、配对比较：在同一个场景上，蒙住减去不蒙（5 个种子平均），再按场景重抽 4000 次')
+    print('  差 %+.1f 个百分点，95%% 区间 [%s, %.1f]%s' % (100 * d.mean(), ('%.1f' % (100 * lo)).replace('-0.0', '0.0'), 100 * hi, '：不含 0，假设得到支持' if lo > 0 else '：碰到或含 0，还不能下结论'))
+    worse = sum((B[s] > A[s]).sum() for s in range(5))
+    better = sum((B[s] < A[s]).sum() for s in range(5))
+    print('  所有“种子 × 场景”里，蒙住以后由不撞变撞 %d 次，由撞变不撞 %d 次' % (worse, better))
+
+    signs = ['更差' if B[s].mean() > A[s].mean() else ('一样' if B[s].mean() == A[s].mean() else '更好') for s in range(5)]
+    print('\n三、五个种子里，蒙住以后分别是：%s。方向一致，可每个种子只差一两个百分点，' % '、'.join(signs))
+    print('  而这 200 个测试场景里只有 %d 个鬼探头。该做的不是改结论，而是按事先的计划加样本：换 200 个全是鬼探头的新场景再考一次' % ghost.sum())
+    tg = []
+    r2 = np.random.default_rng(2901)
+    while len(tg) < 200:
+        tg.append(('ghost', (float(r2.uniform(8, 50)), float(r2.uniform(6, 16)))))
+    A2 = np.array([[drive_with(k, p, models[(None, sd)].act)[0] for k, p in tg] for sd in range(5)], float)
+    B2 = np.array([[drive_with(k, p, models[(3, sd)].act)[0] for k, p in tg] for sd in range(5)], float)
+    d2 = (B2 - A2).mean(0)
+    boot = [d2[r.integers(0, len(d2), len(d2))].mean() for _ in range(4000)]
+    lo, hi = np.percentile(boot, [2.5, 97.5])
+    print('  鬼探头撞车：全部特征 %.1f%%，蒙住 %.1f%%，差 %+.1f 个百分点，95%% 区间 [%.1f, %.1f]%s'
+          % (100 * A2.mean(), 100 * B2.mean(), 100 * d2.mean(), 100 * lo, 100 * hi, '：不含 0' if lo > 0 else '：仍含 0'))
+    print('  两次的区间都碰到或含 0：这个特征如果有用，作用也不大（车距和“正在切进来”这两个特征也许已经补上了一部分）。')
+    print('  这同样是一个结果：照实写下来，别换着法子再找一个“显著”的说法')
+    print('  写论文和报告时：说清楚假设、基线、改了哪一样，报多个种子和区间；测试场景事先定好，加样本也要事先说好怎么加')
+
+
+#>> 30
+# ---------------- 放手之前：把一整套连起来，在小镇里开一圈 ----------------
+STEPS = ['小镇、车和人', '坐标变换', '相机投影和标定', '激光雷达和毫米波', '外参和时间同步', '几何检测和 AP', '占用栅格和俯视图', '学一个检测器',
+         '卡尔曼滤波', '多目标跟踪', '融合定位', 'ICP 和位姿图', '车道图和地图匹配', '规则预测', '学出来的预测',
+         '路线、跟车和状态机', '混合 A* 和 Frenet', '平滑和速度规划', '控制和延迟补偿', '闭环场景', '消息总线和 CAN', '安全监控',
+         '数据闭环', '评测', '模仿学习和 DAgger', '世界模型', '语言接口', '金标准和实验记录', '作品集', '一个小研究', '开一圈']
+
+
+def grand_tour(delay=0.2, dt=0.02, log_every=3.0):
+    """第 15 步的路线 + 第 18 步带延迟补偿的 MPC + 第 15 步的 IDM 跟车 + 一个过马路的人 + 第 21 步的监控。"""
+    lanes = build_town()
+    a, b = node_lane(lanes, (0, 0), (1, 0)), node_lane(lanes, (2, 1), (2, 2))
+    path, _ = route(lanes, a.id, b.id)
+    pts = np.concatenate([lanes[i].pts for i in path])
+    keep = np.concatenate([[True], np.hypot(*np.diff(pts, axis=0).T) > 1e-6])
+    ref = RefPath(pts[keep], v_set=12.0)
+    car = Bicycle(ref.P[0, 0], ref.P[0, 1], ref.yaw[0], 6.0, delay=delay, dt=dt)
+    car._i, integ = 0, 0.0
+    s_lead, v_lead = 30.0, 8.0                           # 前面一辆车，沿同一条路线开
+    ped_s, ped_t0, ped_on = 150.0, None, False           # 第 150 米处有人过马路，车靠近到 25 米时开始走，4 秒走完
+    log, emax, gmin, dmax, t = [], 0.0, math.inf, 0.0, 0.0
+    nxt = 0.0
+    while t < 120:
+        i, e = ref.nearest(car.x, car.y, car._i)
+        car._i = i
+        s = 0.5 * i
+        if i >= ref.n - 3:
+            break
+        # 横向：带延迟补偿的 MPC
+        gx, gy, gyaw, gd = car.x, car.y, car.yaw, car.delta
+        for qd in car.queue:
+            gd += (min(max(qd, -MAX_STEER), MAX_STEER) - gd) * dt / car.tau
+            gx += car.v * math.cos(gyaw) * dt
+            gy += car.v * math.sin(gyaw) * dt
+            gyaw = wrap(gyaw + car.v * math.tan(gd) / WHEELBASE * dt)
+        gi, ge = ref.nearest(gx, gy, i)
+        d = mpc_lqr(Bicycle(gx, gy, gyaw, car.v), ref, gi, ge)
+        # 前车：在第 12—15 秒刹停，然后再走
+        al = -4.0 if 12.0 <= t < 14.0 else min(max(0.8 * (ref.v[min(ref.n - 1, int(s_lead / 0.5))] * 0.8 - v_lead), -2.0), 1.0)
+        v_lead = max(0.0, v_lead + al * dt)
+        s_lead += v_lead * dt
+        # 过马路的人
+        if ped_t0 is None and ped_s - s < 25:
+            ped_t0 = t
+        ped_on = ped_t0 is not None and t - ped_t0 < 4.0
+        # 纵向：跟限速（PI）、跟前车（IDM）、给人让路（IDM 当成停着的东西），取最保守的
+        vref = ref.v[min(ref.n - 1, i + 4)]
+        ev = vref - car.v
+        integ = min(max(integ + ev * dt, -5), 5)
+        cands = [(1.0 * ev + 0.3 * integ, '跟限速 %.1f 米/秒' % vref)]
+        gap = s_lead - s - Car.L
+        cands.append((idm(car.v, vref, gap, car.v - v_lead), '跟前车（车距 %.0f 米）' % gap))
+        if ped_on and ped_s > s:
+            cands.append((idm(car.v, vref, ped_s - s - 3.0, car.v), '给过马路的人让路（%.0f 米）' % (ped_s - s)))
+        acc, why = min(cands)
+        car.step(d, acc)
+        emax, gmin, dmax = max(emax, abs(e)), min(gmin, gap), max(dmax, -min(acc, 0.0))
+        # 第 21 步的监控：偏离太多或追尾风险就请求接管
+        if abs(e) > 1.0 or gap < 1.0:
+            log.append((t, s, car.v, e, '监控：越界或车距过小，请求接管'))
+            break
+        if t >= nxt:
+            log.append((t, s, car.v, e, why))
+            nxt += log_every
+        t += dt
+    return dict(log=log, t=t, s=0.5 * car._i, L=0.5 * ref.n, emax=emax, gmin=gmin, dmax=min(dmax, 6.0), ok=car._i >= ref.n - 3)
+
+
+def demo():
+    r = grand_tour()
+    print('一、开一圈：第 15 步的路线（三个路口），带延迟补偿的 MPC 管方向盘，IDM 管跟车和让人，第 21 步的监控在旁边看着')
+    print('  前面有一辆车（第 12 秒急刹停下又走），第 150 米处有人过马路；方向盘延迟 0.2 秒')
+    print('   时刻    位置     车速    横向误差   这时在做什么')
+    for t, s, v, e, why in r['log']:
+        print('  %5.1f 秒 %5.0f 米  %4.1f 米/秒  %+5.2f 米   %s' % (t, s, v, e, why))
+    print('  %s：用了 %.1f 秒开完 %.0f 米；横向误差最大 %.2f 米，离前车最近 %.1f 米，最大减速度 %.1f 米/秒²'
+          % ('开完了' if r['ok'] else '没开完', r['t'], r['s'], r['emax'], r['gmin'], r['dmax']))
+    r2 = grand_tour(delay=0.5)
+    print('  同样的一圈，方向盘延迟换成 0.5 秒：%s，横向误差最大 %.2f 米' % ('开完了' if r2['ok'] else '监控请求了接管', r2['emax']))
+
+    print('\n二、全书主线三十一步：')
+    for k in range(0, 31, 4):
+        print('  ' + '　'.join('%2d %s' % (j, STEPS[j]) for j in range(k, min(k + 4, 31))))
+    print('\n三、这一圈只用到其中几步：路线、跟车、控制、监控。感知、定位、预测都假设是完美的；把它们一样一样接进来、')
+    print('  看哪一样最先让这一圈开不完，就是你接下来最好的练习')
 
 
 #>> 0

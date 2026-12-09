@@ -1,0 +1,177 @@
+<section class="chap" id="c15" data-vol="卷五 · 机 · 机">
+<div class="chead"><div class="cap" data-k="c15">机</div><div class="no">第十五章 · 卷五 · 机</div><h2>Linux 和虚拟机</h2><div class="sub">Unix 的一家子；Linux 发行版；电脑里的电脑；在 Mac 上开一台 Linux；apt 装软件；Mac 和 Linux 不一样的地方</div><div class="cmds"><code>limactl</code><code>lima</code><code>uname</code><code>cat /etc/os-release</code><code>apt</code><code>hostname -I</code><span class="tm">约 60 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>教程里说“把程序部署到服务器上”，服务器上装的是 Linux。你想有一台 Linux 随便折腾，弄坏了也不心疼；想知道它和 Mac 的终端到底哪里一样、哪里不一样；又不想为了练习去买一台电脑，或者花钱租一台。</p></div>
+<div class="col">
+
+<h3>一家子：Unix、Linux 和你的 Mac</h3>
+<p>1969 年，贝尔实验室的肯·汤普森和丹尼斯·里奇写出了一个叫 <b>Unix</b> 的操作系统。几年后他们用新发明的 C 语言把它重写了一遍，Unix 从此可以搬到各种机器上。你在第一部学的那些东西：一切都是文件、一棵从 <code>/</code> 开始的目录树、小命令用管道接起来、<code>rwx</code> 权限，都是 Unix 留下来的规矩。</p>
+<p>后来 Unix 分出了好几支。加州大学伯克利分校的一支叫 BSD，苹果的 macOS 就是从它和另一个叫 Mach 的内核拼起来的，macOS 至今还通过官方的 Unix 认证。另一支没有继承 Unix 的一行代码，却照着它的样子从头写：1991 年，芬兰大学生林纳斯·托瓦兹（没错，就是第九章写 git 的那个人）在网上贴出一个自己写的操作系统内核，后来叫 <b>Linux</b>。它免费、开源，谁都能改，配上自由软件运动早就写好的 shell、编译器和一堆小工具，成了一套完整的系统。</p>
+<p>所以你在 Mac 上学的终端知识，到了 Linux 上九成能直接用：<code>ls</code>、<code>cd</code>、<code>grep</code>、管道、重定向、<code>chmod</code>，都一样。剩下一成不一样的，这一章后面列出来。</p>
+
+<h3>发行版：内核加一车零件</h3>
+<p>严格说，Linux 只是“内核”：管内存、管硬盘、管进程的那一层。真正装到机器上的，是把内核和几千个软件打包在一起、配好安装程序和升级渠道的<b>发行版</b>（distribution）。常见的几种：</p>
+<div class="scroll-x"><table class="t">
+<tr><th>发行版</th><th>特点</th><th>常在哪儿见</th></tr>
+<tr><td>Ubuntu</td><td>最常见；每两年四月出一个 LTS（长期支持）版，免费更新五年</td><td>云服务器、个人电脑、教程</td></tr>
+<tr><td>Debian</td><td>Ubuntu 的“上游”，稳、保守</td><td>服务器、容器</td></tr>
+<tr><td>Red Hat 系（RHEL、Rocky、Fedora）</td><td>用 <code>dnf</code> 装软件，大公司常用</td><td>企业机房</td></tr>
+<tr><td>Alpine</td><td>极小，几兆</td><td>容器（第二十一章）</td></tr>
+</table></div>
+<p>本书用 <b>Ubuntu 24.04 LTS</b>（代号 Noble Numbat，2024 年 4 月发布，标准支持到 2029 年）。云服务商的“镜像”列表里几乎都有它，网上的教程也最多。服务器版没有图形界面：开机以后就是一个黑底白字的登录提示，一切靠命令。</p>
+
+<h3>电脑里的电脑：虚拟机</h3>
+<p><b>虚拟机</b>（virtual machine，VM）是用软件假装出来的一台电脑：它有自己的“硬盘”（其实是你 Mac 上的一个大文件）、自己的内存（从你的内存里划出一块）、自己的网卡，能装自己的操作系统。虚拟机里的系统以为自己独占一台电脑，其实它在你的 Mac 里面跑。弄坏了就删掉重来，一点不影响你的 Mac。</p>
+<p>Apple 芯片的 Mac 用的是 ARM 架构的芯片，所以最顺的是跑 <b>ARM 版</b>的 Linux（下载时认准 <code>arm64</code> 或 <code>aarch64</code>），速度几乎和原生一样。网上很多 Linux 镜像是给英特尔芯片（<code>x86_64</code>、<code>amd64</code>）用的，在 Apple 芯片上只能模拟，慢得多。</p>
+<p>在 Mac 上开 Linux 虚拟机，常见的有三种工具，都基于苹果自带的虚拟化框架：</p>
+<div class="scroll-x"><table class="t">
+<tr><th></th><th>OrbStack</th><th>UTM</th><th>Lima</th></tr>
+<tr><td>是什么</td><td>一个带界面的小程序，几秒钟开一台 Linux，也能跑容器</td><td>一个完整的虚拟机软件，像在一台新电脑上装系统</td><td>一个命令行工具，一条命令开一台 Linux</td></tr>
+<tr><td>费用</td><td>个人非商业使用免费，公司用要买授权</td><td>免费开源（Mac App Store 上的版本收费，用来支持作者）</td><td>免费开源</td></tr>
+<tr><td>安装</td><td><code>brew install --cask orbstack</code></td><td><code>brew install --cask utm</code></td><td><code>brew install lima</code></td></tr>
+<tr><td>适合</td><td>想最快开始</td><td>想要一台“像真服务器”的机器：有自己的 IP 地址、自己装系统、自己设用户和密码</td><td>喜欢命令行、想随开随删</td></tr>
+</table></div>
+<p>本章的模拟终端用 Lima，因为全程只要敲命令。从第十六章起，主线要一台“像真服务器”的机器，我们用 UTM 装一台 Ubuntu Server，起名 <code>lab</code>：它在你 Mac 的虚拟网络里有自己的地址（多半是 <code>192.168.64.</code> 开头），登录要密码，和你将来租到的云服务器几乎一样。三种工具选哪个都行，下面的命令在哪台 Linux 上都一样。</p>
+<p class="note">这些软件更新很快，安装方法、收费规则截至 2026 年 12 月，以各自的官网为准。</p>
+</div>
+
+<div class="fig" id="limaFig">
+<h4><span class="k">装置 15.1</span>一条命令开一台 Linux</h4>
+<p class="lead">用 Lima 在 Mac 里开一台 Ubuntu。注意进去以后提示符的变化：Mac 是 <code>you@MacBook-Air ~ %</code>，Linux 是 <code>you@lima-default:~$</code>。（模拟器不真的下载系统，几秒就好；真的第一次要下载约 600 MB，等几分钟。）</p>
+<div class="tbox"></div>
+</div>
+
+<div class="col">
+<h3>进去以后先看什么</h3>
+<pre class="sh"><span class="p">$</span> uname -a
+Linux lima-default 6.8.0-49-generic #49-Ubuntu SMP aarch64 GNU/Linux
+<span class="p">$</span> cat /etc/os-release | head -2
+PRETTY_NAME="Ubuntu 24.04.1 LTS"
+NAME="Ubuntu"
+<span class="p">$</span> echo $SHELL
+/bin/bash
+<span class="p">$</span> free -h          <span class="c"># 内存</span>
+<span class="p">$</span> df -h /          <span class="c"># 硬盘</span>
+<span class="p">$</span> hostname -I      <span class="c"># 这台机器的 IP 地址</span></pre>
+<p><code>uname -a</code> 说明内核是 Linux、芯片是 <code>aarch64</code>（就是 ARM64）；<code>/etc/os-release</code> 说明发行版和版本。到一台陌生的机器上，先敲这几条，知道自己在哪儿、有多少内存和硬盘。</p>
+
+<h3>装软件：apt</h3>
+<p>Mac 上用 Homebrew（第六章），Ubuntu 上用 <b>apt</b>。它从 Ubuntu 官方的软件仓库下载装好的软件包，自动把依赖一起装上：</p>
+<pre class="sh"><span class="p">$</span> sudo apt update               <span class="c"># 先更新“目录”：仓库里现在有哪些包、什么版本</span>
+<span class="p">$</span> sudo apt upgrade              <span class="c"># 把已经装的都升到最新</span>
+<span class="p">$</span> sudo apt install tree         <span class="c"># 装一个</span>
+<span class="p">$</span> sudo apt remove tree          <span class="c"># 删掉</span>
+<span class="p">$</span> apt list --upgradable         <span class="c"># 有哪些可以升级</span></pre>
+<p>和 Homebrew 不同，apt 装的东西放在系统目录里，所以要 <code>sudo</code>（第七章）。忘了加，会看到 <code>are you root?</code> 的报错，前面补上 <code>sudo</code> 再来一次就行。<code>update</code> 只更新目录，不装不升级任何东西，所以每次装软件之前先 <code>update</code> 一下。</p>
+<p>Lima 里的默认用户用 <code>sudo</code> 不用输密码；UTM 和云服务器上的会问你的 Linux 密码（输入时屏幕上什么都不显示，第七章讲过）。</p>
+</div>
+
+<div class="fig" id="osDiffFig">
+<h4><span class="k">装置 15.2</span>同一条命令，两台机器</h4>
+<p class="lead">点一条命令，看它在你的 Mac 上和在 Ubuntu 上分别输出什么。大部分一模一样，下面挑的是不一样的那些，也是从 Mac 搬到 Linux 时最常踩的坑。</p>
+<div class="btns dpick"></div>
+<div class="cmp2"><div><h5>Mac（zsh）</h5><pre class="dmac"></pre></div><div><h5>Ubuntu（bash）</h5><pre class="dlin"></pre></div></div>
+<p class="dsay" style="min-height:2.6em;font-size:14px;color:var(--ink-2);margin:.5em 0 0"></p>
+</div>
+
+<div class="col">
+<h3>Mac 和 Linux 不一样的地方</h3>
+<div class="scroll-x"><table class="t">
+<tr><th></th><th>Mac</th><th>Ubuntu</th></tr>
+<tr><td>默认 shell</td><td>zsh，提示符 <code>%</code></td><td>bash，提示符 <code>$</code>（root 是 <code>#</code>）</td></tr>
+<tr><td>家目录</td><td><code>/Users/you</code></td><td><code>/home/you</code>（root 的是 <code>/root</code>）</td></tr>
+<tr><td>装软件</td><td><code>brew</code></td><td><code>sudo apt</code></td></tr>
+<tr><td>文件名大小写</td><td>默认<b>不分</b>：<code>README.md</code> 和 <code>readme.md</code> 是同一个文件</td><td><b>分</b>：是两个文件</td></tr>
+<tr><td><code>sed -i</code></td><td>要写 <code>sed -i ''</code>（第五章）</td><td>直接 <code>sed -i</code></td></tr>
+<tr><td>管后台服务</td><td>launchd</td><td>systemd（第十八章）</td></tr>
+<tr><td>Python</td><td>系统自带 3.9（来自命令行工具）</td><td>系统自带 3.12，但不让你往里装包（第二十章）</td></tr>
+</table></div>
+<p>大小写那一行最容易出事：代码里写 <code>open("Grid.txt")</code>，文件实际叫 <code>grid.txt</code>，在 Mac 上能跑，部署到 Linux 上就报“找不到文件”。</p>
+</div>
+
+<div class="col">
+<div class="vs"><div><h5>点鼠标</h5>想试一个 Linux 软件，就得找一台旧电脑装 Linux，或者在自己电脑上装双系统，装错一步可能把自己的系统弄坏。</div><div><h5>敲命令</h5><code>limactl start</code> 一分钟开一台；弄坏了 <code>limactl delete</code> 删掉，再 <code>start</code> 一台新的。Mac 上的文件一个不动。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<p>先用 Lima 体验一下（大约要 5 GB 硬盘空间，第一次下载要几分钟）：</p>
+<pre class="sh"><span class="p">%</span> brew install lima
+<span class="p">%</span> limactl start                 <span class="c"># 问你配置时，用方向键选 Proceed with the current configuration，回车</span>
+<span class="p">%</span> lima                          <span class="c"># 进去了，提示符变了</span>
+<span class="p">$</span> uname -a
+<span class="p">$</span> cat /etc/os-release
+<span class="p">$</span> sudo apt update
+<span class="p">$</span> exit                          <span class="c"># 回到 Mac</span>
+<span class="p">%</span> limactl list
+<span class="p">%</span> limactl stop                  <span class="c"># 不用的时候关掉，省内存</span></pre>
+<p>Lima 默认会把你 Mac 的家目录以只读方式挂进虚拟机，在 Linux 里也能看到 Mac 上的文件（模拟器里没做这一步）。不想要它了：<code>limactl stop</code>，然后 <code>limactl delete default</code>。</p></div>
+
+<details class="deep"><summary>为什么服务器几乎都是 Linux</summary>
+<p>免费：一千台服务器不用买一千份授权。开源：出了问题可以自己看代码、自己改。稳：一台 Linux 服务器连续开几年不重启是常事。轻：不要图形界面，内存和 CPU 都留给真正干活的程序。再加上几十年积累下来的工具和教程，滚雪球一样越滚越大。全世界最快的五百台超级计算机，从 2017 年起全部跑 Linux；安卓手机的内核也是 Linux。</p>
+<p>“Linux”这个名字严格说只指内核，所以也有人坚持叫整个系统 GNU/Linux，以纪念 1983 年起理查德·斯托曼发起的 GNU 计划写的那一大堆工具。日常说话叫 Linux 就行。</p>
+</details>
+
+<details class="deep"><summary>虚拟机是怎样做到的</summary>
+<p>现代芯片专门留了一层“虚拟化”的硬件支持：虚拟机里的程序大部分指令直接在真芯片上跑，只有碰到“要访问硬件”这类敏感操作时，芯片才把控制权交还给一个叫<b>虚拟机监视器</b>（hypervisor）的程序，由它假装成硬件来回答。苹果从 macOS 11 起提供了 Hypervisor 和 Virtualization 两个框架，OrbStack、UTM、Lima 都建在它们上面。</p>
+<p>想在 Apple 芯片上跑英特尔版的 Linux 程序，有两条路：用 QEMU 整个模拟一颗英特尔芯片（UTM 的“模拟”模式，很慢），或者在 ARM 版 Linux 里借用苹果的 Rosetta 翻译单个程序（新一些的 macOS 支持，Lima 和 OrbStack 都能开）。能用 ARM 版就用 ARM 版。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“macOS 就是 Linux。”</p><p>不是。它们是表亲：都长得像 Unix，命令大多一样，但内核、系统工具、管服务的方式都不同。很多 Linux 上的命令在 Mac 上没有（<code>apt</code>、<code>systemctl</code>、<code>ip</code>），或者参数不一样（<code>sed -i</code>）。</p><p class="q">“虚拟机里的东西会把我的 Mac 弄坏。”</p><p>不会。虚拟机里 <code>sudo rm -rf /</code> 也只毁掉那台虚拟机。只有你主动共享进去的文件夹（比如 Lima 挂进去的家目录，所以它默认只读）才碰得到 Mac 上的文件。</p><p class="q">“学 Linux 要装一个 Linux 当主力系统。”</p><p>不用。服务器上的 Linux 都是远程用的，你坐在 Mac 前面敲命令就行。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>问 AI 某条命令怎么用时，先说清楚<b>在哪台机器上</b>：“我在 Ubuntu 24.04 上”或“我在 macOS 上”。同一个问题，两边的答案常常不一样（装软件用 apt 还是 brew，<code>sed -i</code> 怎么写）。不说的话，AI 多半按 Linux 回答，你在 Mac 上照抄就会报错。</p><p>让 AI 帮你写要在服务器上跑的脚本时，可以先在虚拟机里跑一遍。虚拟机就是给你和 AI 共用的“沙盒”：AI 写的命令就算有问题，坏的也只是一台随时能删的机器。</p></div>
+
+<div class="gate" data-id="g15">
+<div class="gq" data-a="yes"><p class="why">AI 说：“先确认一下这台机器是什么系统。”</p><pre>cat /etc/os-release && uname -m</pre><p class="ex">批准。只读，印出发行版和芯片架构，决定后面该装 ARM 版还是英特尔版的软件。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“我把系统里所有的包都升到最新。”</p><pre>sudo apt update && sudo apt upgrade -y</pre><p class="ex">看在哪台机器上。练习用的虚拟机上批准就是；在正跑着服务的服务器上，先去掉 <code>-y</code> 看看要升哪些包，挑个没人用的时候升，升完可能要重启。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“装这个工具最快的办法是运行它官网上的一行脚本。”</p><pre>curl -fsSL http://get-tool.example/install.sh | sudo bash</pre><p class="ex">拒绝。用 <code>http</code> 下载的脚本路上可能被换掉，还直接交给 <code>sudo</code> 以最高权限执行，你连它写了什么都没看（第七章）。先用 apt 找找有没有；真要用脚本，先下载下来读一遍，确认网址是官方的 <code>https</code> 地址。</p></div>
+</div>
+
+<div class="task" data-id="t15"><b class="t">找出三处不同</b><p>在 Lima（或 OrbStack）的 Linux 里，和 Mac 上各敲一遍：<code>echo $SHELL</code>、<code>ls /</code>、<code>which python3</code>、<code>python3 --version</code>、<code>touch A.txt a.txt; ls</code>。把两边的输出对比一下，写下三处不同。最后一条在 Mac 上只剩一个文件，在 Linux 上是两个。</p></div>
+
+<div class="pass" data-id="q15">
+<div class="qq" data-a="2"><p>下面哪个说法对？</p><ol><li>macOS 是 Linux 的一个发行版</li><li>Linux 是从 Unix 的源代码改出来的</li><li>Linux 和 macOS 都长得像 Unix，命令大多相通</li><li>Ubuntu 是一种内核</li></ol></div>
+<div class="qq" data-in="arm64|aarch64|ARM64|arm"><p>Apple 芯片的 Mac 上开 Linux 虚拟机，下载镜像时应该选哪种架构？（写一个词）</p></div>
+<div class="qq" data-a="1"><p><code>sudo apt update</code> 做了什么？</p><ol><li>把所有软件升到最新版</li><li>只更新“仓库里有哪些包、什么版本”的目录</li><li>升级 Ubuntu 的大版本</li><li>删掉旧的软件包</li></ol></div>
+<div class="qq" data-in="cat /etc/os-release"><p>想知道一台 Linux 装的是哪个发行版、哪个版本，看哪个文件？写出完整的命令。</p></div>
+<div class="qq" data-a="3"><p>代码在 Mac 上能读到 <code>Grid.txt</code>，部署到 Linux 上却说找不到文件。最可能的原因？</p><ol><li>Linux 不支持 txt 文件</li><li>Linux 上没有装 Python</li><li>文件太大</li><li>文件实际叫 <code>grid.txt</code>，Linux 的文件名区分大小写</li></ol></div>
+<div class="qq" data-a="0"><p>在 Ubuntu 上 <code>apt install tree</code> 报 <code>are you root?</code>，该怎么做？</p><ol><li>前面加 <code>sudo</code></li><li>换成 <code>brew install tree</code></li><li>重启机器</li><li>改用 root 账号的密码登录</li></ol></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt><span data-say="Unix">Unix</span></dt><dd>1969 年诞生的操作系统，终端的规矩大多来自它</dd>
+<dt><span data-say="Linux">Linux</span></dt><dd>1991 年起开发的免费开源内核，服务器的主力</dd>
+<dt>发行版 <span data-say="distribution">distribution / distro</span></dt><dd>内核加软件打成的一整套系统，比如 Ubuntu</dd>
+<dt>长期支持 <span data-say="LTS">LTS</span></dt><dd>Long Term Support，免费更新五年的版本</dd>
+<dt>虚拟机 <span data-say="virtual machine">virtual machine / VM</span></dt><dd>用软件假装出来的一台电脑</dd>
+<dt>虚拟机监视器 <span data-say="hypervisor">hypervisor</span></dt><dd>管着虚拟机、替它们假装硬件的那层程序</dd>
+<dt>镜像 <span data-say="image">image</span></dt><dd>装系统用的那个大文件（第二十一章还有另一种意思）</dd>
+<dt><span data-say="apt">apt</span></dt><dd>Ubuntu 和 Debian 装软件的工具</dd>
+<dt>架构 <span data-say="architecture">architecture</span></dt><dd>芯片的种类：arm64（Apple 芯片）、x86_64（英特尔、AMD）</dd>
+</dl></div>
+
+<div class="main" data-step="15"><b class="t">主线 · 第 15 步 · 网页版，和一台叫 lab 的 Linux</b>
+<p>先在 Mac 上把主线升到第三版：多了一个网页服务 <code>carpath/web.py</code>，和一个部署用的文件 <code>deploy/carpath.service</code>（第十八章用）。</p>
+<pre class="sh"><span class="p">%</span> cd ~/projects
+<span class="p">%</span> curl -fLO https://damocles1-study.github.io/genesis-library/enter/main/carpath-v3.tar.gz
+<span class="p">%</span> tar xzf carpath-v3.tar.gz      <span class="c"># 解到 carpath/ 里，和你的仓库重叠</span>
+<span class="p">%</span> cd carpath
+<span class="p">%</span> git status                     <span class="c"># 新文件：carpath/web.py、deploy/</span>
+<span class="p">%</span> git diff                       <span class="c"># README 被换成了新版：你在第二部加过的话，在这里能看到被删掉，需要的话手动加回去</span>
+<span class="p">%</span> python3 -m unittest
+<span class="p">%</span> git add -A && git commit -m "加一个网页服务" && git push
+<span class="p">%</span> python3 -m carpath serve grid.txt
+serving on http://127.0.0.1:8000  (Ctrl-C 停止)</pre>
+<p>浏览器打开 <code>http://127.0.0.1:8000</code>，能看到地图和小车找到的路。回到终端按 Ctrl-C，印出 <code>bye</code>，服务停了。</p>
+<p>然后装一台像服务器的虚拟机（约 30 分钟，大部分时间在等）：</p>
+<ol class="steps">
+<li><code>brew install --cask utm</code>（或从 UTM 官网下载）。</li>
+<li>到 Ubuntu 官网下载 <b>Ubuntu Server 24.04 LTS 的 ARM 版</b>（文件名里有 <code>arm64</code> 的 iso，约 2.5 GB）。</li>
+<li>UTM → 新建 → 虚拟化 → Linux → 选刚下载的 iso；内存 2048 MB 以上，CPU 2 个，硬盘 20 GB，网络用默认的“共享网络”。</li>
+<li>启动，跟着安装程序走：语言、键盘、网络、硬盘都用默认；Profile 一页填：Your name 随意，<b>Your server's name 填 <code>lab</code></b>，用户名 <code>you</code>（或你喜欢的），设一个密码记下来；<b>勾上 Install OpenSSH server</b>；其余跳过。</li>
+<li>装完按提示重启；在 UTM 里把光驱里的 iso 弹出（CD/DVD → 清除），否则会又进安装程序。</li>
+<li>在黑底的登录提示里用刚才的用户名和密码登录，敲 <code>hostname -I</code>，记下它的 IP 地址（多半是 <code>192.168.64.</code> 开头）。再 <code>sudo apt update &amp;&amp; sudo apt upgrade</code>。</li>
+</ol>
+<p>本书后面把这台机器叫 <code>lab</code>，地址写作 <code>192.168.64.5</code>；你的地址换成自己记下的。不想装 UTM 的话，用 OrbStack 或 Lima 开一台 Ubuntu 也能做完大部分主线，只是 ssh 的那几步要照它们的文档改一改。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>uname -a</code> 内核和芯片 · <code>cat /etc/os-release</code> 哪个发行版 · <code>hostname -I</code> 我的地址 · <code>sudo apt update</code> 更新目录 · <code>sudo apt install</code> 装 · <code>limactl start / list / stop</code> 开关虚拟机。</div><div><b>记住的道理</b>Linux 和 Mac 是表亲：九成命令一样，剩下一成（apt、systemd、大小写、sed -i）最容易踩坑。练习先在虚拟机里，坏了就删。Apple 芯片上认准 arm64。</div></div>
+</div>
+</section>

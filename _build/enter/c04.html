@@ -1,0 +1,197 @@
+<div class="volhead" data-vol="卷六 · 服">
+  <div class="k">VOLUME VI</div>
+  <h2>卷六 · 服</h2>
+  <p>把程序变成一个“服务”：开机自己起来，崩了自己重启，出了事有日志可查；再讲怎样挑一台云服务器、买来以后先把门关好；最后是 Python 的环境和容器，让“在我电脑上能跑”变成“在哪儿都能跑”。四章，主线项目上线。</p>
+</div>
+
+<section class="chap" id="c18" data-vol="卷六 · 服 · 服">
+<div class="chead"><div class="cap" data-k="c18">服</div><div class="no">第十八章 · 卷六 · 服</div><h2>systemd：让程序成为一项服务</h2><div class="sub">服务和守护进程；systemctl；写一个单元文件；专用的用户；部署到 /opt；journalctl 看日志；崩了自动重启；ssh 隧道</div><div class="cmds"><code>systemctl</code><code>journalctl</code><code>useradd</code><code>daemon-reload</code><code>enable --now</code><code>ssh -L</code><span class="tm">约 80 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>主线的网页要一直开着：服务器半夜重启了，它得自己起来；它哪天崩了，要有人把它拉起来；它出了错，你第二天要能查到是几点、报了什么。你不想每天 ssh 上去、开 tmux、敲一遍命令。</p></div>
+<div class="col">
+
+<h3>服务、守护进程和 systemd</h3>
+<p>一台服务器上有很多程序是没人“盯着”的：ssh 的服务端 sshd、定时任务 cron、数据库、网站。它们开机就启动，在后台一直跑，等着别人来找，这样的程序叫<b>守护进程</b>（daemon，名字里常带个 d：sshd、crond），也叫<b>服务</b>（service）。</p>
+<p>谁来启动它们？Linux 开机时，内核启动的第一个程序（编号 1）负责把其余一切拉起来。今天几乎所有主流发行版的 1 号进程都是 <b>systemd</b>（2010 年起开发）。它按一份份叫<b>单元</b>（unit）的配置文件，决定开机启动哪些服务、谁先谁后、以哪个用户的身份跑、挂了要不要重启，还把所有服务的输出收进一个统一的日志里。</p>
+<pre class="sh"><span class="p">$</span> systemctl status ssh           <span class="c"># ssh 这个服务现在怎样</span>
+<span class="p">$</span> systemctl list-units --type=service      <span class="c"># 都有哪些服务在跑</span>
+<span class="p">$</span> sudo systemctl restart ssh     <span class="c"># 重启它</span></pre>
+<p><code>systemctl status</code> 的第一行有一个点：绿色的 <code>●</code> 是在跑（active），白色的 <code>○</code> 是停着（inactive），红色的 <code>×</code> 是失败了（failed）。下面是“开机会不会自己起来”（enabled / disabled）、进程编号、占了多少内存，最后是它最近的十行日志。</p>
+
+<h3>五个动词</h3>
+<div class="scroll-x"><table class="t">
+<tr><th>命令</th><th>做什么</th><th>重启机器以后</th></tr>
+<tr><td><code>sudo systemctl start 名字</code></td><td>现在启动</td><td>不会自己起来</td></tr>
+<tr><td><code>sudo systemctl stop 名字</code></td><td>现在停掉</td><td>（看是否 enable）</td></tr>
+<tr><td><code>sudo systemctl restart 名字</code></td><td>停了再启动；改了程序的代码或配置后用</td><td></td></tr>
+<tr><td><code>sudo systemctl enable 名字</code></td><td>登记“开机启动”，但现在不启动</td><td>会起来</td></tr>
+<tr><td><code>sudo systemctl enable --now 名字</code></td><td>登记开机启动，并且现在就启动</td><td>会起来</td></tr>
+</table></div>
+<p>start 和 enable 是两件事：一个管“现在”，一个管“以后每次开机”。只 start 不 enable，重启以后服务就没了，这是最常见的“昨天还好好的”。</p>
+
+<h3>写一个单元文件</h3>
+<p>主线第三版里的 <code>deploy/carpath.service</code> 就是一个单元文件：</p>
+<pre class="sh">[Unit]
+Description=carpath web
+After=network.target
+
+[Service]
+User=carpath
+WorkingDirectory=/opt/carpath
+ExecStart=/usr/bin/python3 -m carpath serve grid.txt --host 127.0.0.1 --port 8000
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target</pre>
+<p>三段，像一张表格。下面的装置一行一行解释。自己写的单元文件放在 <code>/etc/systemd/system/</code> 下，文件名就是服务名：<code>carpath.service</code> 用 <code>systemctl status carpath</code> 来看。<b>每次改了单元文件，都要先 <code>sudo systemctl daemon-reload</code></b>，让 systemd 重新读一遍，再 restart。忘了这一步，<code>systemctl status</code> 会提醒你 <code>Run 'systemctl daemon-reload' to reload units.</code></p>
+</div>
+
+<div class="fig" id="unitFig">
+<h4><span class="k">装置 18.1</span>一行一行读单元文件</h4>
+<p class="lead">点每一行，看它是什么意思、写错了会怎样。</p>
+<div class="ufile"></div>
+<p class="usay" style="min-height:4.5em;font-size:14px;color:var(--ink-2);margin:.6em 0 0"></p>
+</div>
+
+<div class="col">
+<h3>为什么要一个专门的用户</h3>
+<p>单元文件里写了 <code>User=carpath</code>：程序以一个叫 <code>carpath</code> 的用户的身份跑，而不是你（<code>you</code>），更不是 <code>root</code>。如果这个网页程序有漏洞、被人攻破，攻击者拿到的只是 <code>carpath</code> 这个用户的权限：它没有家目录、不能登录、不能 sudo，碰不到你的文件。这叫<b>最小权限</b>：每个程序只给它干活必需的那一点权力。</p>
+<pre class="sh"><span class="p">$</span> sudo useradd --system --no-create-home --shell /usr/sbin/nologin carpath
+<span class="p">$</span> id carpath
+uid=999(carpath) gid=999(carpath) groups=999(carpath)</pre>
+<p><code>--system</code> 表示这是给程序用的“系统用户”，<code>--shell /usr/sbin/nologin</code> 表示谁也不能用它登录。</p>
+<p>代码放在 <code>/opt/carpath</code>：<code>/opt</code> 是 Linux 上放“额外装的软件”的地方。代码归 root 所有、<code>carpath</code> 只能读不能改，这样就算程序被攻破，也没法修改自己的代码。</p>
+
+<h3>部署：七步</h3>
+<pre class="sh"><span class="p">$</span> sudo useradd --system --no-create-home --shell /usr/sbin/nologin carpath    <span class="c"># 1 专用用户</span>
+<span class="p">$</span> sudo rsync -a --exclude .git ~/carpath/ /opt/carpath/                    <span class="c"># 2 代码放到 /opt</span>
+<span class="p">$</span> sudo cp /opt/carpath/deploy/carpath.service /etc/systemd/system/         <span class="c"># 3 单元文件</span>
+<span class="p">$</span> sudo systemctl daemon-reload                                           <span class="c"># 4 让 systemd 读到它</span>
+<span class="p">$</span> sudo systemctl enable --now carpath                                    <span class="c"># 5 开机启动，现在也启动</span>
+Created symlink /etc/systemd/system/multi-user.target.wants/carpath.service → /etc/systemd/system/carpath.service.
+<span class="p">$</span> systemctl status carpath                                               <span class="c"># 6 看一眼</span>
+<span class="p">$</span> curl http://127.0.0.1:8000/health                                      <span class="c"># 7 在服务器上自己访问自己</span>
+ok</pre>
+<p>第 5 步那行 <code>Created symlink</code> 就是“登记开机启动”的实际动作：在一个目录里放一个指向单元文件的快捷方式（第一部讲过的符号链接）。</p>
+
+<h3>出了事去哪儿看：journalctl</h3>
+<p>服务印出来的东西（正常的、报错的）都被 systemd 收进了<b>日志</b>（journal）。看它用 <code>journalctl</code>：</p>
+<pre class="sh"><span class="p">$</span> journalctl -u carpath            <span class="c"># 只看 carpath 的，从最早开始</span>
+<span class="p">$</span> journalctl -u carpath -n 20      <span class="c"># 最后 20 行</span>
+<span class="p">$</span> journalctl -u carpath -e         <span class="c"># 跳到末尾（用 less 翻，q 退出）</span>
+<span class="p">$</span> journalctl -u carpath -f         <span class="c"># 跟着看，有新的就印出来，Ctrl-C 退出</span>
+<span class="p">$</span> journalctl -u carpath --since "10 min ago"</pre>
+<p>服务起不来时，先 <code>systemctl status</code> 看最后几行，不够再 <code>journalctl -u 名字 -n 50</code>。最常见的几种：</p>
+<div class="scroll-x"><table class="t">
+<tr><th>日志里</th><th>原因</th></tr>
+<tr><td><code>status=217/USER</code></td><td><code>User=</code> 写的那个用户不存在：忘了 useradd，或者拼错了</td></tr>
+<tr><td><code>status=200/CHDIR</code></td><td><code>WorkingDirectory=</code> 那个目录不存在</td></tr>
+<tr><td><code>No module named carpath</code></td><td>工作目录里没有代码，或者路径差了一层</td></tr>
+<tr><td><code>Address already in use</code></td><td>端口被别的程序占了（比如 tmux 里那个还开着）</td></tr>
+<tr><td><code>Permission denied</code></td><td>想用 1024 以下的端口（比如 80），普通用户不行；或者代码文件 carpath 读不了</td></tr>
+<tr><td><code>Start request repeated too quickly</code></td><td>反复崩溃，<code>Restart=on-failure</code> 重启了好几次还不行，systemd 放弃了；往上翻找第一次的报错</td></tr>
+</table></div>
+</div>
+
+<div class="fig" id="deployFig">
+<h4><span class="k">装置 18.2</span>把 carpath 变成服务</h4>
+<p class="lead">lab 上已经有第十六章同步过去的 <code>~/carpath</code>，Mac 的钥匙也装好了。照任务部署，再故意把它弄坏、看它自己爬起来。lab 的 sudo 密码是 <code>lab-pass</code>。</p>
+<div class="tbox"></div>
+<div class="tmbr"></div>
+</div>
+
+<div class="col">
+<h3>从 Mac 访问只听 127.0.0.1 的服务：ssh 隧道</h3>
+<p>单元文件里写的是 <code>--host 127.0.0.1</code>，所以从 Mac 访问 <code>192.168.64.5:8000</code> 会被拒绝。这是故意的：服务器上的程序默认只对自己开门。那你自己想看一眼怎么办？用 ssh 挖一条<b>隧道</b>：</p>
+<pre class="sh"><span class="p">%</span> ssh -N -L 8000:127.0.0.1:8000 lab</pre>
+<p>意思是：在我的 Mac 上开 8000 号端口，凡是送到这里的东西，都顺着 ssh 那根加密的管子送到 lab，由 lab 转交给它自己的 <code>127.0.0.1:8000</code>。<code>-N</code> 表示只挖隧道、不开 shell。这条命令会一直占着终端，开着的时候在 Mac 的浏览器里打开 <code>http://127.0.0.1:8000</code>，看到的就是 lab 上的网页；按 Ctrl-C 隧道就关了。只有能 ssh 登录 lab 的人才能挖这条隧道，所以它比开 0.0.0.0 安全得多。</p>
+<p>要让所有人都能访问，通常的做法是在前面放一个专门的网页服务器（nginx 或 Caddy）当“门卫”：它听 80 和 443 号端口，负责 HTTPS 加密，再把请求转给只听 127.0.0.1 的 carpath。这叫<b>反向代理</b>，下面“深一点”里有一个最小的例子。</p>
+
+<h3>更新代码</h3>
+<p>以后改了代码：在 Mac 上 rsync 到 lab 的 <code>~/carpath</code>，再在 lab 上</p>
+<pre class="sh"><span class="p">$</span> sudo rsync -a --exclude .git ~/carpath/ /opt/carpath/ &amp;&amp; sudo systemctl restart carpath</pre>
+<p>把这几行写进一个脚本（第七章），部署就成了“一条命令”的事。再往后，可以让 GitHub 的持续集成在测试通过后自动做这件事，那就是常说的“持续部署”。</p>
+</div>
+
+<div class="col">
+<div class="vs"><div><h5>点鼠标</h5>Mac 上有“登录项”：开机自动打开某个 App，但它要等你登录桌面，崩了也没人管。</div><div><h5>敲命令</h5>一个十行的单元文件：开机就起、不用登录、指定用户、崩了重启、日志统一收好，每台 Linux 服务器上都一样。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<p>在 lab 上照“部署：七步”做一遍（主线第 18 步就是它）。然后试试这些：</p>
+<pre class="sh"><span class="p">$</span> sudo systemctl stop carpath; curl 127.0.0.1:8000/health    <span class="c"># 拒绝</span>
+<span class="p">$</span> sudo systemctl start carpath
+<span class="p">$</span> sudo reboot                     <span class="c"># 重启 lab；ssh 会断开，等半分钟再连</span>
+<span class="p">%</span> ssh lab systemctl is-active carpath
+active</pre>
+<p>Mac 上对应 systemd 的东西叫 launchd，配置是 <code>~/Library/LaunchAgents/</code> 下的 plist 文件，命令是 <code>launchctl</code>。本书不展开，服务器上用不到。</p></div>
+
+<details class="deep"><summary>单元文件里还能写什么</summary>
+<pre class="sh">[Service]
+Environment=CARPATH_ALGO=astar          <span class="c"># 环境变量</span>
+EnvironmentFile=/etc/carpath.env        <span class="c"># 从文件读环境变量（放密钥之类的，权限设 600）</span>
+Restart=always                          <span class="c"># 不管怎么退出都重启</span>
+RestartSec=3                            <span class="c"># 等 3 秒再重启</span>
+NoNewPrivileges=yes                     <span class="c"># 下面几行是“沙盒”：不许提权</span>
+ProtectSystem=strict                    <span class="c"># 整个系统只读</span>
+ProtectHome=yes                         <span class="c"># 看不见 /home</span>
+PrivateTmp=yes                          <span class="c"># 有自己的 /tmp</span></pre>
+<p><code>systemd-analyze security carpath</code> 会给你的服务打一个“暴露程度”的分，并列出还能加哪些保护。定时任务除了 cron，也可以用 systemd 的 <code>.timer</code> 单元，好处是日志也进 journal。</p>
+</details>
+
+<details class="deep"><summary>一个最小的反向代理（Caddy）</summary>
+<p>Caddy 是一个会自动申请 HTTPS 证书的网页服务器。装好以后（<code>sudo apt install caddy</code>，版本和安装方法以官方文档为准），在 <code>/etc/caddy/Caddyfile</code> 里写两行：</p>
+<pre class="sh">carpath.example.com {
+    reverse_proxy 127.0.0.1:8000
+}</pre>
+<p><code>sudo systemctl reload caddy</code>。前提是你有一个域名、并把它指向这台服务器的公网地址，防火墙放行 80 和 443（第十九章）。Caddy 会自己去 Let's Encrypt 申请免费证书并定期续期。nginx 是更老牌、更常见的选择，配置多几行，证书要用 certbot 另外申请。在只有你能访问的虚拟机上，这一步可以跳过。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“改了单元文件，restart 一下就行。”</p><p>不够。systemd 记着旧的版本，要先 <code>daemon-reload</code>。改的是程序代码（不是单元文件），才只要 restart。</p><p class="q">“服务用 root 跑最省事，不会有权限问题。”</p><p>省事是真的，危险也是真的：程序有任何漏洞，攻击者就直接拿到整台机器。宁可多花两分钟建一个专用用户。</p><p class="q">“systemctl status 显示 active 就说明网站没问题。”</p><p>只说明进程活着。它可能活着但每个请求都报错、或者听错了端口。最后一步永远是真去访问一次：<code>curl</code>。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>写单元文件、读 <code>journalctl</code> 的报错，都是 AI 很擅长的事。贴日志给它时，先看一眼里面有没有密码、令牌、用户的个人信息（有些程序会把请求的内容整个打进日志）。</p><p>让 AI 帮你写部署脚本时，要求它把每一步写成能重复执行也不出错的样子（已经有这个用户就跳过 useradd，已经有文件就覆盖），并且每一步出错就停（脚本开头 <code>set -e</code>）。这样的脚本你可以放心地反复跑。</p></div>
+
+<div class="gate" data-id="g18">
+<div class="gq" data-a="yes"><p class="why">AI 说：“服务没起来，我看看它最后的日志。”</p><pre>journalctl -u carpath -n 50 --no-pager</pre><p class="ex">批准。只读。<code>--no-pager</code> 让它直接印出来，不进 less，AI 才读得到。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“端口 80 不让普通用户用，我把单元文件改成 User=root。”</p><pre>sudo sed -i 's/User=carpath/User=root/' /etc/systemd/system/carpath.service</pre><p class="ex">先问清楚：真的需要 80 端口吗？通常的做法是让 carpath 继续用 8000 并只听 127.0.0.1，前面放一个反向代理去听 80 和 443。为了一个端口号把整个程序升成 root，不划算。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“日志太多了，我把所有日志清空，方便你看新的。”</p><pre>sudo journalctl --vacuum-time=1s</pre><p class="ex">拒绝。这会删掉这台机器上所有服务的历史日志，包括你以后排查问题、查有没有人入侵时要用的记录。想只看新的，用 <code>journalctl -u carpath -f</code> 或 <code>--since</code>。</p></div>
+</div>
+
+<div class="task" data-id="t18"><b class="t">弄坏三次，修好三次</b><p>在 lab 上，分别制造这三种故障，每次都只用 <code>systemctl status</code> 和 <code>journalctl</code> 找出原因，再修好：① 把单元文件里的 <code>User=carpath</code> 改成 <code>User=carpth</code>；② 把 <code>WorkingDirectory</code> 改成 <code>/opt/carpaht</code>；③ 在 tmux 里先开一个 <code>--port 8000</code> 的 serve，再 restart 服务。记得每次改了单元文件都要 daemon-reload。</p></div>
+
+<div class="pass" data-id="q18">
+<div class="qq" data-a="2"><p>想让服务现在启动、并且以后每次开机都自动启动，用哪条？</p><ol><li><code>systemctl start carpath</code></li><li><code>systemctl enable carpath</code></li><li><code>systemctl enable --now carpath</code></li><li><code>systemctl restart carpath</code></li></ol></div>
+<div class="qq" data-in="sudo systemctl daemon-reload|systemctl daemon-reload"><p>改了 <code>/etc/systemd/system/carpath.service</code> 之后，restart 之前要先运行哪条命令？</p></div>
+<div class="qq" data-a="0"><p>日志里看到 <code>status=217/USER</code>，最可能的原因？</p><ol><li><code>User=</code> 写的用户不存在</li><li>端口被占用</li><li>代码有语法错误</li><li>磁盘满了</li></ol></div>
+<div class="qq" data-in="journalctl -u carpath -f"><p>写出“跟着看 carpath 服务的新日志”的命令。</p></div>
+<div class="qq" data-a="3"><p><code>ssh -N -L 8000:127.0.0.1:8000 lab</code> 做了什么？</p><ol><li>把 lab 的 8000 端口对全世界打开</li><li>在 lab 上启动一个网页服务</li><li>把 Mac 的文件传到 lab 的 8000 端口</li><li>把 Mac 上 8000 端口收到的连接，经 ssh 转给 lab 自己的 127.0.0.1:8000</li></ol></div>
+<div class="qq" data-a="1"><p>为什么要给 carpath 建一个不能登录的专用用户？</p><ol><li>systemd 规定必须这样</li><li>程序被攻破时，攻击者只能拿到很小的权限</li><li>这样程序跑得更快</li><li>为了让日志分开</li></ol></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>守护进程 <span data-say="daemon">daemon</span></dt><dd>在后台一直跑、等着别人来找的程序</dd>
+<dt><span data-say="system D">systemd</span></dt><dd>Linux 的 1 号进程，管所有服务</dd>
+<dt>单元 <span data-say="unit">unit</span></dt><dd>systemd 的配置文件，一个服务一个</dd>
+<dt><span data-say="journal">journal</span> / <span data-say="journal control">journalctl</span></dt><dd>systemd 收集的日志 / 看日志的命令</dd>
+<dt>最小权限 <span data-say="least privilege">least privilege</span></dt><dd>只给干活必需的那点权限</dd>
+<dt>部署 <span data-say="deploy">deploy</span></dt><dd>把程序放到服务器上跑起来</dd>
+<dt>隧道 / 端口转发 <span data-say="tunnel, port forwarding">tunnel / port forwarding</span></dt><dd>借 ssh 的管子转送连接</dd>
+<dt>反向代理 <span data-say="reverse proxy">reverse proxy</span></dt><dd>站在前面的门卫，把请求转给后面的程序</dd>
+</dl></div>
+
+<div class="main" data-step="18"><b class="t">主线 · 第 18 步 · 上线</b>
+<pre class="sh"><span class="p">%</span> ssh lab
+<span class="p">$</span> tmux kill-session -t web          <span class="c"># 第 17 步那个要是还开着，先关掉，免得占着 8000</span>
+<span class="p">$</span> sudo useradd --system --no-create-home --shell /usr/sbin/nologin carpath
+<span class="p">$</span> sudo rsync -a --exclude .git ~/carpath/ /opt/carpath/
+<span class="p">$</span> sudo cp /opt/carpath/deploy/carpath.service /etc/systemd/system/
+<span class="p">$</span> sudo systemctl daemon-reload
+<span class="p">$</span> sudo systemctl enable --now carpath
+<span class="p">$</span> curl http://127.0.0.1:8000/health
+ok
+<span class="p">$</span> exit
+<span class="p">%</span> ssh -N -L 8000:127.0.0.1:8000 lab</pre>
+<p>开着隧道，在 Mac 的浏览器里打开 <code>http://127.0.0.1:8000</code>。然后让 lab 重启（<code>ssh lab sudo reboot</code>），半分钟后 <code>ssh lab systemctl is-active carpath</code> 应该印出 <code>active</code>。主线项目第一次“自己活着”了。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>systemctl status / start / stop / restart / enable --now</code> · <code>sudo systemctl daemon-reload</code> · <code>journalctl -u 名字 -n 50</code> · <code>journalctl -u 名字 -f</code> · <code>useradd --system</code> · <code>ssh -N -L 本地:127.0.0.1:远端 lab</code>。</div><div><b>记住的道理</b>start 管现在，enable 管以后。改单元文件先 daemon-reload。服务用专用用户、只听 127.0.0.1。active 不等于能用，最后永远 curl 一下。出了事先看日志，别先改代码。</div></div>
+</div>
+</section>

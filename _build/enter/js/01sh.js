@@ -74,6 +74,8 @@ class Shell {
   }
   get prompt(){
     const d = P.short(this.cwd, this.home), b = d === '~' || d === '/' ? d : P.base(this.cwd);
+    const ve = this.env.VIRTUAL_ENV ? '(' + P.base(this.env.VIRTUAL_ENV) + ') ' : '';
+    if (ve) { const o = this.env.VIRTUAL_ENV; delete this.env.VIRTUAL_ENV; const r = this.prompt; this.env.VIRTUAL_ENV = o; return {html: '<span class="pr">' + esc(ve) + '</span>' + r.html, text: ve + r.text}; }
     if (this.h.style === 'mac') return {html: '<span class="pr">' + esc(this.user) + '@' + esc(this.h.name) + ' ' + esc(b) + ' %</span> ', text: this.user + '@' + this.h.name + ' ' + b + ' % '};
     const u = this.root_ ? 'root' : this.user, s = this.root_ ? '#' : '$';
     return {html: '<span class="pr"><span class="h">' + esc(u) + '@' + esc(this.h.name) + '</span>:<span style="color:var(--term-dir)">' + esc(d) + '</span>' + s + '</span> ', text: u + '@' + this.h.name + ':' + d + s + ' '};
@@ -401,7 +403,7 @@ C.cp = (a, x) => {
   if (rest.length < 2) { x.err('usage: cp [-R [-H | -L | -P]] [-fi | -n] [-aclpSsvXx] source_file target_file\n       cp [-R [-H | -L | -P]] [-fi | -n] [-aclpSsvXx] source_file ... target_directory\n'); return 64; }
   const dst = rest.pop(), dp = sh.abs(dst), dn = sh.node(dp); let code = 0;
   if (rest.length > 1 && (!dn || dn.t !== 'd')) { x.err('cp: ' + dst + ' is not a directory\n'); return 1; }
-  const clone = n => n.t === 'd' ? dnode(Object.fromEntries(Object.entries(n.c).map(([k, v]) => [k, clone(v)])), {mode: n.mode, owner: sh.user, mt: FDATE[5]}) : fnode(n.s, {mode: n.mode, owner: sh.user, mt: FDATE[5]});
+  const clone = n => n.t === 'd' ? dnode(Object.fromEntries(Object.entries(n.c).map(([k, v]) => [k, clone(v)])), {mode: n.mode, owner: (sh.root_ ? 'root' : sh.user), mt: FDATE[5]}) : fnode(n.s, {mode: n.mode, owner: (sh.root_ ? 'root' : sh.user), mt: FDATE[5]});
   rest.forEach(s => {
     const sp = sh.abs(s), sn = sh.node(sp);
     if (!sn) { x.err('cp: ' + s + ': No such file or directory\n'); code = 1; return; }
@@ -596,7 +598,7 @@ function term(box, opt){
   const print = (s, c) => {
     outBuf += s;
     if (s.includes('\u000c')) { scr.innerHTML = ''; newLine(); s = s.replace(/\u000c/g, ''); if (!s) return; }
-    if (s.includes('\u0004')) { s = s.replace(/\u0004/g, ''); if (stack.length) { const back = stack.pop(); out2('Connection to ' + sh.h.name + ' closed.\n', 'dm'); sh = back; setTitle(); world.emit('host', {sh}); } else out2('[进程已完成]（模拟器：真终端的这个窗口就不能再输入了。这里给你接着用）\n', 'dm'); return; }
+    if (s.includes('\u0004')) { s = s.replace(/\u0004/g, ''); if (stack.length) { const back = stack.pop(); out2('Connection to ' + (sh.connName || sh.h.name) + ' closed.\n', 'dm'); if (sh.onLogout) sh.onLogout(false); sh = back; setTitle(); world.emit('host', {sh}); } else out2('[进程已完成]（模拟器：真终端的这个窗口就不能再输入了。这里给你接着用）\n', 'dm'); return; }
     out2(s, c);
   };
   const out2 = (s, c) => {
@@ -613,13 +615,14 @@ function term(box, opt){
     line.classList.add('inl');
     line.innerHTML = '<span class="pp">' + pr + '</span>';
     if (sh.pending) { const last = scr.children[scr.children.length - 2]; if (last && last.textContent) { line.remove(); line = last; line.classList.add('inl'); } }
-    inp = document.createElement('input'); inp.type = sh.pending && sh.pendingSecret ? 'password' : 'text';
+    inp = document.createElement('input'); inp.type = sh.pending && (sh.pendingSecret || /password|passphrase/i.test(line.textContent)) ? 'password' : 'text';
     inp.setAttribute('autocomplete', 'off'); inp.setAttribute('autocapitalize', 'off'); inp.setAttribute('spellcheck', 'false'); inp.setAttribute('aria-label', '在这里输入命令');
     line.appendChild(inp);
     scr.scrollTop = scr.scrollHeight;
   };
   const submit = (cmd, typed) => {
-    if (inp) { const wasPending = !!sh.pending; const span = document.createElement('span'); span.textContent = wasPending && /Password/.test(line.textContent) ? '' : cmd; inp.replaceWith(span); line.classList.remove('inl'); inp = null; }
+    if (/^\s*\^C\s*$/.test(cmd) && (sh.onInt || sh.pending)) { interrupt(); return; }
+    if (inp) { const wasPending = !!sh.pending; const span = document.createElement('span'); span.textContent = wasPending && /password|passphrase/i.test(line.textContent) ? '' : cmd; inp.replaceWith(span); line.classList.remove('inl'); inp = null; }
     outBuf = '';
     const wasPending = !!sh.pending;
     newLine();
@@ -643,6 +646,30 @@ function term(box, opt){
     if (!opt.tasks) return;
     opt.tasks.forEach((t, i) => { if (!t.done && t.ok(sh, cmd, o, s)) { t.done = true; $$('li', tl)[i].classList.add('ok'); } });
   };
+  // Ctrl-C：打断前台的程序（sh.onInt 是前台程序留下的“收尾”函数，比如服务器印 bye）
+  const interrupt = () => {
+    if (!inp) return;
+    const v = inp.value; const sp = document.createElement('span'); sp.textContent = v + '^C'; inp.replaceWith(sp); line.classList.remove('inl'); inp = null; sh.pending = null; sh.pendingSecret = false;
+    const f = sh.onInt; sh.onInt = null;
+    if (f) { newLine(); outBuf = ''; f(print); if (line && !line.textContent && !line.querySelector('span')) { line.remove(); line = scr.lastElementChild; } checkTasks('^C', outBuf, sh); }
+    showPrompt();
+  };
+  api.interrupt = () => { interrupt(); };
+  // 网断了：不经过 exit，直接回到上一台机器
+  api.drop = msg => {
+    if (!stack.length) return false;
+    if (inp) { const sp = document.createElement('span'); sp.textContent = inp.value; inp.replaceWith(sp); line.classList.remove('inl'); inp = null; }
+    newLine(); out2(msg || 'client_loop: send disconnect: Broken pipe', 'er');
+    if (sh.onLogout) sh.onLogout(true);
+    sh.pending = null; sh.onInt = null; sh = stack.pop(); setTitle(); world.emit('host', {sh}); showPrompt(); return true;
+  };
+  // 后台、前台程序晚一点才印出来的字（比如服务器每收到一个请求记一行），插在输入行前面
+  world.on((k, d) => {
+    if (k !== 'tlog' || d.sh !== sh || !line) return;
+    const parts = d.text.replace(/\n$/, '').split('\n');
+    parts.forEach(p => { const el = document.createElement('div'); el.className = 'ln'; const sp = document.createElement('span'); if (d.cls) sp.className = d.cls; sp.textContent = p; el.appendChild(sp); line.before(el); });
+    scr.scrollTop = scr.scrollHeight;
+  });
   if (tl) tl.innerHTML = opt.tasks.map(t => '<li>' + t.t + '</li>').join('');
   scr.addEventListener('click', () => { if (inp && !getSelection().toString()) inp.focus({preventScroll: true}); });
   scr.addEventListener('keydown', e => {
@@ -660,11 +687,11 @@ function term(box, opt){
       newLine(); out2(c.map(o => o.show).join('   '), 'dm'); showPrompt(); inp.value = v; inp.focus();
     }
     else if (e.key === 'l' && e.ctrlKey) { e.preventDefault(); const v = inp.value; scr.innerHTML = ''; line = null; showPrompt(); inp.value = v; inp.focus(); }
-    else if (e.key === 'c' && e.ctrlKey) { e.preventDefault(); const v = inp.value; const sp = document.createElement('span'); sp.textContent = v + '^C'; inp.replaceWith(sp); line.classList.remove('inl'); inp = null; sh.pending = null; showPrompt(); inp.focus(); }
+    else if (e.key === 'c' && e.ctrlKey) { e.preventDefault(); interrupt(); inp.focus(); }
   });
   if (opt.welcome) { newLine(); out2(opt.welcome, 'dm'); }
   else { newLine(); out2('Last login: Mon Dec  8 10:31:07 on ttys000', 'dm'); }
   showPrompt();
-  if (bar) { bar.innerHTML = opt.ex.map((e, i) => '<button data-i="' + i + '" title="把这条命令填进去">' + esc(e[0]) + '</button>').join(''); bar.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b || !inp) return; inp.value = opt.ex[+b.dataset.i][1]; inp.focus({preventScroll: true}); }); }
+  if (bar) { bar.innerHTML = opt.ex.map((e, i) => '<button data-i="' + i + '" title="把这条命令填进去">' + esc(e[0]) + '</button>').join(''); bar.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b || !inp) return; const c = opt.ex[+b.dataset.i][1]; if (c === '^C') { interrupt(); return; } inp.value = c; inp.focus({preventScroll: true}); }); }
   return api;
 }

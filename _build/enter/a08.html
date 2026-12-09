@@ -5,11 +5,11 @@
 
 <h3>九个格子：rwx</h3>
 <p>第一章看过 <code>ls -l</code> 开头那串 <code>-rw-r--r--</code>。去掉第一个表示类型的字符，剩下九格，三格一组：</p>
-<table class="t">
+<div class="scroll-x"><table class="t">
 <tr><th></th><th>第 1 组</th><th>第 2 组</th><th>第 3 组</th></tr>
 <tr><td>是谁</td><td>主人（user）</td><td>同组的人（group）</td><td>其他所有人（other）</td></tr>
 <tr><td><code>rw-r--r--</code></td><td><code>rw-</code> 读、写</td><td><code>r--</code> 只读</td><td><code>r--</code> 只读</td></tr>
-</table>
+</table></div>
 <p>每组三格依次是 <b>r</b>（read，读）、<b>w</b>（write，写）、<b>x</b>（execute，执行）；有这个权限就写字母，没有就写 <code>-</code>。对文件夹来说，<code>r</code> 是能列出里面有什么，<code>w</code> 是能在里面建、删、改名，<code>x</code> 是能 <code>cd</code> 进去。</p>
 
 <h3>改权限：chmod</h3>
@@ -18,14 +18,14 @@
 <span class="p">%</span> chmod u+x run.sh       <span class="c"># 只给主人加（u 主人，g 组，o 其他，a 全部）</span>
 <span class="p">%</span> chmod go-w notes.txt   <span class="c"># 组和其他人去掉写权限</span></pre>
 <p><b>数字写法</b>短，老手常用：r 算 4，w 算 2，x 算 1，每组加起来是一个数字，三组三个数字：</p>
-<table class="t">
+<div class="scroll-x"><table class="t">
 <tr><th>数字</th><th>样子</th><th>常用在</th></tr>
 <tr><td><code>644</code></td><td><code>rw-r--r--</code></td><td>普通文件：我能改，别人只能看</td></tr>
 <tr><td><code>755</code></td><td><code>rwxr-xr-x</code></td><td>脚本和文件夹：我能改，大家都能运行或进入</td></tr>
 <tr><td><code>600</code></td><td><code>rw-------</code></td><td>私密文件：只有我能读写。ssh 私钥必须是这个（第十六章）</td></tr>
 <tr><td><code>700</code></td><td><code>rwx------</code></td><td>私密文件夹，比如 <code>~/.ssh</code></td></tr>
 <tr><td><code>777</code></td><td><code>rwxrwxrwx</code></td><td>谁都能改谁都能运行。几乎永远不该用</td></tr>
-</table>
+</table></div>
 </div>
 
 <div class="fig" id="permFig">
@@ -81,14 +81,14 @@ root</pre>
 
 <h3>让它停下来：control-C、kill 和信号</h3>
 <p>停一个进程，其实是给它发一个<b>信号</b>（signal），像敲门递纸条。不同的纸条，礼貌程度不同：</p>
-<table class="t">
+<div class="scroll-x"><table class="t">
 <tr><th>怎么发</th><th>信号</th><th>意思</th></tr>
 <tr><td><kbd>control</kbd><kbd>C</kbd></td><td>INT（2）</td><td>“请停下”。前台程序最常用的停法</td></tr>
 <tr><td><code>kill PID</code></td><td>TERM（15）</td><td>“请收拾好退出”。程序可以先存盘再走</td></tr>
 <tr><td><code>kill -9 PID</code></td><td>KILL（9）</td><td>“立刻消失”。程序没机会收拾，没存的东西会丢。前两种不管用时才用</td></tr>
 <tr><td><kbd>control</kbd><kbd>Z</kbd></td><td>TSTP</td><td>“先暂停”。用 <code>fg</code> 让它回来接着跑</td></tr>
 <tr><td><kbd>control</kbd><kbd>D</kbd></td><td>（不是信号）</td><td>告诉程序“输入结束了”。在 shell 里等于 exit</td></tr>
-</table>
+</table></div>
 <p>图形界面里的对应物：“活动监视器”里选中进程点 ⊗ 就是发 TERM，“强制退出”就是 KILL。</p>
 
 <h3>放到后台：&amp;</h3>
@@ -109,7 +109,7 @@ root</pre>
 </div>
 
 <div class="real"><b class="t">危险命令表：看到这些，停下来读三遍</b>
-<table class="t">
+<div class="scroll-x"><table class="t">
 <tr><th>样子</th><th>为什么危险</th><th>更安全的做法</th></tr>
 <tr><td><code>rm -rf 路径</code></td><td>连同里面一起、立刻、不问、不进废纸篓。路径多一个空格、变量是空的，后果都很严重</td><td>先 <code>ls 路径</code>；用 <code>trash</code>；删项目里的东西前先 git 存档</td></tr>
 <tr><td><code>sudo ……</code></td><td>后面的命令以最高权限执行，系统的保护对它几乎失效</td><td>先想清楚为什么需要；看懂后面那条命令再给密码</td></tr>
@@ -119,7 +119,7 @@ root</pre>
 <tr><td><code>dd</code>、<code>mkfs</code>、<code>diskutil erase…</code></td><td>直接对整块硬盘读写或格式化，盘号写错就是另一块盘</td><td>除非你在照着可靠的教程做系统盘，否则不碰</td></tr>
 <tr><td>看不懂的一长串符号</td><td>有些恶作剧命令故意写得像乱码（比如会无限复制自己、把电脑拖死的那种）</td><td>看不懂就不运行，这条没有例外</td></tr>
 <tr><td>来自陌生人的“一键修复”</td><td>论坛、群聊、视频评论区里“复制这行到终端就好了”</td><td>问自己：我知道每一段在做什么吗？</td></tr>
-</table>
+</table></div>
 <p>第二部还会加几条 git 的（<code>git push --force</code>、<code>git reset --hard</code>），第三部加几条服务器的（关防火墙、开放密码登录）。</p></div>
 
 <div class="col">

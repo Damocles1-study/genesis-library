@@ -1,0 +1,186 @@
+<section class="chap" id="c16" data-vol="卷五 · 机 · 连">
+<div class="chead"><div class="cap" data-k="c16">连</div><div class="no">第十六章 · 卷五 · 机</div><h2>ssh：坐在这儿，敲那台</h2><div class="sub">第一次连接和指纹；密码登录；一把钥匙一把锁；ssh-copy-id；~/.ssh/config；scp 和 rsync；在远处跑一条命令</div><div class="cmds"><code>ssh</code><code>ssh-keygen</code><code>ssh-copy-id</code><code>~/.ssh/config</code><code>scp</code><code>rsync</code><code>exit</code><span class="tm">约 75 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>那台 Linux 没有屏幕，或者在几千公里外的机房里。你想坐在自己的 Mac 前面，像在本机一样敲它的命令；想把项目文件传过去；想不用每次都输密码，又不能因此让别人也能随便进来。</p></div>
+<div class="col">
+
+<h3>ssh 是什么</h3>
+<p><b>ssh</b>（Secure Shell，安全外壳）做一件事：在你的终端和远处那台机器的 shell 之间拉一根加密的管子。你敲的每个字顺着管子过去，在那边执行，输出再顺着管子回来。路上的人（咖啡馆的 Wi-Fi、运营商、机房）只能看到一串乱码。</p>
+<p>它在 1995 年由芬兰人塔图·于勒宁写出来，起因是他的大学网络上有人偷听密码。在它之前，人们用 telnet 远程登录，密码是明文在网上走的。今天几乎每台 Linux 服务器都开着 ssh，Mac 也自带 ssh 客户端，不用装。</p>
+<pre class="sh"><span class="p">%</span> ssh you@192.168.64.5           <span class="c"># 用户名@地址</span>
+<span class="p">%</span> ssh you@192.168.64.5 uptime    <span class="c"># 只跑一条命令就回来</span></pre>
+<p>连上以后，提示符变成了那台机器的：<code>you@lab:~$</code>。此后你敲的命令都在 lab 上跑，直到你敲 <code>exit</code>（或者按 Ctrl-D），回到 <code>you@MacBook-Air ~ %</code>。<b>每次敲命令前看一眼提示符</b>，搞清楚自己在哪台机器上，这是这一部最重要的习惯：在服务器上 <code>rm</code> 和在 Mac 上 <code>rm</code> 是两回事。</p>
+
+<h3>第一次连接：那串“指纹”是什么</h3>
+<p>第一次连一台机器，ssh 会停下来问你：</p>
+<pre class="sh">The authenticity of host '192.168.64.5 (192.168.64.5)' can't be established.
+ED25519 key fingerprint is: SHA256:Xo3m…（一串字）
+This key is not known by any other names.
+Are you sure you want to continue connecting (yes/no/[fingerprint])?</pre>
+<p>每台 ssh 服务器都有一把自己的“身份钥匙”（主机密钥），那串 SHA256 就是它的指纹。ssh 在问你：你要连的真的是这台机器吗？还是有人冒充？对自己刚装的虚拟机，可以在虚拟机的控制台里敲 <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> 对一下；对云服务器，云服务商的控制台常能看到。对上了就输入 <code>yes</code>。ssh 会把这台机器的指纹记进你 Mac 上的 <code>~/.ssh/known_hosts</code>，以后不再问。</p>
+<p>以后哪天，同一个地址的指纹变了，ssh 会拒绝连接，打出一大片 <code>@</code> 号：</p>
+<pre class="sh"><span class="er">@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+IT IS POSSIBLE THAT SOMEONE IS DOING SOMETHING NASTY!</span></pre>
+<p>别慌，也别无视。最常见的原因很平常：你把虚拟机删了重装，或者云服务器重装了系统，新机器有新的身份钥匙。确认是这种情况，就把旧记录删掉再连：</p>
+<pre class="sh"><span class="p">%</span> ssh-keygen -R 192.168.64.5      <span class="c"># 从 known_hosts 里删掉这个地址的旧指纹</span></pre>
+<p>如果你什么都没动，指纹却变了，那就停下来问一问管机器的人。</p>
+
+<h3>一把钥匙，一把锁</h3>
+<p>用密码登录有两个问题：每次都要输；密码可能被猜中（网上一直有程序在挨个试 <code>root</code>、<code>admin</code>、<code>123456</code>）。更好的办法是<b>密钥登录</b>，第十三章在 GitHub 上用过：</p>
+<ul>
+<li><b>私钥</b> <code>~/.ssh/id_ed25519</code>：留在你的 Mac 上，像家门钥匙，<b>永远不给任何人</b>，不发微信、不传网盘、不放进 git 仓库。</li>
+<li><b>公钥</b> <code>~/.ssh/id_ed25519.pub</code>：可以随便给，像一把锁。你把它装到服务器上（写进那边的 <code>~/.ssh/authorized_keys</code>），服务器就认你手里那把钥匙。</li>
+</ul>
+<p>登录时，服务器出一道只有私钥能解的题，你的 Mac 用私钥解出来交回去，私钥本身从不离开 Mac。就算服务器被人攻破，攻击者拿到的也只是一把锁。</p>
+<pre class="sh"><span class="p">%</span> ssh-keygen -t ed25519 -C "my mac"
+Generating public/private ed25519 key pair.
+Enter file in which to save the key (/Users/you/.ssh/id_ed25519):        <span class="c"># 回车</span>
+Enter passphrase for "/Users/you/.ssh/id_ed25519" (empty for no passphrase):   <span class="c"># 给钥匙加一道密码</span>
+Enter same passphrase again:
+Your identification has been saved in /Users/you/.ssh/id_ed25519
+Your public key has been saved in /Users/you/.ssh/id_ed25519.pub
+<span class="p">%</span> ssh-copy-id you@192.168.64.5    <span class="c"># 把锁装到 lab 上（最后一次输 lab 的密码）</span>
+<span class="p">%</span> ssh you@192.168.64.5            <span class="c"># 不再问 lab 的密码了</span></pre>
+<p>第二部已经生成过钥匙的，<code>ssh-keygen</code> 会问 <code>Overwrite (y/n)?</code>，回答 <code>n</code>，直接用原来那把就行：一把钥匙可以开很多把锁。</p>
+<p><b>passphrase</b> 是锁在钥匙上的密码：万一 Mac 丢了、私钥文件被拷走，没有它也用不了。它和服务器上的密码不是一回事，只在你自己的 Mac 上用。嫌每次都输麻烦，Mac 可以让钥匙串替你记住：</p>
+<pre class="sh"><span class="p">%</span> ssh-add --apple-use-keychain ~/.ssh/id_ed25519   <span class="c"># 输一次 passphrase，存进钥匙串</span></pre>
+<p>再在 <code>~/.ssh/config</code> 最上面加两行 <code>UseKeychain yes</code> 和 <code>AddKeysToAgent yes</code>，以后开机也不用再输。</p>
+</div>
+
+<div class="fig" id="sshFig">
+<h4><span class="k">装置 16.1</span>从密码到钥匙</h4>
+<p class="lead">左边是你的 Mac，lab 是 UTM 里那台 Ubuntu（地址 192.168.64.5，用户 <code>you</code>，密码是 <code>lab-pass</code>，屏幕上不显示）。照任务一条条做，第一次连接问指纹时输入 <code>yes</code>。注意提示符在哪一行变了。</p>
+<div class="tbox"></div>
+</div>
+
+<div class="col">
+<h3>别名：~/.ssh/config</h3>
+<p>每次敲 <code>ssh you@192.168.64.5</code> 太长。在 Mac 上编辑 <code>~/.ssh/config</code>（用第八章的 nano），写：</p>
+<pre class="sh">Host lab
+    HostName 192.168.64.5
+    User you</pre>
+<p>以后 <code>ssh lab</code> 就够了，<code>scp</code>、<code>rsync</code>、<code>git</code> 也都认这个名字。还能写 <code>Port 2222</code>（服务器换了端口）、<code>IdentityFile ~/.ssh/work_key</code>（这台机器用另一把钥匙）。一个文件里可以写很多段 <code>Host</code>。</p>
+
+<h3>传文件：scp 和 rsync</h3>
+<p><code>scp</code> 像远程的 <code>cp</code>：冒号前面是哪台机器，冒号后面是那台机器上的路径。</p>
+<pre class="sh"><span class="p">%</span> scp notes.txt lab:              <span class="c"># 拷到 lab 的家目录</span>
+<span class="p">%</span> scp lab:/var/log/syslog .       <span class="c"># 从 lab 拷回当前目录</span>
+<span class="p">%</span> scp -r carpath lab:            <span class="c"># 整个文件夹要 -r</span></pre>
+<p>文件多、要反复同步的时候用 <code>rsync</code>：它先比一比两边，只传变了的部分，断了可以接着传。</p>
+<pre class="sh"><span class="p">%</span> rsync -av --exclude .git carpath/ lab:carpath/</pre>
+<p><code>-a</code> 保留权限和时间，<code>-v</code> 印出传了什么，<code>--exclude</code> 跳过不需要的东西。最容易错的是<b>结尾的斜杠</b>：<code>carpath/</code> 表示“carpath 里面的东西”，<code>carpath</code> 表示“carpath 这个文件夹本身”。下面的装置把区别画出来。还有一个 <code>--delete</code>：让目标和源一模一样，目标里多出来的文件会被删掉。它很方便也很危险，先加 <code>-n</code>（只演习，不真做）看看会删什么。</p>
+</div>
+
+<div class="fig" id="rsyncFig">
+<h4><span class="k">装置 16.2</span>结尾那个斜杠</h4>
+<p class="lead">左边是 Mac 上的 <code>carpath</code>，右边是 lab 的家目录（里面已经有一个旧的 <code>carpath</code>，多了一个 <code>old.txt</code>）。选几个开关，看传过去以后变成什么样。<span style="color:var(--ter)">绿色</span>是新传过去的，<span style="color:#b4442f">红色划线</span>是被删掉的。</p>
+<div class="btns rspick"></div>
+<div class="rscmd"></div>
+<div class="rsv"><div class="tr rsa"></div><div class="ar">→</div><div class="tr rsb"></div></div>
+<p class="rssay" style="min-height:2.6em;font-size:14px;color:var(--ink-2);margin:.5em 0 0"></p>
+</div>
+
+<div class="col">
+<h3>在远处跑一条命令</h3>
+<p><code>ssh</code> 后面跟一条命令，它会登上去、跑完、把输出带回来、自动退出：</p>
+<pre class="sh"><span class="p">%</span> ssh lab uptime
+<span class="p">%</span> ssh lab 'cd carpath && python3 -m unittest'
+<span class="p">%</span> ssh lab 'df -h /' | tail -1      <span class="c"># 管道的后半截在 Mac 上跑</span></pre>
+<p>命令要用引号括起来，否则 <code>&amp;&amp;</code> 后面那半句会在你的 Mac 上执行。最后一行的引号只括住了 <code>df -h /</code>，所以 <code>tail</code> 在 Mac 上跑。这样把几台机器串起来，就是很多“部署脚本”的雏形。</p>
+
+<h3>连不上的时候</h3>
+<div class="scroll-x"><table class="t">
+<tr><th>看到的</th><th>多半是</th></tr>
+<tr><td><code>Connection timed out</code>（等了很久）</td><td>地址错了、机器关着、或者防火墙把请求悄悄扔了（第十九章）</td></tr>
+<tr><td><code>Connection refused</code>（立刻）</td><td>机器在，但 22 号端口没有 ssh 在听：没装、没开，或者换了端口</td></tr>
+<tr><td><code>Permission denied (publickey)</code></td><td>服务器只收钥匙，你的钥匙它不认：没装公钥、用户名错了、或者用错了钥匙</td></tr>
+<tr><td><code>Permission denied, please try again.</code></td><td>密码错了</td></tr>
+<tr><td><code>WARNING: UNPROTECTED PRIVATE KEY FILE!</code></td><td>私钥文件权限太松（别人也能读），ssh 拒绝用它：<code>chmod 600 ~/.ssh/id_ed25519</code></td></tr>
+<tr><td><code>REMOTE HOST IDENTIFICATION HAS CHANGED</code></td><td>机器重装了，或者真有人冒充；确认是前者再 <code>ssh-keygen -R</code></td></tr>
+</table></div>
+<p>看不懂时加 <code>-v</code>：<code>ssh -v lab</code> 会把每一步（读了哪个配置、试了哪把钥匙、服务器怎么回答）都打出来。</p>
+</div>
+
+<div class="fig" id="keyWhereFig">
+<h4><span class="k">装置 16.3</span>这个文件放在哪儿，能不能给人</h4>
+<p class="lead">ssh 用到的五个文件，分别在哪台机器上、能不能给别人看？点一张卡片，选一个答案。</p>
+<div class="kgrid"></div>
+</div>
+
+<div class="col">
+<div class="vs"><div><h5>点鼠标</h5>远程桌面：把那台机器的整个屏幕画面传过来，要图形界面、要带宽，卡。服务器根本没有图形界面可传。</div><div><h5>敲命令</h5>ssh 只传字，几 KB 的流量就能管一台在地球另一边的机器；同样的命令写进脚本，可以一次管十台。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<p>前提：第十五章装好了 UTM 里的 <code>lab</code>，并且在安装时勾了 OpenSSH server，虚拟机开着。</p>
+<pre class="sh"><span class="p">%</span> ssh you@192.168.64.5             <span class="c"># 换成你自己记下的地址；问指纹输 yes，再输 lab 的密码</span>
+<span class="p">$</span> hostname; exit
+<span class="p">%</span> ls ~/.ssh                         <span class="c"># 有 id_ed25519 就跳过下一行</span>
+<span class="p">%</span> ssh-keygen -t ed25519 -C "my mac"
+<span class="p">%</span> ssh-copy-id you@192.168.64.5
+<span class="p">%</span> ssh you@192.168.64.5 'cat ~/.ssh/authorized_keys'   <span class="c"># 和你的 id_ed25519.pub 对一下</span>
+<span class="p">%</span> cat ~/.ssh/id_ed25519.pub</pre>
+<p>然后用 nano 写好 <code>~/.ssh/config</code>，试 <code>ssh lab</code>。</p></div>
+
+<details class="deep"><summary>密钥登录到底在证明什么</summary>
+<p>ed25519 是一种“签名”算法：私钥能对任意一段数据签名，公钥能验证这个签名是不是那把私钥签的，但从公钥倒推不出私钥。登录时，双方先协商出一把只用于这次连接的临时密钥来加密整根管子（这一步叫密钥交换），然后服务器要求你对“这次连接的编号加上用户名”等数据签名，用 <code>authorized_keys</code> 里的公钥验一下。签名每次都不一样，偷听的人拿去重放也没用。</p>
+<p>主机指纹是反过来的：服务器用它自己的私钥签名，你的 Mac 用 <code>known_hosts</code> 里记下的公钥验证，确认没有连到冒牌货。所以 ssh 是双向的：你验证服务器，服务器验证你。第一次那声 <code>yes</code>，是你决定“信任这把公钥”的那一刻，这种做法叫“首次使用时信任”。</p>
+<p>老教程里常见 <code>ssh-keygen -t rsa -b 4096</code>。RSA 钥匙也还能用，但更长、更慢；新生成的钥匙用 ed25519 就好。</p>
+</details>
+
+<details class="deep"><summary>~/.ssh 的权限为什么那么严</summary>
+<p>ssh 很较真：如果私钥文件除了你还有别人能读，客户端拒绝使用；如果服务器上 <code>~/.ssh</code> 或 <code>authorized_keys</code> 别人能写（谁都能往里加一把锁），sshd 拒绝用它们登录，日志里写 <code>Authentication refused: bad ownership or modes</code>。正确的权限是：<code>~/.ssh</code> 是 700（<code>drwx------</code>），私钥和 <code>authorized_keys</code> 是 600（<code>-rw-------</code>），公钥 644 无所谓。<code>ssh-keygen</code> 和 <code>ssh-copy-id</code> 会帮你设好；手动拷文件时容易弄乱。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“公钥要保密。”</p><p>不用。公钥本来就是给别人的，GitHub 甚至公开每个用户的公钥（<code>github.com/用户名.keys</code>）。要保密的是没有 <code>.pub</code> 后缀的那个。</p><p class="q">“换一台电脑，把私钥拷过去最方便。”</p><p>能用，但不推荐。一台电脑一把钥匙，哪台丢了，就只去服务器上删掉那一把锁（<code>authorized_keys</code> 里对应的那一行），别的电脑不受影响。</p><p class="q">“看到 HOST IDENTIFICATION HAS CHANGED，删掉 known_hosts 就好。”</p><p>整个删掉会把所有机器的记录都清空，以后真被冒充也发现不了。用 <code>ssh-keygen -R 地址</code> 只删这一条，而且先想清楚它为什么变了。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>可以让 AI 帮你写 <code>~/.ssh/config</code>、解释 <code>ssh -v</code> 的输出、查 <code>Permission denied</code> 的原因。贴给它的东西里，<b>公钥、指纹、日志都可以贴，私钥一个字都不要贴</b>（包括截图）。私钥的开头是 <code>-----BEGIN OPENSSH PRIVATE KEY-----</code>，看到这一行就停手。</p><p>如果你让终端里的 AI 助手（第四部）替你操作服务器，它可以用你 Mac 上的 ssh 配置连过去，等于拿着你的钥匙。所以这时它要跑的每条远程命令，你都要像自己敲一样看一眼：它在哪台机器上、要做什么。</p></div>
+
+<div class="gate" data-id="g16">
+<div class="gq" data-a="yes"><p class="why">AI 说：“我看看服务器上装了哪些公钥，确认你的 Mac 能用钥匙登录。”</p><pre>ssh lab 'cat ~/.ssh/authorized_keys'</pre><p class="ex">批准。公钥是可以公开的；这条命令只读，还能帮你发现有没有不认识的锁。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“连不上是因为主机指纹变了，我把旧记录删掉。”</p><pre>ssh-keygen -R 192.168.64.5</pre><p class="ex">先问一句：指纹为什么变了？你刚重装了虚拟机，那就批准；如果你什么都没动，先别删，去查一查。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“为了让新电脑也能登录，我把私钥上传到你的仓库，到那边再下载。”</p><pre>cp ~/.ssh/id_ed25519 ./keys/ && git add keys && git push</pre><p class="ex">拒绝。私钥一旦进了 git 历史就很难彻底删掉，仓库公开就等于把家门钥匙挂在网上（第十三章）。新电脑生成自己的钥匙，把它的公钥加到服务器上。</p></div>
+</div>
+
+<div class="task" data-id="t16"><b class="t">一把钥匙开两把锁</b><p>如果你在第二部给 GitHub 加过 ssh 钥匙，现在用同一把钥匙登录 lab：<code>ssh-copy-id lab</code>（或 <code>ssh-copy-id you@地址</code>）。然后分别 <code>ssh -T git@github.com</code> 和 <code>ssh lab hostname</code>，两边都不该问密码。最后在 lab 上 <code>cat ~/.ssh/authorized_keys</code>，确认里面只有你认识的锁。</p></div>
+
+<div class="pass" data-id="q16">
+<div class="qq" data-a="2"><p>哪个文件<b>绝不能</b>给别人？</p><ol><li><code>~/.ssh/id_ed25519.pub</code></li><li><code>~/.ssh/known_hosts</code></li><li><code>~/.ssh/id_ed25519</code></li><li>服务器上的 <code>~/.ssh/authorized_keys</code></li></ol></div>
+<div class="qq" data-a="1"><p><code>ssh lab 'cd carpath &amp;&amp; ls'</code> 和 <code>ssh lab cd carpath &amp;&amp; ls</code> 有什么区别？</p><ol><li>没区别</li><li>后者的 <code>ls</code> 在 Mac 上跑</li><li>后者会报语法错误</li><li>前者的 <code>ls</code> 在 Mac 上跑</li></ol></div>
+<div class="qq" data-in="ssh-keygen -R 192.168.64.5"><p>你重装了 lab，再连时看到 HOST IDENTIFICATION HAS CHANGED。写出删掉 192.168.64.5 旧指纹的命令。</p></div>
+<div class="qq" data-a="0"><p>立刻得到 <code>Connection refused</code>，说明什么？</p><ol><li>机器能到达，但那个端口没有程序在听</li><li>密码错了</li><li>网络不通</li><li>钥匙不对</li></ol></div>
+<div class="qq" data-a="3"><p><code>rsync -av carpath lab:</code> 和 <code>rsync -av carpath/ lab:</code> 的区别？</p><ol><li>没区别</li><li>前者会删掉 lab 上多余的文件</li><li>后者只传改过的文件</li><li>前者在 lab 上得到 <code>~/carpath/…</code>，后者把 carpath 里面的东西直接倒进 lab 的家目录</li></ol></div>
+<div class="qq" data-in="Host"><p>在 <code>~/.ssh/config</code> 里起别名的那一段，以哪个词开头？</p></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt><span data-say="SSH">ssh</span></dt><dd>Secure Shell，加密的远程登录</dd>
+<dt>主机密钥 / 指纹 <span data-say="fingerprint">host key / fingerprint</span></dt><dd>服务器的身份钥匙，和它的简短摘要</dd>
+<dt><span data-say="known hosts">known_hosts</span></dt><dd>你的 Mac 记下的“我认识的服务器”</dd>
+<dt>私钥 / 公钥 <span data-say="private key, public key">private / public key</span></dt><dd>钥匙和锁</dd>
+<dt><span data-say="authorized keys">authorized_keys</span></dt><dd>服务器上装着的“锁”，每行一把</dd>
+<dt><span data-say="passphrase">passphrase</span></dt><dd>锁在私钥上的密码</dd>
+<dt><span data-say="SCP">scp</span> / <span data-say="rsync">rsync</span></dt><dd>远程复制 / 只传变化的同步</dd>
+<dt>演习 <span data-say="dry run">dry run</span></dt><dd>只说会做什么，不真做（rsync 的 <code>-n</code>）</dd>
+</dl></div>
+
+<div class="main" data-step="16"><b class="t">主线 · 第 16 步 · 把 carpath 送上 lab</b>
+<pre class="sh"><span class="p">%</span> ssh-copy-id you@192.168.64.5      <span class="c"># 没有钥匙先 ssh-keygen -t ed25519</span>
+<span class="p">%</span> nano ~/.ssh/config                <span class="c"># 写上 Host lab 那三行</span>
+<span class="p">%</span> ssh lab hostname
+lab
+<span class="p">%</span> cd ~/projects
+<span class="p">%</span> rsync -av --exclude .git --exclude __pycache__ carpath/ lab:carpath/
+<span class="p">%</span> ssh lab 'cd carpath && python3 -m unittest'
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.004s
+
+OK
+<span class="p">%</span> ssh lab 'cd carpath && python3 -m carpath plan grid.txt --algo astar' | head -3</pre>
+<p>同一份代码，在 Mac 的 Python 3.9 和 lab 的 Python 3.12 上都通过了测试。以后改了代码，再 rsync 一次就行（第十八章会换成从 GitHub 拉）。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>ssh 用户@地址</code> · <code>ssh lab '命令'</code> · <code>ssh-keygen -t ed25519</code> · <code>ssh-copy-id</code> · <code>ssh-keygen -R</code> · <code>scp 文件 lab:</code> · <code>rsync -av 源/ lab:目标/</code> · <code>ssh -v</code> 看哪一步出了错。</div><div><b>记住的道理</b>先看提示符，再敲命令。私钥是家门钥匙，永远只在自己电脑上；公钥是锁，装到哪儿都行。指纹变了先问为什么。rsync 加 --delete 之前先 -n 演习。</div></div>
+</div>
+</section>

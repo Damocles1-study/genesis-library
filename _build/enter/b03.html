@@ -19,7 +19,7 @@
      python3 -m carpath plan grid.txt
  </pre>
 <p>从上往下读：</p>
-<table class="t">
+<div class="scroll-x"><table class="t">
 <tr><th>这一行</th><th>意思</th></tr>
 <tr><td><code>diff --git a/README.md b/README.md</code></td><td>下面比较的是 README.md。<code>a/</code> 是旧的一边，<code>b/</code> 是新的一边</td></tr>
 <tr><td><code>index 74ad0d4..b918308 100644</code></td><td>旧内容和新内容的号码（前七位），<code>100644</code> 是普通文件（<code>100755</code> 是可执行文件）。平时不用看</td></tr>
@@ -28,7 +28,7 @@
 <tr><td>开头是空格的行</td><td>没变的上下文，帮你认出位置（默认前后各 3 行）</td></tr>
 <tr><td><span style="color:var(--red)">- 开头</span></td><td>这一行在旧的里有、新的里没有：被删掉了</td></tr>
 <tr><td><span style="color:var(--grn)">+ 开头</span></td><td>这一行是新加的</td></tr>
-</table>
+</table></div>
 <p>diff 只认“行”：改了一行里的几个字，在 diff 里也是删掉一整行、再加一整行。所以“改”= 一行红的紧跟一行绿的。</p>
 </div>
 
@@ -43,7 +43,7 @@
 <div class="col">
 <h3>和谁比：三种 diff</h3>
 <p>还记得上一章的三个地方吗？<code>git diff</code> 不加参数比的是<b>工作区和暂存区</b>，也就是“改了、还没 add 的”。所以一旦 <code>git add</code>，再敲 <code>git diff</code> 就什么都不显示了，新手常以为改动丢了。没丢，只是换了个地方：</p>
-<table class="t">
+<div class="scroll-x"><table class="t">
 <tr><th>命令</th><th>比较的是</th><th>回答的问题</th></tr>
 <tr><td><code>git diff</code></td><td>工作区 ↔ 暂存区</td><td>我改了什么还没 add？</td></tr>
 <tr><td><code>git diff --staged</code></td><td>暂存区 ↔ 最新提交</td><td>这次提交会带上什么？（提交前看一眼）</td></tr>
@@ -51,7 +51,7 @@
 <tr><td><code>git diff 号码1 号码2</code></td><td>任意两次提交</td><td>这两个版本差在哪儿？</td></tr>
 <tr><td><code>git show 号码</code></td><td>某次提交 ↔ 它的上一次</td><td>那一次提交改了什么？（不写号码就是最新那次）</td></tr>
 <tr><td><code>git log -p</code></td><td>每次提交都显示改动</td><td>按时间顺序翻改动史</td></tr>
-</table>
+</table></div>
 <p><code>--staged</code> 还有个老名字 <code>--cached</code>，意思一样。</p>
 
 <h3>改动太多时：先看清单</h3>
@@ -71,14 +71,14 @@
 <p>git 会一块一块地给你看，每块问一句 <code>Stage this hunk [y,n,q,a,d,s,e,?]?</code>：<kbd>y</kbd> 放进暂存区，<kbd>n</kbd> 这块先不要，<kbd>s</kbd> 把这块切得更小，<kbd>q</kbd> 结束。挑完以后 <code>git diff --staged</code> 看看取景框里是不是正好是你要的。这个功能也是“提交前把每一块改动都过一遍眼”的好办法。</p>
 
 <h3>.gitignore 再多说几句</h3>
-<table class="t">
+<div class="scroll-x"><table class="t">
 <tr><th>写法</th><th>意思</th></tr>
 <tr><td><code>*.log</code></td><td>所有以 .log 结尾的文件，不管在哪一层（第二章的通配符）</td></tr>
 <tr><td><code>build/</code></td><td>叫 build 的文件夹，不管在哪一层</td></tr>
 <tr><td><code>/build/</code></td><td>只忽略根目录下的 build 文件夹</td></tr>
 <tr><td><code>!important.log</code></td><td>感叹号：前面的规则把它忽略了，这一个例外，要管</td></tr>
 <tr><td><code># 注释</code></td><td>井号开头是注释</td></tr>
-</table>
+</table></div>
 <p>要注意：<b><code>.gitignore</code> 只对“还没被跟踪”的文件有效</b>。一个文件已经提交过了，再把它写进 <code>.gitignore</code>，git 照样会管它。要让 git 不再管它（但文件留在硬盘上）：<code>git rm --cached 文件名</code>，然后提交。拿不准某个文件为什么没出现在 <code>git status</code> 里，问 <code>git check-ignore -v 文件名</code>，它会告诉你是哪一条规则忽略了它。</p>
 </div>
 

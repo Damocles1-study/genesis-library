@@ -21,7 +21,7 @@ const pad = (s, n, c) => { s = String(s); while (s.length < n) s = (c || '0') + 
 /* ---------- 全书目录（四个网页共用） ---------- */
 const PFILE = ['index', 'two', 'three', 'four'];
 const PAGE = (() => { const m = location.pathname.match(/\/(two|three|four)\.html/); return m ? PFILE.indexOf(m[1]) + 1 : 1; })();
-const READY = 2; // 已经写好的部数
+const READY = 3; // 已经写好的部数
 const PURL = {}; PFILE.forEach((f, i) => PURL[i + 1] = i ? f + '.html' : './');
 const PARTS = [
   {k: '壳', s: '终端、路径、文件、管道、查找、环境变量、权限和进程 · 八章'},
@@ -57,12 +57,12 @@ const TOC = [
   {v: '卷五 · 机'},
   {id: 'c15', n: '机', t: 'Linux 和虚拟机', s: 'Unix 家谱；Linux 发行版；在 Mac 上开一台 Linux（OrbStack、UTM、Lima）；apt'},
   {id: 'c16', n: '连', t: 'ssh：连到另一台机器', s: '钥匙和锁；ssh-keygen；known_hosts；~/.ssh/config；scp 和 rsync'},
-  {id: 'c17', n: '驻', t: '断了网也接着跑', s: 'tmux 的会话、窗口、分屏；nohup；前台、后台和信号'},
+  {id: 'c17', n: '驻', t: '断了网也接着跑', s: 'SIGHUP；nohup；tmux 的会话、窗口、分屏；听 127.0.0.1 还是 0.0.0.0'},
   {v: '卷六 · 服'},
-  {id: 'c18', n: '服', t: '服务、端口和日志', s: 'systemd 和 systemctl；journalctl；端口和 curl；防火墙；把主线部署成服务'},
-  {id: 'c19', n: '买', t: '挑一台云服务器', s: '配置、地域、计费；买来第一个小时做什么：只用密钥、关密码登录、防火墙、更新'},
-  {id: 'c20', n: '蟒', t: 'Python 环境', s: '系统的 Python 和你的 Python；虚拟环境；pip 和 uv；依赖清单'},
-  {id: 'c21', n: '箱', t: '容器', s: '集装箱；镜像和容器；Dockerfile；端口映射；什么时候用容器'},
+  {id: 'c18', n: '服', t: '服务、端口和日志', s: 'systemd 和单元文件；systemctl、journalctl；专用用户；把主线部署成服务；ssh 隧道；反向代理'},
+  {id: 'c19', n: '买', t: '挑一台云服务器', s: '配置、地域、计费；.pem；第一个小时：更新、只用钥匙、关密码登录、防火墙；把自己锁在门外以后'},
+  {id: 'c20', n: '蟒', t: 'Python 环境', s: '好几个 Python；虚拟环境；pip 和依赖清单；Ubuntu 不让往系统 Python 里装；uv'},
+  {id: 'c21', n: '箱', t: '容器', s: '集装箱；镜像和容器；Dockerfile；端口映射；容器里的 127.0.0.1；Docker 绕过 ufw'},
   {p: 4, t: '第四部 · 智 —— AI 和工作流'},
   {v: '卷七 · 模'},
   {id: 'c22', n: '模', t: '大模型的几个词', s: 'token、上下文窗口、提示词、系统提示、温度、幻觉、多模态、API 和计费'},

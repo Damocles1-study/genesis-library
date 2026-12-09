@@ -32,14 +32,14 @@ https://github.com/你的用户名/carpath/pull/2</pre>
 
 <h3>代码评审：看什么</h3>
 <p>别人的 PR 交给你，你就是<b>评审者</b>（reviewer）。评审不是挑错别字，主要看：</p>
-<table class="t">
+<div class="scroll-x"><table class="t">
 <tr><th>问自己</th><th>怎样看</th></tr>
 <tr><td>它说要做的事，做到了吗？</td><td>读 PR 说明，再读 diff；最好把分支拿到本机跑一跑：<code>gh pr checkout 3</code></td></tr>
 <tr><td>有没有顺手改了不该改的？</td><td>文件清单里有没有和这件事无关的文件；删掉的行最要紧（第十章）</td></tr>
 <tr><td>出了错会怎样？</td><td>空的输入、找不到文件、网络断了；有没有把错误悄悄吞掉</td></tr>
 <tr><td>有测试吗？测试真的在测吗？</td><td>改了逻辑却没改测试，或者测试被改宽松了，都要问一句</td></tr>
 <tr><td>半年后看得懂吗？</td><td>名字是不是说清了意思，奇怪的地方有没有一句注释</td></tr>
-</table>
+</table></div>
 <p>在网页上可以对着某一行写评论，最后选“Comment”（只是说说）、“Approve”（可以合）或“Request changes”（要改了再说）。命令行里是 <code>gh pr comment</code> 和 <code>gh pr review</code>。GitHub 不让你批准自己的 PR。</p>
 <p>评审时语气对事不对人：“这里如果文件不存在会直接崩，要不要先检查一下？”比“你这写得不对”好得多。被评审时也一样：评论是在帮你挡掉 bug，不是在批评你。</p>
 </div>
@@ -71,12 +71,12 @@ pass	test	14s	……
 <div class="warn"><b class="t">CI 绿了，不等于代码是对的</b><p>CI 只能告诉你“现有的测试都过了”。测试没覆盖到的地方，它什么也不知道。下面的装置 14.2 就是一个真实的例子：一个让程序“更快”的改动，测试全过，却让小车走了更远的路。评审者的眼睛和 CI 都要有。</p></div>
 
 <h3>合并按钮的三种模式</h3>
-<table class="t">
+<div class="scroll-x"><table class="t">
 <tr><th>按钮</th><th>命令</th><th>结果</th></tr>
 <tr><td>Create a merge commit</td><td><code>gh pr merge --merge</code></td><td>和第十二章的 merge 一样，做一个合并提交，分支上的每次提交都保留</td></tr>
 <tr><td>Squash and merge</td><td><code>gh pr merge --squash</code></td><td>把分支上的所有提交压成一个，放到 main 上。main 的历史很整齐，一个 PR 一个提交</td></tr>
 <tr><td>Rebase and merge</td><td><code>gh pr merge --rebase</code></td><td>把分支上的提交一个个搬到 main 最前面（第十二章的 rebase），没有合并提交</td></tr>
-</table>
+</table></div>
 <p>小项目随便选一种，团队里通常定好一种大家都用。加 <code>--delete-branch</code> 会在合并后顺手删掉分支（远程的和本机的），并把你切回 main、拉下最新的。</p>
 
 <h3>保护 main：不让任何人直接推</h3>

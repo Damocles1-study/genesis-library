@@ -1,0 +1,173 @@
+<section class="chap" id="c21" data-vol="卷六 · 服 · 箱">
+<div class="chead"><div class="cap" data-k="c21">箱</div><div class="no">第二十一章 · 卷六 · 服</div><h2>容器：把程序连同它的家一起打包</h2><div class="sub">“在我电脑上能跑”；容器和虚拟机；镜像和容器；Dockerfile；build、run、ps、logs；端口映射；容器里的 127.0.0.1；Docker 和防火墙</div><div class="cmds"><code>Dockerfile</code><code>docker build</code><code>docker run -p</code><code>docker ps</code><code>docker logs</code><code>docker stop</code><span class="tm">约 75 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>部署 carpath 的那几步（装对版本的 Python、建虚拟环境、放代码、写服务）换一台机器又要从头来一遍，还可能因为系统版本不同出岔子。你想把程序和它需要的一切装进一个“箱子”，到哪台机器上都是 <code>docker run</code> 一条命令；也想看懂别人项目里那个叫 <code>Dockerfile</code> 的文件。</p></div>
+<div class="col">
+
+<h3>“在我电脑上能跑”</h3>
+<p>第二十章的虚拟环境管住了 Python 的包，但管不住更底下的东西：Python 本身的版本、系统里的 C 库、操作系统的版本和设置。同一份代码，在你的 Mac（Python 3.9）、lab（Ubuntu 24.04、Python 3.12）、同学的 Windows 上，可能有三种表现。</p>
+<p>集装箱的故事可以拿来比：在它发明之前，货物大大小小，每到一个港口都要重新搬、重新捆；1950 年代统一尺寸的铁箱子出现以后，不管里面装的是什么，吊车、货轮、卡车都只认箱子。<b>容器</b>（container）就是软件的集装箱：把程序、它要的那个版本的 Python、所有的包、配置，一起装进一个标准格式的箱子，哪台装了 Docker 的机器都能原样跑起来。</p>
+
+<h3>容器和虚拟机有什么不同</h3>
+<p>第十五章的虚拟机是“假装出一整台电脑”，里面有自己的内核、自己的整个操作系统，开机要几十秒，占几个 GB。容器不假装硬件，也不带自己的内核：它直接用宿主机（跑它的那台 Linux）的内核，只是被隔离起来，看不到别的程序、有自己的一套文件、自己的网络。所以它启动只要一两秒，小的只有几十 MB。</p>
+</div>
+
+<div class="fig" id="stackFig">
+<h4><span class="k">装置 21.1</span>一层一层往上搭</h4>
+<p class="lead">左边是在一台服务器上跑三个虚拟机，右边是跑三个容器。数一数每一边有几个操作系统内核。</p>
+<div class="stk">
+  <div class="col2"><h5>三台虚拟机</h5>
+    <div class="row3"><div class="lay app">carpath</div><div class="lay app">数据库</div><div class="lay app">另一个网站</div></div>
+    <div class="row3"><div class="lay gos">Python、库</div><div class="lay gos">库</div><div class="lay gos">库</div></div>
+    <div class="row3"><div class="lay gos">Ubuntu 内核</div><div class="lay gos">Debian 内核</div><div class="lay gos">Alpine 内核</div></div>
+    <div class="lay hv">虚拟机监视器（假装出三套硬件）</div>
+    <div class="lay os">宿主机的操作系统</div>
+    <div class="lay hw">硬件</div>
+  </div>
+  <div class="col2"><h5>三个容器</h5>
+    <div class="row3"><div class="lay app">carpath</div><div class="lay app">数据库</div><div class="lay app">另一个网站</div></div>
+    <div class="row3"><div class="lay gos">Python、库</div><div class="lay gos">库</div><div class="lay gos">库</div></div>
+    <div class="lay hv">容器运行时（Docker）：隔开它们</div>
+    <div class="lay os">宿主机的 Linux 内核（三个容器共用这一个）</div>
+    <div class="lay hw">硬件</div>
+  </div>
+</div>
+<p style="font-size:14px;color:var(--ink-2);margin:.6em 0 0">虚拟机：三个内核，每个都要开机、占内存，但隔离得最彻底，里面可以是完全不同的系统。容器：一个内核，又快又省，但所有容器的安全都靠这一个内核把关。所以云服务商常常是“虚拟机里面再跑容器”。Mac 的内核不是 Linux，所以 Mac 上的 Docker 其实是先悄悄开一台小小的 Linux 虚拟机，容器跑在它里面。</p>
+</div>
+
+<div class="col">
+<h3>镜像和容器</h3>
+<p>两个词别混：</p>
+<ul>
+<li><b>镜像</b>（image）：打包好的箱子本身，只读，像一份菜谱，或者第十四章的“一次提交”。比如官方的 <code>python:3.12-slim</code>：一个精简的 Debian，装好了 Python 3.12。</li>
+<li><b>容器</b>（container）：按镜像跑起来的一份，像照菜谱做出来的一盘菜。同一个镜像可以同时跑好几个容器，每个都有自己的状态；容器删了，镜像还在。</li>
+</ul>
+<p>别人做好的镜像放在<b>镜像仓库</b>（registry）里，最常用的是 Docker Hub。<code>python:3.12-slim</code> 这样的名字，冒号前面是仓库名，后面是<b>标签</b>（tag），通常表示版本。不写标签就是 <code>latest</code>，而 latest 今天和明天可能不是同一个东西，正式用的时候写死版本。</p>
+
+<h3>Dockerfile：怎样做出一个镜像</h3>
+<p>在项目根目录写一个叫 <code>Dockerfile</code>（没有后缀，D 大写）的文件：</p>
+<pre class="sh">FROM python:3.12-slim
+WORKDIR /app
+COPY . .
+EXPOSE 8000
+CMD ["python3", "-m", "carpath", "serve", "grid.txt", "--host", "0.0.0.0", "--port", "8000"]</pre>
+<div class="scroll-x"><table class="t">
+<tr><th>一行</th><th>意思</th></tr>
+<tr><td><code>FROM python:3.12-slim</code></td><td>在这个现成的镜像上接着做：省掉自己装系统和 Python</td></tr>
+<tr><td><code>WORKDIR /app</code></td><td>容器里的工作目录，后面的命令都在这里跑（像 cd，没有就建）</td></tr>
+<tr><td><code>COPY . .</code></td><td>把当前目录（项目）拷进镜像的 <code>/app</code>。不想拷的（<code>.git</code>、<code>.venv</code>）写进 <code>.dockerignore</code></td></tr>
+<tr><td><code>EXPOSE 8000</code></td><td>声明这个程序用 8000 号端口。只是个说明，真正打开要靠 <code>docker run -p</code></td></tr>
+<tr><td><code>CMD [...]</code></td><td>容器启动时运行的命令，写成 JSON 数组。注意 <code>--host 0.0.0.0</code>，下面会讲为什么</td></tr>
+</table></div>
+<p>carpath 只用标准库，所以不用装包；要装的话加一行 <code>RUN pip install -r requirements.txt</code>（在 COPY 之后）。每一行指令生成镜像的一<b>层</b>，Docker 会缓存没变的层，第二次 build 很快。</p>
+
+<h3>五条命令</h3>
+<pre class="sh"><span class="p">$</span> docker build -t carpath .                        <span class="c"># 按当前目录的 Dockerfile 做一个镜像，起名 carpath</span>
+<span class="p">$</span> docker run -d --name web -p 8080:8000 carpath    <span class="c"># 跑一个容器</span>
+<span class="p">$</span> docker ps                                        <span class="c"># 有哪些容器在跑</span>
+<span class="p">$</span> docker logs web                                  <span class="c"># 看它印了什么</span>
+<span class="p">$</span> docker stop web &amp;&amp; docker rm web                 <span class="c"># 停掉、删掉</span></pre>
+<p><code>-d</code> 让它在后台跑；<code>--name web</code> 给容器起个名字（不起就随机一个，像 <code>eager_turing</code>）；<code>-p 8080:8000</code> 是<b>端口映射</b>：宿主机的 8080 接到容器里的 8000，<b>冒号左边是外面，右边是里面</b>。加 <code>--restart unless-stopped</code>，宿主机重启以后它会自己起来，有点像第十八章的 systemd。</p>
+
+<h3>容器里的 127.0.0.1</h3>
+<p>容器有自己的网络，它的 127.0.0.1 是“容器自己”，不是宿主机。如果容器里的程序只听 127.0.0.1，那从容器外面（经过端口映射）进来的请求，在它看来是从别的地址来的，它不接：</p>
+<pre class="sh"><span class="p">$</span> curl http://127.0.0.1:8080/health
+curl: (56) Recv failure: Connection reset by peer</pre>
+<p>所以容器里的服务要听 <b>0.0.0.0</b>。想只让宿主机自己访问，就在映射那一头收紧：<code>-p 127.0.0.1:8080:8000</code>。</p>
+
+<div class="warn"><b class="t">Docker 映射的端口会绕过 ufw</b><p>在 Linux 上，Docker 直接改系统的防火墙规则，<code>-p 8080:8000</code> 打开的端口<b>不受 ufw 管</b>：你明明没 <code>ufw allow 8080</code>，外面照样能访问。不想对外开，就写 <code>-p 127.0.0.1:8080:8000</code>；对外开之前，确认云服务商的安全组只放行了该放行的端口。这是很多人以为“开了防火墙就安全”时踩的坑。</p></div>
+<p>另一个要知道的：能用 <code>docker</code> 命令，就差不多等于有 root 权限（可以起一个容器把整个硬盘挂进去随便改）。把用户加进 <code>docker</code> 组省掉 sudo 很方便，只给你信任的账号这么做。</p>
+</div>
+
+<div class="fig" id="dockerFig">
+<h4><span class="k">装置 21.2</span>把 carpath 装箱</h4>
+<p class="lead">lab 已经按第十九章关好了门（ufw 开着，只放行 ssh）。在上面装 Docker、写 Dockerfile、做镜像、跑容器，再从 Mac 访问它，看看那道防火墙到底挡住了什么。</p>
+<div class="tbox"></div>
+<div class="tmbr"></div>
+</div>
+
+<div class="col">
+<h3>数据放在哪儿</h3>
+<p>容器是一次性的：<code>docker rm</code> 以后，它运行时在里面写的文件全没了。要留下来的数据（数据库文件、上传的东西），用<b>卷</b>（volume）放到容器外面：<code>docker run -v carpath-data:/app/data …</code>，名叫 <code>carpath-data</code> 的卷由 Docker 管，容器删了它还在；或者 <code>-v /srv/carpath:/app/data</code> 直接挂宿主机的一个目录。carpath 不写任何文件，用不着。</p>
+
+<h3>Mac 上怎么用</h3>
+<p>Mac 上要装一个带 Linux 虚拟机的 Docker：Docker Desktop（大公司商用要付费，以官方条款为准）、OrbStack（第十五章装过的话，它本身就带 Docker）、或者免费开源的 colima。装好以后，Mac 的终端里就有 <code>docker</code> 命令，用法和 Linux 上一样。注意芯片：在 Apple 芯片的 Mac 上 build 出来的镜像默认是 arm64 的，搬到英特尔芯片的服务器上跑不了，要 <code>docker build --platform linux/amd64</code>（会慢一些）。</p>
+</div>
+
+<div class="col">
+<div class="vs"><div><h5>点鼠标</h5>写一份十几步的“部署说明”，每一步都要别人照着点、照着装，出错了再远程帮他看。</div><div><h5>敲命令</h5>一个五行的 Dockerfile 就是那份说明，而且是机器能执行的说明。<code>docker build</code>、<code>docker run</code>，换哪台机器都一样。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<p>在 lab 上（不用在 Mac 上装任何东西）：</p>
+<pre class="sh"><span class="p">$</span> sudo apt install docker.io
+<span class="p">$</span> sudo usermod -aG docker $USER      <span class="c"># 加进 docker 组；要退出 ssh 重新登录才生效</span>
+<span class="p">$</span> exit
+<span class="p">%</span> ssh lab
+<span class="p">$</span> docker run --rm hello-world          <span class="c"># 第一次会下载一个很小的测试镜像，印出一段“Hello from Docker!”</span>
+<span class="p">$</span> docker run --rm -it ubuntu:24.04 bash   <span class="c"># 进入一个全新的 Ubuntu 容器，随便折腾，exit 就没了</span></pre>
+<p>Ubuntu 自己仓库里的包叫 <code>docker.io</code>；Docker 官方也有自己的软件源（包名 <code>docker-ce</code>），版本更新，安装步骤以 Docker 官方文档为准。</p></div>
+
+<details class="deep"><summary>容器靠什么隔离</summary>
+<p>Linux 内核的两样东西：<b>命名空间</b>（namespaces）让一组进程有自己的一套进程编号、文件系统视图、网络、主机名，看不见外面；<b>控制组</b>（cgroups）限制它们最多用多少 CPU、内存（第十八章 <code>systemctl status</code> 里的 <code>CGroup:</code> 就是它，systemd 也用它管服务）。再加上一个分层的文件系统，把镜像的每一层叠起来，最上面加一层可写的。Docker 2013 年出现时并没有发明这些，它把这些零件做成了好用的工具和一个统一的镜像格式；后来这个格式成了开放标准（OCI），Podman 等别的工具也能用同样的镜像。</p>
+</details>
+
+<details class="deep"><summary>多个容器一起：Compose</summary>
+<p>真实的项目常常是好几个容器一起跑：网站、数据库、缓存。一个个 <code>docker run</code> 太长，可以写一个 <code>compose.yaml</code>：</p>
+<pre class="sh">services:
+  web:
+    build: .
+    ports:
+      - "127.0.0.1:8080:8000"
+    restart: unless-stopped</pre>
+<p>然后 <code>docker compose up -d</code> 一次全起来，<code>docker compose down</code> 一次全停。管理一大群机器上的成千上万个容器，就到了 Kubernetes 这类工具的地盘，本书不讲。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“容器就是轻量的虚拟机，一样安全。”</p><p>隔离程度不同。容器共用宿主机的内核，内核有漏洞，容器就可能逃出来。不信任的代码，放在虚拟机里更稳妥。</p><p class="q">“用了 Docker，就不用管服务器的系统更新了。”</p><p>宿主机的系统、Docker 本身、镜像里的系统和库，都要更新。镜像里的东西不会自己变新：隔一阵要重新 build（用新版本的基础镜像），再重新跑容器。</p><p class="q">“开了 ufw，Docker 的端口也被挡住了。”</p><p>在 Linux 上不会。Docker 自己改防火墙规则，绕过 ufw。用 <code>-p 127.0.0.1:…</code> 和安全组来管。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>AI 写 Dockerfile 又快又好，但检查三件事：基础镜像写死了版本吗（别用 latest）？有没有把 <code>.env</code>、密钥、<code>.git</code> 一起 COPY 进去（加 <code>.dockerignore</code>）？端口映射是不是对全世界开放了？</p><p>容器也是给 AI 助手的好沙盒：让它在一个 <code>docker run --rm -it</code> 的容器里试命令、装东西，出了问题容器一删了事，碰不到你的系统。</p></div>
+
+<div class="gate" data-id="g21">
+<div class="gq" data-a="yes"><p class="why">AI 说：“我看看容器为什么起不来。”</p><pre>docker ps -a && docker logs web --tail 30</pre><p class="ex">批准。只读：列出所有容器（包括已经退出的），看它最后的输出。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“我把容器的端口映射出来，方便你从外面访问。”</p><pre>docker run -d --name web -p 8080:8000 carpath</pre><p class="ex">先问：要对谁开放？在 Linux 上这会绕过 ufw，对所有能到达这台机器的人开放 8080。只是自己看，改成 <code>-p 127.0.0.1:8080:8000</code> 再配 ssh 隧道；真要对外，先看安全组。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“磁盘满了，我把所有没在用的东西都清掉。”</p><pre>docker system prune -a --volumes -f</pre><p class="ex">拒绝。<code>-a --volumes -f</code> 会不经确认删掉所有没在跑的容器、所有没被用到的镜像，<b>还有所有没挂着的卷</b>：如果哪个停着的数据库的数据放在卷里，就一起没了。先 <code>docker system df</code> 看看是什么占地方，挑着删。</p></div>
+</div>
+
+<div class="task" data-id="t21"><b class="t">同一个箱子，两台机器</b><p>在 lab 上 build 好 carpath 镜像并跑通以后，把同一个 Dockerfile 拿到你的 Mac 上（装了 OrbStack、Docker Desktop 或 colima 的话）再 build、再 run，用 <code>curl 127.0.0.1:8080/health</code> 检查。两边的系统和 Python 版本完全不同，跑起来的却是同一个 Python 3.12。再试试把 Dockerfile 里的 <code>--host 0.0.0.0</code> 改成 <code>127.0.0.1</code>，重新 build 和 run，看 curl 报什么错。</p></div>
+
+<div class="pass" data-id="q21">
+<div class="qq" data-a="1"><p>容器和虚拟机最大的区别？</p><ol><li>容器更大更慢</li><li>容器共用宿主机的内核，不假装硬件</li><li>容器只能在 Mac 上跑</li><li>虚拟机不能联网</li></ol></div>
+<div class="qq" data-a="3"><p><code>docker run -p 8080:8000 carpath</code> 里，8080 和 8000 分别是？</p><ol><li>都是容器里的端口</li><li>8080 是容器里的，8000 是宿主机的</li><li>两个端口二选一</li><li>8080 是宿主机的，8000 是容器里的</li></ol></div>
+<div class="qq" data-a="0"><p>容器里的程序只听 127.0.0.1:8000，宿主机上 <code>curl 127.0.0.1:8080</code>（已映射 8080:8000）会怎样？</p><ol><li>连接被重置：容器里的 127.0.0.1 只是容器自己</li><li>正常返回</li><li>要输密码</li><li>自动改成 0.0.0.0</li></ol></div>
+<div class="qq" data-in="docker build -t carpath ."><p>按当前目录的 Dockerfile 做一个叫 carpath 的镜像，写出命令。</p></div>
+<div class="qq" data-a="2"><p>lab 开着 ufw、只放行了 ssh，你 <code>docker run -p 8080:8000 …</code>，从 Mac 访问 8080 会怎样？</p><ol><li>被 ufw 挡住</li><li>要先重启 ufw</li><li>能访问：Docker 映射的端口绕过了 ufw</li><li>只有 root 能访问</li></ol></div>
+<div class="qq" data-a="1"><p>镜像和容器的关系，下面哪个比喻最贴切？</p><ol><li>镜像是盘子，容器是菜</li><li>镜像是菜谱，容器是照着做出来的一盘菜</li><li>两者是同一个东西</li><li>容器是菜谱，镜像是菜</li></ol></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>容器 <span data-say="container">container</span></dt><dd>程序连同它的运行环境，隔离起来跑</dd>
+<dt>镜像 <span data-say="image">image</span></dt><dd>只读的箱子模板</dd>
+<dt><span data-say="docker file">Dockerfile</span></dt><dd>写明怎样做出一个镜像的文件</dd>
+<dt>层 <span data-say="layer">layer</span></dt><dd>镜像里的一层，每条指令一层，可以缓存</dd>
+<dt>镜像仓库 / 标签 <span data-say="registry, tag">registry / tag</span></dt><dd>放镜像的地方 / 镜像的版本名</dd>
+<dt>端口映射 <span data-say="port mapping">port mapping</span></dt><dd>把宿主机的端口接到容器里</dd>
+<dt>卷 <span data-say="volume">volume</span></dt><dd>放在容器外面、删容器也不丢的数据</dd>
+<dt>宿主机 <span data-say="host">host</span></dt><dd>跑容器（或虚拟机）的那台机器</dd>
+</dl></div>
+
+<div class="main" data-step="21"><b class="t">主线 · 第 21 步 · 装箱</b>
+<pre class="sh"><span class="p">%</span> ssh lab
+<span class="p">$</span> sudo apt install -y docker.io &amp;&amp; sudo usermod -aG docker $USER &amp;&amp; exit
+<span class="p">%</span> ssh lab
+<span class="p">$</span> cd carpath
+<span class="p">$</span> nano Dockerfile                  <span class="c"># 写上面那五行</span>
+<span class="p">$</span> printf '.git\n.venv\n__pycache__\n' &gt; .dockerignore
+<span class="p">$</span> docker build -t carpath .
+<span class="p">$</span> docker run -d --name web --restart unless-stopped -p 127.0.0.1:8080:8000 carpath
+<span class="p">$</span> curl http://127.0.0.1:8080/health
+ok
+<span class="p">$</span> docker ps</pre>
+<p>现在 lab 上有两份 carpath：systemd 管的那份在 8000，容器里这份在 8080，都只对 lab 自己开放。哪种方式更好？对一个只用标准库的小程序，systemd 那份更简单；依赖一多、或者要在好几台机器上一模一样地跑，容器更省心。把 Dockerfile 和 .dockerignore 提交进仓库（在 Mac 上写好再 push，或者从 lab 拷回来）。主线的第三部到这里结束：代码从你的 Mac 出发，经过 GitHub、ssh、systemd、防火墙和容器，在一台 Linux 上安安稳稳地跑着。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>docker build -t 名字 .</code> · <code>docker run -d --name 名 -p 127.0.0.1:外:里 镜像</code> · <code>docker ps -a</code> · <code>docker logs 名</code> · <code>docker stop / rm 名</code> · <code>docker images</code> · <code>docker run --rm -it ubuntu:24.04 bash</code>。</div><div><b>记住的道理</b>镜像是菜谱，容器是菜。容器里听 0.0.0.0，映射那头收紧到 127.0.0.1。Docker 的端口绕过 ufw。能用 docker 约等于 root。容器是一次性的，要留的数据放卷里。</div></div>
+</div>
+</section>

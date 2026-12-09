@@ -113,7 +113,8 @@ def web_py(v):
         # 第三部还没有 drive：网页只画路，不画小车
         s = s.replace("from .drive import drive\n", "")
         s = s.replace("                track, report = drive(grid, path) if path else ([], {})\n", "                track, report = [], {}\n")
-        s = s.replace("'，最大偏离 ' + d.report.worst_offset ", "")
+        s = s.replace(" 格，最大偏离 ' + d.report.worst_offset ", " 格' ")
+        assert "worst_offset" not in s
     return s
 
 
@@ -133,6 +134,9 @@ def files(v):
     if v >= 3:
         f["carpath/web.py"] = web_py(v)
         f["deploy/carpath.service"] = SERVICE
+        # 第二部第十四章读者自己加进来的持续集成配置，第三部起的下载包里也带上
+        with open(os.path.join(OUT, "test.yml"), encoding="utf-8") as t:
+            f[".github/workflows/test.yml"] = t.read()
     if v >= 4:
         f["carpath/drive.py"] = read("carpath/drive.py")
         f["tests/test_drive.py"] = read("tests/test_drive.py")

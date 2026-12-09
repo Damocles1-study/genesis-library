@@ -1,9 +1,11 @@
-"""把主线 carpath 的第一、二版文件和真实运行结果写进 js/07proj.js，给第二部的网页终端用。
+"""把主线 carpath 的四个版本的文件和真实运行结果写进 js/07proj.js，给网页终端用。
 
     python3 _build/enter/main/mkproj.py
 """
 import io
 import json
+def J(o):
+    return json.dumps(o, ensure_ascii=False).replace('</', '<\\/')
 import os
 import subprocess
 import sys
@@ -28,7 +30,7 @@ def run(files, args):
 
 
 def main():
-    v1, v2 = snap.files(1), snap.files(2)
+    v1, v2, v3, v4 = snap.files(1), snap.files(2), snap.files(3), snap.files(4)
     res = {
         "bfs": run(v1, ["-m", "carpath", "plan", "grid.txt"]),
         "astar": run(v2, ["-m", "carpath", "plan", "grid.txt"]),
@@ -40,10 +42,17 @@ def main():
     res["badgrid"] = run(bad, ["-m", "carpath", "plan", "grid.txt"])
     nomap = run(v1, ["-m", "carpath", "plan", "gird.txt"])
     res["nomap"] = nomap
-    js = "/* 由 _build/enter/main/mkproj.py 生成：主线 carpath 第一、二版的文件和真实运行结果。别手改 */\n"
-    js += "const CP_V1 = " + json.dumps(v1, ensure_ascii=False) + ";\n"
-    js += "const CP_V2 = " + json.dumps(v2, ensure_ascii=False) + ";\n"
-    js += "const CP_RUN = " + json.dumps(res, ensure_ascii=False) + ";\n"
+    res["test3"] = run(v3, ["-m", "unittest"])
+    res["test4"] = run(v4, ["-m", "unittest"])
+    res["drive"] = run(v4, ["-m", "carpath", "drive", "grid.txt"])
+    res["help3"] = run(v3, ["-m", "carpath", "-h"])
+    res["help4"] = run(v4, ["-m", "carpath", "-h"])
+    js = "/* 由 _build/enter/main/mkproj.py 生成：主线 carpath 四个版本的文件和真实运行结果。别手改 */\n"
+    js += "const CP_V1 = " + J(v1) + ";\n"
+    js += "const CP_V2 = " + J(v2) + ";\n"
+    js += "const CP_V3 = " + J(v3) + ";\n"
+    js += "const CP_V4 = " + J(v4) + ";\n"
+    js += "const CP_RUN = " + J(res) + ";\n"
     with io.open(OUT, "w", encoding="utf-8") as f:
         f.write(js)
     for k, v in res.items():

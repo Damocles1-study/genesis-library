@@ -1,0 +1,163 @@
+<section class="chap" id="c19" data-vol="卷六 · 服 · 买">
+<div class="chead"><div class="cap" data-k="c19">买</div><div class="no">第十九章 · 卷六 · 服</div><h2>一台便宜的云服务器：怎样挑，买来先做什么</h2><div class="sub">云服务器是什么；配置、地区、计费和账单里的坑；服务商给的 .pem 钥匙；第一个小时：更新、关掉密码登录、关掉 root 登录、防火墙；把自己锁在门外以后</div><div class="cmds"><code>chmod 600</code><code>ssh -i</code><code>sshd -t</code><code>sshd_config.d</code><code>ufw</code><code>unattended-upgrades</code><span class="tm">约 75 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>虚拟机只有你自己的 Mac 能访问。你想让别人也能打开你的网页，或者要一台二十四小时开着、不占你电脑的机器跑程序。网上的云服务器看起来很便宜，可是型号一大堆、计费方式五花八门；还听说服务器一开机就有人来撬门。你想知道该怎么挑，买来以后第一件事做什么。</p></div>
+<div class="col">
+
+<p class="note"><b>本章不需要你买任何东西。</b>所有操作都可以在第十五章的 <code>lab</code> 虚拟机上练习，装置里的“云服务器”也是模拟的。等你真有需要时，再回来照着做。云服务商的界面、型号和价格变化很快，下面只讲道理和常见的情形，截至 2026 年 12 月，具体以各家的官方文档和账单为准。</p>
+
+<h3>云服务器是什么</h3>
+<p>云服务商（国内外都有很多家）在机房里有成千上万台大服务器，它们用和第十五章一样的虚拟化技术，把每台大机器切成很多台小虚拟机租给你。你租到的这台叫<b>云服务器</b>、<b>实例</b>（instance），也常叫 VPS（虚拟专用服务器）。和 lab 的区别只有三点：它在别人的机房里；它有一个<b>公网 IP 地址</b>，全世界都能访问；它按时间收钱。</p>
+
+<h3>挑哪一台</h3>
+<div class="scroll-x"><table class="t">
+<tr><th>选项</th><th>是什么</th><th>学习、放个小网页时怎么选</th></tr>
+<tr><td>地域 / 可用区</td><td>机房在哪个城市</td><td>离你和你的用户近的。在中国大陆的服务器用域名对外开网站，一般要先办 ICP 备案，要几天到几周；境外和港澳的不用，但从大陆访问可能慢、不稳。以服务商和管理部门的最新规定为准</td></tr>
+<tr><td>CPU / 内存</td><td>几个虚拟核、几 GB</td><td>1–2 核、1–2 GB 足够跑 carpath 和练习；以后要编译、跑容器再加</td></tr>
+<tr><td>架构</td><td>x86（英特尔、AMD）还是 ARM</td><td>都行；ARM 机型常更便宜，大部分软件都有 ARM 版，和你 Mac 上的虚拟机一样</td></tr>
+<tr><td>系统盘</td><td>硬盘多大、什么类型</td><td>20–40 GB 足够</td></tr>
+<tr><td>镜像</td><td>预装什么系统</td><td>Ubuntu 24.04 LTS（和 lab 一样，本书的命令都能直接用）</td></tr>
+<tr><td>带宽 / 流量</td><td>网速上限、每月能传多少</td><td>“按固定带宽”还是“按流量计费”要看清；被人刷流量时，按流量计费的账单可能吓人</td></tr>
+<tr><td>登录方式</td><td>密码还是密钥对</td><td>选<b>密钥</b>：上传你自己的公钥（<code>~/.ssh/id_ed25519.pub</code>）最好，或者让服务商生成一对、你下载私钥</td></tr>
+</table></div>
+<p>“轻量应用服务器”“入门型”“学生机”这类套餐通常最便宜，配置固定、带宽和流量打包，适合起步。新用户首单常有大折扣，但<b>续费价格</b>可能是首年的好几倍，下单前看清楚。</p>
+
+<h3>账单里的坑</h3>
+<ul>
+<li><b>自动续费</b>：包年包月的套餐，到期前默认可能会自动扣费。不想续就去关掉。</li>
+<li><b>关机不等于不收钱</b>：很多服务商的“按量付费”实例，关机后 CPU 和内存不收费了，但<b>硬盘、固定公网 IP、快照</b>照样按天收。不用了要“释放”或“删除”实例，再检查有没有留下孤零零的云盘、IP 和快照。</li>
+<li><b>设一个预算提醒</b>：大部分控制台都能设“本月花费超过多少就发短信或邮件”。</li>
+<li><b>别把钥匙给出去</b>：控制台的账号密码、服务商的访问密钥（AccessKey 一类）泄露，别人能用你的账户开一大堆机器去挖矿，账单算你的。账号开两步验证，访问密钥不写进代码、不放进 git。</li>
+</ul>
+</div>
+
+<div class="fig" id="billFig">
+<h4><span class="k">装置 19.1</span>不用了，还在收钱吗</h4>
+<p class="lead">一台按量付费的云服务器用完了，你做了下面哪几件事？看看账单上还剩哪几行。（这是常见的计费方式，各家规定不同，以账单为准。）</p>
+<div class="btns bpick"></div>
+<table class="t bt"></table>
+<p class="bsay" style="min-height:2.6em;font-size:14px;color:var(--ink-2);margin:.5em 0 0"></p>
+</div>
+
+<div class="col">
+<h3>服务商给的 .pem 文件</h3>
+<p>如果在控制台让服务商“创建密钥对”，它会让你下载一个 <code>.pem</code>（有的叫 <code>.key</code>）文件。<b>它就是私钥</b>，和你的 <code>~/.ssh/id_ed25519</code> 一样要命，而且服务商通常只给你下载这一次。下载完立刻做三件事：</p>
+<pre class="sh"><span class="p">%</span> mv ~/Downloads/carpath-key.pem ~/.ssh/          <span class="c"># 1 挪出“下载”文件夹</span>
+<span class="p">%</span> chmod 600 ~/.ssh/carpath-key.pem                  <span class="c"># 2 只有你能读</span>
+<span class="p">%</span> ssh -i ~/.ssh/carpath-key.pem ubuntu@203.0.113.10   <span class="c"># 3 用它登录</span></pre>
+<p>不做第 2 步，ssh 会拒绝使用它：<code>WARNING: UNPROTECTED PRIVATE KEY FILE!</code>，因为从浏览器下载的文件别人也能读。登录用户名看镜像：Ubuntu 镜像常是 <code>ubuntu</code>，有些服务商直接给 <code>root</code>，以控制台的说明为准。也可以在 <code>~/.ssh/config</code> 里写上 <code>IdentityFile ~/.ssh/carpath-key.pem</code>，以后 <code>ssh 别名</code> 就行。</p>
+<div class="warn"><b class="t">.pem 不要放的地方</b><p>git 仓库（哪怕是私有的）、网盘或自动同步的文件夹、聊天软件、截图、贴给 AI 的对话。怀疑它泄露了：去控制台把这个密钥对从服务器上解绑并删除，换一把新的，再看看服务器上有没有你不认识的 <code>authorized_keys</code> 和用户。</p></div>
+
+<h3>第一个小时：五件事</h3>
+<p>一台有公网地址的机器，开机几分钟内就会被扫描。网上一直有程序在挨个地址敲 22 号端口，试 <code>root</code>、<code>admin</code>、<code>test</code> 配上常见的密码。登录以后看一眼就知道：</p>
+<pre class="sh"><span class="p">$</span> journalctl -u ssh -n 20 --no-pager
+Dec 09 07:41:02 carpath-1 sshd[1874]: Invalid user admin from 198.51.100.23 port 40122
+Dec 09 07:41:02 carpath-1 sshd[1874]: Connection closed by invalid user admin 198.51.100.23 port 40122 [preauth]
+…</pre>
+<p>不用怕，它们大多是碰运气。下面五件事做完，碰运气的就进不来了。</p>
+<ol class="steps">
+<li><b>更新</b>：<code>sudo apt update &amp;&amp; sudo apt upgrade</code>。Ubuntu 默认装了 <code>unattended-upgrades</code>，会自动装安全补丁，确认它开着：<code>systemctl status unattended-upgrades</code>。有时升级完提示要重启（<code>/var/run/reboot-required</code> 存在），挑个时候 <code>sudo reboot</code>。</li>
+<li><b>用自己的用户</b>：如果服务商给的是 <code>root</code>，建一个普通用户、加进 sudo 组、把公钥拷过去：<code>adduser you</code>，<code>usermod -aG sudo you</code>，再把 <code>/root/.ssh/authorized_keys</code> 拷到 <code>/home/you/.ssh/</code> 并 <code>chown</code>。以后用它登录，需要时 sudo。</li>
+<li><b>只许钥匙，不许密码；不许 root 直接登录</b>。新建一个文件 <code>/etc/ssh/sshd_config.d/99-harden.conf</code>：
+<pre class="sh">PasswordAuthentication no
+PermitRootLogin no</pre>
+先检查语法再重启：<code>sudo sshd -t</code>（没有输出就是没问题），<code>sudo systemctl restart ssh</code>。<b>当前这个 ssh 窗口别关</b>，另开一个终端窗口试着登录，确认钥匙还能进、密码进不了，再关掉旧的。很多云镜像已经默认关掉了密码登录，可以用 <code>sudo sshd -T | grep -i -E 'passwordauth|permitroot'</code> 确认实际生效的值。</li>
+<li><b>防火墙</b>：Ubuntu 自带 <code>ufw</code>（uncomplicated firewall）。<b>先放行 ssh，再开防火墙</b>，顺序反了你就把自己锁在门外了：
+<pre class="sh"><span class="p">$</span> sudo ufw allow OpenSSH
+<span class="p">$</span> sudo ufw enable
+<span class="p">$</span> sudo ufw status verbose</pre>
+以后要对外开网页，再 <code>sudo ufw allow 80,443/tcp</code>。</li>
+<li><b>云服务商的安全组</b>：控制台里还有一道防火墙，叫安全组或防火墙规则，管的是“流量能不能进到这台机器”。入方向只放行你真要用的端口：22（最好只放行你自己的 IP），以后的 80、443。数据库、调试用的端口别对 <code>0.0.0.0/0</code>（所有人）开。</li>
+</ol>
+<p>可选：装 <code>fail2ban</code>，同一个地址连续输错几次就封它一阵；把 ssh 换到别的端口能少很多扫描日志，但不能代替上面几步。定期在控制台打<b>快照</b>（备份整块硬盘），出了事能回到昨天。</p>
+</div>
+
+<div class="fig" id="hardenFig">
+<h4><span class="k">装置 19.2</span>一台刚开出来的服务器</h4>
+<p class="lead">这是一台模拟的云服务器 <code>carpath-1</code>，公网地址 203.0.113.10（这是专门留给文档举例的地址，现实里不会有人用）。你刚从控制台下载了 <code>~/Downloads/carpath-key.pem</code>。照任务做完第一个小时。用户 <code>ubuntu</code> 的 sudo 不要密码（很多云镜像是这样）。</p>
+<div class="srvst"></div>
+<div class="tbox"></div>
+<div class="netbtns"><button class="btn" data-x="console">打开服务商的网页控制台（VNC）</button></div>
+<div class="cbox" hidden><p class="lead" style="margin-top:.6em">网页控制台直接连着这台机器的“屏幕”，不走网络、不走 ssh，防火墙挡不住它。用 root 登录（模拟器里已经登好了）。</p><div class="cterm"></div></div>
+</div>
+
+<div class="col">
+<h3>把自己锁在门外以后</h3>
+<p>最常见的三种：先 <code>ufw enable</code> 后放行 ssh；改坏了 <code>sshd_config</code> 又重启了 ssh；关掉密码登录前没确认钥匙能用。表现都是再也 ssh 不上去（超时，或 <code>Permission denied</code>）。这时：</p>
+<ol class="steps">
+<li>别急着重装。去云服务商控制台找“远程连接”“VNC”“救援模式”之类的入口：它像给机器接了一块显示器和键盘，不经过 ssh 和防火墙。</li>
+<li>用控制台登录（可能要先在控制台重置 root 密码），修好：<code>ufw allow OpenSSH</code>；或者把改坏的配置文件挪走、<code>sshd -t</code> 通过后 <code>systemctl restart ssh</code>。</li>
+<li>修好以后，回头想想是哪一步顺序错了。</li>
+</ol>
+<p>所以改 ssh 和防火墙时有一条铁律：<b>保留一个已经登录的窗口</b>，在新窗口里验证，确认没问题再关旧的。</p>
+</div>
+
+<div class="col">
+<div class="vs"><div><h5>点鼠标</h5>在控制台网页上一个个点“安全组规则”“重置密码”“快照”。每家的界面都不一样，点完也说不清现在到底是什么状态。</div><div><h5>敲命令</h5><code>sshd -T</code>、<code>ufw status</code>、<code>ss -tlnp</code> 三条命令，就能说清这台机器现在开着哪些门、谁能进来。写下来，下一台照抄。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试（在 lab 上练习）</b>
+<p>lab 就是一台“没有公网地址的云服务器”。在它身上把五件事做一遍（主线第 19 步）。验证密码登录确实关掉了：</p>
+<pre class="sh"><span class="p">%</span> ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password lab
+you@192.168.64.5: Permission denied (publickey).</pre>
+<p>然后故意犯一次错：在 UTM 的窗口（就是 lab 的“网页控制台”）登录着的前提下，<code>sudo ufw delete allow OpenSSH</code>，从 Mac 再 <code>ssh lab</code>，看它超时；回到 UTM 窗口 <code>sudo ufw allow OpenSSH</code> 修好。</p></div>
+
+<details class="deep"><summary>sshd 的配置是怎样合并的</summary>
+<p>主配置 <code>/etc/ssh/sshd_config</code> 的第一行有效内容是 <code>Include /etc/ssh/sshd_config.d/*.conf</code>，所以那个目录里的文件按文件名的字母顺序最先被读。sshd 的规则是：<b>同一个选项，第一次出现的值算数</b>，后面再写也不管用。我们的文件叫 <code>99-harden.conf</code>，排在很后面，它能不能生效，要看前面有没有别的文件先写了同一个选项。有些云镜像带一个 <code>50-cloud-init.conf</code>，里面写着 <code>PasswordAuthentication yes</code>，它排在 99 前面，先读到，你的 <code>no</code> 就不算了。所以改完一定要用 <code>sudo sshd -T</code> 看<b>实际生效</b>的值；遇到这种情况，把你的文件改名成 <code>01-harden.conf</code>，或者去改那个文件。</p>
+<p>Ubuntu 24.04 的 ssh 默认由 <code>ssh.socket</code> 按需启动。只改认证方式，<code>systemctl restart ssh</code> 就行；要换端口，还要 <code>systemctl daemon-reload</code> 并 <code>systemctl restart ssh.socket</code>。以 Ubuntu 的文档为准。</p>
+</details>
+
+<details class="deep"><summary>“密码很复杂，不用关密码登录”</summary>
+<p>复杂的密码确实很难被猜中，但它还有别的问题：可能被你在别的网站复用、被钓鱼、被键盘记录。钥匙登录时私钥根本不离开你的电脑，服务器上只有公钥。关掉密码登录以后，攻击者连“试”的机会都没有了，日志也清净。代价是：钥匙丢了你也进不去，所以至少在两台设备上各有一把钥匙装在服务器上，或者知道怎样用控制台救回来。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“开了 ufw 就安全了。”</p><p>防火墙只管门开不开。门里的程序有漏洞、密码太弱、软件不更新，照样出事。而且第二十一章会讲到：Docker 映射出去的端口会绕过 ufw。</p><p class="q">“我的服务器没什么值钱的，没人会攻击。”</p><p>攻击几乎都是自动的，不挑人。被攻破的机器会被拿去挖矿、发垃圾邮件、攻击别人，账单和责任都是你的。</p><p class="q">“买三年最划算。”</p><p>对学习来说，先买最短的周期。三个月后你可能会换地域、换配置，或者发现根本用不上。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>让 AI 帮你写“新服务器初始化”的清单或脚本很合适。但凡是改 ssh 和防火墙的命令，不要让 AI 在你看不见的地方一口气跑完：它没法“保留一个已经登录的窗口”，锁在门外的是你。让它一步一步给命令，你在一个窗口里执行，另一个窗口验证。</p><p>和 AI 讨论服务器时，IP 地址、用户名、日志都可以说；<b>私钥（.pem）、服务商的访问密钥、控制台密码一律不贴</b>。不小心贴了，就当它已经泄露，去控制台换掉。</p></div>
+
+<div class="gate" data-id="g19">
+<div class="gq" data-a="yes"><p class="why">AI 说：“先看看 sshd 实际生效的设置，再决定要不要改。”</p><pre>sudo sshd -T | grep -i -E 'passwordauthentication|permitrootlogin'</pre><p class="ex">批准。只读，而且看的是合并所有配置文件以后真正生效的值。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“我来开防火墙。”</p><pre>sudo ufw enable</pre><p class="ex">先问：放行 ssh 了吗？先 <code>sudo ufw allow OpenSSH</code>，再 enable；并且保留当前窗口，用新窗口验证还能登录。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“为了方便部署，我把你下载的私钥一起提交进仓库，CI 就能登录服务器了。”</p><pre>git add carpath-key.pem && git commit -m "add deploy key" && git push</pre><p class="ex">拒绝。私钥进了 git 历史就很难抹掉。CI 要登录服务器，用平台的“机密”（Secrets）功能单独存一把专门的部署钥匙，权限尽量小（第十四章）。</p></div>
+</div>
+
+<div class="task" data-id="t19"><b class="t">写一份你自己的“开荒清单”</b><p>把本章的五件事改写成你自己的清单，每一步写上：命令、怎样验证做成了、做错了怎样救。存成 <code>~/notes/new-server.md</code>，放进一个你自己的 git 仓库（清单里只写步骤，不写任何密钥和真实 IP）。然后在 lab 上从头到尾照着做一遍，补上漏掉的。</p></div>
+
+<div class="pass" data-id="q19">
+<div class="qq" data-a="1"><p>刚下载的 <code>.pem</code> 私钥，登录时报 UNPROTECTED PRIVATE KEY FILE，该怎么办？</p><ol><li>改用密码登录</li><li><code>chmod 600</code> 这个文件</li><li><code>chmod 777</code> 这个文件</li><li>重新下载一次</li></ol></div>
+<div class="qq" data-a="3"><p>开防火墙的正确顺序是？</p><ol><li>先 <code>ufw enable</code>，再放行 ssh</li><li>只要 <code>ufw enable</code>，ssh 会被自动放行</li><li>先重启服务器</li><li>先 <code>ufw allow OpenSSH</code>，再 <code>ufw enable</code></li></ol></div>
+<div class="qq" data-in="sudo sshd -t|sshd -t"><p>改完 sshd 的配置文件、重启 ssh 之前，用哪条命令检查语法？</p></div>
+<div class="qq" data-a="0"><p>一台按量付费的云服务器“关机”以后，通常哪些还在收费？</p><ol><li>硬盘、固定公网 IP、快照</li><li>什么都不收了</li><li>只有 CPU</li><li>只有流量</li></ol></div>
+<div class="qq" data-a="2"><p>改 ssh 和防火墙设置时最重要的习惯？</p><ol><li>改完立刻重启服务器</li><li>只在晚上改</li><li>保留一个已经登录的窗口，在新窗口里验证</li><li>先把密码改简单</li></ol></div>
+<div class="qq" data-a="1"><p>ssh 怎样也连不上了，第一步该做什么？</p><ol><li>立刻重装系统</li><li>用云服务商控制台的远程连接（VNC），绕过 ssh 和防火墙去修</li><li>删除实例重新买</li><li>换一个 Wi-Fi</li></ol></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>云服务器 / 实例 <span data-say="instance">instance / VPS</span></dt><dd>租来的虚拟机，有公网地址</dd>
+<dt>公网 IP <span data-say="public IP">public IP</span></dt><dd>全世界都能访问到的地址</dd>
+<dt>按量付费 / 包年包月 <span data-say="pay as you go">pay-as-you-go</span></dt><dd>按小时算钱 / 预付</dd>
+<dt>密钥对 <span data-say="key pair">key pair</span></dt><dd>云服务商生成的私钥加公钥</dd>
+<dt>安全组 <span data-say="security group">security group</span></dt><dd>云服务商那一层的防火墙</dd>
+<dt><span data-say="U F W">ufw</span></dt><dd>Ubuntu 自带的简单防火墙</dd>
+<dt>加固 <span data-say="hardening">hardening</span></dt><dd>关掉不必要的门，让机器更难被攻破</dd>
+<dt>快照 <span data-say="snapshot">snapshot</span></dt><dd>某一刻整块硬盘的备份</dd>
+<dt>网页控制台 <span data-say="console">console / VNC</span></dt><dd>不经过网络登录服务器的“显示器”</dd>
+</dl></div>
+
+<div class="main" data-step="19"><b class="t">主线 · 第 19 步 · 把 lab 的门关好</b>
+<pre class="sh"><span class="p">%</span> ssh lab
+<span class="p">$</span> sudo apt update &amp;&amp; sudo apt upgrade -y
+<span class="p">$</span> printf 'PasswordAuthentication no\nPermitRootLogin no\n' | sudo tee /etc/ssh/sshd_config.d/99-harden.conf
+<span class="p">$</span> sudo sshd -t &amp;&amp; sudo systemctl restart ssh
+<span class="p">$</span> sudo sshd -T | grep -i -E 'passwordauth|permitroot'
+permitrootlogin no
+passwordauthentication no
+<span class="p">$</span> sudo ufw allow OpenSSH &amp;&amp; sudo ufw enable
+<span class="c">（别关这个窗口。在 Mac 上另开一个终端窗口：）</span>
+<span class="p">%</span> ssh lab hostname                                          <span class="c"># 钥匙还能进</span>
+<span class="p">%</span> ssh -o PubkeyAuthentication=no lab                        <span class="c"># 密码进不了</span>
+you@192.168.64.5: Permission denied (publickey).</pre>
+<p>carpath 只听 127.0.0.1，所以 ufw 不用为它开任何端口，ssh 隧道照样能用。将来你真买了一台云服务器，部署就是第 16、18、19 步原样再走一遍：送代码、建用户和服务、关门。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>chmod 600 钥匙.pem</code> · <code>ssh -i 钥匙.pem 用户@地址</code> · <code>sudo sshd -t</code> · <code>sudo sshd -T</code> · <code>sudo ufw allow OpenSSH</code> → <code>sudo ufw enable</code> · <code>sudo ufw status</code> · <code>journalctl -u ssh</code>。</div><div><b>记住的道理</b>先学会、再花钱，先买短的。不用就释放，盘、IP、快照一起删。.pem 就是私钥。先放行 ssh 再开防火墙，改门锁时留着一个已经进门的窗口。锁在门外，走控制台。</div></div>
+</div>
+</section>

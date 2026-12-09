@@ -9,7 +9,7 @@
 09:03:02 <span class="e">ERROR</span> map file not found: grid2.txt
 09:05:11 <span class="e">ERROR</span> plan failed: no path from (0,0) to (9,9)
 09:09:59 <span class="e">ERROR</span> map file not found: grid3.txt</pre>
-<table class="t">
+<div class="scroll-x"><table class="t">
 <tr><th>选项</th><th>意思</th><th>例子</th></tr>
 <tr><td><code>-n</code></td><td>带上行号</td><td><code>grep -n def plan.py</code></td></tr>
 <tr><td><code>-i</code></td><td>不分大小写</td><td><code>grep -i error</code> 也找到 Error、ERROR</td></tr>
@@ -19,12 +19,12 @@
 <tr><td><code>-l</code></td><td>只列出包含它的文件名</td><td><code>grep -rl import .</code></td></tr>
 <tr><td><code>-o</code></td><td>只印出匹配上的那一小段</td><td><code>grep -o 'grid[0-9].txt'</code></td></tr>
 <tr><td><code>-w</code></td><td>整词匹配：找 <code>plan</code> 不会命中 <code>planner</code></td><td><code>grep -w plan</code></td></tr>
-</table>
+</table></div>
 <p>选项可以合在一起写：<code>-rn</code> 就是 <code>-r -n</code>。grep 找到东西退出码是 0，找不到是 1，所以它也常用来做判断：<code>grep -q TODO notes.md && echo 还有没做完的</code>（<code>-q</code> 安静，只交退出码）。</p>
 
 <h3>正则表达式：描述“长什么样”的小语言</h3>
 <p>搜一个固定的词很简单。可要是想找“所有时间在 09:05 到 09:09 之间的行”“所有 grid 后面跟一个数字的文件名”呢？这就要用<b>正则表达式</b>（regular expression，简称 regex）：一种描述文字形状的小语言。只要记住八个记号，就够应付大多数情况：</p>
-<table class="t">
+<div class="scroll-x"><table class="t">
 <tr><th>记号</th><th>意思</th><th>例子</th></tr>
 <tr><td><code>.</code></td><td>任意一个字符</td><td><code>gr.d</code> 匹配 grid、grad</td></tr>
 <tr><td><code>*</code></td><td>前一个东西重复 0 次或多次</td><td><code>ab*c</code> 匹配 ac、abc、abbbc</td></tr>
@@ -34,7 +34,7 @@
 <tr><td><code>^</code></td><td>行首</td><td><code>^#</code> 以 # 开头的行（注释）</td></tr>
 <tr><td><code>$</code></td><td>行尾</td><td><code>\.txt$</code> 以 .txt 结尾</td></tr>
 <tr><td><code>\</code></td><td>把后面的特殊记号变回普通字符</td><td><code>\.</code> 真的句点</td></tr>
-</table>
+</table></div>
 <div class="warn"><b class="t">通配符和正则长得像，意思不一样</b><p>第二章的通配符 <code>*</code> 是“任意一串字符”，由 shell 用来匹配<b>文件名</b>；正则里的 <code>*</code> 是“前一个东西重复几次”，由 grep 用来匹配<b>内容</b>。正则里的“任意一串”要写成 <code>.*</code>。所以给 grep 的正则<b>要用单引号包起来</b>：<code>grep 'grid.*txt' server.log</code>，免得 shell 先把它当通配符展开了。</p></div>
 </div>
 

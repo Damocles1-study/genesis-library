@@ -1,0 +1,156 @@
+<section class="chap" id="c20" data-vol="卷六 · 服 · 蟒">
+<div class="chead"><div class="cap" data-k="c20">蟒</div><div class="no">第二十章 · 卷六 · 服</div><h2>Python 的环境：各管各的</h2><div class="sub">系统的 Python 和你的 Python；包装到哪儿去了；externally-managed-environment；虚拟环境 venv；requirements.txt；uv；PATH 里谁先被找到</div><div class="cmds"><code>python3 -m venv</code><code>source .venv/bin/activate</code><code>pip install</code><code>pip freeze</code><code>deactivate</code><code>uv</code><span class="tm">约 60 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>网上的教程说 <code>pip install</code> 一下就行，你一敲，Mac 上冒出一句看不懂的警告，Linux 上直接报错拒绝。你想给主线项目装个测试工具 pytest，又怕把系统弄乱；想知道为什么同一份代码在同学电脑上能跑、在你这儿说少了某个包；想让 lab 上装的东西和你 Mac 上的一模一样。</p></div>
+<div class="col">
+
+<h3>一台电脑上不止一个 Python</h3>
+<pre class="sh"><span class="p">%</span> which -a python3
+/usr/bin/python3
+<span class="p">%</span> python3 --version
+Python 3.9.6</pre>
+<p>你 Mac 上的 <code>python3</code> 是苹果的命令行开发工具带来的（第一次敲 <code>python3</code> 时 Mac 让你装的那个），版本 3.9。如果你用 Homebrew 装过 Python，<code>which -a</code> 还会列出 <code>/opt/homebrew/bin/python3</code>，版本更新。lab 上的是 Ubuntu 自带的 3.12。每一个 Python 都有自己的一个“装包的地方”（<code>site-packages</code>）。</p>
+<p>Ubuntu 自己的很多工具就是用这个系统 Python 写的。如果你用 <code>sudo pip install</code> 往里装东西，可能把某个包换成了不兼容的版本，系统工具就坏了。所以从 Ubuntu 23.04 起，系统 Python 干脆拒绝你直接往里装（Ubuntu Server 默认连 pip 都没有，要先 <code>sudo apt install python3-pip</code>）：</p>
+<pre class="sh"><span class="p">$</span> pip install requests
+error: externally-managed-environment
+
+× This environment is externally managed
+╰─> To install Python packages system-wide, try apt install
+    python3-xyz, where xyz is the package you are trying to
+    install.
+    …</pre>
+<p>这条规矩来自一份叫 PEP 668 的 Python 改进提案。报错后面还有一句 <code>--break-system-packages</code> 可以强行装，名字已经告诉你后果了，别用。Mac 自带的 3.9 没有这道锁，<code>pip install</code> 会把包装进你家目录下的一个“用户目录”（印出 <code>Defaulting to user installation</code>），不会坏系统，但所有项目都挤在一起。</p>
+
+<h3>两个项目要的版本打架</h3>
+<p>更常见的麻烦是：项目甲要某个包的 1.x 版，项目乙要 2.x 版，可同一个 Python 里一个包只能有一个版本。解决办法是给每个项目一个自己的、独立的 Python 环境，叫<b>虚拟环境</b>（virtual environment）。它不是第十五章那种虚拟机，只是项目文件夹里的一个小目录（通常叫 <code>.venv</code>），里面有一个指向某个 Python 的“替身”，和一个只属于这个项目的 <code>site-packages</code>。</p>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> python3 -m venv .venv               <span class="c"># 建一个虚拟环境，放在 .venv 里</span>
+<span class="p">%</span> source .venv/bin/activate          <span class="c"># 进入它</span>
+(.venv) <span class="p">%</span> which python3
+/Users/you/projects/carpath/.venv/bin/python3
+(.venv) <span class="p">%</span> pip install pytest
+…
+Successfully installed exceptiongroup-1.3.2 iniconfig-2.1.0 packaging-26.3 pluggy-1.6.0 pygments-2.21.0 pytest-8.4.2 tomli-2.5.0 typing-extensions-4.16.0
+(.venv) <span class="p">%</span> pytest
+(.venv) <span class="p">%</span> deactivate                    <span class="c"># 离开</span></pre>
+<p><code>activate</code> 做的事很简单：把 <code>.venv/bin</code> 放到 PATH 的最前面（第六章），于是 shell 找 <code>python3</code>、<code>pip</code>、<code>pytest</code> 时先找到 <code>.venv</code> 里的那一份。提示符前面多出来的 <code>(.venv)</code> 就是在提醒你现在在哪个环境里。<code>deactivate</code> 把 PATH 改回去。虚拟环境只在你这个终端窗口里生效，新开一个窗口要重新 activate。</p>
+<p>不想 activate 也行，直接用它的完整路径：<code>.venv/bin/python -m pytest</code>。写脚本、写 systemd 单元文件时常这样写。</p>
+</div>
+
+<div class="fig" id="pyPathFig">
+<h4><span class="k">装置 20.1</span>敲 python3 时，找到的是哪一个</h4>
+<p class="lead">shell 沿着 PATH 从上往下找，用第一个找到的。点开关，看 PATH 怎样变、<code>python3</code> 和 <code>pip install</code> 落到哪里。</p>
+<div class="btns ppick"></div>
+<div class="pathv"></div>
+<p class="psay" style="min-height:3em;font-size:14px;color:var(--ink-2);margin:.5em 0 0"></p>
+</div>
+
+<div class="col">
+<h3>把装了什么记下来：requirements.txt</h3>
+<p><code>.venv</code> 里有几千个文件、几十 MB，而且里面的路径写死了你的电脑。它<b>不进 git</b>（主线第三版的 <code>.gitignore</code> 已经写了 <code>.venv/</code>），也不拷到别的机器。要拷的是一张清单：</p>
+<pre class="sh">(.venv) <span class="p">%</span> pip freeze &gt; requirements-dev.txt
+(.venv) <span class="p">%</span> cat requirements-dev.txt
+exceptiongroup==1.3.2
+iniconfig==2.1.0
+packaging==26.3
+…
+pytest==8.4.2
+…</pre>
+<p>别人（或者 lab）拿到代码，自己建一个虚拟环境，照清单装一遍：</p>
+<pre class="sh"><span class="p">$</span> python3 -m venv .venv &amp;&amp; source .venv/bin/activate
+(.venv) <span class="p">$</span> pip install -r requirements-dev.txt</pre>
+<p>每个包后面写死了 <code>==</code> 版本号，这叫<b>锁定版本</b>：今天和三个月后装出来的东西一样。不锁的话，哪天某个包出了新版本、改了用法，昨天还好好的程序今天就报错了。（carpath 的主程序只用标准库，不需要任何第三方包，所以清单里只有测试用的 pytest 和它的依赖，文件名带个 <code>-dev</code> 表示“开发时才用”。）</p>
+<p>Ubuntu 上第一次建虚拟环境，可能会说 <code>ensurepip is not available</code>：系统 Python 把建虚拟环境的部分拆成了一个单独的包，<code>sudo apt install python3-venv</code> 装上就好。</p>
+
+<h3>uv：一个更快的工具</h3>
+<p>venv 加 pip 是 Python 自带的老办法，够用。这几年很多人改用 <b>uv</b>：一个用 Rust 写的工具，装包快很多，还能替你下载指定版本的 Python、自动建虚拟环境、自动写版本锁定文件。截至 2026 年 12 月，它的用法大致是：</p>
+<pre class="sh"><span class="p">%</span> brew install uv
+<span class="p">%</span> uv init demo &amp;&amp; cd demo            <span class="c"># 新项目：生成 pyproject.toml 等文件</span>
+<span class="p">%</span> uv add requests                    <span class="c"># 加一个依赖：自动建 .venv、装好、写进 pyproject.toml 和 uv.lock</span>
+<span class="p">%</span> uv run main.py                     <span class="c"># 在项目的环境里运行，不用 activate</span>
+<span class="p">%</span> uv python install 3.12             <span class="c"># 下载一个 3.12，不碰系统的 Python</span></pre>
+<p><code>pyproject.toml</code> 写“我需要哪些包”，<code>uv.lock</code> 写“具体装了哪个版本”，两个都进 git；别人拿到后敲 <code>uv sync</code> 就得到一模一样的环境。已经习惯 pip 的，也可以把 <code>pip</code> 换成 <code>uv pip</code>，命令几乎一样。uv 的命令和行为还在快速变化，以它的官方文档为准；本书主线仍用标准库的 venv，两种都会就行。</p>
+</div>
+
+<div class="fig" id="venvFig">
+<h4><span class="k">装置 20.2</span>装一个包，不弄乱任何东西</h4>
+<p class="lead">左边先在 Mac 上给主线建虚拟环境、装 pytest、跑测试、记下清单；然后上 lab，照清单再来一遍。注意提示符前面的 <code>(.venv)</code>。</p>
+<div class="tbox"></div>
+</div>
+
+<div class="col">
+<div class="vs"><div><h5>点鼠标</h5>装一个带图形界面的 Python 发行版，所有项目共用一个大环境；版本一冲突，就卸了重装。</div><div><h5>敲命令</h5>一个项目一个 <code>.venv</code>，一张清单。环境坏了，<code>rm -rf .venv</code>，照清单三十秒重建。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> python3 -m venv .venv
+<span class="p">%</span> source .venv/bin/activate
+(.venv) <span class="p">%</span> pip install pytest
+(.venv) <span class="p">%</span> pytest
+(.venv) <span class="p">%</span> pip freeze &gt; requirements-dev.txt
+(.venv) <span class="p">%</span> deactivate
+<span class="p">%</span> git status            <span class="c"># 只看到 requirements-dev.txt，看不到 .venv</span></pre>
+<p>想试 uv：<code>brew install uv</code>，在一个新的空文件夹里 <code>uv init</code>、<code>uv add requests</code>、<code>uv run main.py</code>。</p></div>
+
+<details class="deep"><summary>虚拟环境里到底有什么</summary>
+<p><code>.venv/pyvenv.cfg</code> 记着它是从哪个 Python 建出来的（<code>home = …</code>，<code>version = 3.9.6</code>）。<code>.venv/bin/python3</code> 是指向那个 Python 的链接；Python 启动时发现旁边有 <code>pyvenv.cfg</code>，就把 <code>.venv/lib/python3.9/site-packages</code> 当成自己装包的地方，而不去看系统的。所以虚拟环境和建它的那个 Python 绑在一起：系统 Python 升级了大版本（比如 Ubuntu 换了新版），旧的 <code>.venv</code> 可能就不能用了，删掉重建。</p>
+<p>别把 <code>.venv</code> 从一台电脑拷到另一台、或者挪到别的文件夹：里面很多脚本的第一行写死了它原来的绝对路径。</p>
+</details>
+
+<details class="deep"><summary>conda、pyenv、pipx 又是什么</summary>
+<p><b>pyenv</b>：管“装几个不同版本的 Python”，比如同时有 3.9、3.11、3.12（uv 的 <code>uv python</code> 也能做这件事）。<b>pipx</b>：专门装“命令行工具”（比如一个代码格式化工具），每个工具自己一个隐藏的虚拟环境，命令放进 PATH，免得工具之间打架（对应的 uv 命令是 <code>uv tool install</code>）。<b>conda</b>：科学计算圈常用，不光管 Python 包，还管 C 库、CUDA 之类的非 Python 依赖，自成一套。它们解决的问题有重叠，挑一套用熟就好，别在同一个项目里混着用。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“权限不够，加 sudo 再 pip install。”</p><p>这正是要避免的事：用 root 往系统 Python 里装包，最容易把系统工具弄坏。正确的做法是虚拟环境。</p><p class="q">“把 .venv 一起提交，别人就不用装了。”</p><p>它又大、又绑死了你的电脑和 Python 版本，在别人那儿多半跑不起来。提交清单（requirements.txt 或 uv.lock），让别人照着装。</p><p class="q">“activate 过一次就一直生效。”</p><p>只在当前这个终端窗口里有效。新窗口、新的 ssh 登录、systemd 服务，都不知道你 activate 过；后两种直接写 <code>.venv/bin/python</code> 的完整路径。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>AI 写的 Python 代码常常 <code>import</code> 一些你没装的包，或者假设了一个和你不同的 Python 版本。让它干活之前，先告诉它：用哪个 Python（<code>python3 --version</code>）、有没有虚拟环境、依赖写在哪个文件里。它装新包时，要求它把包加进清单（<code>requirements-dev.txt</code> 或 <code>uv add</code>），而不是只在你的环境里 <code>pip install</code> 了事，否则下一个人（包括明天的你）又跑不起来了。</p><p>AI 推荐了一个你没听过的包名，装之前去包的官方页面看一眼：名字对不对、是不是一直有人维护。有人专门注册和热门包名字很像的假包，等人打错字。</p></div>
+
+<div class="gate" data-id="g20">
+<div class="gq" data-a="yes"><p class="why">AI 说：“我在项目的虚拟环境里装测试用的 pytest，并记到清单里。”</p><pre>.venv/bin/pip install pytest && .venv/bin/pip freeze > requirements-dev.txt</pre><p class="ex">批准。装在项目自己的 <code>.venv</code> 里，不影响系统；清单也更新了，可以在 git diff 里看到改了什么。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“我把所有依赖都升到最新版。”</p><pre>pip install --upgrade -r requirements-dev.txt && pip freeze > requirements-dev.txt</pre><p class="ex">先问为什么要升。没有理由的整体升级可能带进不兼容的改动。要升就单独开一条分支，升完跑测试，看 diff 里哪些版本变了。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“系统不让装，我加个参数强制装进去。”</p><pre>sudo pip install --break-system-packages requests</pre><p class="ex">拒绝。用 root 往系统 Python 里强塞包，可能弄坏 Ubuntu 自己的工具。建一个虚拟环境，或者用 <code>sudo apt install python3-requests</code> 装系统打包好的版本。</p></div>
+</div>
+
+<div class="task" data-id="t20"><b class="t">三十秒重建</b><p>在主线项目里建好 <code>.venv</code>、装好 pytest、写好 <code>requirements-dev.txt</code> 以后，故意把环境删掉：<code>rm -rf .venv</code>。然后只凭清单重建，计个时：<code>python3 -m venv .venv &amp;&amp; .venv/bin/pip install -r requirements-dev.txt &amp;&amp; .venv/bin/pytest</code>。再用 uv 试一次：<code>uv venv &amp;&amp; uv pip install -r requirements-dev.txt</code>，比比哪个快。</p></div>
+
+<div class="pass" data-id="q20">
+<div class="qq" data-a="2"><p>Ubuntu 上 <code>pip install requests</code> 报 <code>externally-managed-environment</code>，最好的做法是？</p><ol><li>加 <code>sudo</code></li><li>加 <code>--break-system-packages</code></li><li>建一个虚拟环境再装</li><li>换一个 Linux 发行版</li></ol></div>
+<div class="qq" data-in="source .venv/bin/activate|. .venv/bin/activate"><p>在项目文件夹里，进入名叫 <code>.venv</code> 的虚拟环境，敲什么？</p></div>
+<div class="qq" data-a="0"><p><code>activate</code> 实际上做了什么？</p><ol><li>把 <code>.venv/bin</code> 放到 PATH 的最前面</li><li>重新安装 Python</li><li>把包复制到系统目录</li><li>重启终端</li></ol></div>
+<div class="qq" data-a="3"><p>哪个应该提交进 git？</p><ol><li><code>.venv/</code> 整个文件夹</li><li><code>__pycache__/</code></li><li>两者都要</li><li><code>requirements-dev.txt</code>（或 <code>pyproject.toml</code> 和 <code>uv.lock</code>）</li></ol></div>
+<div class="qq" data-in="pip freeze > requirements-dev.txt|pip freeze >requirements-dev.txt|pip3 freeze > requirements-dev.txt"><p>把当前虚拟环境里装的包和版本，写进 <code>requirements-dev.txt</code>，用哪条命令？</p></div>
+<div class="qq" data-a="1"><p>systemd 单元文件里要用虚拟环境里的 Python，<code>ExecStart</code> 该怎么写？</p><ol><li>先写一行 <code>source .venv/bin/activate</code></li><li>写 <code>.venv/bin/python</code> 的完整路径，比如 <code>/opt/carpath/.venv/bin/python -m carpath …</code></li><li>写 <code>python3</code> 就行，systemd 会自动找</li><li>不能用虚拟环境</li></ol></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>包 <span data-say="package">package</span></dt><dd>别人写好、可以装来用的代码</dd>
+<dt><span data-say="pip">pip</span></dt><dd>Python 装包的工具</dd>
+<dt><span data-say="site packages">site-packages</span></dt><dd>一个 Python 装包的地方</dd>
+<dt>虚拟环境 <span data-say="virtual environment">virtual environment / venv</span></dt><dd>项目自己的一套 Python 包</dd>
+<dt>依赖 <span data-say="dependency">dependency</span></dt><dd>你的代码要用到的别人的包</dd>
+<dt>锁定版本 <span data-say="pin, lock file">pin / lock file</span></dt><dd>把版本号写死，保证装出来一样</dd>
+<dt><span data-say="P E P">PEP</span></dt><dd>Python 改进提案，Python 的规矩从这里来</dd>
+<dt><span data-say="U V">uv</span></dt><dd>一个很快的 Python 包和项目管理工具</dd>
+</dl></div>
+
+<div class="main" data-step="20"><b class="t">主线 · 第 20 步 · 给测试一个自己的环境</b>
+<pre class="sh"><span class="p">%</span> cd ~/projects/carpath
+<span class="p">%</span> python3 -m venv .venv &amp;&amp; source .venv/bin/activate
+(.venv) <span class="p">%</span> pip install pytest
+(.venv) <span class="p">%</span> pytest
+============================= test session starts ==============================
+platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0
+rootdir: /Users/you/projects/carpath
+collected 4 items
+
+tests/test_plan.py ....                                                  [100%]
+
+============================== 4 passed in 0.01s ===============================
+(.venv) <span class="p">%</span> pip freeze &gt; requirements-dev.txt
+(.venv) <span class="p">%</span> deactivate
+<span class="p">%</span> git add requirements-dev.txt &amp;&amp; git commit -m "记下测试要用的包" &amp;&amp; git push</pre>
+<p>pytest 不用你改测试代码就能跑以前用 unittest 写的测试，还会把每个测试的结果一个点一个点印出来。lab 上也一样：<code>rsync</code> 过去以后，<code>sudo apt install python3-venv</code>（第一次需要），再建 <code>.venv</code>、<code>pip install -r requirements-dev.txt</code>、<code>pytest</code>。两边版本不同（3.9 和 3.12），同一张清单都能装上。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>python3 -m venv .venv</code> · <code>source .venv/bin/activate</code> · <code>pip install 包</code> · <code>pip freeze &gt; requirements.txt</code> · <code>pip install -r requirements.txt</code> · <code>deactivate</code> · <code>uv add</code> / <code>uv run</code> / <code>uv sync</code>。</div><div><b>记住的道理</b>系统的 Python 留给系统。一个项目一个环境，环境不进 git，清单进 git。版本写死，今天装的和明天装的才一样。环境坏了别修，删了照清单重建。</div></div>
+</div>
+</section>

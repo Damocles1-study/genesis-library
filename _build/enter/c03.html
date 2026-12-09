@@ -1,0 +1,154 @@
+<section class="chap" id="c17" data-vol="卷五 · 机 · 驻">
+<div class="chead"><div class="cap" data-k="c17">驻</div><div class="no">第十七章 · 卷五 · 机</div><h2>走开以后，程序还在跑</h2><div class="sub">断了线程序就死；后台和 nohup；tmux 的会话、窗口和窗格；分离和接回；0.0.0.0 和 127.0.0.1；从 Mac 访问 lab 上的网页</div><div class="cmds"><code>&amp;</code><code>nohup</code><code>jobs</code><code>tmux</code><code>Ctrl-b d</code><code>tmux attach</code><code>--host 0.0.0.0</code><span class="tm">约 60 分钟</span></div></div>
+<div class="want"><b class="t">你想……</b><p>在 lab 上跑一个要几个小时的程序，或者把主线的网页一直开着。可是你一合上 MacBook、Wi-Fi 一断、ssh 窗口一关，那边的程序也跟着没了。你想让它在你走开以后接着跑，回来时还能接上去看看它在干什么。</p></div>
+<div class="col">
+
+<h3>为什么一断线程序就死</h3>
+<p>你通过 ssh 在 lab 上启动的程序，是那次登录的 shell 的“孩子”。ssh 断开时，lab 上的 sshd 会给这次登录的 shell 发一个叫 <b>SIGHUP</b>（挂断）的信号，shell 再把它转给自己的孩子们，大多数程序收到它就退出。这个名字来自电话拨号上网的年代：电话一挂（hang up），线路那头的程序就该收摊了。</p>
+<pre class="sh"><span class="p">$</span> python3 -m carpath serve grid.txt --host 0.0.0.0
+serving on http://0.0.0.0:8000  (Ctrl-C 停止)
+<span class="c">（合上电脑，过一会儿再打开）</span>
+client_loop: send disconnect: Broken pipe
+<span class="p">%</span>                                  <span class="c"># 回到了 Mac；lab 上的网页也停了</span></pre>
+
+<h3>办法一：nohup 加 &amp;</h3>
+<p>第七章讲过，命令末尾加 <code>&amp;</code> 让它在后台跑，终端马上还给你。再在前面加 <code>nohup</code>（no hang up），让它不理会挂断信号：</p>
+<pre class="sh"><span class="p">$</span> nohup python3 -m carpath serve grid.txt --host 0.0.0.0 &gt; serve.log 2&gt;&amp;1 &amp;
+[1] 1532
+<span class="p">$</span> jobs
+[1]+  Running    nohup python3 -m carpath serve grid.txt --host 0.0.0.0 &gt; serve.log 2&gt;&amp;1 &amp;
+<span class="p">$</span> exit</pre>
+<p>输出重定向进 <code>serve.log</code>（第四章），因为一会儿你人走了，屏幕上没人看。再登录回来，<code>jobs</code> 已经看不到它了（它不属于这次的 shell），用 <code>ps aux | grep carpath</code> 找到它的编号，<code>kill 编号</code> 停掉。</p>
+<p>这个办法简单，但你再也“接不回”那个程序的屏幕了，只能看日志。要是程序会问你问题、或者你想看它实时打出来的东西，就要用 tmux。</p>
+
+<h3>办法二：tmux</h3>
+<p><b>tmux</b>（terminal multiplexer，终端复用器）在服务器上开一个“会一直开着的终端”。你通过 ssh 连上去，进入 tmux，在里面跑程序；要走的时候把 tmux <b>分离</b>（detach），它连同里面的程序继续在服务器上跑；下次 ssh 上来，再<b>接回</b>（attach），屏幕上的一切和你离开时一模一样，好像你从没走开过。断网也一样：网断的是 ssh，不是 tmux。</p>
+<pre class="sh"><span class="p">$</span> tmux new -s web           <span class="c"># 开一个叫 web 的会话；屏幕底部出现一条绿色的状态栏</span>
+<span class="p">$</span> cd carpath
+<span class="p">$</span> python3 -m carpath serve grid.txt --host 0.0.0.0
+<span class="c">按 Ctrl-b，松开，再按 d</span>
+[detached (from session web)]
+<span class="p">$</span> tmux ls
+web: 1 windows (created Wed Dec  9 07:12:30 2026)
+<span class="p">$</span> exit
+<span class="c">（第二天）</span>
+<span class="p">%</span> ssh lab
+<span class="p">$</span> tmux attach -t web        <span class="c"># 回到那个屏幕，程序还在跑，日志一行没丢</span></pre>
+<p>tmux 里所有快捷键都要先按一个<b>前缀键</b> <code>Ctrl-b</code>（按住 control 按 b，<b>两个都松开</b>），再按一个键。这样它就不会和里面程序的快捷键打架。最常用的几个：</p>
+<div class="scroll-x"><table class="t">
+<tr><th>按键</th><th>做什么</th></tr>
+<tr><td><code>Ctrl-b d</code></td><td>分离（detach）：离开，但让一切继续跑</td></tr>
+<tr><td><code>Ctrl-b c</code></td><td>新开一个窗口（像浏览器的新标签页）</td></tr>
+<tr><td><code>Ctrl-b n</code> / <code>Ctrl-b p</code></td><td>下一个 / 上一个窗口；<code>Ctrl-b 0</code>…<code>9</code> 跳到第几个</td></tr>
+<tr><td><code>Ctrl-b %</code></td><td>左右分屏（一个窗口切成两个窗格）</td></tr>
+<tr><td><code>Ctrl-b "</code></td><td>上下分屏</td></tr>
+<tr><td><code>Ctrl-b 方向键</code></td><td>在窗格之间移动</td></tr>
+<tr><td><code>Ctrl-b [</code></td><td>进入滚动模式，用方向键往回翻；按 <code>q</code> 退出</td></tr>
+<tr><td><code>Ctrl-b ?</code></td><td>列出所有快捷键</td></tr>
+</table></div>
+<p>三个层次：一个<b>会话</b>（session）里有好几个<b>窗口</b>（window），一个窗口可以切成好几个<b>窗格</b>（pane）。在窗格里敲 <code>exit</code> 会关掉这个窗格；最后一个窗格关了，会话也就没了。</p>
+</div>
+
+<div class="fig" id="tmuxKeyFig">
+<h4><span class="k">装置 17.1</span>先按 Ctrl-b，再按一个键</h4>
+<p class="lead">这是一个画出来的 tmux。先点 <code>Ctrl-b</code>，再点后面的一个键，看会话、窗口、窗格怎样变。绿框是你现在打字的那个窗格。分离以后点“tmux attach”回来。</p>
+<div class="tmx"></div>
+<div class="keyrow"></div>
+<p class="ksay2"></p>
+</div>
+
+<div class="col">
+<h3>0.0.0.0 和 127.0.0.1</h3>
+<p>主线第十五章在 Mac 上跑 <code>serve</code> 时，它印的是 <code>serving on http://127.0.0.1:8000</code>。<b>127.0.0.1</b> 是每台机器都有的特殊地址，意思是“我自己”，也叫 localhost。程序只在这个地址上听，就只接待本机发来的请求：在 lab 上 <code>curl 127.0.0.1:8000</code> 能拿到，从你的 Mac 访问 <code>192.168.64.5:8000</code> 会被拒绝（refused）。</p>
+<p>要让别的机器也能访问，就让它在 <b>0.0.0.0</b> 上听，意思是“这台机器所有的网卡、所有的地址，来者都接”：</p>
+<pre class="sh"><span class="p">$</span> python3 -m carpath serve grid.txt --host 0.0.0.0 --port 8000
+<span class="p">%</span> curl http://192.168.64.5:8000/health      <span class="c"># 在 Mac 上</span>
+ok</pre>
+<p>听 0.0.0.0 等于把门朝外打开了。在你自己 Mac 里的虚拟机上没关系；在一台有公网地址的服务器上，全世界都能敲这扇门。第十八章的做法是：程序只听 127.0.0.1，外面的人要么通过 ssh 隧道进来，要么通过一个专门守门的程序转进来；第十九章再用防火墙挡住不该开的门。</p>
+<p>看看一台机器上谁在听哪些端口：</p>
+<pre class="sh"><span class="p">$</span> ss -tlnp            <span class="c"># Linux：t 是 TCP，l 是在听的，n 是显示数字，p 是哪个程序</span>
+<span class="p">%</span> lsof -iTCP -sTCP:LISTEN -n -P      <span class="c"># Mac 上没有 ss，用这条</span></pre>
+</div>
+
+<div class="fig" id="tmuxFig">
+<h4><span class="k">装置 17.2</span>断网也不怕</h4>
+<p class="lead">在 lab 上用 tmux 跑主线的网页，让 Mac 去访问它；然后点下面的“断网”按钮，模拟合上电脑。重新连上去，看程序还在不在。（<code>Ctrl-b d</code> 用按钮代替。）</p>
+<div class="tbox"></div>
+<div class="netbtns"><button class="btn warn" data-x="drop">断网（模拟合上电脑）</button><button class="btn" data-x="page">在 Mac 的浏览器里打开 http://192.168.64.5:8000</button></div>
+<div class="tmbr"></div>
+</div>
+
+<div class="col">
+<div class="vs"><div><h5>点鼠标</h5>远程桌面断了，再连上，看到的往往是“会话已结束”；跑了一半的东西全没了。</div><div><h5>敲命令</h5>tmux 会话住在服务器上，你的网络只是一根“观看”它的线。线断了，再接一根就是。</div></div>
+</div>
+
+<div class="try"><b class="t">在你的 Mac 上试</b>
+<p>Ubuntu Server 自带 tmux（没有就 <code>sudo apt install tmux</code>）。Mac 上想用：<code>brew install tmux</code>。</p>
+<pre class="sh"><span class="p">%</span> ssh lab
+<span class="p">$</span> tmux new -s play
+<span class="p">$</span> top                   <span class="c"># 一个会一直刷新的程序</span>
+<span class="c">Ctrl-b %   （左右分屏）</span>
+<span class="p">$</span> echo 右边
+<span class="c">Ctrl-b ←   （回到左边）   Ctrl-b d   （分离）</span>
+<span class="p">$</span> exit
+<span class="p">%</span> ssh -t lab tmux attach -t play     <span class="c"># -t 让 ssh 分配一个终端，一步接回</span></pre>
+<p>用完了：在 tmux 里每个窗格 <code>exit</code>，或者在外面 <code>tmux kill-session -t play</code>。</p></div>
+
+<details class="deep"><summary>tmux 是怎样做到的</summary>
+<p>tmux 分成两半：一个在后台常驻的<b>服务器</b>进程，真正拿着每个窗格里的 shell 和程序；以及你每次敲 <code>tmux</code> 或 <code>tmux attach</code> 时启动的<b>客户端</b>，只负责把服务器那边的屏幕画到你的终端上、把你的按键传过去。ssh 断了，死掉的是客户端；服务器进程不是那次登录的孩子，收不到挂断信号，里面的程序照常运行。</p>
+<p>它的前辈叫 GNU screen（1987 年），前缀键是 <code>Ctrl-a</code>，很多老服务器上还在用。tmux 是 2007 年起写的，更好配置。配置文件是 <code>~/.tmux.conf</code>，网上流传的配置常把前缀改成 <code>Ctrl-a</code>，开启鼠标（<code>set -g mouse on</code>）后可以用鼠标点窗格、滚动。</p>
+</details>
+
+<details class="deep"><summary>Mac 合上盖子，Mac 上的程序会怎样</summary>
+<p>如果你是在 <b>Mac 本机</b>上跑一个长任务（比如第二十章装一大堆包），合上盖子 Mac 会睡眠，程序也就暂停了。临时不想让它睡：<code>caffeinate -i 命令</code>，命令跑完 Mac 才允许睡（插着电源时效果最好）。但电脑本来就该睡觉；真要通宵跑的东西，放到服务器的 tmux 里去。</p>
+</details>
+
+<div class="myth"><b class="t">常见误会</b><p class="q">“加个 &amp; 就算放到后台了，断线也没事。”</p><p>不一定。只有 <code>&amp;</code> 的话，退出 shell 时它可能还是会收到挂断信号（bash 的默认设置下，正常 <code>exit</code> 不发，但网络断开时会发）。稳妥的做法是 <code>nohup … &amp;</code> 或 tmux。</p><p class="q">“tmux 里的程序开机也会自己起来。”</p><p>不会。服务器一重启，tmux 和里面的一切都没了。tmux 适合“我在盯着的”临时任务；要一直跑、开机自动起、挂了自动重启的，交给第十八章的 systemd。</p><p class="q">“在 tmux 里按 Ctrl-b 再按 d 没反应。”</p><p>多半是没松开 control 就按了 d（变成了 Ctrl-d，那会关掉 shell）。要按 Ctrl-b，<b>全部松开</b>，再单独按 d。</p></div>
+
+<div class="ai"><b class="t">和 AI 一起用</b><p>终端里的 AI 助手（第四部）有时会替你“启动一个开发服务器”，然后等它的输出。服务器不会自己结束，这一步可能一直卡着。可以让它用 <code>nohup … &amp;</code> 或 tmux 的命令（<code>tmux new -d -s dev '命令'</code>，<code>-d</code> 表示开好就分离）放到后台，再用 <code>curl</code> 检查是不是起来了。</p><p>反过来，你自己跑的长任务也可以开在 tmux 里，让 AI 用 <code>tmux capture-pane -p -t 会话名</code> 读一读当前屏幕上打了什么，帮你判断进度或报错。</p></div>
+
+<div class="gate" data-id="g17">
+<div class="gq" data-a="yes"><p class="why">AI 说：“我看一下服务器上有哪些 tmux 会话还开着。”</p><pre>ssh lab tmux ls</pre><p class="ex">批准。只列出会话名字和创建时间，不动任何东西。</p></div>
+<div class="gq" data-a="ask"><p class="why">AI 说：“为了让你的手机也能访问，我让它在所有地址上监听。”</p><pre>python3 -m carpath serve grid.txt --host 0.0.0.0</pre><p class="ex">看在哪台机器上。在只有你能访问的虚拟机或家里的局域网里，可以；在有公网地址的服务器上，先想清楚：防火墙开了没有？这个程序能被陌生人随便访问吗？第十八、十九章有更稳妥的办法。</p></div>
+<div class="gq" data-a="no"><p class="why">AI 说：“有个旧会话占着端口，我把所有 tmux 会话都关掉。”</p><pre>tmux kill-server</pre><p class="ex">拒绝。<code>kill-server</code> 会关掉这台机器上你<b>所有</b>的 tmux 会话和里面跑着的一切，包括你可能正跑了一半的东西。先 <code>tmux ls</code> 看看都有什么，只关占端口的那一个（<code>tmux kill-session -t 名字</code>）。</p></div>
+</div>
+
+<div class="task" data-id="t17"><b class="t">让它在你睡觉时跑</b><p>在 lab 上开一个 tmux 会话，在里面跑 <code>for i in $(seq 1 600); do date; sleep 1; done</code>（每秒打一次时间，跑十分钟）。分离、退出 ssh、合上 MacBook 一两分钟，再打开、ssh 回去、<code>tmux attach</code>，看时间是不是一秒没断。再试一次不用 tmux、直接跑同样的命令，然后合上电脑，看会怎样。</p></div>
+
+<div class="pass" data-id="q17">
+<div class="qq" data-a="1"><p>ssh 断开时，服务器上那次登录启动的程序为什么常常跟着退出？</p><ol><li>服务器自动重启了</li><li>它们收到了挂断信号 SIGHUP</li><li>网络断了程序就不能运行</li><li>ssh 会删除那些程序</li></ol></div>
+<div class="qq" data-in="tmux attach -t web|tmux a -t web|tmux attach-session -t web"><p>写出接回名叫 web 的 tmux 会话的命令。</p></div>
+<div class="qq" data-a="3"><p>在 tmux 里想离开、但让程序继续跑，按什么？</p><ol><li>Ctrl-c</li><li>Ctrl-d</li><li>输入 exit</li><li>Ctrl-b，松开，再按 d</li></ol></div>
+<div class="qq" data-a="0"><p>lab 上程序印出 <code>serving on http://127.0.0.1:8000</code>，你从 Mac 访问 <code>http://192.168.64.5:8000</code> 会怎样？</p><ol><li>被拒绝：它只接待 lab 自己</li><li>能打开</li><li>要输入密码</li><li>自动跳到 0.0.0.0</li></ol></div>
+<div class="qq" data-a="2"><p>下面哪种情况，tmux 会话就没了？</p><ol><li>你的 Wi-Fi 断了</li><li>你合上了 MacBook</li><li>服务器重启了</li><li>你关掉了 Mac 上的终端窗口</li></ol></div>
+<div class="qq" data-in="ss -tlnp|sudo ss -tlnp"><p>在 Linux 上查看哪些程序在监听哪些 TCP 端口，用哪条命令（带上常用的四个字母选项）？</p></div>
+</div>
+
+<div class="words"><b class="t">这一章的新词</b><dl>
+<dt>挂断信号 <span data-say="SIGHUP">SIGHUP</span></dt><dd>终端断开时发给程序的信号</dd>
+<dt><span data-say="no hup">nohup</span></dt><dd>让程序不理会挂断信号</dd>
+<dt><span data-say="tmux">tmux</span></dt><dd>终端复用器：服务器上一直开着的终端</dd>
+<dt>会话 / 窗口 / 窗格 <span data-say="session, window, pane">session / window / pane</span></dt><dd>tmux 的三层</dd>
+<dt>分离 / 接回 <span data-say="detach, attach">detach / attach</span></dt><dd>离开但不关 / 回到原来的屏幕</dd>
+<dt>前缀键 <span data-say="prefix">prefix</span></dt><dd>tmux 快捷键前面先按的 Ctrl-b</dd>
+<dt>本机地址 <span data-say="localhost">localhost / 127.0.0.1</span></dt><dd>“我自己”</dd>
+<dt><span data-say="zero zero zero zero">0.0.0.0</span></dt><dd>监听时表示“所有地址都接”</dd>
+<dt>端口 <span data-say="port">port</span></dt><dd>一台机器上区分不同服务的门牌号</dd>
+</dl></div>
+
+<div class="main" data-step="17"><b class="t">主线 · 第 17 步 · 在 lab 上把网页开着</b>
+<pre class="sh"><span class="p">%</span> ssh lab
+<span class="p">$</span> tmux new -s web
+<span class="p">$</span> cd carpath
+<span class="p">$</span> python3 -m carpath serve grid.txt --host 0.0.0.0
+serving on http://0.0.0.0:8000  (Ctrl-C 停止)
+<span class="c">Ctrl-b d</span>
+<span class="p">$</span> exit
+<span class="p">%</span> curl http://192.168.64.5:8000/health
+ok</pre>
+<p>在 Mac 的浏览器里打开 <code>http://192.168.64.5:8000</code>，能看到和第十五章一样的地图。再 <code>ssh lab</code>、<code>tmux attach -t web</code>，屏幕上多了一行你刚才访问的日志（<code>"GET /health HTTP/1.1" 200 -</code>）。按 Ctrl-C 停掉服务，<code>exit</code> 关掉会话。</p>
+<p>这样已经能用了，但有三个问题：服务器重启它不会自己起来；程序崩了没人重启它；它以你的身份运行，出了漏洞就能动你的文件。下一章交给 systemd。</p></div>
+
+<div class="seal"><div><b>记住的命令</b><code>nohup 命令 &gt; log 2&gt;&amp;1 &amp;</code> · <code>tmux new -s 名字</code> · <code>Ctrl-b d</code> · <code>tmux ls</code> · <code>tmux attach -t 名字</code> · <code>tmux kill-session -t 名字</code> · <code>ss -tlnp</code>。</div><div><b>记住的道理</b>断线死掉的是你和服务器之间的线，不该是服务器上的活。tmux 管“我在盯着的”，systemd 管“一直要跑的”。127.0.0.1 只接自己，0.0.0.0 谁都接，开门之前想清楚。</div></div>
+</div>
+</section>

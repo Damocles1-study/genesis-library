@@ -1,8 +1,26 @@
 # 创世书房
 
-几本讲“世界怎样被造出来”的网页书，配有可以动手玩的装置。手机、平板、电脑都能读。
+**[进入书房](https://damocles1-study.github.io/genesis-library/)** · [试试传感器融合](https://damocles1-study.github.io/genesis-library/drive/two.html#fuseFig) · [微孔复判](https://damocles1-study.github.io/genesis-library/labs/vision/) · [ONNX 输出对照](https://damocles1-study.github.io/genesis-library/labs/vision/model.html)
 
-在线阅读：https://damocles1-study.github.io/genesis-library/
+从一块芯片、一座城市，到一辆会自己刹车的车，用一系列可操作的网页书解释它们怎样运转。支持在手机、平板和电脑阅读。
+
+[![同一辆车的两次测距怎样加权](./docs-preview/guide.svg)](https://damocles1-study.github.io/genesis-library/drive/two.html#fuseFig)
+
+## 两个传感器，听谁的？
+
+同一辆车，激光雷达测到 10.4 米，雷达测到 9.8 米。打开[《放手》第八章的融合实验](https://damocles1-study.github.io/genesis-library/drive/two.html#fuseFig)，先把两条曲线的误差都调到 0.30 米，看合成结果是否落在正中间。
+
+保持读数不变，只把激光误差调到 0.50 米。结果往哪边偏了？记下图下方的增益 K，再对照 [Python 实现](drive/main/d08.py) 里 `KF.update` 的三行计算，看看测量怎样修正预测。
+
+## 视觉实验室
+
+[![合成微孔的三种结果与对应局部放大图](./labs/vision/samples.png)](https://damocles1-study.github.io/genesis-library/labs/vision/)
+
+[试试三帧补查](https://damocles1-study.github.io/genesis-library/labs/vision/)　[复查 ONNX 导出误差](https://damocles1-study.github.io/genesis-library/labs/vision/model.html)　[源代码与复现步骤](./labs/vision/)　[下载离线实验包](https://github.com/Damocles1-study/genesis-library/raw/main/labs/vision/vision-lab.zip)
+
+在合成 PCB 图像上试两个阈值，看看少放过坏孔要增加多少复核。再从 24 条模型转换记录里，找出最接近误差门槛的两行。两页都能直接用浏览器操作。
+
+## 网页书目录
 
 | 书 | 路径 |
 |---|---|

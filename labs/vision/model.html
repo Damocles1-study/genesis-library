@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>取景 · ONNX 导出与车辆检测对照</title>
+<style>
+:root{--ink:#113d3c;--teal:#007664;--muted:#506e6b;--line:#cbdad5;--warm:#a34720;--soft:#e1efea;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:#f6f8f5;color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1168px;margin:auto;padding:0 44px}
+header,footer,.row,.counts,.actions,.strip,.links{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header,footer{font-size:13px;color:var(--muted);padding:20px 0;border-bottom:1px solid var(--line)}
+header strong{color:var(--ink);display:flex;align-items:center;gap:12px;font-size:15px;letter-spacing:.07em}
+header i{height:22px;width:22px;border-radius:50%;background:conic-gradient(from 40deg,var(--teal) 0 90%,transparent 90%);position:relative;display:inline-block}
+header i:after{content:"";position:absolute;inset:5px;background:#f6f8f5;border-radius:50%}
+a{color:var(--teal);text-underline-offset:4px;text-decoration-thickness:1px}a:hover{text-decoration-thickness:2px}
+h1,h2,p,figure{margin:0}h1{font-size:clamp(30px,4vw,45px);line-height:1.23;letter-spacing:-.035em;font-weight:720}
+h2{font-size:20px;line-height:1.4}h2 small{font-size:13px;color:var(--teal);margin-right:11px;font-weight:600;vertical-align:3px}
+.intro{padding:31px 0 27px}.intro p{margin-top:10px;max-width:880px;color:var(--muted);font-size:16px}
+.lab{display:grid;grid-template-columns:1.5fr 1fr;gap:0;border-top:2px solid var(--ink);border-bottom:1px solid var(--line)}
+.panel{min-width:0;padding:24px 30px 24px 0}.panel+.panel{border-left:1px solid var(--line);padding:24px 0 24px 30px}
+button{color:var(--ink);background:transparent;border:1px solid #b6cac4;cursor:pointer;padding:7px 10px;border-radius:6px;font:inherit;font-size:14px;line-height:1.5;min-height:38px}
+button:hover{background:var(--soft)}.actions button[aria-pressed=true]{color:white;background:var(--ink);border-color:var(--ink)}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #df9143;outline-offset:3px}
+.note,.small,p{color:var(--muted);font-size:14px}.note{margin-top:8px}.small{font-size:13px}.actions{gap:8px;margin-top:16px}.actions button{flex:1}.counts{margin:15px 0 11px;align-items:baseline;flex-wrap:wrap;gap:4px}
+output,strong.num,.nums b,td.num,pre{font-family:var(--mono)}output,.nums b{font-size:29px;line-height:1.15;font-weight:630;color:var(--teal);letter-spacing:-.05em}
+.counts b{font-size:14px}.bad,#summary.bad,.bad b{color:var(--warm)}#summary{font-size:14px;color:var(--teal);font-weight:600}
+figure{margin-top:11px}figcaption{display:flex;justify-content:space-between;gap:5px;margin-bottom:8px;color:var(--muted);font-size:12px}.scale{text-align:right}
+.plot{display:flex;gap:7px}.banks{display:flex;flex:1;min-width:0;gap:3px}.bank,.axis{height:155px;position:relative;margin-bottom:23px}.axis{color:var(--muted);font:11px var(--mono);width:16px;text-align:right}.axis span{transform:translateY(-50%);right:0;position:absolute}
+.bank{flex:1;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));background:linear-gradient(to bottom,#ceddd5 1px,transparent 1px) top / 100% 33.33333%;box-shadow:0 1px var(--line)}
+.bank:after{content:"";display:none;position:absolute;left:0;right:0;top:16.66667%;border-top:1.5px dashed #a34720;pointer-events:none}
+.strict .bank:after{display:block}
+.bar{display:flex;align-items:flex-end;justify-content:center;position:relative;border:0;border-radius:0;padding:0;background:transparent;min-height:0;height:100%;color:var(--muted)}
+.bar i{background:#79b6a8;display:block;border-radius:3px 3px 0 0;width:76%;height:var(--h)}.bar[aria-pressed=true] i{background:var(--teal);box-shadow:inset 0 0 0 2px #113d3c}
+.bar[aria-pressed=true] span{text-decoration:underline;text-underline-offset:3px;font-weight:750;color:var(--ink)}.bar.bad i{background:#bc622f}.bar.bad span{color:var(--warm);font-weight:700}
+.bar span{position:absolute;top:calc(100% + 5px);font:11px var(--mono)}
+#axisNote{font-size:13px;margin-top:7px}.mini{font-size:13px;color:var(--muted)}.row{flex-wrap:wrap;gap:7px}
+#badge{font-size:13px;color:var(--teal);background:var(--soft);padding:3px 10px;border-radius:4px;font-weight:600}#badge.bad{background:#fae8db;color:var(--warm)}
+table{width:100%;border-collapse:collapse;text-align:right;font-size:14px;white-space:nowrap}td,th{border-bottom:1px solid var(--line);padding:8px 2px}th{color:var(--muted);font-size:13px;font-weight:500}td:first-child,th:first-child{text-align:left}
+.num{font-size:13px}#sample th small{display:block;font:11px var(--mono);color:var(--muted)}#sample{margin:12px 0 0}.callout{font-size:14px;background:var(--soft);padding:12px 14px;border-left:3px solid var(--teal);margin-top:16px}
+.callout p{color:var(--ink)}.callout.bad{background:#f9eade;border-color:var(--warm)}#example{margin-top:11px}.summary{display:grid;grid-template-columns:1fr 1.2fr;gap:42px;align-items:start;padding:24px 0}
+.summary .actions{margin:14px 0}.nums{display:grid;grid-template-columns:1fr 1fr;gap:12px}.nums p{font-size:13px;margin-bottom:3px}.nums span{display:block;font:13px var(--mono);margin-top:5px;color:var(--muted)}
+.summary td,.summary th{padding:6px 8px}.summary .selected{background:#e1efea;font-weight:650;color:var(--ink)}
+.summary .diff{color:var(--teal)}.summary .cost{color:var(--warm)}
+.tablewrap{min-width:0}.caption{font-size:13px;margin-top:8px}
+details{font-size:14px;border-top:1px solid var(--line);padding:14px 0}summary{cursor:pointer;font-weight:600}details p{margin:10px 0;max-width:900px}
+footer{border-top:1px solid var(--line);border-bottom:none}.links{justify-content:flex-start;gap:16px;flex-wrap:wrap}pre{border-left:2px solid var(--teal);background:#e8f1ed;padding:11px 14px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+@media(max-width:990px){main{padding:0 24px}.panel{padding-right:20px}.panel+.panel{padding-left:20px}.summary{gap:25px}.lab{grid-template-columns:1.25fr 1fr}.num{font-size:12px}.bar span{font-size:10px}}
+@media(max-width:830px){main{max-width:660px;padding:0 20px}.lab,.summary{grid-template-columns:1fr}.panel,.panel+.panel{padding:20px 0}.panel+.panel{border:0;border-top:1px solid var(--line)}.summary{gap:15px}.intro{padding:22px 0}.intro p{font-size:15px}.tablewrap{margin-top:0}footer{flex-direction:column;align-items:flex-start;gap:6px}header{padding:14px 0}header strong{font-size:14px;gap:8px}.summary td,.summary th{padding:6px 4px}}
+@media(max-width:525px){.banks{display:grid;grid-template-columns:1fr;gap:8px}.bank{height:104px;margin-bottom:22px}.axis{height:104px}.axis:after{content:"12\A  8\A  4\A  0";white-space:pre;position:absolute;right:0;top:117px;line-height:34.66667px}.bar span{font-size:11px}figcaption{flex-wrap:wrap}.actions button{padding:7px 5px;font-size:13px}.counts{margin:12px 0}.counts b{width:100%}.summary .actions button{font-size:14px}.nums b{font-size:26px}}
+@media(max-width:380px){main{padding:0 13px}h1{font-size:28px}h2{font-size:18px}.links{gap:9px}td,th{font-size:12px}header,header strong{font-size:13px;letter-spacing:0;gap:5px}.summary td,.summary th{padding:6px 3px}.actions button{font-size:12px}}
+</style>
+</head>
+<body>
+<main>
+<header><strong><i aria-hidden="true"></i>取景 · 模型验证</strong><a href="./index.html">← 回到微孔复判</a></header>
+<section class="intro">
+<h1>导出误差很小，还会漏车吗？</h1>
+<p>会。24 张选模图都通过了原定的三项导出误差检查。在另外 32 张俯拍图上，双视图仍漏掉 59 个车辆标注。这里复算两组历史记录，浏览器不加载模型。</p>
+</section>
+<div class="lab">
+<section class="panel" aria-labelledby="transfer">
+<h2 id="transfer"><small>01</small>导出前后，数值差多少？</h2>
+<p class="note">同一输入分别交给 PyTorch 和 ONNX Runtime。每根柱子代表一张选模图，柱高是输出张量逐元素绝对差的最大值。</p>
+<div class="actions" role="group" aria-label="输出误差上限">
+<button data-limit="0.002" aria-pressed="true">原上限 0.002</button>
+<button data-limit="0.00001" aria-pressed="false">收紧到 0.00001</button>
+</div>
+<div class="counts" aria-live="polite" aria-atomic="true"><span><output id="pass">24</output> / 24 张通过</span><b id="summary">三项均通过</b></div>
+<figure aria-label="24 张选模图的最大输出误差">
+<figcaption><span>输出最大绝对差（×10⁻⁶）</span><span class="scale">点柱子查看对应行</span></figcaption>
+<div class="plot" id="plot">
+<div aria-hidden="true" class="axis"><span style="top:0">12</span><span style="top:33.333%">8</span><span style="top:66.667%">4</span><span style="top:100%">0</span></div>
+<div class="banks" role="group" aria-label="按记录行号查看误差">
+<div class="bank" id="bank1"></div><div class="bank" id="bank2"></div>
+</div></div>
+<p id="axisNote">原上限相当于图中 2,000，超出纵轴范围。柱高始终使用同一刻度。</p>
+</figure>
+</section>
+<section class="panel" id="sample" aria-labelledby="rowHeading">
+<div class="row"><h2 id="rowHeading"><small>02</small>第 <span id="sampleId">3</span> 行的三项检查</h2><span id="badge">通过</span></div>
+<p class="note">每项误差都必须严格小于上限。切换按钮只改变第一项的上限，其他条件保持不变。</p>
+<div aria-live="polite" aria-atomic="true">
+<table aria-label="所选记录的三项指标">
+<thead><tr><th scope="col">检查项</th><th scope="col">最大绝对差</th><th scope="col">上限</th></tr></thead>
+<tbody>
+<tr id="r0"><th scope="row">输出张量<small>maxOutput</small></th><td class="num" id="v0">0.0000104904</td><td class="num" id="l0">0.002</td></tr>
+<tr id="r1"><th scope="row">框坐标 / px<small>maxBoxPx</small></th><td class="num" id="v1">0.0000433922</td><td class="num" id="l1">0.01</td></tr>
+<tr id="r2"><th scope="row">置信度<small>maxScore</small></th><td class="num" id="v2">0.0000005960</td><td class="num" id="l2">0.001</td></tr>
+</tbody></table>
+<div class="callout" id="result"><p id="verdict">第 3 行的张量差约为 0.00001049。收紧上限后，这一行会怎样？</p></div>
+</div>
+<p id="example" class="small">框坐标和置信度按配对后的候选框比较。表格显示四舍五入值，判断使用原始精度。行号为记录序号。</p>
+</section>
+</div>
+<section class="summary" aria-labelledby="detection">
+<div>
+<h2 id="detection"><small>03</small>换一批图，能找到多少辆车？</h2>
+<p class="note">32 张俯拍图共有 1,593 个车辆标注。双视图用同一张图及其镜像复核。同批比较，净多命中 27 个，也多了 5 个误报。</p>
+<div class="actions" role="group" aria-label="查看计算过程">
+<button data-mode="0" aria-pressed="false">单次精查</button>
+<button data-mode="1" aria-pressed="true">双视图</button>
+</div>
+<div class="nums" aria-live="polite" aria-atomic="true">
+<div><p>定位查准率</p><b id="precision">98.27%</b><span id="pcalc">1,534 / 1,561</span></div>
+<div><p>定位召回率</p><b id="recall">96.30%</b><span id="rcalc">1,534 / 1,593</span></div>
+</div>
+</div>
+<div class="tablewrap">
+<table aria-label="单次精查和双视图在同一批 32 张照片上的结果">
+<thead><tr><th scope="col">计数</th><th scope="col" data-col="0">单次精查</th><th scope="col" data-col="1" class="selected">双视图</th><th scope="col">变化</th></tr></thead>
+<tbody>
+<tr><th scope="row">定位命中</th><td data-col="0">1,507</td><td data-col="1" class="selected">1,534</td><td class="diff">+27</td></tr>
+<tr><th scope="row">漏检</th><td data-col="0">86</td><td data-col="1" class="selected">59</td><td class="diff">−27</td></tr>
+<tr><th scope="row">误报</th><td data-col="0">22</td><td data-col="1" class="selected">27</td><td class="cost">+5</td></tr>
+<tr><th scope="row">定位对、类别错</th><td data-col="0">26</td><td data-col="1" class="selected">30</td><td class="cost">+4</td></tr>
+<tr><th scope="row">定位和类别都对</th><td data-col="0">1,481</td><td data-col="1" class="selected">1,504</td><td class="diff">+23</td></tr>
+</tbody></table>
+<p class="caption">按置信度从高到低，以交并比 IoU ≥ 0.50 一对一匹配。命中先看位置，再核对类别。错类数已经包含在定位命中数中。</p>
+</div>
+</section>
+<details>
+<summary>为什么调整导出容差，不会改变下方的漏检数？</summary>
+<p>第一组实验检查相同输入在两个执行环境中的输出是否足够接近。以上限 0.00001 为例，第 3、21 行的张量差都略大于它，框坐标和置信度仍达标。调整容差只会改变这两行的验收结果。</p>
+<p>第二组实验把检测框和人工标注匹配。即使两个执行环境给出完全相同的结果，它们也可能同时漏掉同一辆车。两组数据都来自同一项目，不能据此推断新场景或嵌入式设备上的表现。</p>
+</details>
+<details>
+<summary>下载数据与 Python 复算脚本</summary>
+<p>取景 AirNet 的 24 条导出对照记录只保留误差数值。另一个脚本使用 32 张评测图的汇总计数。这里不提供照片或权重，也不重新执行导出、推理或逐框匹配。</p>
+<div class="links"><a href="./air/transfer.csv" download>导出记录 CSV</a><a href="./air/transfer.py" download>检查三项误差</a><a href="./air/metrics.py" download>复算检测指标</a></div>
+<p>将三个文件放在同一文件夹，进入该文件夹逐条运行。第二条故意收紧上限，预期返回退出码 1。</p>
+<pre>python3 transfer.py
+python3 transfer.py --max-output 0.00001
+python3 metrics.py</pre>
+</details>
+<noscript><p>交互需要 JavaScript。收紧后 22/24 张通过，未通过的是第 3、21 行。单次精查的查准率为 98.56%，召回率为 94.60%。</p></noscript>
+<footer><span>取景 · 两组实验记录复算</span><a href="./index.html">查看微孔复判实验 →</a></footer>
+</main>
+<script id="transferData" type="application/json">[[1,7.033348083496094e-06,3.0681490898132324e-05,6.556510925292969e-07],[2,7.62939453125e-06,2.5272369384765625e-05,4.172325134277344e-07],[3,1.049041748046875e-05,4.3392181396484375e-05,5.960464477539062e-07],[4,8.58306884765625e-06,3.4809112548828125e-05,5.364418029785156e-07],[5,7.152557373046875e-06,3.2901763916015625e-05,2.980232238769531e-07],[6,6.67572021484375e-06,8.422136306762695e-05,3.5762786865234375e-07],[7,7.152557373046875e-06,2.4437904357910156e-05,3.5762786865234375e-07],[8,8.58306884765625e-06,5.412101745605469e-05,6.556510925292969e-07],[9,6.67572021484375e-06,3.218650817871094e-05,4.172325134277344e-07],[10,6.67572021484375e-06,3.910064697265625e-05,4.76837158203125e-07],[11,5.9604644775390625e-06,2.6166439056396484e-05,3.5762786865234375e-07],[12,8.106231689453125e-06,2.3603439331054688e-05,2.384185791015625e-07],[13,9.5367431640625e-06,2.7179718017578125e-05,5.364418029785156e-07],[14,7.62939453125e-06,2.327561378479004e-05,3.5762786865234375e-07],[15,7.152557373046875e-06,2.574920654296875e-05,7.152557373046875e-07],[16,7.62939453125e-06,2.5272369384765625e-05,3.5762786865234375e-07],[17,9.5367431640625e-06,9.524822235107422e-05,3.5762786865234375e-07],[18,7.62939453125e-06,2.86102294921875e-05,4.76837158203125e-07],[19,6.67572021484375e-06,1.7642974853515625e-05,2.980232238769531e-07],[20,8.58306884765625e-06,4.8160552978515625e-05,4.76837158203125e-07],[21,1.049041748046875e-05,2.3365020751953125e-05,5.960464477539062e-07],[22,9.059906005859375e-06,2.8371810913085938e-05,4.76837158203125e-07],[23,8.106231689453125e-06,3.1948089599609375e-05,4.76837158203125e-07],[24,8.58306884765625e-06,2.47955322265625e-05,6.556510925292969e-07]]</script>
+<script>
+(function(){
+'use strict';
+const byId=id=>document.getElementById(id);
+const items=JSON.parse(byId('transferData').textContent);
+const limits=[.002,.01,.001];
+const limitButtons=[...document.querySelectorAll('[data-limit]')];
+const modeButtons=[...document.querySelectorAll('[data-mode]')];
+const cols=[...document.querySelectorAll('[data-col]')];
+let selected=2;
+const pass=(row,k)=>row[k+1]<limits[k];
+const failed=row=>limits.some((v,k)=>!pass(row,k));
+function detail(){
+ const row=items[selected];
+ bars.forEach((bar,k)=>bar.setAttribute('aria-pressed',String(k===selected)));
+ byId('sampleId').textContent=row[0];
+ for(let k=0;k<3;k++){
+   byId('v'+k).textContent=row[k+1].toFixed(10);
+   byId('l'+k).textContent=String(limits[k]);
+   byId('r'+k).classList.toggle('bad',!pass(row,k));
+ }
+ const fail=failed(row);
+ byId('badge').textContent=fail?'未通过':'通过';
+ byId('badge').classList.toggle('bad',fail);
+ byId('result').classList.toggle('bad',fail);
+ byId('verdict').textContent='第 '+row[0]+' 行的输出差约为 '+row[1].toFixed(8)+'，'+(fail?'超过收紧后的上限。框坐标和置信度仍通过。':(row[1]>=.00001?'低于原上限，但略高于 0.00001。切换上限再看一次。':'即使把上限收紧到 0.00001，这一行的三项也都能通过。'));
+}
+const bars=items.map((r,i)=>{
+ const b=document.createElement('button');
+ b.className='bar';b.type='button';b.dataset.sample=String(r[0]);
+ const shape=document.createElement('i'),caption=document.createElement('span');
+ shape.style.height=(r[1]/.000012*100)+'%';
+ caption.textContent=String(r[0]);b.append(shape,caption);
+ b.addEventListener('click',()=>{selected=i;detail()});
+ b.addEventListener('keydown',e=>{
+   if(!['ArrowLeft','ArrowRight'].includes(e.key))return;
+   e.preventDefault();selected=(i+(e.key==='ArrowRight'?1:-1)+items.length)%items.length;
+   detail();bars[selected].focus();
+ });
+ byId(i<12?'bank1':'bank2').append(b);
+ return b;
+});
+function render(value){
+ limits[0]=value;
+ limitButtons.forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.limit)===value)));
+ const fails=items.filter(failed).map(row=>row[0]);
+ byId('pass').textContent=items.length-fails.length;
+ byId('summary').textContent=fails.length?'未通过第 '+fails.join('、')+' 行':'三项均通过';
+ byId('summary').classList.toggle('bad',!!fails.length);
+ byId('plot').classList.toggle('strict',value===.00001);
+ byId('axisNote').textContent=value===.00001?'虚线表示 0.00001。橙色柱上的记录未通过输出检查。':'原上限相当于图中 2,000，超出纵轴范围。柱高始终使用同一刻度。';
+ bars.forEach((b,k)=>{
+  const row=items[k],fail=failed(row),text='第 '+row[0]+' 行，输出差 '+row[1].toFixed(10)+(fail?'，未通过':'，通过');
+  b.classList.toggle('bad',fail);b.setAttribute('aria-label',text);b.title=text;
+ });
+ detail();
+}
+const modes=[[1507,22,86],[1534,27,59]];
+function report(index){
+ const [tp,fp,fn]=modes[index];
+ const number=n=>n.toLocaleString('en-US');
+ modeButtons.forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.mode)===index)));
+ cols.forEach(el=>el.classList.toggle('selected',Number(el.dataset.col)===index));
+ byId('precision').textContent=(100*tp/(tp+fp)).toFixed(2)+'%';
+ byId('recall').textContent=(100*tp/(tp+fn)).toFixed(2)+'%';
+ byId('pcalc').textContent=number(tp)+' / '+number(tp+fp);
+ byId('rcalc').textContent=number(tp)+' / '+number(tp+fn);
+}
+limitButtons.forEach(b=>b.addEventListener('click',()=>render(Number(b.dataset.limit))));
+modeButtons.forEach(b=>b.addEventListener('click',()=>report(Number(b.dataset.mode))));
+render(.002);report(1);
+})();
+</script>
+</body>
+</html>

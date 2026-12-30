@@ -1,101 +1,85 @@
 # 创世书房
 
-**[进入书房](https://damocles1-study.github.io/genesis-library/)** · [试试传感器融合](https://damocles1-study.github.io/genesis-library/drive/two.html#fuseFig) · [微孔复判](https://damocles1-study.github.io/genesis-library/labs/vision/) · [ONNX 输出对照](https://damocles1-study.github.io/genesis-library/labs/vision/model.html)
+**[进入书房](https://damocles1-study.github.io/genesis-library/)** · [计算机系列](https://damocles1-study.github.io/genesis-library/#cs) · [试用终端](https://damocles1-study.github.io/genesis-library/enter/#t4Fig) · [视觉实验室](https://damocles1-study.github.io/genesis-library/labs/vision/) · [下载视觉实验包](https://github.com/Damocles1-study/genesis-library/raw/main/labs/vision/vision-lab.zip)
 
-从一块芯片、一座城市，到一辆会自己刹车的车，用一系列可操作的网页书解释它们怎样运转。支持在手机、平板和电脑阅读。
+一间能边读边试的中文网页书房。把加法器停在进位到一半的时刻，拆开一次数据库查询，或者坐到一辆模拟汽车里，看它怎样估计前车的距离。
 
-[![激光和雷达分别测得 10.4 米和 9.8 米。两次测量的误差不同，融合结果偏向哪一边？](./docs-preview/screen.jpg)](https://damocles1-study.github.io/genesis-library/drive/two.html#fuseFig)
+[![创世书房首页，搜索框、五组书架和八部计算机系列](docs-preview/shelf.jpg)](https://damocles1-study.github.io/genesis-library/)
 
-*页面截图 · 激光和雷达分别测得 10.4 米和 9.8 米。两次测量的误差不同，融合结果偏向哪一边？ 点击图片进入页面。*
+*书架有 30 个阅读入口。输入「缓存」，可以在不同书中找同一个概念。点顶部的分类，直接去想读的那一架。*
 
-<details>
-<summary>展开图解</summary>
+## 从一盏灯，到一台小电脑
 
-[![同一辆车的两次测距怎样加权](./docs-preview/guide.svg)](https://damocles1-study.github.io/genesis-library/drive/two.html#fuseFig)
+读[《芯》的进位接力](https://damocles1-study.github.io/genesis-library/chip/#rippleFig)，选「全是 1 再加 1」。先别把时间拖到最后。刚刚变化的低位、还在等待进位的高位，分别显示了什么？
 
-</details>
+[![十六位加法器正在逐位传递进位，高位用问号表示结果还没到达](docs-preview/ripple.jpg)](https://damocles1-study.github.io/genesis-library/chip/#rippleFig)
 
-## 两个传感器，听谁的？
+*装置把门电路的延迟变成可拖动的时间。想看算完以后怎样解释结果，继续翻到[算术逻辑单元](https://damocles1-study.github.io/genesis-library/chip/#aluFig)，试一试 30000 加 30000。*
 
-同一辆车，激光雷达测到 10.4 米，雷达测到 9.8 米。打开[《放手》第八章的融合实验](https://damocles1-study.github.io/genesis-library/drive/two.html#fuseFig)，先把两条曲线的误差都调到 0.30 米，看合成结果是否落在正中间。
+从[《地基》](https://damocles1-study.github.io/genesis-library/base/)开始，计算机系列把同一台玩具电脑和同一个方格岛游戏带过八本书。换一个层次再看，就有了新的问题。游戏里的一样物品如何存进数据库？多名玩家的记录怎样汇总？
 
-保持读数不变，只把激光误差调到 0.50 米。结果往哪边偏了？记下图下方的增益 K，再对照 [Python 实现](drive/main/d08.py) 里 `KF.update` 的三行计算，看看测量怎样修正预测。
+[![《表》里的 SQL 查询，选择平均分超过 12 的人，停在分组这一步](docs-preview/group.jpg)](https://damocles1-study.github.io/genesis-library/db/#groupFig)
+
+*[在《表》里拆查询](https://damocles1-study.github.io/genesis-library/db/#groupFig)。点 GROUP BY，观察同色记录怎样聚在一起，再切到 HAVING 看哪些组被留下。*
+
+## 换到命令行，自己查一次
+
+[《回车》](https://damocles1-study.github.io/genesis-library/enter/#t4Fig)第四章先给出一个能动手输入的终端。选「日志里几行 ERROR」，再试着把管道末尾的一段拿掉，看看上一步实际交给下一步什么。
+
+[![回车的管道练习，筛出日志里的 ERROR，再数有多少行](docs-preview/terminal.jpg)](https://damocles1-study.github.io/genesis-library/enter/#t4Fig)
+
+*命令只作用于书里的模拟目录。需要连续练习、故障复现和换题复测，可以再去[栖山](https://damocles1-study.github.io/qishan/#alerts)。*
+
+## 同一辆车，两个距离
+
+[《放手》第八章](https://damocles1-study.github.io/genesis-library/drive/two.html#fuseFig)中，激光读到 10.4 米，雷达读到 9.8 米。把两次测量的标准差设为 0.50 米和 0.30 米，结果会更接近哪一个？
+
+[![激光与雷达两条钟形曲线，以及合成后更窄的黑色曲线](docs-preview/screen.jpg)](https://damocles1-study.github.io/genesis-library/drive/two.html#fuseFig)
+
+*合成读数约 9.96 米。缩小激光的不确定度，保留两次读数，黑色曲线会移动。可以对照[这一章新增的代码](drive/main/d08.py)，或运行包含前置定义的[完整第 8 步](drive/main/s08.py)。*
 
 ## 视觉实验室
 
-[![选中「持续反光」，门槛设为 0.25。这颗合成好孔连续三帧都亮，被送去复核。](./docs-preview/vision.jpg)](https://damocles1-study.github.io/genesis-library/labs/vision/)
+[![持续反光的三帧合成孔图，检查一个好孔怎样进入复判队列](docs-preview/vision.jpg)](https://damocles1-study.github.io/genesis-library/labs/vision/)
 
-*页面截图 · 选中「持续反光」，门槛设为 0.25。这颗合成好孔连续三帧都亮，被送去复核。 点击图片打开实验。*
+*[三帧补查](https://damocles1-study.github.io/genesis-library/labs/vision/)中，把阈值从 0.25 调到 0.40。新增排队的反光好孔从 34 个减到 0 个，极窄缺口组里放过的坏孔却从 14 个增至 38 个。这里的 576 个孔全部为合成样本。*
 
-[![把误差门槛收紧到 0.00001，24 行中有 22 行通过。点橙色柱，查看第 3 行和第 21 行的差异。](./docs-preview/model.jpg)](https://damocles1-study.github.io/genesis-library/labs/vision/model.html)
+[![24 行导出记录，选中第 21 行，查看收紧容差后的差异](docs-preview/model.jpg)](https://damocles1-study.github.io/genesis-library/labs/vision/model.html)
 
-*页面截图 · 把误差门槛收紧到 0.00001，24 行中有 22 行通过。点橙色柱，查看第 3 行和第 21 行的差异。 点击图片打开实验。*
+*[复查导出误差](https://damocles1-study.github.io/genesis-library/labs/vision/model.html)。把上限收紧到 0.00001，第 3、21 行越界。下方另一组图片的漏检数并没有跟着变化。浏览器读的是历史数值记录。*
 
-<details>
-<summary>对照三张原始样本与局部放大图</summary>
+原来两页的地址和[离线包说明](labs/vision/README.md)都保留了。想换一组输入，可以分别打开[微孔测量与复判](https://damocles1-study.github.io/pcb-microvia/)、[车辆检测与导出](https://damocles1-study.github.io/qujing-vision/)和[图像对齐实验](https://damocles1-study.github.io/microsight/)。
 
-[![合成微孔的三种结果与对应局部放大图](./labs/vision/samples.png)](https://damocles1-study.github.io/genesis-library/labs/vision/)
+## 书架目录
 
-</details>
+| 书架 | 打开阅读 |
+| --- | --- |
+| 一层一层 · 计算机学习系列 | [地基](https://damocles1-study.github.io/genesis-library/base/) · [链与树](https://damocles1-study.github.io/genesis-library/tree/) · [芯](https://damocles1-study.github.io/genesis-library/chip/) · [调度](https://damocles1-study.github.io/genesis-library/sched/) · [包](https://damocles1-study.github.io/genesis-library/net/) · [算筹](https://damocles1-study.github.io/genesis-library/math/) · [翻译](https://damocles1-study.github.io/genesis-library/lang/) · [表](https://damocles1-study.github.io/genesis-library/db/) |
+| 工具和手艺 | [回车](https://damocles1-study.github.io/genesis-library/enter/) · [放手](https://damocles1-study.github.io/genesis-library/drive/) |
+| 给四年级左右的读者 | [小岛工坊](https://damocles1-study.github.io/genesis-library/isle/) · [一块一块](https://damocles1-study.github.io/genesis-library/block/) |
+| 历史和社会 | [计算机创世记](https://damocles1-study.github.io/genesis-library/computer/) · [第二次创世](https://damocles1-study.github.io/genesis-library/computer/second.html) · [点石成金](https://damocles1-study.github.io/genesis-library/money/) · [柜台里外](https://damocles1-study.github.io/genesis-library/finance/) · [是，大人](https://damocles1-study.github.io/genesis-library/yes/) · [铁打的营盘](https://damocles1-study.github.io/genesis-library/civil/) · [谁说了算](https://damocles1-study.github.io/genesis-library/power/) · [轮到谁了](https://damocles1-study.github.io/genesis-library/turn/) · [城里城外](https://damocles1-study.github.io/genesis-library/city/) · [上梁](https://damocles1-study.github.io/genesis-library/beam/) · [吃了吗](https://damocles1-study.github.io/genesis-library/eat/) · [苇城书记](https://damocles1-study.github.io/genesis-library/reed/) · [几点了](https://damocles1-study.github.io/genesis-library/time/) |
+| 生活和自己 | [值不值](https://damocles1-study.github.io/genesis-library/worth/) · [开张](https://damocles1-study.github.io/genesis-library/open/) · [红与绿](https://damocles1-study.github.io/genesis-library/stock/) · [能不能](https://damocles1-study.github.io/genesis-library/can/) · [回宿舍的路](https://damocles1-study.github.io/genesis-library/walk/) |
 
-[试试三帧补查](https://damocles1-study.github.io/genesis-library/labs/vision/)　[复查 ONNX 导出误差](https://damocles1-study.github.io/genesis-library/labs/vision/model.html)　[源代码与复现步骤](./labs/vision/)　[下载离线实验包](https://github.com/Damocles1-study/genesis-library/raw/main/labs/vision/vision-lab.zip)
+书房从[迁入《计算机创世记》和加入《点石成金》](https://github.com/Damocles1-study/genesis-library/commit/3c67520)开始。书变多后，[分卷和目录](https://github.com/Damocles1-study/genesis-library/commit/8289334)需要照顾长文阅读，后来又有了能持续运行的[驾驶实验室](https://damocles1-study.github.io/drive-demo/)。现在[书架数据](_build/shelf.py)和各书的分段源文件分开维护，原始双卷的[独立地址](https://damocles1-study.github.io/computer-genesis/)也能继续使用。
 
-在合成 PCB 图像上试两个阈值，看看少放过坏孔要增加多少复核。再从 24 条模型转换记录里，找出最接近误差门槛的两行。两页都能直接用浏览器操作。
+## 从源码打开
 
-## 网页书目录
+```sh
+git clone https://github.com/Damocles1-study/genesis-library
+cd genesis-library
+python3 -m http.server 8080 --bind 127.0.0.1
+```
 
-| 书 | 路径 |
-|---|---|
-| 计算机创世记 · 上卷《一沙一世界》 | `computer/index.html` |
-| 计算机创世记 · 下卷《第二次创世》 | `computer/second.html` |
-| 点石成金 · 金钱创世记 | `money/index.html` |
-| 是，大人 · 衙门里的处世术 | `yes/index.html` |
-| 苇城书记 · 文字创世记（三卷：落笔、破译、开口） | `reed/index.html` |
-| 柜台里外 · 金融创世记（四卷十六章加尾声） | `finance/index.html` |
-| 回宿舍的路 · 路上聊（一百张卡片） | `walk/index.html` |
-| 几点了 · 时间创世记（四卷十二章加尾声） | `time/index.html` |
-| 谁说了算 · 人间秩序创世记（三部八卷，三个网页） | `power/index.html`、`power/two.html`、`power/three.html` |
-| 城里城外 · 城市创世记（三部八卷三十章，三个网页） | `city/index.html`、`city/two.html`、`city/three.html` |
-| 轮到谁了 · 霸主创世记（四部，四个网页） | `turn/index.html`、`turn/two.html`、`turn/three.html`、`turn/four.html` |
-| 铁打的营盘 · 文官创世记（三部，三个网页） | `civil/index.html`、`civil/two.html`、`civil/three.html` |
-| 值不值 · 一个人的创世记（两部，两个网页） | `worth/index.html`、`worth/two.html` |
-| 吃了吗 · 饮食创世记（三部，三个网页） | `eat/index.html`、`eat/two.html`、`eat/three.html` |
-| 上梁 · 建造创世记（三部，三个网页） | `beam/index.html`、`beam/two.html`、`beam/three.html` |
-| 红与绿 · 投资创世记（三部，三个网页） | `stock/index.html`、`stock/two.html`、`stock/three.html` |
-| 开张 · 一个人的生意创世记（三部，三个网页） | `open/index.html`、`open/two.html`、`open/three.html` |
-| 能不能 · 常识创世记（三部，三个网页） | `can/index.html`、`can/two.html`、`can/three.html` |
-| 小岛工坊 · 两周做一个小游戏 | `isle/index.html` |
+浏览器打开 `http://127.0.0.1:8080/` 即可阅读，不需要先构建。部分书页会请求 Google Fonts，无法加载时使用后备字体。历史题材的虚构情节、资料和争议在各书中分别说明，正文与交互开发有 AI 协助。
 
-还有《一块一块》和“一层一层”计算机学习系列（《地基》《链与树》《芯》《调度》），说明见项目须知。
+要复算上面的例子，在另一个终端进入项目目录。前两条命令只校验书架和分卷。最后一行会在本地执行合成驾驶示例，需要 NumPy。
 
-## 改书
+```sh
+python3 -B _build/shelf.py --check
+python3 -B _build/build.py --check
+python3 -m venv .venv
+.venv/bin/python -m pip install numpy
+.venv/bin/python drive/main/s08.py
+```
 
-书架首页 `index.html` 是 `python3 _build/shelf.py` 生成的（数据在脚本里的 `BOOKS`）。分部的书构建时会自动插入 `_build/slim.js`：封面目录和目录抽屉只展开当前这一部，抽屉里能搜章节。《小岛工坊》用 `python3 _build/isle/make.py` 生成（会先测试每一天的程序）。
-
-
-《点石成金》《是，大人》《苇城书记》《柜台里外》《回宿舍的路》《几点了》都是分段源文件拼出来的，别直接改生成页。只改 `_build/money/`、`_build/yes/`、`_build/reed/`、`_build/finance/`、`_build/walk/` 或 `_build/time/` 下的源文件（`head.html` 样式、`sNN.html` 各段正文、`app.js` 装置脚本），然后运行：
-
-    python3 _build/build.py          # 全部
-    python3 _build/build.py yes      # 只建一本
-    python3 _build/build.py finance --draft   # 写到一半时：跳过缺失段落和锚点检查
-
-脚本会检查重复 id 和失效锚点。《苇城书记》是平行世界故事传：蓝框 `.real` 里是真实历史，章末 `.ledger` 是“记一笔”凭证，卷末有故事与历史的对照表。《是，大人》的漫画人物是 `app.js` 里的 `fig()` 函数画的 SVG 线稿，每格画面在 `PANELS` 里，对白气泡是 HTML。
-
-- 眉批 `<aside class="echo" data-k="轮回|讽刺|联系|存疑|生活" data-year data-pat data-title>` 会被尾声的时间轴自动收集。
-- 对白 `.scene`、戏里戏外 `.drama`、带走一句 `.takeaway`。
-
-《柜台里外》每章开头的虚线框「柜台前」是发生在真实年代的虚构小故事，“有人问”是读者的问题，`.word` 是“柜台词典”，卷末 `.bill` 是“结账”；装置 17 的轮回表自动收集全书眉批。
-
-《回宿舍的路》的卡片写在 `_build/walk/src/t1.txt`…`t9.txt`（一种很简单的逐行格式，说明在 `gen.py` 开头），先跑 `python3 _build/walk/gen.py` 生成 `s01`–`s09.html`，再跑 `python3 _build/build.py walk`。每张卡是一个 `<article class="cd" data-t="主题" data-k="讲|猜|辩|假|玩" data-p="场景">`，`app.js` 负责抽卡、按主题/类型/地点筛选和“讲过了”（存在浏览器本地）；各卡的“存疑”会被自动汇总到书末“哪些是真的”。
-
-《几点了》按十二时辰分章（`c1`–`c12` 对应子—亥，`c13` 尾声），每章：章首钟面 `.hour`（`svg.dial[data-h]` 由脚本画）→ 虚线框 `.now`“此刻 · 你的一天”（虚构）→ 朱红边 `.then`“那一刻”（真事，框底 `.fact` 写明真的部分）→ 正文、蓝框 `.box`、眉批 `.echo`、装置 → 章末 `.tick`“滴答”卡。
-
-浅色模式统一用护眼暖色底（取值范围见项目须知）。
-
-《谁说了算》分三部，每部一个网页，共用 `_build/power/css.html`（样式）、`bar.html`（页眉）和 `app.js`（装置与漫画）。第一部的段落是 `a00`–`a11.html`，第二部 `b..`，第三部 `c..`；构建用 `python3 _build/build.py power1 power2 power3`。章 id 是全书统一编号 `c0`–`c32`，跨页链接写 `two.html#c14` 这样。每章：章首 `.chead`（`.where[data-r]` 由脚本点亮地区）→“有人问”`.ask` → 河湾 `.river`（虚构）或漫画 `.comic` → 正文 → 别处 `.globe` → 告示/白话 `.spin` → 那时的一天 `.life` → 装置 → 章末 `.seal`“史/世”。漫画人物是 `app.js` 里的 `who(种类, {era, e})`：六种人物 × 六个时代的装束；道具和布景在 `PR` 里。往 `app.js` 加装置可以用 `_build/power/add.py 片段.js`（插到 `/* @@DEVICES */` 前面）。
-
-《城里城外》也分三部，源文件在 `_build/city/`：`top1.html`/`top2.html`、`css.html`、`bar.html`，第一部 `a00`–`a10.html`，第二部 `b00`–`b12.html`，第三部 `c00`–`c12.html`（含尾声、哪些是真的、出处）；脚本拆在 `_build/city/js/*.js`，按文件名顺序拼接（`00core.js` 开头、`99end.js` 收尾，中间每章一个）。构建用 `python3 _build/build.py city1 city2 city3`。每章：章首 `.chead`（`.force[data-f]` 点亮“天 外 内 时”四种力）→“有人问”`.ask` → 柳渡地图 `svg[data-town=N]`（`town(stage)` 一层层画）和虚线框 `.liudu`（虚构）→ 正文 → 别处 `.globe` → 原文/白话 `.spin` → 两把椅子 `.seats`（图纸上 / 楼下）→ 装置 → 章末 `.yours`“你楼下”。`00core.js` 里的 `READY` 是已上架的部数，没写好的章节在目录里显示“写作中”。
-
-计算机创世记迁自原仓库 computer-genesis，只加了回书房的链接。
-
-纯静态网页，无框架，只从 Google Fonts 加载字体。正文由 Claude 协助写作，史实已尽量核对，争议之处列在各书书末。
+[修改一本书](docs/editing.md) · [视觉实验脚本与边界](labs/vision/README.md)

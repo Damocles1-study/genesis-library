@@ -4,7 +4,16 @@
 
 从一块芯片、一座城市，到一辆会自己刹车的车，用一系列可操作的网页书解释它们怎样运转。支持在手机、平板和电脑阅读。
 
+[![激光和雷达分别测得 10.4 米和 9.8 米。两次测量的误差不同，融合结果偏向哪一边？](./docs-preview/screen.jpg)](https://damocles1-study.github.io/genesis-library/drive/two.html#fuseFig)
+
+*页面截图 · 激光和雷达分别测得 10.4 米和 9.8 米。两次测量的误差不同，融合结果偏向哪一边？ 点击图片进入页面。*
+
+<details>
+<summary>展开图解</summary>
+
 [![同一辆车的两次测距怎样加权](./docs-preview/guide.svg)](https://damocles1-study.github.io/genesis-library/drive/two.html#fuseFig)
+
+</details>
 
 ## 两个传感器，听谁的？
 
@@ -14,7 +23,20 @@
 
 ## 视觉实验室
 
+[![选中「持续反光」，门槛设为 0.25。这颗合成好孔连续三帧都亮，被送去复核。](./docs-preview/vision.jpg)](https://damocles1-study.github.io/genesis-library/labs/vision/)
+
+*页面截图 · 选中「持续反光」，门槛设为 0.25。这颗合成好孔连续三帧都亮，被送去复核。 点击图片打开实验。*
+
+[![把误差门槛收紧到 0.00001，24 行中有 22 行通过。点橙色柱，查看第 3 行和第 21 行的差异。](./docs-preview/model.jpg)](https://damocles1-study.github.io/genesis-library/labs/vision/model.html)
+
+*页面截图 · 把误差门槛收紧到 0.00001，24 行中有 22 行通过。点橙色柱，查看第 3 行和第 21 行的差异。 点击图片打开实验。*
+
+<details>
+<summary>对照三张原始样本与局部放大图</summary>
+
 [![合成微孔的三种结果与对应局部放大图](./labs/vision/samples.png)](https://damocles1-study.github.io/genesis-library/labs/vision/)
+
+</details>
 
 [试试三帧补查](https://damocles1-study.github.io/genesis-library/labs/vision/)　[复查 ONNX 导出误差](https://damocles1-study.github.io/genesis-library/labs/vision/model.html)　[源代码与复现步骤](./labs/vision/)　[下载离线实验包](https://github.com/Damocles1-study/genesis-library/raw/main/labs/vision/vision-lab.zip)
 

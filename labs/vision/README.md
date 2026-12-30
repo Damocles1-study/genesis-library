@@ -2,7 +2,20 @@
 
 **[微孔复判 · 调阈值](https://damocles1-study.github.io/genesis-library/labs/vision/)** · **[取景 · 看误差](https://damocles1-study.github.io/genesis-library/labs/vision/model.html)** · [下载整套离线实验](https://github.com/Damocles1-study/genesis-library/raw/main/labs/vision/vision-lab.zip)
 
+[![选中「持续反光」，门槛设为 0.25。这颗合成好孔连续三帧都亮，被送去复核。](../../docs-preview/vision.jpg)](https://damocles1-study.github.io/genesis-library/labs/vision/)
+
+*页面截图 · 选中「持续反光」，门槛设为 0.25。这颗合成好孔连续三帧都亮，被送去复核。 点击图片打开实验。*
+
+[![把误差门槛收紧到 0.00001，24 行中有 22 行通过。点橙色柱，查看第 3 行和第 21 行的差异。](../../docs-preview/model.jpg)](https://damocles1-study.github.io/genesis-library/labs/vision/model.html)
+
+*页面截图 · 把误差门槛收紧到 0.00001，24 行中有 22 行通过。点橙色柱，查看第 3 行和第 21 行的差异。 点击图片打开实验。*
+
+<details>
+<summary>对照三张原始样本与局部放大图</summary>
+
 [![三个合成微孔的原始第一帧与局部放大图](./samples.png)](https://damocles1-study.github.io/genesis-library/labs/vision/)
+
+</details>
 
 连续三帧都亮的地方可能有缺口，也可能只是光斑。先打开微孔复判，选「持续反光」，把门槛从 0.25 切到 0.40。新增排队的反光好孔从 34 降到 0，极窄缺口组漏过的坏孔却从 14 增加到 38。再点回 0.25，看看最弱的一帧怎样改变判断。
 

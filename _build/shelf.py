@@ -3,7 +3,7 @@
     python3 _build/shelf.py
 每本书只写一句简介（30—45 个字）。搜索框还会搜 shelf_keys.json 里的长介绍（只用来搜，不显示）。
 """
-import html, json, os
+import html, json, os, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEYS = json.load(open(os.path.join(ROOT, '_build', 'shelf_keys.json'), encoding='utf-8'))
@@ -71,7 +71,21 @@ def main():
         secs += (f'  <section class="grp" id="{g}">\n    <h2>{name}<small>{len(bs)} 本</small></h2>\n    <p class="gnote">{note}</p>\n'
                  f'    <div class="shelf">\n' + ''.join(card(b) for b in bs) + '    </div>\n  </section>\n')
     out = tpl.replace('<!--CHIPS-->', chips).replace('<!--SHELF-->', secs).replace('<!--N-->', str(len(BOOKS)))
-    open(os.path.join(ROOT, 'index.html'), 'w', encoding='utf-8').write(out)
+    target = os.path.join(ROOT, 'index.html')
+    if '--check' in sys.argv:
+        links = [b[1] for b in BOOKS]
+        if len(set(links)) != len(links):
+            sys.exit('存在重复的书架入口')
+        for link in links:
+            rel = link + 'index.html' if link.endswith('/') else link
+            if not os.path.isfile(os.path.join(ROOT, rel)):
+                sys.exit('书架入口不存在 ' + rel)
+        with open(target, 'rb') as current:
+            if current.read() != out.encode('utf-8'):
+                sys.exit('首页与书架目录不同，请复核后重建')
+    else:
+        with open(target, 'w', encoding='utf-8', newline='\n') as dest:
+            dest.write(out)
     print('ok index.html', len(BOOKS), '本')
 
 

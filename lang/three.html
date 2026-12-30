@@ -4719,7 +4719,7 @@ function bcToJs(f) {
       case 'RET0': s = 'return null'; break;
       default: s = BIN[op] ? u + ' = ' + (/[<>=!]/.test(BIN[op]) ? u + ' ' + BIN[op] + ' ' + t : W(u + ' ' + BIN[op] + ' ' + t)) : '// ?' + op;
     }
-    lines.push('      ' + s + ';');
+    lines.push('      ' + s + (/[}]$/.test(s) || /^\/\//.test(s) ? '' : ';'));
   });
   const ps = f.params.map(L), ls = [...locals].filter(x => !f.params.includes(x)).map(L);
   const vars = ['b = 0'].concat(ls.map(x => x + ' = 0'), Array.from({length: maxd}, (_, k) => S(k)));
@@ -4835,7 +4835,7 @@ dev('#selfLexFig', fig => {
   const B = LANG4.boot, sel = $('select', fig), ta = $('textarea', fig), tbl = $('[data-k="tbl"]', fig), say = $('.say', fig);
   $('[data-k="size"]', fig).textContent = B.lexsize;
   let prog = null;
-  const PROGS = {sample: DAO_PROGS.fib, self: B.lexer, mine: '// 自己写一段试试\nvar s = "hi"; // 一个字符串\nfn f(x: int) -> int { return x * 0x10 + \'a\'; }'};
+  const PROGS = {sample: LANG3.progs.SAMPLE.src, self: B.lexer, mine: '// 自己写一段试试\nvar s = "hi"; // 一个字符串\nfn f(x: int) -> int { return x * 0x10 + \'a\'; }'};
   const jsCount = src => { const r = daoLex(src, true); if (r.err) return {err: r.err}; const c = [0, 0, 0, 0, 0]; r.toks.forEach(t => { const i = {kw: 0, name: 0, num: 1, str: 2, op: 3, cmt: 4}[t.k]; if (i !== undefined) c[i]++; }); return {c}; };
   const go = () => {
     const src = ta.value;
@@ -4846,10 +4846,10 @@ dev('#selfLexFig', fig => {
     m.mem[0x9000 + src.length] = 0;
     xxRun(m, 3e6);
     const got = m.halted ? m.out.trim().split(/\s+/).map(Number) : null, J = jsCount(src);
-    const names = ['名字和关键字', '数', '字符串', '符号', '注释'];
-    tbl.innerHTML = '<table class="gtab"><tr><th></th>' + names.map(n => '<th>' + n + '</th>').join('') + '</tr><tr><th>小芯上的岛语版</th>' + names.map((_, i) => '<td>' + (got ? got[i] : '—') + '</td>').join('') + '</tr><tr><th>第一章的切法</th>' + names.map((_, i) => '<td>' + (J.c ? J.c[i] : '—') + '</td>').join('') + '</tr></table>';
+    const names = ['名字', '数', '字符串', '符号', '注释'];
+    tbl.innerHTML = '<table class="gtab"><tr><th></th>' + names.map(n => '<th>' + n + '</th>').join('') + '</tr><tr><th>小芯上的<br>岛语版</th>' + names.map((_, i) => '<td>' + (got ? got[i] : '—') + '</td>').join('') + '</tr><tr><th>第一章的<br>切法</th>' + names.map((_, i) => '<td>' + (J.c ? J.c[i] : '—') + '</td>').join('') + '</tr></table>';
     const same = got && J.c && got.every((v, i) => v === J.c[i]);
-    say.innerHTML = (got ? '小芯执行了 ' + m.steps + ' 条指令。' : '小芯跑了 ' + m.steps + ' 条指令还没停（多半是字符串没有结束，它一直往后找引号）。') + (J.err ? '第一章的切法报错：' + esc(J.err) + '。岛语版没有检查错误，这正是简化版的代价。' : got ? (same ? '两边一样。' : '两边不一样：岛语版很简陋（比如不认识的字符也算符号），这也是一种差分测试。') : '');
+    say.innerHTML = (got ? '小芯执行了 ' + m.steps + ' 条指令。' : '小芯跑了 ' + m.steps + ' 条指令还没停（多半是字符串没有结束，它一直往后找引号）。') + (J.err ? '第一章的切法报错：' + esc(J.err) + '。岛语版不检查错误' + (got ? '：字符串没结束时它一直往后找引号，直到在内存别处碰巧遇到一个才停下，数出来的数就不可信了' : '') + '。这是简化版的代价。' : got ? (same ? '两边一样。' : '两边不一样：岛语版很简陋（比如不认识的字符也算符号），这也是一种差分测试。') : '');
   };
   sel.addEventListener('change', () => { ta.value = PROGS[sel.value]; go(); });
   fig.addEventListener('click', e => { if (e.target.closest('[data-x="go"]')) go(); });

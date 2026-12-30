@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """把 _build/<书>/ 下的分段源文件拼成网页。
 只改 _build/<书>/*.html 和 app.js，然后运行：
+    python3 _build/build.py --check  # 比对现有页面，不写文件
     python3 _build/build.py          # 全部重建
     python3 _build/build.py yes      # 只建一本
     python3 _build/build.py power1 power2 power3   # 《谁说了算》三部
@@ -168,8 +169,14 @@ def build(key):
         print(key, '重复 id:', dup); print(key, '缺失锚点:', missing); sys.exit(1)
 
     out = os.path.join(ROOT, out_rel)
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    open(out, 'w', encoding='utf-8').write(html)
+    if '--check' in sys.argv:
+        with open(out, 'rb') as current:
+            if current.read() != html.encode('utf-8'):
+                sys.exit('分卷与源文件不同，请复核后重建 ' + out_rel)
+    else:
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        with open(out, 'w', encoding='utf-8', newline='\n') as dest:
+            dest.write(html)
     print('ok', out_rel, len(html.encode('utf-8')) // 1024, 'KB', '眉批', html.count('class="echo"'), '场戏', html.count('class="scene"'))
 
 

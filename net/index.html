@@ -5055,7 +5055,7 @@ dev('#p2pFig', fig => {
 
 /* ---------- 第二十六章 ---------- */
 dev('#paintFig', fig => {
-  const svg = $('svg', fig), say = $('.say', fig), ra = $('#pfA'), rb = $('#pfB');
+  const svg = $('svg', fig), say = $('.say', fig), ra = $('#pnA'), rb = $('#pnB');
   const COL = {红: [220, 40, 40], 蓝: [40, 70, 220], 紫: [140, 40, 170], 绿: [30, 150, 70], 白: [245, 245, 245], 黑: [20, 20, 20]};
   const PUB = [235, 200, 30];
   let a = '红', b = '蓝';
@@ -5188,11 +5188,11 @@ dev('#gameFig', fig => {
   }
   function stop(msg){ if (timer) { clearInterval(timer); timer = null; } sb.textContent = '开始'; if (msg) say.innerHTML = msg + ' 小格 ' + G.p[1].w + ' 块，豆子 ' + G.p[2].w + ' 块。' + (G.log.length ? '（' + G.log.slice(-3).join('；') + '）' : ''); }
   const KEYS = {KeyW: [1, 'w'], KeyA: [1, 'a'], KeyS: [1, 's'], KeyD: [1, 'd'], KeyF: [1, 'f'], ArrowUp: [2, 'w'], ArrowLeft: [2, 'a'], ArrowDown: [2, 's'], ArrowRight: [2, 'd'], Enter: [2, 'f']};
-  document.addEventListener('keydown', e => { if (!timer) return; if (e.key === 'Escape') return stop('停了。'); const m = KEYS[e.code]; if (!m || e.target.closest('input,textarea')) return; e.preventDefault(); press(m[0], m[1]); });
+  document.addEventListener('keydown', e => { if (!timer) return; if (e.key === 'Escape') return stop('停了。'); const m = KEYS[e.code]; if (!m || (e.target.closest && e.target.closest('input,textarea'))) return; e.preventDefault(); press(m[0], m[1]); });
   pad.innerHTML = [[1, '小格'], [2, '豆子']].map(([pid, n]) => '<span style="margin-right:12px"><b>' + n + '</b> ' + [['w', '↑'], ['a', '←'], ['s', '↓'], ['d', '→'], ['f', '砍']].map(([k, t]) => '<button class="btn" data-p="' + pid + '" data-k="' + k + '">' + t + '</button>').join('') + '</span>').join('');
   pad.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) press(+b.dataset.p, b.dataset.k); });
   sb.addEventListener('click', start);
-  pb.addEventListener('click', () => { pred = !pred; pb.textContent = '预测：' + (pred ? '开' : '关'); pb.classList.toggle('on', pred); });
+  pb.addEventListener('click', () => { pred = !pred; delays = {1: [], 2: []}; pb.textContent = '预测：' + (pred ? '开' : '关'); pb.classList.toggle('on', pred); });
   $('[data-x="reset"]', fig).addEventListener('click', () => { stop(); reset(); render(boxA, 1, 0); render(boxB, 2, 0); say.innerHTML = '点“开始”。'; });
   slider('gmL', v => v + ' 毫秒（往返 ' + 2 * v + ' 毫秒）', v => { lat[1] = Math.max(1, v); });
   reset(); render(boxA, 1, 0); render(boxB, 2, 0); say.innerHTML = '点“开始”。两块屏幕都只画“收到的画面”：小格的几乎立刻更新，豆子的要晚一个往返。';
